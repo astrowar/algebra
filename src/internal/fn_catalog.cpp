@@ -62,6 +62,9 @@ const FnSpec kTable[] = {
     /* [ARCCOSH] arccosh′(u) = u′/√(u²−1) (ReciprocalSqrtSqMinusOne); arccosh(0)
      * fora do domínio real (≥1): NotableAtZero::Absent. */
     {FnKind::ArcCosh,    kFamilyNone,     DerivShape::ReciprocalSqrtSqMinusOne, +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
+    /* [ARCTANH] arctanh′(u) = u′/(1−u²) (ReciprocalOneMinusSq); arctanh(0)=0 via
+     * NotableAtZero::Zero; domínio real |x| < 1 (singularidades em ±1). */
+    {FnKind::ArcTanh,    kFamilyNone,     DerivShape::ReciprocalOneMinusSq, +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
 };
 
 }  // namespace

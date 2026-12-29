@@ -878,6 +878,231 @@ Expression best_candidate(const Expression& expression, const Assumptions& assum
   return choose_searched(build_candidates(expression, assumptions, options), options.cost);
 }
 
+namespace {
+// Extrai (sinal, magnitude) de um coeficiente: |c| sem o sinal, por
+// racional (1/2 vs -1/2), fator -1 num Mul (-a vs a) e base negativa num
+// Pow(-1) ((-2a)^-1 vs (2a)^-1). Sem recursão em simplify: só estrutura.
+std::optional<std::pair<int, Expression>> split_sign(const Expression& c) {
+  if (const auto r = c.try_rational()) {
+    if (r->is_zero()) return std::nullopt;
+    return std::pair<int, Expression>{r->sign(),
+                                      canon_rat_expr(r->is_negative() ? canon_rat_neg(*r) : *r)};
+  }
+  if (c.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    canon_flatten(c, identity_of(AlgebraicNodeType::Mul), factors);
+    int sign = 1;
+    std::vector<Expression> mag_factors;
+    for (const Expression& f : factors) {
+      if (const auto r = f.try_rational()) {
+        if (r->is_zero()) return std::nullopt;
+        sign *= r->sign();
+        const Expression mag = canon_rat_expr(r->is_negative() ? canon_rat_neg(*r) : *r);
+        if (!mag.try_rational()->is_one()) mag_factors.push_back(mag);
+      } else {
+        mag_factors.push_back(f);
+      }
+    }
+    if (mag_factors.empty()) return std::pair<int, Expression>{sign, number(1)};
+    return std::pair<int, Expression>{sign,
+                                      mag_factors.size() == 1 ? mag_factors.front()
+                                                              : calc_detail::fold_exact(make_mul(mag_factors))};
+  }
+  if (c.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(c) == 2) {
+    if (const auto e = ast_arg_at(c, 1).try_rational(); e && *e == Rational{-1}) {
+      if (const auto base = split_sign(ast_arg_at(c, 0)))
+        return std::pair<int, Expression>{base->first, make_pow(base->second, number(-1))};
+    }
+  }
+  return std::pair<int, Expression>{1, c};
+}
+}  // namespace
+
+/**
+ * @details Funde pares c·log|P| e −c·log|Q| (coeficientes exatamente opostos)
+ * num único c·log|P/Q|. Somente termos com Abs dentro do Log (sem Abs, o sinal
+ * de P/Q não é provável e a identidade não se aplica sem guarda). Sem expand
+ * no quociente: fold_exact preserva a forma P * Q⁻¹.
+ * @param add Nó Add a avaliar (filhos já canônicos).
+ * @return Add com os pares fundidos, ou std::nullopt quando nenhum par casa.
+ */
+std::optional<Expression> merge_log_pairs(const Expression& add) {
+  if (add.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(add) < 2)
+    return std::nullopt;
+  std::vector<Expression> terms;
+  canon_flatten(add, identity_of(AlgebraicNodeType::Add), terms);
+  if (terms.size() < 2) return std::nullopt;
+  struct LogTerm {
+    int sign;             // sinal do coeficiente (+1/-1)
+    Expression mag;       // magnitude do coeficiente
+    Expression arg;       // argumento do Abs dentro do Log
+  };
+  const auto decompose = [](const Expression& term) -> std::optional<LogTerm> {
+    const auto is_log_abs = [](const Expression& e) -> std::optional<Expression> {
+      if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != FnKind::Log ||
+          ast_arg_count(e) != 1)
+        return std::nullopt;
+      const Expression inner = ast_arg_at(e, 0);
+      if (inner.type() != identity_of(FunctionalNodeType::Fn) || inner.fn_kind() != FnKind::Abs ||
+          ast_arg_count(inner) != 1)
+        return std::nullopt;
+      return ast_arg_at(inner, 0);
+    };
+    if (const auto arg = is_log_abs(term)) return LogTerm{1, number(1), *arg};
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      std::vector<Expression> factors;
+      canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+      // Exatamente um fator log|·|; o resto compõe o coeficiente — cobre
+      // -a*log|·| (fatores -1, a, log) e (2a)⁻¹*log|·| (fatores pow, log).
+      const Expression* log_factor = nullptr;
+      std::vector<Expression> coeff_factors;
+      for (const Expression& f : factors) {
+        if (is_log_abs(f)) {
+          if (log_factor) return std::nullopt;   // dois logs: fora do padrão
+          log_factor = &f;
+        } else {
+          coeff_factors.push_back(f);
+        }
+      }
+      if (!log_factor || coeff_factors.empty()) return std::nullopt;
+      const Expression coeff = coeff_factors.size() == 1
+                                   ? coeff_factors.front()
+                                   : calc_detail::fold_exact(make_mul(coeff_factors));
+      const auto split = split_sign(coeff);
+      if (!split) return std::nullopt;
+      return LogTerm{split->first, split->second, *is_log_abs(*log_factor)};
+    }
+    return std::nullopt;
+  };
+  std::vector<Expression> out;
+  std::vector<bool> used(terms.size(), false);
+  bool merged_any = false;
+  for (std::size_t i = 0; i < terms.size(); ++i) {
+    if (used[i]) continue;
+    const auto first = decompose(terms[i]);
+    if (!first) { used[i] = true; out.push_back(terms[i]); continue; }
+    bool merged = false;
+    for (std::size_t j = i + 1; j < terms.size() && !merged; ++j) {
+      if (used[j]) continue;
+      const auto second = decompose(terms[j]);
+      if (!second) continue;
+      const bool opposite = first->sign == -second->sign && expr_equal(first->mag, second->mag) &&
+                            !expr_equal(first->arg, second->arg);
+      if (!opposite) continue;
+      // P é o argumento do termo de sinal + (o outro vira o denominador).
+      const LogTerm& pos = first->sign > 0 ? *first : *second;
+      const LogTerm& neg = first->sign > 0 ? *second : *first;
+      const Expression quotient = calc_detail::fold_exact(make_mul(
+          {pos.arg, make_pow(neg.arg, number(-1))}));
+      Expression merged_term = make_fn(FnKind::Log, {make_fn(FnKind::Abs, {quotient})});
+      if (const auto r = pos.mag.try_rational(); !r || *r != Rational{1})
+        merged_term = make_mul({pos.mag, merged_term});
+      out.push_back(merged_term);
+      used[i] = used[j] = true;
+      merged = merged_any = true;
+    }
+    if (!merged) { used[i] = true; out.push_back(terms[i]); }
+  }
+  if (!merged_any) return std::nullopt;
+  return calc_detail::fold_exact(make_add(out));
+}
+
+namespace {
+// Sinal de um termo: negativo quando é racional negativo ou Mul com fator
+// racional negativo à frente (forma canônica de -a: Mul{-1, a}).
+bool term_is_negative(const Expression& e) {
+  if (const auto r = e.try_rational()) return r->is_negative();
+  if (e.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(e) >= 2) {
+    if (const auto r = ast_arg_at(e, 0).try_rational()) return r->is_negative();
+  }
+  return false;
+}
+
+// Tenta log(|F1·F2⁻¹|) com F1,F2 Adds de 2 termos compartilhando u e com
+// termos opostos ±c: vira ±2·arctanh(u/c) (ramo principal; sinal + quando
+// o numerador carrega +c, - quando carrega -c). nullopt fora do padrão.
+std::optional<Expression> try_arctanh_quotient(const Expression& node) {
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || node.fn_kind() != FnKind::Log ||
+      ast_arg_count(node) != 1)
+    return std::nullopt;
+  const Expression inner = ast_arg_at(node, 0);
+  if (inner.type() != identity_of(FunctionalNodeType::Fn) || inner.fn_kind() != FnKind::Abs ||
+      ast_arg_count(inner) != 1)
+    return std::nullopt;
+  const Expression quotient = ast_arg_at(inner, 0);
+  if (quotient.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(quotient) != 2)
+    return std::nullopt;
+  const Expression first = ast_arg_at(quotient, 0);
+  const Expression second = ast_arg_at(quotient, 1);
+  const Expression* num = nullptr;
+  const Expression* den = nullptr;
+  const auto is_reciprocal = [](const Expression& e) -> std::optional<Expression> {
+    if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
+    const auto expo = ast_arg_at(e, 1).try_rational();
+    if (!expo || *expo != Rational{-1}) return std::nullopt;
+    return ast_arg_at(e, 0);
+  };
+  if (const auto d = is_reciprocal(first)) { num = &second; den = &*d; }
+  else if (const auto d = is_reciprocal(second)) { num = &first; den = &*d; }
+  else return std::nullopt;
+  if (num->type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(*num) != 2 ||
+      den->type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(*den) != 2)
+    return std::nullopt;
+  // Termo comum u; p (do numerador) e q (do denominador) opostos.
+  std::size_t common_i = 2, common_j = 2;
+  for (std::size_t i = 0; i < 2; ++i)
+    for (std::size_t j = 0; j < 2; ++j)
+      if (expr_equal(ast_arg_at(*num, i), ast_arg_at(*den, j))) { common_i = i; common_j = j; }
+  if (common_i == 2) return std::nullopt;
+  const Expression u = ast_arg_at(*num, common_i);
+  const Expression p = ast_arg_at(*num, common_i == 0 ? 1 : 0);
+  const Expression q = ast_arg_at(*den, common_j == 0 ? 1 : 0);
+  const Expression sum = calc_detail::fold_exact(make_add({p, q}));
+  if (const auto r = sum.try_rational(); !r || !r->is_zero()) return std::nullopt;
+  const bool p_neg = term_is_negative(p);
+  const bool q_neg = term_is_negative(q);
+  if (p_neg == q_neg) return std::nullopt;   // um positivo e um negado — senão, fora do padrão
+  const Expression c = p_neg ? q : p;        // o termo positivo (±c)
+  if (const auto r = c.try_rational(); r && r->is_zero()) return std::nullopt;
+  const bool numerator_positive = !p_neg;    // numerador com +c -> +2·arctanh(u/c)
+  // log|(u+c)/(u-c)| = 2·arctanh(u/c) (ramo principal; sem fator c: o
+  // coeficiente externo da primitiva já carrega o c — ex.: a·log|·| vira
+  // a·2·arctanh(x/a)). Numerador com -c inverte o sinal (recíproco).
+  const Expression arg = calc_detail::fold_exact(make_mul({u, make_pow(c, number(-1))}));
+  Expression built = make_fn(FnKind::ArcTanh, {arg});
+  built = make_mul({numerator_positive ? number(2) : number(-2), built});
+  return calc_detail::fold_exact(built);
+}
+}  // namespace
+
+/**
+ * @details Passe interno (só escopo Extended/full_simplify): reescreve log|·|
+ * de quocientes (u+c)/(u-c) em ±2·arctanh(u/c) (ramo principal; o simplify
+ * padrão preserva log|·|, ramo real do G&R).
+ * @param expression Expressão a reescrever (recursiva, bottom-up).
+ * @return Forma convertida, ou std::nullopt quando nenhum padrão casa.
+ */
+std::optional<Expression> arctanh_form_pass(const Expression& expression) {
+  if (expression.is_null() || ast_arg_count(expression) == 0) return std::nullopt;
+  std::vector<Expression> children;
+  children.reserve(ast_arg_count(expression));
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
+    if (const auto rewritten = arctanh_form_pass(child)) {
+      children.push_back(*rewritten);
+      changed = true;
+    } else {
+      children.push_back(child);
+    }
+  }
+  const Expression result = changed
+                                ? Expression(rebuild_node(expression, children, "arctanh_form"))
+                                : expression;
+  if (const auto hit = try_arctanh_quotient(result)) return hit;
+  return changed ? std::optional<Expression>{result} : std::nullopt;
+}
+
 // --- Recursão bottom-up (desenho adotado) ---------------------------------------
 // simplify desce primeiro: filhos já simplificados entram na busca de candidatas do pai,
 // e re-busca enquanto o custo ESTRICTAMENTE diminui (ou uma avaliação fechada em
@@ -922,6 +1147,10 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
   }
   Expression result = changed ? Expression(rebuild_node(expression, children, "simplify"))
                               : expression;
+  // Fusão de pares log|·| ANTES das candidatas: best_candidate fatoraria o
+  // coeficiente comum e destruiria a estrutura de dois termos que a fusão lê.
+  if (result.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(result) >= 2)
+    if (const auto merged = merge_log_pairs(result)) result = *merged;
   // Re-busca enquanto o custo ESTRICTAMENTE diminui (ou avaliação fechada aparece):
   // os gates de resíduo precisam de até 4 passes para compor folds de expoente/termos
   // (medido: 2 passes não fundem pow(pow(k,1/3),2) -> pow(k,2/3)). Terminação por
@@ -985,6 +1214,15 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
   if (auto hit = gaussian_literal_candidate(result)) {
     if (!hit->is_null() && *hit != result) result = *hit;
   }
+  // Fusão de pares log|·| (incondicional, como denest/gamma): c·log|P| − c·log|Q|
+  // vira c·log|P/Q|. Só aqui — integrate/adapter não simplificam nada.
+  if (result.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(result) >= 2)
+    if (const auto merged = merge_log_pairs(result)) result = *merged;
+  // [ARCTANH-FORM] Só no escopo Extended (full_simplify): log|·| de quocientes
+  // (u+c)/(u-c) vira ±2·arctanh(u/c) (ramo principal — o simplify padrão
+  // preserva log|·|, ramo real do G&R).
+  if (options.scope == TransformationScope::Extended)
+    if (const auto converted = arctanh_form_pass(result)) result = *converted;
   return result;
 }
 

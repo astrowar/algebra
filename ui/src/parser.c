@@ -48,6 +48,10 @@ typedef enum {
 static const char* const catalog_fns[] = {
   "sin", "cos", "tan", "exp", "log", "gamma", "abs",
   "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "erf", "floor", "sign",
+  /* [ARCTANH] Inversas hiperbólicas já no FnKind da lib (fn_kind_of): arcsinh/arccosh
+   * existiam na lib mas faltavam na tabela fechada — mesmo gap que esta entrada fecha
+   * para arctanh (a inversa de tanh, ausente junto com as outras duas). */
+  "arcsinh", "arccosh", "arctanh",
   /* [SI/EI/BETA] integrais especiais (FnKind append-only): Si = ∫ sin(t)/t, Ei = ∫ e^t/t,
    * Beta(a,b) = Γ(a)Γ(b)/Γ(a+b) (G&R 3.381). Conversão via fn_kind_of (mesma bijeção). */
   "si", "ei", "erfi", "beta", "W", "Wm1",

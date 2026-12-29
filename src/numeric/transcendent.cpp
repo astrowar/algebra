@@ -1080,6 +1080,11 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
       // intervalo que toca x ≤ 1 (singularidade/domínio) ⇒ recusa nomeada.
       if (!(lo > 1.0)) return FnErrorBound{true};
       return lipschitz(1.0 / std::sqrt(lo * lo - 1.0));
+    case FnKind::ArcTanh:
+      // arctanh′(x) = 1/(1−x²), crescente em |x|: máximo em max_abs;
+      // intervalo que toca |x| ≥ 1 (singularidade/domínio) ⇒ recusa nomeada.
+      if (max_abs >= 1.0) return FnErrorBound{true};
+      return lipschitz(1.0 / (1.0 - max_abs * max_abs));
     case FnKind::Sinh: return lipschitz(std::cosh(max_abs));
     case FnKind::Cosh: return lipschitz(std::sinh(max_abs));
     case FnKind::Exp: return lipschitz(std::exp(hi));
@@ -1578,6 +1583,7 @@ NumvStep numv_fn_complex_1arg(FnKind kind, double re, double im, double err) {
       case FnKind::ArcCos: value = std::acos(z); break;
       case FnKind::ArcTan: value = std::atan(z); break;
       case FnKind::ArcCosh: value = std::acosh(z); break;
+      case FnKind::ArcTanh: value = std::atanh(z); break;
       default: return numv_step_fail(NumvRefusal::UnsupportedForm);
     }
   }
@@ -1619,7 +1625,7 @@ NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind 
         switch (kind) {
           case FnKind::Sin: case FnKind::Cos: case FnKind::Tan: case FnKind::Sinh:
           case FnKind::Cosh: case FnKind::Tanh: case FnKind::Log: case FnKind::ArcSin:
-          case FnKind::ArcCos: case FnKind::ArcTan: case FnKind::ArcCosh: case FnKind::Erf:
+          case FnKind::ArcCos: case FnKind::ArcTan: case FnKind::ArcCosh: case FnKind::ArcTanh: case FnKind::Erf:
             return numv_fn_complex_1arg(kind, arg_track.approx_re, arg_track.approx_im,
                                          arg_track.complex_error);
           default: break;
@@ -1633,7 +1639,8 @@ NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind 
       if ((kind == FnKind::Log && arg_track.approx_value < 0.0) ||
           ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) &&
            std::fabs(arg_track.approx_value) > 1.0) ||
-          (kind == FnKind::ArcCosh && arg_track.approx_value < 1.0))
+          (kind == FnKind::ArcCosh && arg_track.approx_value < 1.0) ||
+          (kind == FnKind::ArcTanh && std::fabs(arg_track.approx_value) >= 1.0))
         return numv_fn_complex_1arg(kind, arg_track.approx_value, 0.0, arg_track.approx_error);
       const num_detail::FnDigitization digitized =
           num_detail::digitize_fn(kind, arg_track.approx_value);

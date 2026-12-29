@@ -69,6 +69,7 @@ enum class DerivShape : std::uint8_t {
   CosOverU,                      // f′(u) = (cos u / u)·u′     (Ci+: primitiva de cos(u)/u)
   ReciprocalSqrtOnePlusSq,       // f′(u) = u′·(1+u²)^(−1/2) (ArcSinh+ — APPEND-ONLY no fim)
   ReciprocalSqrtSqMinusOne,      // f′(u) = u′·(u²−1)^(−1/2) (ArcCosh+ — APPEND-ONLY no fim)
+  ReciprocalOneMinusSq,          // f′(u) = u′·(1−u²)^(−1)    (ArcTanh+ — APPEND-ONLY no fim)
 };
 
 // Outer wrapper da primitiva elementar (TRA-17): ∫tan = −log(cos), ∫tanh = +log(cosh).

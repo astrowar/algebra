@@ -31,4 +31,16 @@ std::optional<Expression> trig_id_candidate(const Expression& expression, CanonB
  */
 std::optional<Expression> gaussian_literal_candidate(const Expression& expression);
 
+/**
+ * @details Funde pares c·log|P| e −c·log|Q| (coeficientes exatamente opostos)
+ * de um Add num único c·log|P/Q|: log|P/Q| = log|P| − log|Q| vale para
+ * P,Q ≠ 0. Post-pass incondicional de simplify_recursive (mesma disciplina
+ * de denest/gamma). A opostosidade é decidida por extração de sinal do
+ * coeficiente — NUNCA por recursão em simplify (a fusão vive uma única
+ * vez, neste módulo; integrate e o adapter não simplificam nada).
+ * @param add Nó Add a avaliar (filhos já canônicos).
+ * @return Add com os pares fundidos, ou std::nullopt quando nenhum par casa.
+ */
+std::optional<Expression> merge_log_pairs(const Expression& add);
+
 }  // namespace symmath

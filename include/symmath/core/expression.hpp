@@ -199,6 +199,9 @@ enum class FnKind {
   // Aridade 1 (fábricas arcsinh/arccosh); numérico via std::asinh/std::acosh.
   ArcSinh,
   ArcCosh,
+  // [ARCTANH] APPEND-ONLY (D-19): ArcTanh(x) = (1/2)*ln((1+x)/(1-x)),
+  // derivada 1/(1-u^2) (DerivShape::ReciprocalOneMinusSq); domínio real |x| < 1.
+  ArcTanh,
 };
 
 // Espécie de um nó Logic::Relation (comparações) e Logic::LogicalOp (And/Or/Not).
@@ -1467,6 +1470,11 @@ SYMMATH_API Expression arcsinh(const Expression& x);
  * @param x Argumento da função.
  */
 SYMMATH_API Expression arccosh(const Expression& x);
+/**
+ * @details Constrói o nó Fn arctanh sem avaliar.
+ * @param x Argumento da função.
+ */
+SYMMATH_API Expression arctanh(const Expression& x);
 /**
  * @details Constrói o nó Fn arccos sem avaliar.
  * @param x Argumento da função.

@@ -391,6 +391,7 @@ bool closed_form_node(const Expression& node) {
         case FnKind::ArcSin: case FnKind::ArcCos:
           return arg->is_negative() ? canon_rat_neg(*arg) <= Rational{1} : *arg <= Rational{1};
         case FnKind::ArcCosh: return *arg >= Rational{1};        // arccosh(q<1) é complexo
+        case FnKind::ArcTanh: return *arg > Rational{-1} && *arg < Rational{1};  // |q| ≥ 1: complexo/divergente
         case FnKind::Gamma: case FnKind::PolyGamma:
           return !(arg->is_integer() && (arg->is_negative() || arg->is_zero()));  // polos em Z≤0
         case FnKind::Zeta: return *arg != Rational{1};            // polo em 1

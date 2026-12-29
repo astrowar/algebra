@@ -328,6 +328,14 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
     return std::isfinite(result) ? FnDigitization{FnDigitization::Status::Value, result}
                                  : FnDigitization{FnDigitization::Status::DomainError};
   }
+  /* [ARCTANH] inversa hiperbólica via std::atanh (libm); domínio real |x| < 1 —
+   * fora dele DomainError, nunca NaN publicado (singularidades em ±1). */
+  if (kind == FnKind::ArcTanh) {
+    if (std::fabs(arg) >= 1.0 || !std::isfinite(arg)) return FnDigitization{FnDigitization::Status::DomainError};
+    const double result = std::atanh(arg);
+    return std::isfinite(result) ? FnDigitization{FnDigitization::Status::Value, result}
+                                 : FnDigitization{FnDigitization::Status::DomainError};
+  }
   if (kind == FnKind::Erfi) {
     // Série de Taylor por recorrência com cota de cauda geométrica
     // (erfi_taylor, |x| <= 10); fora disso ausência honesta (Unsupported).

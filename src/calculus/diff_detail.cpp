@@ -414,6 +414,10 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
       return mul({inner, make_pow(add({number(1), square_of(u)}), rational(-1, 2))});
     case internal::DerivShape::ReciprocalSqrtSqMinusOne:
       return mul({inner, make_pow(add({square_of(u), number(-1)}), rational(-1, 2))});
+    /* [ARCTANH] forma própria: arctanh′(u) = u′·(1−u²)⁻¹ (expoente inteiro −1,
+     * sem raiz — mesma ortografia de 1/(1+u²) de ArcTan, com sinal trocado). */
+    case internal::DerivShape::ReciprocalOneMinusSq:
+      return mul({inner, reciprocal_of(add({number(1), make_mul({number(-1), square_of(u)})}))});
     case internal::DerivShape::ExpOverU:
       return mul({exp(u), reciprocal_of(u), inner});
     /* [LAMBERT] forma própria: W'(u) = W(u)/(u·(1+W(u)))·u' (derivação de W·e^W = u).
