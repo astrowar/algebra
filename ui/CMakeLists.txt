@@ -236,8 +236,13 @@ if(SMU_BUILD_ADAPTER)
     # MinGW GCC 16: -Os + -static + libstdc++ deixa o move-ctor de std::string
     # sem definição no link (medido: -O0/-O1/-O2/-O3 ok, só -Os falha).
     # O adapter é C++; -O2 (após o -Os do MinSizeRel) evita o defeito.
-    target_compile_options(symmath_adapter_lib PRIVATE -O2)
-    target_compile_options(smu_adapter PRIVATE -O2)
+    # Seções por função + gc-sections: o perfil de tamanho já faz isto na lib;
+    # sem isto o adaptador carrega corpos nunca referenciados.
+    target_compile_options(symmath_adapter_lib PRIVATE -O2
+      -ffunction-sections -fdata-sections)
+    target_compile_options(smu_adapter PRIVATE -O2
+      -ffunction-sections -fdata-sections)
+    target_link_options(smu_adapter PRIVATE "-Wl,--gc-sections")
   endif()
   # Perfil esp32: gera SÓ o .bin do firmware (repl util). Strip no próprio
   # arquivo (${CMAKE_STRIP} do toolchain), objcopy -O binary e remoção do
