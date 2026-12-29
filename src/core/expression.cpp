@@ -1267,3 +1267,4 @@ std::size_t count_nodes(const Expression& e) {
 // fora do namespace symmath, como exige a regra de instancia explicita para templates da std.
 template class std::vector<symmath::Expression>;
 template class std::vector<symmath::NodePtr>;
+template class std::vector<std::vector<symmath::Expression>>;

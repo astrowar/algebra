@@ -28,11 +28,28 @@
         "SYMMATH_BUILD_UI": "ON",
         "SYMMATH_OPTIMIZE_SIZE": "ON"
       }
+    },
+    {
+      "name": "esp32s3",
+      "displayName": "ESP32-S3 (cross, toolchain Expressif)",
+      "description": "Build cruzado com xtensa-esp32s3-elf-gcc 14.2.0 (Arduino15/packages/esp32): lib + UI, sem testes/exemplos. Gera só ui/smu_adapter.bin (ELF Xtensa via objcopy).",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-esp32s3",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/esp32s3.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "SYMMATH_BUILD_EXAMPLES": "OFF",
+        "SYMMATH_BUILD_TESTS": "OFF",
+        "SYMMATH_BUILD_UI": "ON",
+        "SYMMATH_OPTIMIZE_SIZE": "ON"
+      }
     }
   ],
   "buildPresets": [
     { "name": "normal", "configurePreset": "normal", "jobs": 10 },
-    { "name": "esp32", "configurePreset": "esp32", "jobs": 10 }
+    { "name": "esp32", "configurePreset": "esp32", "jobs": 10 },
+    { "name": "esp32s3", "configurePreset": "esp32s3", "jobs": 10 }
   ],
   "testPresets": [
     {

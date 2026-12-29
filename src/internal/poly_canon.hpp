@@ -641,7 +641,9 @@ canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
 // [ALLOC-R1] a forma do par-chave mudou de pair<string,int> para MonoEntry (pair<AtomId,uint32>):
 // mesma disciplina de instanciação explícita, nova forma.
 extern template class std::vector<symmath::MonoEntry>;
-extern template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
+// vector<pair<MonoKey, Rational>> SEM extern template: a declaração faz o
+// GCC suprimir a emissão do copy-ctor (link Xtensa falha); a instanciação
+// explícita vive em poly_canon.cpp e os TUs consumidores materializam.
 extern template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
 extern template class symmath::flat_ordered_map<symmath::AtomId, symmath::Expression, symmath::AtomKeyLess>;
 // [ALLOC-R5] mesma disciplina ROM-PAS-8 para a memo de derivação: os consumidores deste header

@@ -1595,3 +1595,6 @@ SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e);
 // nodes.cpp); os TUs consumidores param de materializar os corpos dos membros na propria unidade.
 extern template class std::vector<symmath::Expression>;
 extern template class std::vector<symmath::NodePtr>;
+// Aninhado: sem esta declaracao, o GCC suprime a instancia do copy-ctor de
+// vector<vector<Expression>> (eigen.cpp) e o link Xtensa falha.
+extern template class std::vector<std::vector<symmath::Expression>>;
