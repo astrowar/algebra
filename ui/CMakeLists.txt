@@ -272,18 +272,11 @@ if(SMU_BUILD_ADAPTER)
       target_compile_options(symmath_adapter_lib PRIVATE -mlongcalls)
       target_compile_options(smu_adapter PRIVATE -mlongcalls)
     endif()
-    # Alinhamento 16 (experimento do loop): só ld de PE/MinGW; o ld Xtensa
-    # não aceita --section-alignment/--file-alignment.
-    if(MINGW)
-      target_link_options(smu_adapter PRIVATE
-        "-Wl,--section-alignment=16" "-Wl,--file-alignment=16")
-    endif()
   endif()
-  # Perfil esp32 (cross ESP32-S3): ELF -> imagem ESP via esptool elf2image
-  # (cabeçalho 0xE9, segmentos flash/DRAM) + bootloader + partições +
-  # firmware.bin mesclado (0x0/0x8000/0x10000). objcopy -O binary NÃO é
-  # flashável: o boot ROM rejeita com 'invalid header'.
-  # Perfil esp32 (MinGW): só proxy de tamanho (x86-64, NÃO flashável).
+  # Cross ESP32-S3 (único caminho p/ firmware): ELF -> imagem ESP via
+  # esptool elf2image (cabeçalho 0xE9, segmentos flash/DRAM) + bootloader
+  # + partições + firmware.bin mesclado (0x0/0x8000/0x10000). MinGW NUNCA
+  # gera código ESP32 (objcopy -O binary do host causava 'invalid header').
   # (add_custom_command(TARGET ...) só pode estar neste diretório.)
   if(SYMMATH_OPTIMIZE_SIZE AND NOT MINGW)
     find_package(Python3 COMPONENTS Interpreter QUIET)
@@ -326,23 +319,6 @@ if(SMU_BUILD_ADAPTER)
     else()
       message(WARNING "esptool/partições ESP32-S3 não encontrados: só o ELF será gerado (sem .bin flashável).")
     endif()
-  elseif(SYMMATH_OPTIMIZE_SIZE AND CMAKE_STRIP)
-    # Proxy MinGW: x86-64, NÃO flashável. Nome distinto p/ não ser confundido
-    # com a imagem ESP32-S3 (smu_adapter.bin).
-    add_custom_command(TARGET smu_adapter POST_BUILD
-                       COMMAND ${CMAKE_STRIP} --strip-all "$<TARGET_FILE:smu_adapter>")
-    set(_smu_objcopy "${CMAKE_OBJCOPY}")
-    if(NOT _smu_objcopy)
-      find_program(_smu_objcopy NAMES objcopy)
-    endif()
-    if(_smu_objcopy)
-      add_custom_command(TARGET smu_adapter POST_BUILD
-                         COMMAND ${_smu_objcopy} -O binary "$<TARGET_FILE:smu_adapter>"
-                                 "$<TARGET_FILE_DIR:smu_adapter>/smu_adapter.proxy.bin"
-                         COMMENT "gerando smu_adapter.proxy.bin (proxy de tamanho MinGW, NAO flashavel)")
-    endif()
-    add_custom_command(TARGET smu_adapter POST_BUILD
-                       COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE:smu_adapter>")
   endif()
   if(NOT SYMMATH_OPTIMIZE_SIZE)
     add_test(NAME smoke_adapter COMMAND smu_adapter --selftest)

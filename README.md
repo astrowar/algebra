@@ -58,9 +58,9 @@ Duas configurações de build, sem diretórios ad-hoc (tudo ignorado pelo git, r
 | Diretório | Preset | Papel |
 |---|---|---|
 | `build/` | `normal` | Build normal de host: Release + lib -O2, exception-free, testes |
-| `build-esp32/` | `esp32` | Perfil de flash para ESP32 medido em host (MinSizeRel + `SYMMATH_OPTIMIZE_SIZE`): gera **só** `ui/smu_adapter.bin` (firmware do repl util) — sem testes, sem exemplos, sem `.exe`. O `normal` nunca gera stripped |
+| `build-esp32s3/` | `esp32s3` | Cross Xtensa (toolchain Expressif): MinSizeRel + `SYMMATH_OPTIMIZE_SIZE` — gera `ui/firmware.bin` flashável (bootloader + partições + app via esptool). MinGW **nunca** gera código ESP32 |
 
-A UI (`ui/`, camada de texto C99 + adaptador REPL) é uma configuração ligada à build da lib: o preset `normal` compila lib + UI juntas (`SYMMATH_BUILD_UI=ON`); o perfil `esp32` não inclui a UI.
+A UI (`ui/`, camada de texto C99 + adaptador REPL) é uma configuração ligada à build da lib: o preset `normal` compila lib + UI juntas (`SYMMATH_BUILD_UI=ON`); o preset `esp32s3` também inclui a UI (sem testes/exemplos).
 
 Instalar a biblioteca (padrão open-source): `cmake --install build --prefix <dir>` (instala `libsymmath.a` + headers de `include/`).
 
@@ -71,7 +71,7 @@ Build options (all off unless stated):
 | (exceptions) | always off: `-fno-exceptions -fno-rtti` in every profile; invalid input traps via `SYMMATH_TRAP` |
 | `SYMMATH_EMBEDDED_FLAGS` | `-ffunction-sections -fdata-sections` plus `--gc-sections` on every executable |
 | `SYMMATH_NO_IO` | removes `operator<<` overloads from the headers; output only through `format_into` |
-| `SYMMATH_EMBEDDED_PROFILE` | full flash profile, see below |
+| `SYMMATH_OPTIMIZE_SIZE` | full size profile (cross ESP32-S3 only): `-Os`/`-Oz`, gc-sections, LTO on non-MinGW |
 | `SYMMATH_TRACE` | diagnostic build collecting derivation steps through `trace_drain()` |
 | `SYMMATH_DEV_OPT` | compiles only library translation units with `-O2` to speed up test runs (ignored in the embedded profile) |
 | `SYMMATH_CCACHE` | use `ccache` as compiler launcher when found; degrades silently otherwise |
@@ -161,16 +161,16 @@ The parser accepts a closed catalog: 16 functions (`sin cos tan exp log gamma ab
 
 ## Embedded / device profile
 
-Target class: a microcontroller with roughly 1 MiB of program memory. Numbers are host proxies measured on PE/COFF with MinGW-w64 GCC 16.2, never an ESP32 firmware forecast; the metric is the stripped executable, because the COFF symbol table costs more than the code and does not reach flash.
+Target class: ESP32-S3 (Xtensa, ~1 MiB program memory). The flashable image is built only with the Expressif cross toolchain (`esp32s3` preset) — MinGW never generates ESP32 code; host measurements are only size proxies, never firmware forecasts.
 
-Canonical recipe (the flags below are what `SYMMATH_EMBEDDED_PROFILE` adds on top of `MinSizeRel`):
+Canonical recipe (the flags below are what `SYMMATH_OPTIMIZE_SIZE` adds on top of `MinSizeRel`):
 
 ```sh
-cmake --preset esp32                    # MinSizeRel + SYMMATH_EMBEDDED_PROFILE (build-esp32/)
-cmake --build --preset esp32
+cmake --preset esp32s3                  # MinSizeRel + SYMMATH_OPTIMIZE_SIZE (cross Xtensa)
+cmake --build --preset esp32s3          # gera ui/firmware.bin flashável
 ```
 
-The profile applies `-Os` then `-Oz`, `-fno-threadsafe-statics`, `-fno-ident`, no unwind tables, `-DSYMMATH_NO_LIBC_FLOAT`, `-fno-inline-functions-called-once`, and produces `<target>.stripped.exe` next to every executable. Link the whole `libsymmath.a`: `--gc-sections` already prunes to the exercised surface, so unused subsystems contribute zero bytes (measured per subsystem in the ledger).
+The profile applies `-Os` then `-Oz`, `-fno-threadsafe-statics`, `-fno-ident`, no unwind tables, `-fno-inline-functions-called-once`, LTO (cross only), and links with `-T esp32/esp32s3.ld`; `esptool elf2image` then produces `ui/firmware.bin`. Link the whole `libsymmath.a`: `--gc-sections` already prunes to the exercised surface, so unused subsystems contribute zero bytes.
 
 Measured stripped sizes at HEAD artifacts (bytes):
 
