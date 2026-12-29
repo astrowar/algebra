@@ -1928,4 +1928,9 @@ precisao:solicitada=16;efetiva=14
 arredondamento:ieee754-round-nearest
 erro_acotado:max=5.8e-16
 numv(ei(1))[aproximado] ~1.895118
-numv(log(-1))ausente: o motor nao produziu resultado matematico
+numv(log(-1))[aproximado] <machine-approximation> ~0.000000+~3.141593I
+condicoes:
+metodo:fn_complexa_ramo_principal
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=9.2e-16

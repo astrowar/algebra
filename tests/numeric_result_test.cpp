@@ -262,6 +262,11 @@ void scenario_n_sum_semi_infinito() {
   NSumOptions opt_alt; opt_alt.method = SumMethod::AlternatingSigns;
   check(n_sum(alt, k, number(1), oo, number(1), opt_alt).method_used == SumMethod::AlternatingSigns,
         "[NSUM] método AlternatingSigns explícito respeitado");
+  // AlternatingSigns explícito numa série NÃO alternante (geométrica positiva) é
+  // recusa — antes caía no ratio_publication rotulado Wynn/Direct (switch sem braço).
+  const Expression geo_pos = make_pow(rational(1, 2), k);
+  check(!n_sum(geo_pos, k, number(0), oo, number(1), opt_alt).converged(),
+        "[NSUM] AlternatingSigns explícito em série positiva não publica (switch explícito)");
   // Geométrica linear-recorrente: gap nulo degenera o ε de Wynn — publicação Direct cotada.
   const Expression geo = make_pow(rational(1, 2), k);
   const NSumResult geo_wynn = [&] {

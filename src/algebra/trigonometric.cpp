@@ -111,17 +111,17 @@ std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
       return make_add({make_mul({fa, make_fn(FnKind::Cosh, {b})}),
                        make_mul({make_fn(FnKind::Sinh, {a}), make_fn(FnKind::Sinh, {b})})});
 
-    case FnKind::None:
-
     case FnKind::Tan:
+    case FnKind::Tanh:
+      return quotient_formula(kind, fa, fb);
+
+    case FnKind::None:
 
     case FnKind::ArcSin:
 
     case FnKind::ArcCos:
 
     case FnKind::ArcTan:
-
-    case FnKind::Tanh:
 
     case FnKind::Exp:
 
@@ -170,8 +170,9 @@ std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
 
     case FnKind::ZetaDeriv:
 
-    
-    default: return quotient_formula(kind, fa, fb);   // Tan e Tanh
+    default:
+      return std::nullopt;   // fora da família trig6: sem fórmula (o gate do chamador
+                             // já restringe, mas default nunca deve inventar Tan/Tanh)
   }
 }
 

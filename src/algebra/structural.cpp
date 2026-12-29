@@ -808,6 +808,15 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
       if (floored > *rat) floored = canon_rat_add(floored, Rational{Integer{-1}});
       return canon_rat_expr(floored);
     }
+    case FnKind::Ceiling: {
+      // Espelho do Floor: trunc(-3.5) = -3 já é teto; para positivos com fração,
+      // o teto sobe um (trunc(3.5)=3 -> 4). Sem este caso, n_evaluate(ceiling(r))
+      // caía no caminho aproximado em vez do valor exato.
+      const Integer quotient = rat->numerator() / rat->denominator();   // truncado
+      Rational ceiled{quotient};
+      if (ceiled < *rat) ceiled = canon_rat_add(ceiled, Rational{Integer{1}});
+      return canon_rat_expr(ceiled);
+    }
 
     case FnKind::None:
 

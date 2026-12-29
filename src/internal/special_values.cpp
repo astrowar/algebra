@@ -598,14 +598,37 @@ std::optional<Expression> log_principal_constant_value(const Expression& arg) {
     return i_pi;
   if (is_constant_named(arg, "I"))
     return make_mul({constant("I"), make_mul({rational(1, 2), constant("pi")})});
+  // Forma Complex canônica (0 + q*I, q racional): o fold de Mul(I, q) chega aqui
+  // como Complex, não como Mul — sem esta perna log(-I/2) ficava intacto.
+  // Log(q*I) = log|q| ± I*pi/2 (sinal de q; ramo principal).
+  if (is_complex_number(arg) && ast_arg_count(arg) == 2) {
+    const auto re = ast_arg_at(arg, 0).try_rational();
+    const auto im = ast_arg_at(arg, 1).try_rational();
+    if (re && im && re->is_zero() && !im->is_zero()) {
+      const Expression angle =
+          make_mul({constant("I"), make_mul({rational(im->is_negative() ? -1 : 1, 2), constant("pi")})});
+      if (canon_rat_neg(*im) == Rational{1} || *im == Rational{1}) return angle;  // |q|==1: log 1 = 0
+      const Expression log_abs =
+          make_fn(FnKind::Log, {canon_rat_expr(im->is_negative() ? canon_rat_neg(*im) : *im)});
+      return make_add({log_abs, angle});
+    }
+  }
   if (arg.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(arg) == 2) {
     const Expression a0 = ast_arg_at(arg, 0), a1 = ast_arg_at(arg, 1);
-    if (is_constant_named(a0, "I") && a1.try_rational() && a1.rational_value().is_negative() &&
-        a1.rational_value().numerator() == Integer{-1})
-      return make_mul({constant("I"), make_mul({rational(-1, 2), constant("pi")})});
-    if (is_constant_named(a1, "I") && a0.try_rational() && a0.rational_value().is_negative() &&
-        a0.rational_value().numerator() == Integer{-1})
-      return make_mul({constant("I"), make_mul({rational(-1, 2), constant("pi")})});
+    // -I/k (k inteiro >= 1): Log(-I/k) = -log(k) - I*pi/2 (ramo principal).
+    // Só k==1 é só -I*pi/2; antes o termo -log(k) era descartado (log(-I/2) -> -I*pi/2).
+    const auto neg_i_over_k = [&](const Expression& other) -> std::optional<Expression> {
+      const auto q = other.try_rational();
+      if (!q || !q->is_negative() || q->numerator() != Integer{-1}) return std::nullopt;
+      const Expression angle = make_mul({constant("I"), make_mul({rational(-1, 2), constant("pi")})});
+      if (q->denominator() == Integer{1}) return angle;
+      const Expression log_k = make_fn(FnKind::Log, {canon_rat_expr(Rational(q->denominator()))});
+      return make_add({make_mul({number(-1), log_k}), angle});
+    };
+    if (is_constant_named(a0, "I"))
+      if (const auto v = neg_i_over_k(a1)) return v;
+    if (is_constant_named(a1, "I"))
+      if (const auto v = neg_i_over_k(a0)) return v;
   }
   return std::nullopt;
 }

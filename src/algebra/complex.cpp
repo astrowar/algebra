@@ -631,7 +631,7 @@ std::optional<Expression> reduce_node(const Expression& node, const Assumptions*
       break;
     case NodeFamily::Count: break;
   }
-  return std::nullopt;  return std::nullopt;
+  return std::nullopt;
 }
 
 /**
@@ -794,6 +794,11 @@ std::optional<Expression> complex_conjugate(const Expression& value) {
     return canonical_c(LitC{literal->re, canon_rat_neg(literal->im)});
   if (is_complex_number(value)) {
     if (ast_arg_count(value) != 2) return std::nullopt;
+    // Partes que são próprias Complex aninhadas (ex.: Complex(Complex(1,2),3) = 1+5i)
+    // NÃO são coeficientes reais: negar só a parte 1 produz Complex(Complex(1,2),-3) = 1-i,
+    // errado. lit_of acima já recusou essas formas (flat_real); aqui a recusa segue.
+    if (is_complex_number(ast_arg_at(value, 0)) || is_complex_number(ast_arg_at(value, 1)))
+      return std::nullopt;
     return complex_number(ast_arg_at(value, 0), negated_part(ast_arg_at(value, 1)));
   }
   if (value.type() == identity_of(AlgebraicNodeType::Add))
@@ -841,6 +846,10 @@ std::optional<Expression> complex_abs(const Expression& value) {
   }
   if (is_complex_number(value)) {
     if (ast_arg_count(value) != 2) return std::nullopt;
+    // Mesma guarda do conjugado: Complex aninhado (Complex(Complex(1,2),3) = 1+5i) tem
+    // |z| = sqrt(26), não sqrt((1+2i)^2 + 9). Recusa honesta em vez de sqrt de complexo.
+    if (is_complex_number(ast_arg_at(value, 0)) || is_complex_number(ast_arg_at(value, 1)))
+      return std::nullopt;
     return sqrt(make_add({make_pow(ast_arg_at(value, 0), number(2)),
                           make_pow(ast_arg_at(value, 1), number(2))}));
   }

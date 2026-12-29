@@ -111,10 +111,15 @@ class Isolator {
       bool duplicate = false;
       for (const Rational& prior : rational_roots)
         if (prior == entry.first) duplicate = true;
-      if (duplicate) continue;              // multiplicidade > 1: defla UMA vez (raiz distinta)
+      if (duplicate) continue;
       rational_roots.push_back(entry.first);
-      residual = densepoly::ruffini_deflate(residual, entry.first);
-      densepoly::trim_high(residual);
+      // Deflacionar entry.second vezes (a multiplicidade): deflacionar uma única vez
+      // deixava (x-1)^2 com resíduo (x-1), que virava uma "raiz irracional" espúria
+      // e invalidava a invariante "resíduo sem raiz racional" dos extremos de Sturm.
+      for (unsigned rep = 0; rep < entry.second; ++rep) {
+        residual = densepoly::ruffini_deflate(residual, entry.first);
+        densepoly::trim_high(residual);
+      }
     }
 
     // --- Fase 2: raízes IRRACIONAIS do cofator via Sturm+bisseção (extremos nunca-raiz por -------

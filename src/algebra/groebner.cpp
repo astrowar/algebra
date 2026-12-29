@@ -1495,7 +1495,11 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
     if (!parsed) {
       result.verdict = ctx.error == GroebnerStatus::ResourceLimit
                            ? GroebnerVerification::ResourceLimit
-                           : GroebnerVerification::InvalidInput;
+                           : ctx.error == GroebnerStatus::Overflow
+                               ? GroebnerVerification::Overflow
+                               : ctx.error == GroebnerStatus::Unsupported
+                                   ? GroebnerVerification::Unsupported
+                                   : GroebnerVerification::InvalidInput;
       result.reason = ctx.reason;
       return result;
     }
@@ -1573,7 +1577,11 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
   if (expected.status != GroebnerStatus::Ok) {
     result.verdict = expected.status == GroebnerStatus::ResourceLimit
                          ? GroebnerVerification::ResourceLimit
-                         : GroebnerVerification::InvalidInput;
+                         : expected.status == GroebnerStatus::Overflow
+                             ? GroebnerVerification::Overflow
+                             : expected.status == GroebnerStatus::Unsupported
+                                 ? GroebnerVerification::Unsupported
+                                 : GroebnerVerification::InvalidInput;
     result.reason = ctx.reason != FailureDetail::None ? ctx.reason : expected.reason_;
     return result;
   }
@@ -1777,14 +1785,19 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
         result.failure = FailureKind::InvalidArgument;
         break;
 
-      case GroebnerStatus::Ok:
-
       case GroebnerStatus::Unsupported:
-
-      case GroebnerStatus::Cancelled:
-
-      case GroebnerStatus::InternalError:
+        result.failure = FailureKind::NotSupported;
         break;
+      case GroebnerStatus::Cancelled:
+        result.failure = FailureKind::BudgetExhausted;
+        break;
+      case GroebnerStatus::InternalError:
+        // Sem FailureKind dedicado: NotSupported preserva a recusa (failure != None
+        // é o contrato — antes caía em break e ok() devolvia true com solutions vazias).
+        result.failure = FailureKind::NotSupported;
+        break;
+      case GroebnerStatus::Ok:
+        break;  // inalcançável: o guarda !groebner_result.ok() acima
       default:
         result.failure = FailureKind::NotSupported;
         break;

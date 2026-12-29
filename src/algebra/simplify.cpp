@@ -964,6 +964,18 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
       if (const auto hit = special_value_rule(result); hit && *hit != result && !hit->is_null())
         result = *hit;
   }
+  // Log de Complex racional puro imaginário (0 ± q·I): a candidata expande em
+  // log|q| ± I·pi/2 e o critério de custo a rejeita — normalização incondicional
+  // (ramo principal, log_principal_constant_value), mesmo padrão do Gamma acima.
+  if (result.type() == identity_of(FunctionalNodeType::Fn) && result.fn_kind() == FnKind::Log &&
+      ast_arg_count(result) == 1 && is_complex_number(ast_arg_at(result, 0)) &&
+      ast_arg_count(ast_arg_at(result, 0)) == 2) {
+    const auto re = ast_arg_at(ast_arg_at(result, 0), 0).try_rational();
+    const auto im = ast_arg_at(ast_arg_at(result, 0), 1).try_rational();
+    if (re && im && re->is_zero() && !im->is_zero())
+      if (const auto hit = special_value_rule(result); hit && *hit != result && !hit->is_null())
+        result = *hit;
+  }
   // Dobra gaussiana Q(i) como post-pass: exata e incondicional (mesma disciplina
   // de denest/gamma acima). O criterio de custo de best_candidate rejeita
   // empates -- Pow(I,-1) e Mul(-1,I) tem 3 nos cada, logo i^(-9007199254740993)

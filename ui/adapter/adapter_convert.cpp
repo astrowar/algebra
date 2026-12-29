@@ -133,7 +133,9 @@ bool copy_capped(const std::string& s, char* dst, size_t cap, bool* truncated) {
 
 /* Numero textual EXATO sem ponto flutuante no nucleo: digitos + '.' + expoente
  * viram RACIONAL pela propria biblioteca (motor decide; aqui so transporta).
- * Estouro de long e recusa honesta, nunca palpite. */
+ * Estouro de long long e recusa honesta, nunca palpite. [DEC-49-Q3] O teto e
+ * long long (64 bits) — NAO `long` (32 bits no MinGW/Windows): com `long`,
+ * 2147483648 e 0.866025403123 estouravam e viravam recusa espuria. */
 Expression number_from_text(const std::string& t, bool* ok) {
   *ok = true;
   g_num_fail = NF_NONE;
@@ -202,10 +204,10 @@ Expression number_from_text(const std::string& t, bool* ok) {
     scale_exp = sign * exp_val;
   }
   scale_exp -= frac_digits;
-  /* numerador = digits como long com guarda de estouro */
-  long num = 0;
+  /* numerador = digits como long long com guarda de estouro */
+  long long num = 0;
   for (size_t k = 0; k < digits.size(); k++) {
-    if (num > (LONG_MAX_C - (digits[k] - '0')) / 10) {
+    if (num > (LLONG_MAX - (digits[k] - '0')) / 10) {
       /* mantissa com '.' ou expoente = decimal; so digitos inteiros puros ficam NF_RANGE */
       g_num_fail = (seen_dot || has_exponent) ? NF_DECIMAL_RANGE : NF_RANGE;
       *ok = false;
@@ -215,7 +217,7 @@ Expression number_from_text(const std::string& t, bool* ok) {
   }
   if (scale_exp >= 0) {
     for (long k = 0; k < scale_exp; k++) {
-      if (num > LONG_MAX_C / 10) {
+      if (num > LLONG_MAX / 10) {
         g_num_fail = NF_DECIMAL_RANGE; /* expansao do expoente (scale_exp so positivo via expoente) */
         *ok = false;
         return Expression();
@@ -225,9 +227,9 @@ Expression number_from_text(const std::string& t, bool* ok) {
     return rational(num, 1);
   }
   {
-    long den = 1;
+    long long den = 1;
     for (long k = 0; k < -scale_exp; k++) {
-      if (den > LONG_MAX_C / 10) {
+      if (den > LLONG_MAX / 10) {
         g_num_fail = NF_DECIMAL_RANGE; /* denominador 10^-scale_exp: fracao decimal ou expoente negativo */
         *ok = false;
         return Expression();

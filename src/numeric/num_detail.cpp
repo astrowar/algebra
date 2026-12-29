@@ -337,13 +337,20 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
   if (kind == FnKind::Abs) {
     return FnDigitization{FnDigitization::Status::Value, std::fabs(arg)};
   }
-  const std::size_t index = static_cast<std::size_t>(kind);
-  if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
-    return FnDigitization{FnDigitization::Status::Unsupported};
+  // Sign/Ceiling vivem FORA da tabela stdlib (nullptr) e DEVEM vir antes da guarda
+  // de tabela: o caso Sign estava depois dela e era código morto (numv_eval(Sign(x))
+  // recusava sempre). Ceiling (append-only após ZetaDeriv, índice >= 28) idem.
   if (kind == FnKind::Sign) {
     return FnDigitization{FnDigitization::Status::Value,
                           arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0};
   }
+  if (kind == FnKind::Ceiling) {
+    if (!std::isfinite(arg)) return FnDigitization{FnDigitization::Status::DomainError};
+    return FnDigitization{FnDigitization::Status::Value, std::ceil(arg)};
+  }
+  const std::size_t index = static_cast<std::size_t>(kind);
+  if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
+    return FnDigitization{FnDigitization::Status::Unsupported};
   const double result = kStdlib[index](arg);
   if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
   return FnDigitization{FnDigitization::Status::Value, result};
@@ -1041,12 +1048,15 @@ double integer_ratio_double(const Integer& numerator, const Integer& denominator
   if (scale_exp > 971) return std::numeric_limits<double>::quiet_NaN();
   const Integer remainder = a % b;
   double accumulated = static_cast<double>(scaled_quotient.to_long_long());   // ≤53 bits
-  // fração do quociente escalonado: remainder/b em [0,1) — mesmo laço de 60 passos;
-  // o expoente é aplicado ao final sobre (quociente + fração).
+  // Fração remainder/b em [0,1) por expansão binária. O teto de passos precisa cobrir
+  // o deslocamento até o primeiro bit significativo: 1/2^500 só produz bits após 500
+  // dobramentos — 60 passos devolviam 0. Teto: deslocamento + 64 bits de precisão.
   Integer rest = remainder;
   const Integer two(2);
   double scale = 0.5;
-  for (int step = 0; step < 60 && !rest.is_zero(); ++step) {
+  const int max_steps =
+      static_cast<int>(a.bit_length()) + static_cast<int>(b.bit_length()) + 64;
+  for (int step = 0; step < max_steps && !rest.is_zero(); ++step) {
     rest = rest * two;
     if (!(rest < b)) {
       rest = rest - b;
@@ -1054,7 +1064,11 @@ double integer_ratio_double(const Integer& numerator, const Integer& denominator
     }
     scale *= 0.5;
   }
-  return negative ? -accumulated : accumulated;
+  // Recompõe o expoente descartado ao reduzir o quociente a 53 bits: sem o ldexp,
+  // 2^500/1 devolvia 2^52 e 2^60/3 só funcionava por coincidência de escala pequena.
+  // (Com scale_exp > 0 a fração <1 fica abaixo de um ulp do quociente escalado.)
+  const double recomposed = std::ldexp(accumulated, scale_exp);
+  return negative ? -recomposed : recomposed;
 }
 
 /**

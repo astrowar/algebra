@@ -78,6 +78,7 @@ OdeSupportStatus ode_support_status(const OdeSpec& spec, const SymbolicOdeResult
     return result.residual_verified ? OdeSupportStatus::Solved : OdeSupportStatus::Solvable;
   switch (result.failure) {
     case FailureKind::ResourceLimit:
+    case FailureKind::NotProven:
       return OdeSupportStatus::Recognized;   // proposta existe, prova não fechou (ausência ≠ palpite)
     case FailureKind::NotSupported:
       // Forma reconhecida pela classe pedida, capacidade ausente NESTA chamada — o caso exato da

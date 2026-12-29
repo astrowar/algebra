@@ -261,14 +261,35 @@ std::optional<Expression> expand_power_base(const Expression& base, const Expres
     std::vector<Expression> factors;
     canon_flatten(base, identity_of(AlgebraicNodeType::Mul), factors);
     if (factors.size() < 2) return std::nullopt;
-    for (const Expression& factor : factors) {
-      const bool safe = factor.type() == identity_of(AtomicNodeType::Symbol) ||
-                        (factor.try_rational() && factor.try_rational()->sign() > 0);
-      if (!safe) return std::nullopt;
+    // Expoente inteiro: (a·b)^n = a^n·b^n para qualquer base (sem hipótese).
+    const bool integer_exponent = assumptions.has_integer(exponent);
+    if (integer_exponent) {
+      std::vector<Expression> raised;
+      for (const Expression& factor : factors)
+        raised.push_back(expand(make_pow(factor, exponent), assumptions));
+      return std::optional<Expression>{expand(make_mul(raised), assumptions)};
     }
-    std::vector<Expression> raised;
-    for (const Expression& factor : factors) raised.push_back(expand(make_pow(factor, exponent), assumptions));
-    return std::optional<Expression>{expand(make_mul(raised), assumptions)};
+    // Expoente não provado inteiro: (a·b)^z = a^z·b^z só vale se todos os fatores forem
+    // provadamente POSITIVOS (ou um deles é descascado: (p·r)^z = p^z·r^z para p > 0 no
+    // ramo principal, ex. (2*y)^z = 2^z·y^z). Símbolo nu NÃO é prova de positividade:
+    // (x*y)^z -> x^z·y^z é errado em x=y=-1, z=1/2 (1 vs -1). Sobram os fatores não
+    // positivos como um único Pow — nunca se duplica a regra sobre eles.
+    std::vector<Expression> positive_factors;
+    std::vector<Expression> rest_factors;
+    for (const Expression& factor : factors) {
+      const bool positive = assumptions.has_positive(factor) ||
+                            (factor.try_rational() && factor.try_rational()->sign() > 0);
+      (positive ? positive_factors : rest_factors).push_back(factor);
+    }
+    if (positive_factors.empty() || rest_factors.empty()) return std::nullopt;
+    const Expression positive_product = positive_factors.size() == 1
+                                           ? positive_factors.front()
+                                           : make_mul(positive_factors);
+    const Expression rest_product = rest_factors.size() == 1 ? rest_factors.front() : make_mul(rest_factors);
+    return std::optional<Expression>{expand(
+        make_mul({expand(make_pow(positive_product, exponent), assumptions),
+                  expand(make_pow(rest_product, exponent), assumptions)}),
+        assumptions)};
   }
   if (base.type() == identity_of(NumericNodeType::Rational) && base.rational_value().sign() > 0 &&
       exponent.type() == identity_of(AlgebraicNodeType::Add)) {

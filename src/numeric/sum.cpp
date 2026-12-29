@@ -509,6 +509,14 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
                                                      : NumericStatus::NotConverged);
     return ratio_publication(*terms, partials, wynn, *q, options.verify_convergence);
   }
+  if (options.method == SumMethod::AlternatingSigns) {
+    // Método EXPLÍCITO exige janela alternante-decrescente: sem ela, publicar via
+    // ratio/Wynn rotularia a rota errada (antes caía no ratio_publication abaixo).
+    if (!alternating)
+      return uncalled_sum(shows_growth(*terms) ? NumericStatus::Diverged
+                                               : NumericStatus::NotConverged);
+    return alternating_publication(*terms, partials, wynn, options.verify_convergence);
+  }
   if (!alternating && !q) {
     // [C-G04] Auto: EM como última rota medível (1/k² não tem razão cotada
     // nem alternância). Recusa do EM volta para a ausência/Diverged original.

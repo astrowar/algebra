@@ -83,8 +83,11 @@ void scenario_arit_expand() {
         "[C-F07] expand((x+y)^-2) = 1/(x^2+2xy+y^2) (recíproca da expansão)");
   check(equiv(expand(parse("(2*y)^(z)")), parse("2^(z)*y^(z)")),
         "[C-F07] expand((2y)^z) = 2^z*y^z");
-  check(equiv(expand(parse("(x*y)^(z)")), parse("x^(z)*y^(z)")),
-        "[C-F07] expand((x*y)^z) = x^z*y^z");
+  // (x*y)^z NÃO desdobra sem positividade: em x=y=-1, z=1/2 vale 1, não -1.
+  // Mathematica Expand[(x*y)^z] devolve intacto; só fatores positivos descas­cam
+  // ((2*y)^z acima) ou expoente inteiro (cenario expand_power_base).
+  check(equiv(expand(parse("(x*y)^(z)")), parse("(x*y)^(z)")),
+        "[C-F07] expand((x*y)^z) intacto sem prova de positividade");
   check(equiv(expand(parse("2^(a+b)")), parse("2^(a)*2^(b)")),
         "[C-F07] expand(2^(a+b)) = 2^a*2^b");
   // [C-F08] Potência de meia-inteiro sobre Add: (x+y)^(n+1/2) = (x+y)^n·√(x+y)
@@ -366,6 +369,10 @@ void scenario_subs() {
   check(equiv(simplify(ceiling(rational(7, 2))), number(4)), "[C-F14] ceiling(7/2) == 4");
   check(equiv(simplify(ceiling(rational(-7, 2))), number(-3)), "[C-F14] ceiling(-7/2) == -3");
   check(equiv(simplify(ceiling(number(3))), number(3)), "[C-F14] ceiling(3) == 3");
+  // n_evaluate: Ceiling de literal racional dobra exato (par de Floor em fold_fn_exact;
+  // antes caía no caminho aproximado via digitize_fn).
+  check(equiv(n_evaluate(ceiling(rational(7, 2))), number(4)), "[C-F14] n_evaluate(ceiling(7/2)) == 4 exato");
+  check(equiv(n_evaluate(ceiling(rational(-7, 2))), number(-3)), "[C-F14] n_evaluate(ceiling(-7/2)) == -3 exato");
   // [C-F14] exp/log em Q(i)·π (Euler só quando sin e cos fecham nas tabelas).
   check(equiv(simplify(exp(make_mul({constant("I"), constant("pi")}))), number(-1)),
         "[C-F14] exp(I·π) == -1");

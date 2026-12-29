@@ -4,7 +4,7 @@ condicoes:
 metodo:produto_complexo
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
-erro_acotado:max=0.0e+00
+erro_acotado:max=2.2e-16
 numv(-1)[aproximado] <machine-approximation> ~-1.000000
 condicoes:
 metodo:folha_exata

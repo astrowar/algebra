@@ -98,7 +98,16 @@ std::optional<Expression> power_candidate(const Expression& base) {
     if (const auto exp_zero = ast_arg_at(base, 1).try_rational();
         exp_zero && exp_zero->is_zero()) {
       const auto base_rat = ast_arg_at(base, 0).try_rational();
-      if (!base_rat || !base_rat->is_zero()) return number(1);
+      // Complex(0,0)^0 também é 0^0: try_rational() não enxerga o Complex, logo a
+      // guarda só racional publicava 1 — mesmo DEC-13 do 0 racional (complex_expand).
+      bool zero_complex = false;
+      if (is_complex_number(ast_arg_at(base, 0)) && ast_arg_count(ast_arg_at(base, 0)) == 2) {
+        const auto re = ast_arg_at(ast_arg_at(base, 0), 0).try_rational();
+        const auto im = ast_arg_at(ast_arg_at(base, 0), 1).try_rational();
+        zero_complex = re && im && re->is_zero() && im->is_zero();
+      }
+      if (!base_rat && !zero_complex) return number(1);
+      if (base_rat && !base_rat->is_zero()) return number(1);
     }
     const auto base_rat = ast_arg_at(base, 0).try_rational();
     // [SHC-108/111 / BUG-22] 0^a = 0 para a RACIONAL > 0 (incondicional, qualquer ramo) e

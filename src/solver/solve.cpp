@@ -1157,9 +1157,13 @@ std::optional<SolutionSet> parametric_cubic_set(const Expression& difference,
   // valor e deixa as tres raizes na mesma forma legivel.
   const Expression half_neg = rational(-1, 2);
   const auto omega_term = [&](const Expression& z, bool positive_imag) {
+    // omega = -1/2 ± i*sqrt(3)/2 (raiz cúbica primitiva da unidade): o coeficiente
+    // imaginário é sqrt(3)/2, NÃO sqrt(3) — com sqrt(3) o módulo seria sqrt(13)/2 e
+    // omega^3 != 1, e as raízes publicadas não satisfariam o cúbico.
     return calc_detail::fold_exact(make_add(
         {make_mul({half_neg, z}),
-         positive_imag ? make_mul({sqrt3, z, imag}) : make_mul({number(-1), sqrt3, z, imag})}));
+         positive_imag ? make_mul({sqrt3, rational(1, 2), z, imag})
+                       : make_mul({number(-1), sqrt3, rational(1, 2), z, imag})}));
   };
   std::vector<Expression> roots;
   for (const Expression& t : {root_t(u, v), root_t(omega_term(u, true), omega_term(v, false)),
@@ -1586,9 +1590,12 @@ std::optional<SolutionSet> exp_complex_family([[maybe_unused]] const Expression&
         {canon_rat_expr(canon_rat_neg(form->q)), period * param / a}));
     const Expression cube_root = make_pow(base, rational(1, 3));
     const Expression sqrt3 = make_pow(number(3), rational(1, 2));
-    const Expression omega = complex_number(rational(-1, 2), sqrt3);
+    // omega = -1/2 ± i*sqrt(3)/2 (complex_number toma o COEFICIENTE de i): sqrt(3) puro
+    // daria módulo sqrt(13)/2 e omega^3 != 1. Mesmo erro que parametric_cubic_set corrigiu.
+    const Expression omega = complex_number(rational(-1, 2),
+                                            calc_detail::fold_exact(make_mul({rational(1, 2), sqrt3})));
     const Expression omega_sq = complex_number(rational(-1, 2),
-                                               calc_detail::fold_exact(make_mul({number(-1), sqrt3})));
+                                               calc_detail::fold_exact(make_mul({rational(-1, 2), sqrt3})));
     SolutionSet family;
     family.solutions = wrap(var, {calc_detail::fold_exact(cube_root - shift),
                                   calc_detail::fold_exact(omega * cube_root - shift),

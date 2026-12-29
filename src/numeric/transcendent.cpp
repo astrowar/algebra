@@ -23,6 +23,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
+#include <limits>
 
 namespace symmath {
 
@@ -455,6 +457,11 @@ NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, c
     const double magnitude = std::fabs(value);
     const double ulp = std::nextafter(magnitude, HUGE_VAL) - magnitude;
     error = std::max(error, ulp);
+  } else if (value == 0.0 && error == 0.0) {
+    // Zero com cota zero publicava eff=working (exp(-1000) -> 0, erro 0, eff=15:
+    // subfluxo para 0 não é exatidão). Piso de um subnormal mínimo: a cota segue
+    // verdadeira (|verdade - 0| < subnormal para qualquer subfluxo) e eff cai a 0.
+    error = std::numeric_limits<double>::denorm_min();
   }
   NumvEvaluated out;
   out.available = true;
@@ -497,12 +504,17 @@ NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
   out.requested_digits = ctx.digits;
   const long long working = static_cast<long long>(machine_working_digits());
   const double magnitude = std::hypot(track.approx_re, track.approx_im);
+  if (track.complex_error == 0.0 && magnitude != 0.0) {
+    // Cota zero herdada de folhas exatas (ex.: (1+I)^100 por 100 multiplicações em
+    // double): arredondamento de máquina não é zero — piso de 1 ulp de |z|.
+    out.absolute_error_bound = std::nextafter(magnitude, HUGE_VAL) - magnitude;
+  }
   long long correct = working;
-  if (track.complex_error > 0.0 && magnitude != 0.0) {
+  if (out.absolute_error_bound > 0.0 && magnitude != 0.0) {
     const long long floored =
-        static_cast<long long>(std::floor(std::log10(magnitude / track.complex_error)));
+        static_cast<long long>(std::floor(std::log10(magnitude / out.absolute_error_bound)));
     correct = std::max(0LL, std::min(floored, working));
-  } else if (track.complex_error > 0.0) {
+  } else if (out.absolute_error_bound > 0.0) {
     correct = 0;
   }
   out.effective_digits = std::min(correct, std::min(ctx.digits, working));
@@ -644,6 +656,10 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
   } else {
     out.approx_ok = false;
   }
+  // Overflow real (1e308 * 1e308 = inf) não pode publicar como valor com bound inf:
+  // recusa nomeada, mesma disciplina do ramo complexo (isfinite) e do n_evaluate.
+  if (out.approx_ok && !std::isfinite(out.approx_value))
+    return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
   return numv_step_ok(out);
 }
 
@@ -927,10 +943,15 @@ NumvStep numv_fold_children(char op, const std::vector<Expression>& children, Nu
  */
 NumvStep numv_power(const NumvTrack& base, long long exponent) {
   if (exponent == 0) {
-    /* identidade t^0 = 1 (EXATA mesmo sobre base aproximada: multiplicar por 1 não introduz erro) */
+    /* identidade t^0 = 1 (EXATA mesmo sobre base aproximada: multiplicar por 1 não introduz erro).
+     * A trilha approx precisa nascer preenchida: numv_evaluate_complex lia approx_value=0.0
+     * de um track só-exato e fabricava Complex(pow(2,0), 1) = 0+i (bug medido). */
     NumvTrack identity;
     identity.exact_ok = true;
     identity.exact_value = Rational{1};
+    identity.approx_ok = true;
+    identity.approx_value = 1.0;
+    identity.approx_error = 0.0;
     identity.method = "identidade_potencia_zero";
     return numv_step_ok(identity);
   }
@@ -1066,6 +1087,8 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
     case FnKind::Gamma: return fn_error_bound_gamma(lo, hi);
     case FnKind::Floor:
       return FnErrorBound{false, std::floor(lo) != std::floor(hi), false, 0.0};
+    case FnKind::Ceiling:
+      return FnErrorBound{false, std::ceil(lo) != std::ceil(hi), false, 0.0};
     case FnKind::Sign:
       return FnErrorBound{false, lo <= 0.0 && hi >= 0.0, false, 0.0};
     case FnKind::LambertW: case FnKind::LambertWm1:
@@ -1120,6 +1143,41 @@ NumvStep numv_evaluate_pow(const Expression& node, NumvContext& ctx) {
         return real_positive ? numv_fractional_power(base_step.track, *expo)
                              : numv_principal_complex_power(base_step.track, *expo);
       }
+      // Expoente NÃO racional (ex.: e^I, 2^pi, z^(1+i)): antes caía em
+      // NonIntegerExponent. Ramo principal z^w = exp(w·Log z) — mesmo princípio
+      // de numv_principal_complex_power, agora com w complexo/real não-racional.
+      {
+        const NumvStep exponent_step = numv_evaluate_node(ast_arg_at(node, 1), ctx);
+        if (!exponent_step.ok) return exponent_step;   // símbolo livre etc.: recusa do nó
+        const bool exponent_complex = exponent_step.track.complex_ok;
+        const bool exponent_real_noninteger = !exponent_complex && exponent_step.track.approx_ok &&
+            !(exponent_step.track.exact_ok && exponent_step.track.exact_value.is_integer());
+        if (exponent_complex || exponent_real_noninteger) {
+          const NumvStep base_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
+          if (!base_step.ok) return base_step;
+          const double base_re = base_step.track.complex_ok ? base_step.track.approx_re : base_step.track.approx_value;
+          const double base_im = base_step.track.complex_ok ? base_step.track.approx_im : 0.0;
+          const double base_err = base_step.track.complex_ok ? base_step.track.complex_error : base_step.track.approx_error;
+          const double radius = std::hypot(base_re, base_im);
+          if (!(radius - base_err > 0.0) || !std::isfinite(radius))
+            return numv_step_fail(NumvRefusal::UnsupportedForm);   // disco toca 0: Log indeterminado
+          const double exp_re = exponent_complex ? exponent_step.track.approx_re : exponent_step.track.approx_value;
+          const double exp_im = exponent_complex ? exponent_step.track.approx_im : 0.0;
+          const double exp_err = exponent_complex ? exponent_step.track.complex_error : exponent_step.track.approx_error;
+          const std::complex<double> log_base{std::log(radius), std::atan2(base_im, base_re)};
+          const std::complex<double> powered_arg{exp_re * log_base.real() - exp_im * log_base.imag(),
+                                                 exp_re * log_base.imag() + exp_im * log_base.real()};
+          const std::complex<double> value = std::exp(powered_arg);
+          if (!std::isfinite(value.real()) || !std::isfinite(value.imag()))
+            return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+          const double w_mag = std::hypot(exp_re, exp_im);
+          const double error = std::abs(value) * (w_mag * base_err / radius +
+                                                  std::abs(log_base) * exp_err + machine_eps()) +
+                               machine_eps();
+          return numv_step_ok(numv_complex_track(value.real(), value.imag(), 0.0, error,
+                                                 "potencia_expoente_complexo_principal"));
+        }
+      }
       const NumvStep exponent_step = numv_integer_exponent(ast_arg_at(node, 1));
       if (!exponent_step.ok) return exponent_step;
       const NumvStep base_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
@@ -1139,6 +1197,8 @@ NumvStep numv_evaluate_complex(const Expression& node, NumvContext& ctx) {
       if (!im_step.ok) return im_step;
       if (re_step.track.complex_ok || im_step.track.complex_ok)
         return numv_step_fail(NumvRefusal::UnsupportedForm);   // Complex de Complex: fora
+      if (!re_step.track.approx_ok || !im_step.track.approx_ok)
+        return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);  // sem trilha double: não inventar
       if (im_step.track.exact_ok && im_step.track.exact_value.is_zero())
         return re_step;   // imaginação exata zero: colapsa para a trilha real
       return numv_step_ok(numv_complex_track(re_step.track.approx_value,
@@ -1451,6 +1511,80 @@ double numv_fn_accumulation_floor(FnKind kind, const NumvTrack& arg_track, doubl
   }
 }
 
+/* Transcendentes complexas no RAMO PRINCIPAL (std::complex: log/asin/acos/atan com
+ * cortes nos eixos negativos, sin/cos/sinh/cosh/tan/tanh analíticos).
+ * Antes, todo Fn com argumento complexo que não Exp caía em UnsupportedForm —
+ * numv(cos(I)), numv(log(-1)), numv(arcsin(2)) recusavam o que N[] avalia.
+ * Cota conservadora |f(z+d)-f(z)| <= (2+|f|)*d + eps*(1+|f|): superestima longe
+ * de singularidades (eff menor, honesta) e as guardas recusam discos que tocam
+ * polo/ponto de ramificação (log: 0; tan: cos z = 0; asin/acos: z = ±1;
+ * atan: z = ±i), onde a derivada é ilimitada. erf por série de Taylor só até
+ * |z| <= 3.5 com convergência verificada; fora disso, ausência nomeada. */
+NumvStep numv_fn_complex_1arg(FnKind kind, double re, double im, double err) {
+  using C = std::complex<double>;
+  const C z{re, im};
+  const double radius = std::hypot(re, im);
+  if (kind == FnKind::Log && !(radius - err > 0.0))
+    return numv_step_fail(NumvRefusal::UnsupportedForm);   // disco toca 0
+  if (kind == FnKind::Tan && std::abs(std::cos(z)) <= err)
+    return numv_step_fail(NumvRefusal::UnsupportedForm);   // polo de tan no disco
+  if ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) && std::abs(z * z - 1.0) <= err)
+    return numv_step_fail(NumvRefusal::UnsupportedForm);   // ponto de ramificação ±1
+  if (kind == FnKind::ArcTan && std::abs(z * z + 1.0) <= err)
+    return numv_step_fail(NumvRefusal::UnsupportedForm);   // polo ±i
+  C value{};
+  if (kind == FnKind::Erf) {
+    if (radius > 3.5) return numv_step_fail(NumvRefusal::UnsupportedForm);
+    C term = z;  // n=0: z^(2*0+1) / 0! = z
+    C sum{z};
+    bool converged = false;
+    for (int n = 1; n <= 200; ++n) {
+      term *= z * z / static_cast<double>(n);
+      const C add = term * (((n % 2 == 0) ? 1.0 : -1.0) / static_cast<double>(2 * n + 1));
+      sum += add;
+      if (std::abs(add) < machine_eps() * std::max(1.0, std::abs(sum))) { converged = true; break; }
+    }
+    if (!converged) return numv_step_fail(NumvRefusal::UnsupportedForm);
+    value = sum * (2.0 / std::sqrt(M_PI));
+  } else if (im == 0.0 && kind == FnKind::ArcCosh && re < 1.0) {
+    // std::acosh também inverte o sinal sobre o corte real: acosh(1/2) = +i·pi/3
+    // (std: -i·acos), acosh(-2) = acosh(2) + i·pi (std: -i·pi) — medido vs N[].
+    value = re >= -1.0 ? C{0.0, std::acos(re)} : C{std::acosh(-re), M_PI};
+  } else if (im == 0.0 && (kind == FnKind::ArcSin || kind == FnKind::ArcCos) &&
+             std::fabs(re) > 1.0) {
+    // Sobre o corte real |x|>1, std::asin/std::acos escolhem o sinal de i oposto
+    // ao ramo principal do Mathematica: asin(2) = pi/2 - i*acosh(2) (std: +i),
+    // acos(2) = +i*acosh(2) (std: -i) — medido contra N[]. Fora do eixo real
+    // a fórmula std concorda; só a perna real precisa de correção explícita.
+    const double a = std::acosh(std::fabs(re));
+    if (kind == FnKind::ArcSin)
+      value = re > 1.0 ? C{M_PI / 2.0, -a} : C{-M_PI / 2.0, a};
+    else
+      value = re > 1.0 ? C{0.0, a} : C{M_PI, -a};
+  } else {
+    switch (kind) {
+      case FnKind::Sin: value = std::sin(z); break;
+      case FnKind::Cos: value = std::cos(z); break;
+      case FnKind::Tan: value = std::tan(z); break;
+      case FnKind::Sinh: value = std::sinh(z); break;
+      case FnKind::Cosh: value = std::cosh(z); break;
+      case FnKind::Tanh: value = std::tanh(z); break;
+      case FnKind::Log: value = std::log(z); break;
+      case FnKind::ArcSin: value = std::asin(z); break;
+      case FnKind::ArcCos: value = std::acos(z); break;
+      case FnKind::ArcTan: value = std::atan(z); break;
+      case FnKind::ArcCosh: value = std::acosh(z); break;
+      default: return numv_step_fail(NumvRefusal::UnsupportedForm);
+    }
+  }
+  if (!std::isfinite(value.real()) || !std::isfinite(value.imag()))
+    return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+  double error = err * (2.0 + std::abs(value)) + machine_eps() * (1.0 + std::abs(value));
+  if (kind == FnKind::Erf) error = std::max(error, 64.0 * machine_eps() * (1.0 + std::abs(value)));
+  return numv_step_ok(numv_complex_track(value.real(), value.imag(), 0.0, error,
+                                         "fn_complexa_ramo_principal"));
+}
+
 NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind kind) {
       const NumvStep arg_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
       if (!arg_step.ok) return arg_step;
@@ -1460,8 +1594,43 @@ NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind 
        * recusa nomeada (fora desta fatia — ausência honesta, não chute). */
       if (kind == FnKind::Exp && arg_track.complex_ok)
         return numv_fn_exp_complex(arg_track);
-      if (arg_track.complex_ok || !arg_track.approx_ok)
+      if (kind == FnKind::Conj) {
+        if (arg_track.complex_ok)
+          return numv_step_ok(numv_complex_track(arg_track.approx_re, -arg_track.approx_im,
+                                                 0.0, arg_track.complex_error, "conjugado"));
+        return arg_step;   // real: conjugado é o próprio valor
+      }
+      if (kind == FnKind::Abs && arg_track.complex_ok) {
+        NumvTrack out;
+        out.exact_ok = false;
+        out.approx_ok = true;
+        out.approx_value = std::hypot(arg_track.approx_re, arg_track.approx_im);
+        out.approx_error = arg_track.complex_error + machine_eps() * out.approx_value;
+        out.method = "abs_complexo";
+        return numv_step_ok(out);
+      }
+      if (arg_track.complex_ok) {
+        // Ramo principal para sin/cos/tan/sinh/cosh/tanh/log/arcsin/arccos/arctan/
+        // arccosh/erf — antes só Exp era tratado; o restante é ausência honesta.
+        switch (kind) {
+          case FnKind::Sin: case FnKind::Cos: case FnKind::Tan: case FnKind::Sinh:
+          case FnKind::Cosh: case FnKind::Tanh: case FnKind::Log: case FnKind::ArcSin:
+          case FnKind::ArcCos: case FnKind::ArcTan: case FnKind::ArcCosh: case FnKind::Erf:
+            return numv_fn_complex_1arg(kind, arg_track.approx_re, arg_track.approx_im,
+                                         arg_track.complex_error);
+          default: break;
+        }
         return numv_step_fail(NumvRefusal::UnsupportedForm);
+      }
+      if (!arg_track.approx_ok)
+        return numv_step_fail(NumvRefusal::UnsupportedForm);
+      // Reais fora do domínio REAL têm valor principal complexo: log(x<0), arcsin/
+      // arccos(|x|>1), arccosh(x<1) — N[] devolve; a rota real digitize_fn recusa.
+      if ((kind == FnKind::Log && arg_track.approx_value < 0.0) ||
+          ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) &&
+           std::fabs(arg_track.approx_value) > 1.0) ||
+          (kind == FnKind::ArcCosh && arg_track.approx_value < 1.0))
+        return numv_fn_complex_1arg(kind, arg_track.approx_value, 0.0, arg_track.approx_error);
       const num_detail::FnDigitization digitized =
           num_detail::digitize_fn(kind, arg_track.approx_value);
       switch (digitized.status) {

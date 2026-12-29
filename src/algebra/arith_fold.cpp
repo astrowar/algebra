@@ -874,7 +874,9 @@ std::optional<Expression> sqrt_of_square_fold(const Expression& rebuilt) {
   const Expression e = ast_arg_at(inner, 0);
   if (e.is_null() || contains_zero_zero(e) || is_even_root_top(e)) return std::nullopt;
   if (const auto gauss = gauss_of_depth(e, 0)) {
-    if (gauss->re.is_negative())
+    // Principal branch: sqrt(z^2) = z sse Re(z) > 0, ou Re(z) == 0 && Im(z) >= 0.
+    // Re == 0 && Im < 0 (ex.: -i) também vira -z: sqrt((-i)^2) = sqrt(-1) = +i.
+    if (gauss->re.is_negative() || (gauss->re.is_zero() && gauss->im.is_negative()))
       return make_gaussian(canon_rat_neg(gauss->re), canon_rat_neg(gauss->im));
     return make_gaussian(gauss->re, gauss->im);
   }
@@ -974,7 +976,10 @@ Expression fold_pow(const Expression& expr) {
   const auto power = exponent.try_rational();
   if (power && power->is_zero()) {
     // 0^0 fica intacto (política DEC-09 de poly_canon/rules): só bases não-nulas dobram.
+    // Inclui Complex(0,0)^0: gauss_of_depth enxerga o Complex, try_rational não.
     if (const auto lb = base.try_rational(); lb && lb->is_zero()) return make_pow(base, exponent);
+    if (const auto g = gauss_of_depth(base, 0); g && g->re.is_zero() && g->im.is_zero())
+      return make_pow(base, exponent);
     return number(1);
   }
   if (power && power->is_one()) return base;

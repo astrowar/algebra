@@ -107,11 +107,12 @@ std::vector<Integer> normalize_integer_poly(std::vector<Integer> poly) {
 std::optional<Expression> AlgebraicNumber::to_expression() const {
   if (polynomial_.size() < 2) return std::nullopt;
   const long long exponent = static_cast<long long>(polynomial_.size()) - 1;
-  // x^n − q com líder +1 e termo constante −q ⇒ q = −constant/líder… aqui líder==1 sempre
-  // (normalize mantém líder positivo; para x^n−q o líder é o coeficiente de x^n == 1).
-  const Rational radicand = canon_rat_neg(Rational(polynomial_[0]));
-  return make_pow(rational(radicand.numerator(), radicand.denominator()),
-                  rational(1, exponent));
+  // x^n − q escalado por d: polinômio [-p, 0, …, d] ⇒ q = p/d = -constante/líder.
+  // O líder NÃO é sempre 1 (ex.: (1/4)^(1/2) ⇒ [-1, 0, 4]): ignorá-lo devolvia sqrt(1)=1.
+  const auto radicand_div = canon_rat_div(Rational(polynomial_[0]), Rational(polynomial_.back()));
+  if (!radicand_div) return std::nullopt;  // líder zero impossível num polinômio mínimo
+  const Rational radicand = canon_rat_neg(*radicand_div);
+  return make_pow(canon_rat_expr(radicand), rational(1, exponent));
 }
 
 bool AlgebraicNumber::equals(const AlgebraicNumber& other) const {

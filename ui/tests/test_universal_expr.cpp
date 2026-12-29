@@ -931,9 +931,30 @@ void pin_simplify_computed_derivative() {
   HT_CHECK(std::strcmp(ev.text, "add(mul(1/2,pow(add(x,mul(-1/2,pow(8,1/2))),-1)),mul(1/2,pow(add(x,mul(1/2,pow(8,1/2))),-1)))") == 0);
 }
 
+void pin_numeric_command_gaussian_exact_fractional_im() {
+  // Via gaussiana exata (goldens 106/122): 12/67*I fecha em Q(i) e publica o
+  // coeficiente FRACIONÁRIO inteiro — o im_factor_expr antigo usava só o numerador
+  // e publicava 12*I. O pin abaixo trava a fração completa e o rótulo [exato].
+  sm_result out{};
+  const char* argv[1] = {"12/67*I"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_NUMERIC, argv, 1, &out) == SYM_OP_OK);
+  HT_CHECK(out.exact);
+  HT_CHECK(!out.approximate);
+  HT_CHECK(std::strstr(out.text, "12/67") != nullptr);
+  HT_CHECK(std::strstr(out.text, "12 * I") == nullptr);
+
+  const char* cubic[1] = {"(0.5 + 0.866025*I)^3"};
+  HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_NUMERIC, cubic, 1, &out) == SYM_OP_OK);
+  HT_CHECK(out.exact);
+  HT_CHECK(!out.approximate);
+  HT_CHECK(std::strstr(out.text, "38763279/64000000000000") != nullptr);
+  HT_CHECK(std::strstr(out.text, "38763279 * I") == nullptr);
+}
+
 int main() {
   symmath_engine_init(&g_engine);
   HT_RUN(pin_simplify_computed_derivative);
+  HT_RUN(pin_numeric_command_gaussian_exact_fractional_im);
   HT_RUN(guard_every_command_has_expression_form);
   HT_RUN(guard_designators_match_expected);
   HT_RUN(pin_solve_nested_intg_ftc_param);

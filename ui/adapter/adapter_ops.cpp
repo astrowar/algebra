@@ -1002,19 +1002,22 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
      * n_value_complex fecha em Q(i) com parte imaginária NÃO-ZERO, publica o par exato (re/im
      * Rigorous erro zero). Racionais puros seguem pela rota ANTIGA (goldens bit-a-bit: o caso do
      * corpus 33 continua recusando); sem prova segue a ausência tipada de antes — nunca aproximação
-     * silenciosa (ausência != palpite). */
-    const auto gauss_result = n_value_complex(e, 16);
-    const bool gauss_genuino =
-        ok(gauss_result) && value_of(gauss_result).re.trustworthy() &&
-        value_of(gauss_result).im.trustworthy() && !value_of(gauss_result).im.value.is_zero();
-    if (gauss_genuino) {
-      const ComplexApproximation& gauss = value_of(gauss_result);
-      Expression pub = complex_point_expr(gauss);
-      if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
-      out->exact = gauss.re.exact() && gauss.im.exact();   // rótulo honesto: Rigorous+erro zero em ambos
-      out->approximate = false;
-      copy_capped("metodo:trajetoria_exata_qi", out->conditions, sizeof(out->conditions), NULL_BOOL());
-      return SYM_OP_OK;
+     * silenciosa (ausência != palpite). O im_factor_expr abaixo só trata inteiro como unidade:
+     * 12/67·I imprime 12/67·I, não 12·I (bug corrigido junto com esta restauração). */
+    if (val.is_null() || !is_approximate(val)) {
+      const auto gauss_result = n_value_complex(e, 16);
+      const bool gauss_genuino =
+          ok(gauss_result) && value_of(gauss_result).re.trustworthy() &&
+          value_of(gauss_result).im.trustworthy() && !value_of(gauss_result).im.value.is_zero();
+      if (gauss_genuino) {
+        const ComplexApproximation& gauss = value_of(gauss_result);
+        Expression pub = complex_point_expr(gauss);
+        if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        out->exact = gauss.re.exact() && gauss.im.exact();   // rótulo honesto: Rigorous+erro zero em ambos
+        out->approximate = false;
+        copy_capped("metodo:trajetoria_exata_qi", out->conditions, sizeof(out->conditions), NULL_BOOL());
+        return SYM_OP_OK;
+      }
     }
     /* [A4] n_evaluate nulo NÃO é ausência final: o avaliador recursivo numv_eval cobre formas
      * que n_evaluate não fecha (potência fracionária de base negativa/complexa, exp de
@@ -1143,7 +1146,8 @@ Expression approx_to_expr(const Approximation& a) {
  * coeficiente unitário omitido ('i' em vez de '1*i') — identidades de APRESENTAÇÃO puras, mesma
  * disciplina de deq_drop_zero_terms (o valor já foi decidido pelo motor). */
 Expression im_factor_expr(const Approximation& im) {
-  if (im.exact() && im.value.numerator().fits_long_long()) {
+  if (im.exact() && im.value.is_integer() &&
+      im.value.numerator().fits_long_long()) {
     const long long v = im.value.numerator().to_long_long();
     if (v == 1) return imaginary_unit();
     if (v == -1) return make_mul({number(-1), imaginary_unit()});
@@ -2386,8 +2390,8 @@ sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
     }
   }
   if (!point_ok || !std::isfinite(x_value)) {
-    /* Fallback decimal cru: number_from_text usa `long` (32-bit no Windows) e
-     * recusa dígitos > LONG_MAX — o plot formata pontos com 9 casas. */
+    /* Fallback decimal cru: number_from_text recusa dígitos > LLONG_MAX — o plot
+     * formata pontos com 9 casas, que às vezes passam do teto da mantissa. */
     char* endp = nullptr;
     const double raw = std::strtod(argv[2], &endp);
     if (endp == argv[2] || *endp != '\0' || !std::isfinite(raw)) {

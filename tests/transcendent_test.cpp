@@ -665,8 +665,12 @@ void test_nv13_numv_complexo() {
   const NumvEvaluated neg_pow = numv_eval(make_pow(number(-4), rational(1, 2)), 16);
   check(neg_pow.available && neg_pow.is_complex && std::fabs(neg_pow.complex_im - 2.0) <= neg_pow.complex_error_bound + 1e-15,
         "[NUMV-COMPLEX] (-4)^(1/2) == 2i (ramo principal)");
-  check(!numv_eval(sin(imaginary_unit()), 16).available,
-        "[NUMV-COMPLEX] sin(i): Fn complexa fora de exp ⇒ ausência nomeada");
+  // sin(i) = i·sinh(1): Fn complexa no ramo principal (antes só exp era tratado).
+  const NumvEvaluated sin_i = numv_eval(sin(imaginary_unit()), 16);
+  check(sin_i.available && sin_i.is_complex && std::fabs(sin_i.complex_re) <= sin_i.complex_error_bound +
+            1e-15 &&
+            std::fabs(sin_i.complex_im - 1.1752011936438014) <= sin_i.complex_error_bound + 1e-15,
+        "[NUMV-COMPLEX] sin(i) == i·sinh(1) (ramo principal)");
 }
 
 void test_nv15_erfi_taylor_ate_10() {
@@ -819,10 +823,16 @@ void test_nv14_arcsinh_arccosh() {
   check(co2.available &&
             std::fabs(co2.value.to_double().value_or(0.0) - acosh_2) <= co2.absolute_error_bound,
         "[ARCCOSH] arccosh(2) == log(2+sqrt(3)) dentro da cota");
-  check(!numv_eval(arccosh(number(0)), 16).available,
-        "[ARCCOSH] arccosh(0): fora do domínio real x>=1 ⇒ ausência nomeada");
-  check(!numv_eval(arccosh(rational(1, 2)), 16).available,
-        "[ARCCOSH] arccosh(1/2): fora do domínio real ⇒ ausência nomeada");
+  // arccosh(x<1) tem valor principal complexo i·acos(x) (N[arccosh(0)] = i·pi/2).
+  const NumvEvaluated co0 = numv_eval(arccosh(number(0)), 16);
+  check(co0.available && co0.is_complex && std::fabs(co0.complex_re) <= co0.complex_error_bound + 1e-15 &&
+            std::fabs(co0.complex_im - 1.5707963267948966) <= co0.complex_error_bound + 1e-15,
+        "[ARCCOSH] arccosh(0) == i·pi/2 (ramo principal)");
+  const NumvEvaluated co_half = numv_eval(arccosh(rational(1, 2)), 16);
+  check(co_half.available && co_half.is_complex &&
+            std::fabs(co_half.complex_re) <= co_half.complex_error_bound + 1e-15 &&
+            std::fabs(co_half.complex_im - 1.0471975511965976) <= co_half.complex_error_bound + 1e-15,
+        "[ARCCOSH] arccosh(1/2) == i·pi/3 (ramo principal)");
   check(arcsinh(number(1)).fn_kind() == FnKind::ArcSinh &&
             arccosh(number(1)).fn_kind() == FnKind::ArcCosh &&
             fn_kind_name(FnKind::ArcSinh) == "arcsinh" && fn_kind_name(FnKind::ArcCosh) == "arccosh" &&
