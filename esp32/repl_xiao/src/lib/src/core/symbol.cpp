@@ -1,0 +1,14 @@
+// ESQUELETO: classificacao de nos por tipo — funcoes puras, sem estado nem texto.
+#include "symmath/core/symbol.hpp"
+
+namespace symmath {
+
+bool is_symbol(const Expression& expression) {
+  return !expression.is_null() && expression.type() == identity_of(AtomicNodeType::Symbol);
+}
+
+Identifier symbol_of(const Expression& expression) {
+  return is_symbol(expression) ? expression.symbol_identity() : Identifier();
+}
+
+}  // namespace symmath

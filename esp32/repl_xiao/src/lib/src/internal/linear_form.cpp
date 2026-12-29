@@ -1,0 +1,118 @@
+// linear_form.cpp — DONO ÚNICO da leitura afim a·v + b (ver cabeçalho para a arbitragem do dono).
+// O algoritmo ESPELHA o leitor histórico do solver (read_x_term/read_poly_monomials em
+// src/solver/solve_detail.cpp): achatamento aditivo, DECOMPOSIÇÃO POR TERMO COM DISTRIBUIÇÃO
+// ESTRUTURAL (convolução de produtos — 2·(x+3) contribui 2x e 2·3 como termos separados, como
+// a rota histórica faz), montagem canônica dos slots por make_add/make_mul na ordem de primeira
+// aparição. Comportamento observável IDÊNTICO é critério de aceitação da fusão (goldens
+// byte-a-byte da suíte solver pinam as rotas exp/log/Bhaskara que consomem este leitor).
+#include "internal/linear_form.hpp"
+
+#include "internal/ast_args.hpp"
+#include "internal/poly_canon.hpp"   // canon_flatten (achatamento aditivo/multiplicativo único)
+
+namespace symmath {
+namespace internal {
+
+namespace {
+
+// Menção estrutural à variável (espelho do `mentions` do solver).
+// Decomposição de UM termo em monômios (grau, materiais-do-coeficiente), com distribuição
+// estrutural de produtos — o mesmo conceito de read_poly_monomials restrito ao mundo linear.
+struct Monomial {
+  long long degree;
+  std::vector<Expression> materials;
+};
+
+/**
+ * @details Decompõe um termo em monômios lineares, distribuindo produtos estruturalmente.
+ * @param term Termo a decompor.
+ * @param var Variável da decomposição.
+ * @param depth Profundidade de recursão atual, limitada por um teto local.
+ * @return Monômios de grau 0 ou 1, ou std::nullopt quando o termo está fora do mundo linear.
+ */
+std::optional<std::vector<Monomial>> decompose(const Expression& term, const Expression& var,
+                                               unsigned depth) {
+  if (depth > 32u) return std::nullopt;   // teto de recursos local (guarda honesta)
+  if (term == var) return std::vector<Monomial>{{1, {}}};
+  if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2u && ast_arg_at(term, 0) == var) {
+    const auto exponent = ast_arg_at(term, 1).try_rational();
+    if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+      return std::nullopt;
+    const long long k = exponent->numerator().to_long_long();
+    if (k < 0 || k > 1) return std::nullopt;   // x^-1/x^2...: fora do mundo linear
+    return std::vector<Monomial>{{k, {}}};
+  }
+  if (term.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Monomial> acc;
+    for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
+      auto part = decompose(ast_arg_at(term, i), var, depth + 1u);
+      if (!part) return std::nullopt;
+      for (Monomial m : *part) acc.push_back(std::move(m));
+    }
+    return acc;
+  }
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+    std::vector<Monomial> acc{{0, {}}};   // identidade multiplicativa: grau 0 sem materiais
+    for (const Expression& factor : factors) {
+      auto part = decompose(factor, var, depth + 1u);
+      if (!part) return std::nullopt;
+      std::vector<Monomial> next;
+      bool out_of_linear = false;
+      for (const Monomial& left : acc) {
+        for (const Monomial& right : *part) {
+          const long long degree = left.degree + right.degree;
+          if (degree < 0 || degree > 1) { out_of_linear = true; continue; }  // nunca descartar em silêncio
+          Monomial m;
+          m.degree = degree;
+          m.materials = left.materials;
+          for (const Expression& material : right.materials) m.materials.push_back(material);
+          next.push_back(std::move(m));
+        }
+      }
+      if (out_of_linear) return std::nullopt;  // termo de grau > 1: fora do mundo linear
+      acc = std::move(next);
+    }
+    return acc;
+  }
+  // Folha não-dependente da variável (símbolo, constante, Fn, pow de outra base...):
+  // entra como material de coeficiente de grau 0; se MENCIONA a variável, o consumidor
+  // rejeita (mesma regra do `mentions` histórico).
+  return std::vector<Monomial>{{0, {term}}};
+}
+
+}  // namespace
+
+/**
+ * @details Lê uma expressão como forma linear a·v + b na variável indicada.
+ * @param var Variável da forma linear.
+ * @return Coeficiente e resto da forma, ou std::nullopt quando algum termo tem grau diferente de 0 ou 1, um coeficiente menciona a variável ou um expoente de pow(var, n) não é inteiro.
+ */
+std::optional<LinearForm> linear_form(const Expression& expr, const Expression& var) {
+  if (expr.is_null() || var.is_null()) return std::nullopt;
+  std::vector<Expression> terms;
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
+  Expression coeff_slot;   // líder A (grau 1); nulo = ausente (nunca unidade — SOLV-001)
+  Expression rest_slot;    // constante B (grau 0); idem
+  for (const Expression& term : terms) {
+    if (is_zero_term(term)) continue;
+    const auto monomials = decompose(term, var, 0u);
+    if (!monomials) return std::nullopt;
+    for (const Monomial& m : *monomials) {
+      Expression coeff = m.materials.empty()   ? number(1)
+                        : m.materials.size() == 1 ? m.materials.front()
+                                                  : make_mul(m.materials);
+      if (mentions(coeff, var)) return std::nullopt;   // material menciona a variável
+      Expression& slot = m.degree == 1 ? coeff_slot : rest_slot;
+      slot = slot.is_null() ? coeff : make_add({slot, coeff});
+    }
+  }
+  LinearForm form;
+  form.coeff = coeff_slot;
+  form.rest = rest_slot;
+  return form;
+}
+
+}  // namespace internal
+}  // namespace symmath
