@@ -238,9 +238,9 @@ if(SMU_BUILD_ADAPTER)
     # O adapter é C++; -O2 (após o -Os do MinSizeRel) evita o defeito.
     # Seções por função + gc-sections: o perfil de tamanho já faz isto na lib;
     # sem isto o adaptador carrega corpos nunca referenciados.
-    target_compile_options(symmath_adapter_lib PRIVATE -O2 -fno-plt
+    target_compile_options(symmath_adapter_lib PRIVATE -O2
       -ffunction-sections -fdata-sections)
-    target_compile_options(smu_adapter PRIVATE -O2 -fno-plt
+    target_compile_options(smu_adapter PRIVATE -O2
       -ffunction-sections -fdata-sections)
     target_link_options(smu_adapter PRIVATE "-Wl,--gc-sections"
       "-Wl,--section-alignment=512" "-Wl,--file-alignment=512")
