@@ -831,11 +831,14 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
         const auto neg_rational = [](const Expression& f) {
           return f.type() == identity_of(NumericNodeType::Rational) && f.try_rational().has_value() && *f.try_rational() == Rational{-1};
         };
-        const Expression* other = nullptr;
-        if (neg_rational(b.args()[0]) && b.args()[1].type() == identity_of(NumericNodeType::Rational)) other = &b.args()[1];
-        if (neg_rational(b.args()[1]) && b.args()[0].type() == identity_of(NumericNodeType::Rational)) other = &b.args()[0];
-        if (other != nullptr && other->try_rational().has_value())
-          b = rational(-other->try_rational()->numerator(), other->try_rational()->denominator());
+        /* args() devolve vetor POR VALOR: ponteiro para elemento do temporario penduraria
+         * apos o fim da expressao (crash medido em (1/2)^((-1)*3)). Copia local. */
+        Expression other;
+        bool have_other = false;
+        if (neg_rational(b.args()[0]) && b.args()[1].type() == identity_of(NumericNodeType::Rational)) { other = b.args()[1]; have_other = true; }
+        if (neg_rational(b.args()[1]) && b.args()[0].type() == identity_of(NumericNodeType::Rational)) { other = b.args()[0]; have_other = true; }
+        if (have_other && other.try_rational().has_value())
+          b = rational(-other.try_rational()->numerator(), other.try_rational()->denominator());
       }
       *out = a ^ b;
       return true;
