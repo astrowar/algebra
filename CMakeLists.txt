@@ -138,6 +138,7 @@ target_sources(symmath PRIVATE
 target_sources(symmath PRIVATE
   src/internal/embedded_eh_shim.cpp
   src/internal/ast_args.cpp
+  src/internal/expr_vector_instantiation.cpp  # instanciação única de vector<vector<Expression>>
   src/internal/gauss_detail.cpp
   src/internal/flat_hash_map.cpp
   src/internal/input_guards.cpp

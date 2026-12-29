@@ -1267,4 +1267,6 @@ std::size_t count_nodes(const Expression& e) {
 // fora do namespace symmath, como exige a regra de instancia explicita para templates da std.
 template class std::vector<symmath::Expression>;
 template class std::vector<symmath::NodePtr>;
-template class std::vector<std::vector<symmath::Expression>>;
+// vector<vector<Expression>>: SEM instancia explicita aqui — matrix.cpp
+// instancia o copy-ctor (eigen.cpp depende dele); com -Os/-Oz o GCC não
+// o emite, por isso matrix.cpp vai em -O3 no cross (ver CMakeLists.txt).

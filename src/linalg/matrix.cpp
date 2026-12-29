@@ -474,3 +474,4 @@ Result<Matrix> commutator(const Matrix& left, const Matrix& right) {
 template class std::vector<symmath::Vector>;
 template class std::vector<std::vector<symmath::Rational>>;
 
+
