@@ -243,7 +243,7 @@ if(SMU_BUILD_ADAPTER)
     target_compile_options(smu_adapter PRIVATE -O2
       -ffunction-sections -fdata-sections)
     target_link_options(smu_adapter PRIVATE "-Wl,--gc-sections"
-      "-Wl,--section-alignment=256" "-Wl,--file-alignment=256")
+      "-Wl,--section-alignment=128" "-Wl,--file-alignment=128")
   endif()
   # Perfil esp32: gera SÓ o .bin do firmware (repl util). Strip no próprio
   # arquivo (${CMAKE_STRIP} do toolchain), objcopy -O binary e remoção do
