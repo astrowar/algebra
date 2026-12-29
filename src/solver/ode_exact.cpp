@@ -21,12 +21,10 @@
 #include "internal/nonzero_canon.hpp"  /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
 #include "solver/ode_common.hpp"       // nth_derivative/integrable_step (versões únicas)
 #include "symmath/solver/ode_exact.hpp"
-#include <cstdio>
 #include <chrono>
 #include "symmath/solver/ode_families.hpp"  // dispatch de Bernoulli/homogênea/exata detectadas
 
 #include <algorithm>
-#include <iostream>
 #include <utility>
 #include <vector>
 
@@ -47,30 +45,6 @@
 #include "internal/small_sort.hpp"
 
 namespace symmath {
-
-const char* ode_class_name(OdeClass kind) {
-  switch (kind) {
-    case OdeClass::Unspecified: return "unspecified";
-    case OdeClass::DirectIntegrate: return "direct-integrate";
-    case OdeClass::Separable: return "separable";
-    case OdeClass::FirstOrderLinear: return "first-order-linear";
-    case OdeClass::ConstantCoefficients: return "constant-coefficients";
-    case OdeClass::SpecialODE: return "special-ode";
-    case OdeClass::CauchyEuler: return "cauchy-euler";      // EDO-010
-    case OdeClass::Clairaut: return "clairaut";             // EDO-010
-    case OdeClass::Riccati: return "riccati";               // EDO-010
-    case OdeClass::Autonomous: return "autonomous";         // EDO-010
-    case OdeClass::Lagrange: return "lagrange";             // EDO-010: sem face (recusa nomeada)
-    case OdeClass::OrderReduction: return "order-reduction";  // EDO-010: sem face (recusa nomeada)
-    case OdeClass::GreenFunction: return "green-function";  // EDO-010: sem face (recusa nomeada)
-    case OdeClass::ParametricCoefficients: return "parametric-coefficients";   // quântico-1d ITEM 1
-    case OdeClass::HermiteEigenfunction: return "hermite-eigenfunction";       // quântico-1d ITEM 2b
-    case OdeClass::Bernoulli: return "bernoulli";
-    case OdeClass::HomogeneousFirstOrder: return "homogeneous-first-order";
-    case OdeClass::ExactDifferential: return "exact-differential";
-  }
-  return "?";
-}
 
 namespace {
 
@@ -153,7 +127,6 @@ struct FactorKey {
 Rational rational_product(const Rational& left, const Rational& right) {
   return canon_rat_mul(left, right);
 }
-
 
 /**
  * @details Soma dois racionais por aritmética canônica, como fachada fina sobre a aritmética única da casa.
@@ -1429,7 +1402,6 @@ void push_pair_chain(std::vector<Expression>& basis, const Expression& real_part
   }
 }
 
-
 // ===== [EDO-2A] Segunda ordem homogênea: construção DIRETA pela fórmula quadrática ==========
 // Motivo medido na tela do dono: y''+2y=0 e y''+(2/5)y=0 devolviam ResourceLimit, porque o caminho
 // genérico pede raízes RACIONAIS da característica (resolve_characteristic_roots chama solve() no
@@ -2159,8 +2131,6 @@ Expression wronskian_of_pair(const Expression& first, const Expression& second,
   return make_add({make_mul({first, differentiate(second, variable)}),
                    make_mul({number(-1), make_mul({second, differentiate(first, variable)})})});
 }
-
-
 
 /**
  * @details Indica se um termo é uma potência ao quadrado de uma função trigonométrica da família dada, extraindo seu ângulo.
@@ -3735,7 +3705,6 @@ SymbolicOdeResult ode_solve_exact_impl(const OdeSpec& spec) {
   return result;
 }
 
-
 /**
  * @details Monta as equações de um sistema de condições iniciais: D^ordem(família)(ponto) − valor = 0, com as constantes da família como incógnitas.
  * @param general família geral verificada
@@ -4016,15 +3985,6 @@ bool fix_initial_value_equations(const Expression& family,
 
 }  // namespace
 
-const char* fix_constants_verdict_name(FixConstantsVerdict verdict) {
-  switch (verdict) {
-    case FixConstantsVerdict::Determined: return "determined";
-    case FixConstantsVerdict::Inconsistent: return "inconsistent";
-    case FixConstantsVerdict::Underdetermined: return "underdetermined";
-  }
-  return "?";
-}
-
 const char* fix_constants_refusal_name(FixConstantsRefusal refusal) {
   switch (refusal) {
     case FixConstantsRefusal::None: return nullptr;  // sem recusa: `reason` segue nullptr
@@ -4049,7 +4009,24 @@ FixConstantsResult fix_constants(const Expression& general_solution,
   auto refuse = [&](FailureKind f, FixConstantsRefusal refusal) -> FixConstantsResult {
     result.failure = f;
     result.refusal = refusal;
-    result.reason = fix_constants_refusal_name(refusal);
+    switch (refusal) {
+      case FixConstantsRefusal::None: result.reason = FailureDetail::None; break;
+      case FixConstantsRefusal::ConditionContainsConstant:
+        result.reason = FailureDetail::ConditionContainsConstant; break;
+      case FixConstantsRefusal::DerivativeAbsent:
+        result.reason = FailureDetail::DerivativeAbsent; break;
+      case FixConstantsRefusal::EvaluationAbsent:
+        result.reason = FailureDetail::EvaluationAbsent; break;
+      case FixConstantsRefusal::ZeroPowZero: result.reason = FailureDetail::ZeroPowZero; break;
+      case FixConstantsRefusal::NonlinearConstant:
+        result.reason = FailureDetail::NonlinearConstant; break;
+      case FixConstantsRefusal::ConditionUndecided:
+        result.reason = FailureDetail::ConditionUndecided; break;
+      case FixConstantsRefusal::NonRationalCoefficient:
+        result.reason = FailureDetail::NonRationalCoefficient; break;
+      case FixConstantsRefusal::SubstitutionAbsent:
+        result.reason = FailureDetail::SubstitutionAbsent; break;
+    }
     return result;
   };
   if (general_solution.is_null() || variable.is_null() ||

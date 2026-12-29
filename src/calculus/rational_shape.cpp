@@ -28,36 +28,6 @@ namespace symmath {
 
 // ---------------------------------------------------------------------------
 // Literais canônicos públicos (ponto único da borda; norma R1 — nunca renumerar).
-const char* rational_shape_verdict_name(RationalShapeVerdict verdict) {
-  switch (verdict) {
-    case RationalShapeVerdict::Analyzed: return "analyzed";
-    case RationalShapeVerdict::NotARationalRatio: return "not_a_rational_ratio";
-    case RationalShapeVerdict::OutOfBudget: return "out_of_budget";
-  }
-  return "?";
-}
-
-const char* horizontal_asymptote_case_name(HorizontalAsymptoteCase k) {
-  switch (k) {
-    case HorizontalAsymptoteCase::Unmeasured: return "unmeasured";
-    case HorizontalAsymptoteCase::ZeroLine: return "zero_line";
-    case HorizontalAsymptoteCase::NonzeroConstant: return "nonzero_constant";
-    case HorizontalAsymptoteCase::NoneByDegree: return "none_by_degree";
-    case HorizontalAsymptoteCase::SlantReplaces: return "slant_replaces";
-  }
-  return "?";
-}
-
-const char* real_root_completeness_name(RealRootCompleteness k) {
-  switch (k) {
-    case RealRootCompleteness::Unknown: return "unknown";
-    case RealRootCompleteness::CompleteRationalSplit: return "complete_rational_split";
-    case RealRootCompleteness::CompleteNoRealRoots: return "complete_no_real_roots";
-    case RealRootCompleteness::IrrationalRealRootsExist: return "irrational_real_roots_exist";
-    case RealRootCompleteness::ResidualOutOfScanScope: return "residual_out_of_scan_scope";
-  }
-  return "?";
-}
 
 namespace {
 

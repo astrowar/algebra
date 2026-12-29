@@ -194,14 +194,6 @@ bool telescope_match(const Expression& term, const Expression& index) {
 
 }  // namespace
 
-const char* finite_sum_status_name(FiniteSumStatus status) {
-  switch (status) {
-    case FiniteSumStatus::ClosedExact: return "closed_exact";
-    case FiniteSumStatus::RefusedOutOfFamily: return "refused_out_of_family";
-  }
-  return "?";
-}
-
 FiniteSumOutcome finite_sum(const Expression& term, const Expression& index,
                             const Expression& lower, const Expression& upper) {
   if (index.is_null() || index.type() != identity_of(AtomicNodeType::Symbol)) return refused(FailureKind::InvalidArgument);

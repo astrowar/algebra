@@ -20,12 +20,7 @@ namespace symmath {
 
 enum class FiniteSumStatus { ClosedExact, RefusedOutOfFamily };
 
-/**
- * @details Devolve o literal diagnóstico estável do status de soma finita.
- * @param status status a nomear
- * @return Literal em snake_case; valor fora do enum cai em "?".
- */
-SYMMATH_API const char* finite_sum_status_name(FiniteSumStatus status);   // diagnostico
+   // diagnostico
 
 struct FiniteSumCertificate {
   Expression g;        // term(k) == g(k+1) - g(k)

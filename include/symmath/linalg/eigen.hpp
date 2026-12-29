@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/assumptions.hpp"   // Assumptions (conditions do relatório)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (erro previsível: matriz não-quadrada)
@@ -31,17 +32,6 @@ struct Eigenpair {
 // em eigensystem(), nunca de `failure == None`. Append-only: novos valores só no fim.
 enum class EigenGateKind { ResidualZero, Multiplicity, Distinctness };
 enum class EigenGateOutcome { Proven, Refuted, BudgetExhausted, Undecided };
-
-/**
- * @details Devolve o nome textual de um tipo de gate de autovalores.
- * @return Literal ASCII do gate, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* eigen_gate_kind_name(EigenGateKind kind);
-/**
- * @details Devolve o nome textual de um desfecho de gate de autovalores.
- * @return Literal ASCII do desfecho, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* eigen_gate_outcome_name(EigenGateOutcome outcome);
 
 struct EigenGate {
   EigenGateKind kind = EigenGateKind::ResidualZero;
@@ -91,7 +81,7 @@ struct DiagonalizationReport {
    * @return true quando failure difere de FailureKind::None.
    */
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
-  const char* reason = nullptr;   // "not_diagonalizable" | "diagonalize_real_only" |
+  FailureDetail reason = FailureDetail::None;   // "not_diagonalizable" | "diagonalize_real_only" |
                                   // "eigensystem_basis_incomplete" | "eigensystem_failed"
 };
 

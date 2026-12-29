@@ -40,18 +40,6 @@ bool values_equal(const Expression& left, const Expression& right) {
 
 }  // namespace
 
-const char* continuity_class_name(ContinuityClass kind) {
-  switch (kind) {
-    case ContinuityClass::Continuous: return "continuous";
-    case ContinuityClass::Removable: return "removable";
-    case ContinuityClass::Jump: return "jump";
-    case ContinuityClass::Infinite: return "infinite";
-    case ContinuityClass::Oscillatory: return "oscillatory";
-    case ContinuityClass::Undetermined: return "undetermined";
-  }
-  return "undetermined";
-}
-
 ContinuityClass classify_from_sides(const Expression& from_below_value,
                                     const Expression& from_above_value,
                                     const Expression& value_at_point) {
@@ -97,7 +85,7 @@ ContinuityReport classify_continuity_at(const Expression& f, const Expression& v
   ContinuityReport report;
   if (f.is_null() || variable.is_null() || point.is_null()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "continuity_null_operand";
+    report.reason = FailureDetail::ContinuityNullOperand;
     return report;
   }
   Direction below_dir;
@@ -135,25 +123,25 @@ SingularitiesReport singularities(const Expression& f, const Expression& variabl
   SingularitiesReport report;
   if (f.is_null() || variable.is_null()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "singularities_null_operand";
+    report.reason = FailureDetail::SingularitiesNullOperand;
     return report;
   }
   CanonBudget budget{65536};
   const auto parts = limit_detail::split_rat(f, variable, budget);
   if (!parts) {
     report.failure = FailureKind::NotSupported;
-    report.reason = "singularities_not_rational";
+    report.reason = FailureDetail::SingularitiesNotRational;
     return report;
   }
   if (canon_is_zero(parts->den)) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "singularities_denominator_zero";
+    report.reason = FailureDetail::SingularitiesDenominatorZero;
     return report;
   }
   const auto var_key = canon_atom_key(variable, budget);
   if (!var_key) {
     report.failure = FailureKind::NotSupported;
-    report.reason = "singularities_not_rational";
+    report.reason = FailureDetail::SingularitiesNotRational;
     return report;
   }
   const AtomId var_atom = atom_intern(*var_key);
@@ -165,7 +153,7 @@ SingularitiesReport singularities(const Expression& f, const Expression& variabl
     if (!entry.first.empty()) {
       if (entry.first.size() != 1 || entry.first.front().first != var_atom) {
         report.failure = FailureKind::NotSupported;
-        report.reason = "singularities_not_rational";
+        report.reason = FailureDetail::SingularitiesNotRational;
         return report;
       }
       const auto exponent = entry.first.front().second;
@@ -176,7 +164,7 @@ SingularitiesReport singularities(const Expression& f, const Expression& variabl
   }
   if (terms.empty()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "singularities_denominator_zero";
+    report.reason = FailureDetail::SingularitiesDenominatorZero;
     return report;
   }
   const Expression denominator = terms.size() == 1 ? terms.front() : make_add(terms);
@@ -200,7 +188,7 @@ SingularitiesReport singularities(const Expression& f, const Expression& variabl
   report.complete = solved.status == SolveStatus::Complete && solved.failure == FailureKind::None;
   if (!report.complete) {
     report.failure = solved.failure != FailureKind::None ? solved.failure : FailureKind::NotSupported;
-    report.reason = "singularities_solve_partial";
+    report.reason = FailureDetail::SingularitiesSolvePartial;
   }
   return report;
 }
@@ -223,12 +211,12 @@ ResidueResult residue(const Expression& f, const Expression& variable, const Exp
   ResidueResult result;
   if (f.is_null() || variable.is_null() || point.is_null()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "residue_null_operand";
+    result.reason = FailureDetail::ResidueNullOperand;
     return result;
   }
   if (contains_log_fn_node(f)) {
     result.failure = FailureKind::NotSupported;
-    result.reason = "residue_log_not_meromorphic";
+    result.reason = FailureDetail::ResidueLogNotMeromorphic;
     return result;
   }
   constexpr unsigned kPoleCap = 4;
@@ -245,7 +233,7 @@ ResidueResult residue(const Expression& f, const Expression& variable, const Exp
       const Result<Expression> derived = differentiate(scaled, variable, static_cast<long long>(order - 1));
       if (!ok(derived)) {
         result.failure = FailureKind::NotSupported;
-        result.reason = "residue_derivative_unavailable";
+        result.reason = FailureDetail::ResidueDerivativeUnavailable;
         return result;
       }
       scaled = value_of(derived);
@@ -271,11 +259,11 @@ ResidueResult residue(const Expression& f, const Expression& variable, const Exp
     }
     if (lim.status == LimitStatus::DoesNotExist) continue;  // diverge: ordem maior
     result.failure = lim.failure != FailureKind::None ? lim.failure : FailureKind::NotSupported;
-    result.reason = "residue_limit_unknown";
+    result.reason = FailureDetail::ResidueLimitUnknown;
     return result;
   }
   result.failure = FailureKind::NotSupported;
-  result.reason = "residue_pole_order_above_cap";
+  result.reason = FailureDetail::ResiduePoleOrderAboveCap;
   return result;
 }
 

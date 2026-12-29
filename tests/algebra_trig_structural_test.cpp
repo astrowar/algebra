@@ -1411,7 +1411,7 @@ void test_complex_expand_report() {
   const auto null_plain = complex_expand_report(Expression());
   const auto null_assumed = complex_expand_report(Expression(), assumptions({positive(X())}));
   check(null_plain.failure == FailureKind::InvalidArgument &&
-            std::string(null_plain.reason) == "null_expression" && null_plain.expression.is_null() &&
+            null_plain.reason == FailureDetail::NullExpression && null_plain.expression.is_null() &&
             !null_plain.assumptions_consulted,
         "complex_expand_report(null): InvalidArgument null_expression, sem consulta");
   check(null_assumed.failure == FailureKind::InvalidArgument && null_assumed.assumptions_consulted,
@@ -1419,7 +1419,7 @@ void test_complex_expand_report() {
   // Truncamento (COR-02): BudgetExhausted tipado, nunca forma parcial.
   const auto truncated = complex_expand_report(i_squared_under(200));
   check(truncated.failure == FailureKind::BudgetExhausted &&
-            std::string(truncated.reason) == "budget_exhausted" && truncated.expression.is_null(),
+            truncated.reason == FailureDetail::BudgetExhausted && truncated.expression.is_null(),
         "complex_expand_report(depth 200): BudgetExhausted, expression nula (sem parcial)");
   // DEC-13: 0^0 intacto tambem no canal report.
   const auto zero_zero =

@@ -30,67 +30,6 @@
 
 namespace symmath {
 
-const char* ode_family_name(OdeFamily family) {
-  switch (family) {
-    case OdeFamily::Unspecified: return "unspecified";
-    case OdeFamily::ExactDifferential: return "exact-differential";
-    case OdeFamily::HomogeneousFirstOrder: return "homogeneous-first-order";
-    case OdeFamily::Bernoulli: return "bernoulli";
-    case OdeFamily::PowerSeriesLocal: return "power-series-local";
-    case OdeFamily::LaplaceInitialValue: return "laplace-initial-value";
-    // Extensão append-only da ENUMERAÇÃO AMPLIADA (spec do dono) — literais novos; os acima não mudam.
-    case OdeFamily::Separable: return "separable";
-    case OdeFamily::LinearFirstOrder: return "linear-first-order";   // ⇔ classe "first-order-linear"
-    case OdeFamily::Riccati: return "riccati";
-    case OdeFamily::Clairaut: return "clairaut";
-    case OdeFamily::Lagrange: return "lagrange";
-    case OdeFamily::Logistic: return "logistic";
-    case OdeFamily::LinearHigherOrder: return "linear-higher-order";
-    case OdeFamily::ConstantCoefficients: return "constant-coefficients";
-    case OdeFamily::VariableCoefficients: return "variable-coefficients";
-    case OdeFamily::CauchyEuler: return "cauchy-euler";
-  }
-  return "?";
-}
-
-const char* ode_solution_method_name(OdeSolutionMethod method) {
-  switch (method) {
-    case OdeSolutionMethod::Unspecified: return "unspecified";
-    case OdeSolutionMethod::DirectIntegration: return "direct-integration";
-    case OdeSolutionMethod::SeparationOfVariables: return "separation-of-variables";
-    case OdeSolutionMethod::IntegratingFactor: return "integrating-factor";
-    case OdeSolutionMethod::Substitution: return "substitution";
-    case OdeSolutionMethod::ReductionOfOrder: return "reduction-of-order";
-    case OdeSolutionMethod::VariationOfParameters: return "variation-of-parameters";
-    case OdeSolutionMethod::UndeterminedCoefficients: return "undetermined-coefficients";
-    case OdeSolutionMethod::PowerSeries: return "power-series";
-    case OdeSolutionMethod::Frobenius: return "frobenius";
-    case OdeSolutionMethod::LaplaceTransform: return "laplace-transform";
-    case OdeSolutionMethod::GreenFunction: return "green-function";
-  }
-  return "?";
-}
-
-const char* ode_problem_type_name(OdeProblemType type) {
-  switch (type) {
-    case OdeProblemType::Unspecified: return "unspecified";
-    case OdeProblemType::InitialValueProblem: return "initial-value-problem";
-    case OdeProblemType::BoundaryValueProblem: return "boundary-value-problem";
-    case OdeProblemType::EigenvalueProblem: return "eigenvalue-problem";
-  }
-  return "?";
-}
-
-const char* ode_support_status_name(OdeSupportStatus status) {
-  switch (status) {
-    case OdeSupportStatus::Unsupported: return "unsupported";
-    case OdeSupportStatus::Recognized: return "recognized";
-    case OdeSupportStatus::Solvable: return "solvable";
-    case OdeSupportStatus::Solved: return "solved";
-  }
-  return "?";
-}
-
 // Tabela DECLARADA por família — cada valor reflete o estado REAL das rotas publicado em código
 // (não deriva de reconhecimento). Regra de ouro do dono: reconhecido ≠ suportado.
 OdeSupportStatus ode_family_support_status(OdeFamily family) {

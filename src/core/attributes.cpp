@@ -5,22 +5,6 @@
 
 namespace symmath {
 
-const char* attribute_name(Attribute attribute) {
-  switch (attribute) {
-    case Attribute::HoldAll: return "HoldAll";
-    case Attribute::HoldFirst: return "HoldFirst";
-    case Attribute::HoldRest: return "HoldRest";
-    case Attribute::SequenceHold: return "SequenceHold";
-    case Attribute::Protected: return "Protected";
-    case Attribute::Orderless: return "Orderless";
-    case Attribute::Flat: return "Flat";
-    case Attribute::OneIdentity: return "OneIdentity";
-    case Attribute::NumericFunction: return "NumericFunction";
-    case Attribute::Listable: return "Listable";
-  }
-  return "?";
-}
-
 bool SymbolAttributes::has(Attribute attribute) const {
   return std::find(attributes_.begin(), attributes_.end(), attribute) != attributes_.end();
 }

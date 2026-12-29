@@ -27,6 +27,7 @@
 //     ficam FORA deste estagio.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <string>
 #include <vector>
@@ -42,23 +43,13 @@
 namespace symmath {
 
 enum class ConstantPolicy { NamedConstant, IndexedConstants, None };  // GeneratedParameters
-/**
- * @details Devolve o literal diagnóstico estável da política de constante livre indicada.
- * @param policy política a nomear
- * @return Literal em minúsculas (ex.: "named-constant", "indexed"); valor fora do enum cai em "?".
- */
-SYMMATH_API const char* constant_policy_name(ConstantPolicy policy);   // diagnostico
+   // diagnostico
 
 // Primitiva complexa ou real: a mesma formula pode valer em dominios diferentes
 // (ex.: Tan), entao o dominio e escolha explicita, nunca silenciosa.
 enum class AntiderivativeDomain { Complex, Real };
 
-/**
- * @details Devolve o literal diagnóstico estável do domínio da antiderivada indicado.
- * @param domain domínio a nomear
- * @return Literal "complex" ou "real"; valor fora do enum cai em "?".
- */
-SYMMATH_API const char* antiderivative_domain_name(AntiderivativeDomain domain);   // diagnostico
+   // diagnostico
 
 enum class IntegrationStatus {
   Unresolved,             // nada calculado (estagio atual)
@@ -222,12 +213,6 @@ SYMMATH_API bool resolved() const { return !value.is_null(); }
  * @note Funcao pura e TOTAL: todo valor do enum tem literal, inclusive None ("none") — ausencia de nome nunca vira string nula na cara do consumidor. Fora de faixa devolve "unclassified_definite_refusal": diagnostico honesto em vez de pointer nulo que presentation trataria como silencio.
  */
 SYMMATH_API const char* integration_refusal_name(IntegrationRefusal cause);
-/**
- * @details Legacy: mesmo canal, nome historico.
- * @return Literal diagnóstico estável correspondente.
- * @note Mantido para consumidores ja escritos.
- */
-SYMMATH_API const char* definite_refusal_name(IntegrationRefusal cause);
 
 /**
  * @details Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
@@ -339,16 +324,9 @@ enum class ElementarityVerdict {
   HasElementaryForm     // o sistema de Liouville tem solução polinomial
 };
 
-/**
- * @details Devolve o literal diagnóstico estável do veredito de elementaridade indicado.
- * @param verdict Veredito a nomear.
- * @return Literal em minúsculas com hífens (ex.: "proven-non-elementary"); valor fora do enum cai em "undecided".
- */
-SYMMATH_API const char* elementarity_verdict_name(ElementarityVerdict verdict);
-
 struct IntegralElementarityDecision {
   ElementarityVerdict verdict = ElementarityVerdict::Undecided;
-  const char* reason = nullptr;  // literal nomeado quando ProvenNonElementary ou NotInClass
+  FailureDetail reason = FailureDetail::None;  // literal nomeado quando ProvenNonElementary ou NotInClass
   SYMMATH_API bool proven_non_elementary() const { return verdict == ElementarityVerdict::ProvenNonElementary; }
 };
 
@@ -420,12 +398,6 @@ enum class RectangleIntegrationRefusal {
   OuterIntegralFailed       /// estagio externo (em y, o segundo) nao resolveu
 };
 
-/**
- * @details Nome canonico (ASCII snake_case) da causa de recusa sobre retangulo.
- * @return Literal diagnostico estavel correspondente; valor fora do enum cai em "unclassified_rectangle_refusal".
- */
-SYMMATH_API const char* rectangle_integration_refusal_name(RectangleIntegrationRefusal refusal);
-
 struct IntegrateOverRectangleResult {
   Expression value;  // forma fechada; nula sob recusa nomeada (nunca palpite)
   IntegrationStatus status = IntegrationStatus::Unresolved;
@@ -479,7 +451,6 @@ enum class LaplaceRefusal {
 };
 
 /// Nome canonico (ASCII snake_case) da causa de recusa de Laplace, ou "?" fora do enum.
-SYMMATH_API const char* laplace_refusal_name(LaplaceRefusal refusal);
 
 struct LaplaceResult {
   Expression value;                       // forma fechada; nula sob ausencia nomeada

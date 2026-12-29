@@ -25,13 +25,6 @@ enum class Attribute {
   Listable          // distribui sobre listas
 };
 
-/**
- * @details Retorna o nome canônico de um Attribute.
- * @param attribute Atributo consultado.
- * @return Nome do atributo; "?" para valor fora do enum.
- */
-SYMMATH_API const char* attribute_name(Attribute attribute);
-
 class SymbolAttributes {
  public:
   /**

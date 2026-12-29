@@ -96,9 +96,9 @@ static int symmath_suite_linalg_vector_geometry() {
         "par ortogonal ((1,2),(2,-1)): cosθ == 0 exato");
   const Vector zero3{number(0), number(0), number(0)};
   AngleCosResult zero_norm = angle_cos(zero3, v);
-  check(zero_norm.failure == FailureKind::InvalidArgument && zero_norm.reason != nullptr,
+  check(zero_norm.failure == FailureKind::InvalidArgument && zero_norm.reason != FailureDetail::None,
         "eixo de norma zero PROVADA: recusa nomeada, jamais divisão muda");
-  check(std::string(zero_norm.reason ? zero_norm.reason : "") == "angle_cos_zero_norm",
+  check(zero_norm.reason == FailureDetail::AngleCosZeroNorm,
         "recusa do eixo nulo carrega o literal 'angle_cos_zero_norm'");
 
   // ---- BORDA honesta registrada (I-3-style): Ex 1.20 cosθ=1/√2 — forma publicada é EXATA,
@@ -127,7 +127,7 @@ static int symmath_suite_linalg_vector_geometry() {
   ProjectionResult zero_axis = project_onto(Vector{number(1), number(3)}, Vector{number(0), number(0)});
   check(zero_axis.failure == FailureKind::InvalidArgument,
         "eixo de norma zero PROVADA: recusa InvalidArgument, nunca palpite");
-  check(std::string(zero_axis.reason ? zero_axis.reason : "") == "project_onto_zero_axis",
+  check(zero_axis.reason == FailureDetail::ProjectOntoZeroAxis,
         "recusa do eixo nulo carrega 'project_onto_zero_axis'");
 
   ProjectionResult symbolic = project_onto(Vector{number(1), number(3)}, Vector{symbol("x"), number(0)});
@@ -160,10 +160,10 @@ static int symmath_suite_linalg_vector_geometry() {
   // Dependência linear: (1,2),(2,4) => recusa nomeada.
   const GramSchmidtResult dep = gram_schmidt({Vector{number(1), number(2)}, Vector{number(2), number(4)}});
   check(dep.failed() && dep.failure == FailureKind::InvalidArgument &&
-            std::string(dep.reason ? dep.reason : "") == "gs_input_linearly_dependent",
+            dep.reason == FailureDetail::GsInputLinearlyDependent,
         "gram_schmidt dependente: gs_input_linearly_dependent");
   const GramSchmidtResult mismatch = gram_schmidt({Vector{number(1), number(2)}, Vector{number(1)}});
-  check(mismatch.failed() && std::string(mismatch.reason ? mismatch.reason : "") == "gs_dimension_mismatch",
+  check(mismatch.failed() && mismatch.reason == FailureDetail::GsDimensionMismatch,
         "gram_schmidt dimensão mista: gs_dimension_mismatch");
   });
 

@@ -1,0 +1,205 @@
+TESTES — inventario de /home/astro/dev/algebra
+Gerado em: 2026-12-29 (sessao pi) — regenerar com ctest -N + grep SYM_MATH_REGISTER
+
+== CTest: 50 targets (ctest -j12, ultimo run: 50/50 em ~3,3 s) ==
+   1. api_tour
+   2. demo_solve_verify
+   3. demo_integral_quadrature
+   4. demo_limit_two_routes
+   5. demo_ode_adaptive
+   6. alloc_stress
+   7. contract_core
+   8. support_matrix_generated
+   9. support_profile_generated
+  10. math_solver
+  11. solver_parametric_cubic
+  12. sympy_parity
+  13. math_algebra
+  14. math_algebra_rational_reduce
+  15. math_algebra_groebner
+  16. math_algebra_engine_patterns
+  17. math_algebra_piecewise_expand
+  18. math_algebra_inequalities_reduce
+  19. math_algebra_expand_factor
+  20. math_algebra_consolidation_characterization
+  21. math_algebra_refine_literal
+  22. math_algebra_evaluate_at
+  23. math_algebra_trig_structural
+  24. math_linalg
+  25. gaps_refusals
+  26. engine_guards
+  27. public_diagnostics_smoke
+  28. machine_precision
+  29. inequalities
+  30. gaussian
+  31. math_calculus
+  32. physics_example
+  33. embedded_min
+  34. wolfram_recipes
+  35. quartic_oscillator
+  36. math_ode_advanced
+  37. math_ode_families
+  38. math_ode_target_families
+  39. math_ode_classify
+  40. math_ode_adversarial
+  41. math_ndsolve_parity
+  42. math_quantico
+  43. integration_campaign
+  44. transformation_stress
+  45. integration_frontier
+  46. integration_power_affine
+  47. noint_multidim
+  48. math_sturm
+  49. pauli_workflow
+  50. physics_workflow
+
+== Suites registradas: 96 ==
+-- algebra (14) --
+  algebra_evaluate_at                        algebra_evaluate_at_test.cpp                 135 linhas
+  algebra_expand_factor                      algebra_expand_factor_test.cpp               962 linhas
+  algebra_groebner                           algebra_groebner_test.cpp                    474 linhas
+  algebra_cases_c27                          algebra_part_substitute_c27_test.cpp         212 linhas
+  algebra_piecewise_expand                   algebra_piecewise_expand_test.cpp            102 linhas
+  algebra_rational_reduce                    algebra_rational_reduce_test.cpp             348 linhas
+  algebra_refine_literal                     algebra_refine_literal_test.cpp               55 linhas
+  algebra_simplify_rational                  algebra_simplify_rational_test.cpp          1488 linhas
+  algebra_trig_identities                    algebra_trig_identities_test.cpp             874 linhas
+  algebra_trig_structural                    algebra_trig_structural_test.cpp            1485 linhas
+  algebraic_domain                           algebraic_domain_test.cpp                    152 linhas
+  consolidation_characterization             consolidation_characterization_test.cpp      271 linhas
+  engine_patterns                            engine_patterns_test.cpp                     635 linhas
+  inequalities_reduce                        inequalities_reduce_test.cpp                 253 linhas
+-- calculus (19) --
+  calculus_blocked_cause                     calculus_blocked_cause_test.cpp              162 linhas
+  calculus_continuity_parity                 calculus_continuity_parity_test.cpp          276 linhas
+  continuity_names_null                      calculus_continuity_parity_test.cpp          276 linhas
+  calculus_diff_adversarial                  calculus_diff_adversarial_test.cpp           852 linhas
+  calculus_diff_operation                    calculus_diff_operation_test.cpp             155 linhas
+  calculus_limit_api                         calculus_limit_api_test.cpp                  303 linhas
+  calculus_pole_audit                        calculus_pole_audit_test.cpp                7637 linhas
+  calculus_rational_shape                    calculus_rational_shape_test.cpp             224 linhas
+  calculus_sum_product                       calculus_sum_product_test.cpp               1481 linhas
+  calculus_vector_ops                        calculus_vector_ops_test.cpp                1470 linhas
+  comb_integration                           comb_integration_test.cpp                   1209 linhas
+  integration_campaign                       integration_campaign_test.cpp               1652 linhas
+  integration_closure_abs                    integration_closure_abs_test.cpp             260 linhas
+  integration_frontier                       integration_frontier_test.cpp                165 linhas
+  integration_power_affine                   integration_power_affine_test.cpp            135 linhas
+  noint_multidim                             noint_multidim_test.cpp                      418 linhas
+  numeric_result                             numeric_result_test.cpp                      865 linhas
+  sprint0_reliability                        sprint0_reliability_test.cpp                 219 linhas
+  transformation_stress                      transformation_stress_test.cpp               714 linhas
+-- core (25) --
+  core_bound_variables                       core_bound_variables_test.cpp                 97 linhas
+  core_context                               core_context_test.cpp                        602 linhas
+  core_domain_contracts                      core_domain_contracts_test.cpp               219 linhas
+  core_expression                            core_expression_test.cpp                     529 linhas
+  core_failure_channels                      core_failure_channels_test.cpp               243 linhas
+  core_failure_matrix                        core_failure_matrix_test.cpp                 304 linhas
+  core_format                                core_format_test.cpp                         352 linhas
+  core_cases_c30                             core_foundation_c30_test.cpp                 193 linhas
+  core_integrity                             core_integrity_test.cpp                      543 linhas
+  core_node_audit                            core_node_audit_test.cpp                     104 linhas
+  core_node_descriptor                       core_node_descriptor_test.cpp                144 linhas
+  core_node_identity                         core_node_identity_test.cpp                  218 linhas
+  core_numbers                               core_numbers_test.cpp                        420 linhas
+  core_property_audit                        core_property_audit_test.cpp                 333 linhas
+  core_serialization                         core_serialization_test.cpp                  502 linhas
+  core_stack_budget                          core_stack_budget_test.cpp                    71 linhas
+  core_symbols                               core_symbols_test.cpp                        127 linhas
+  engine_map_apply                           engine_map_apply_test.cpp                    171 linhas
+  interval_arithmetic                        interval_arithmetic_test.cpp                 182 linhas
+  memory_budget                              memory_budget_test.cpp                       340 linhas
+  node_identity_intrafamiliar                node_identity_intrafamiliar_test.cpp         803 linhas
+  numeric_injection                          numeric_injection_test.cpp                   150 linhas
+  output_serialization_c36                   output_serialization_c36_test.cpp            285 linhas
+  proof_origin                               proof_origin_test.cpp                        136 linhas
+  transcendent                               transcendent_test.cpp                        868 linhas
+-- engine_guards (1) --
+  engine_guards                              engine_guards_test.cpp                       240 linhas
+-- gaps_refusals (1) --
+  gaps_refusals                              gaps_refusals_test.cpp                       857 linhas
+-- gaussian (1) --
+  gaussian_foundation                        gaussian_foundation_test.cpp                 584 linhas
+-- inequalities (1) --
+  inequalities                               inequalities_test.cpp                       4645 linhas
+-- linalg (4) --
+  linalg_eigensystem                         linalg_eigensystem_test.cpp                  221 linhas
+  linalg_least_squares                       linalg_least_squares_test.cpp                103 linhas
+  linalg_subspaces                           linalg_subspaces_test.cpp                    362 linhas
+  linalg_vector_geometry                     linalg_vector_geometry_test.cpp              175 linhas
+-- machine_precision (1) --
+  machine_precision                          machine_precision_test.cpp                   119 linhas
+-- numeric (2) --
+  ndsolve_parity                             ndsolve_parity_test.cpp                      249 linhas
+  ode_advanced_contract                      ode_advanced_contract_test.cpp              1404 linhas
+-- ode_classify (1) --
+  ode_classify                               ode_classify_test.cpp                        871 linhas
+-- ode_families (2) --
+  ode_families                               ode_families_contract_test.cpp               748 linhas
+  ode_special_degenerate                     ode_special_degenerate_test.cpp              148 linhas
+-- ode_target_families (1) --
+  ode_target_families                        ode_target_families_test.cpp                 712 linhas
+-- pauli_workflow (1) --
+  pauli_workflow                             pauli_workflow_test.cpp                      362 linhas
+-- physics_workflow (7) --
+  physics_workflow                           physics_workflow_test.cpp                    600 linhas
+  area_15.1_algebra                          physics_workflow_test.cpp                    600 linhas
+  area_15.2_differential                     physics_workflow_test.cpp                    600 linhas
+  area_15.3_integral                         physics_workflow_test.cpp                    600 linhas
+  area_15.4_linear                           physics_workflow_test.cpp                    600 linhas
+  area_15.5_logic                            physics_workflow_test.cpp                    600 linhas
+  area_15.6_complex                          physics_workflow_test.cpp                    600 linhas
+-- public_diagnostics_smoke (1) --
+  public_diagnostics_smoke                   public_diagnostics_smoke_test.cpp            152 linhas
+-- quantico_1d (1) --
+  quantico_1d                                quantico_1d_test.cpp                        1229 linhas
+-- solver (9) --
+  solver_canon_nonzero                       solver_canon_nonzero_test.cpp                194 linhas
+  solver_cardano                             solver_cardano_test.cpp                      490 linhas
+  solver_exp_family                          solver_exp_family_test.cpp                    68 linhas
+  solver_linear_pairs                        solver_linear_pairs_test.cpp                 100 linhas
+  solver_nested_trig                         solver_nested_trig_test.cpp                  175 linhas
+  solver_numeric_injection                   solver_numeric_injection_test.cpp            105 linhas
+  solver_parametric_cubic                    solver_parametric_cubic_test.cpp             144 linhas
+  solver_parametric_monomial                 solver_parametric_monomial_test.cpp           83 linhas
+  solver_recurrence                          solver_recurrence_test.cpp                  1144 linhas
+-- sturm (1) --
+  sturm_isolation                            sturm_isolation_test.cpp                     277 linhas
+-- support_matrix (1) --
+  support_matrix_emit                        node_identity_intrafamiliar_test.cpp         803 linhas
+-- support_profile (1) --
+  support_profile_emit                       node_identity_intrafamiliar_test.cpp         803 linhas
+-- sympy (1) --
+  sympy_parity                               sympy_parity_test.cpp                       1083 linhas
+
+== Cobertura de calculo ==
+  Derivacao : calculus_diff_operation, calculus_diff_adversarial, calculus_blocked_cause,
+             calculus_vector_ops, calculus_continuity_parity
+  Limite    : calculus_limit_api, demo_limit_two_routes
+  Integracao: calculus_pole_audit, integration_campaign, integration_frontier,
+             integration_power_affine, integration_closure_abs, comb_integration
+  Combinatoria: calculus_sum_product (binomial, fatorial, multinomial, Euler phi)
+
+== Arquivos de teste sem suite registrada (helpers/runners) ==
+  alloc_stress_test.cpp
+  runner_contract_tests.cpp
+  runner_integration_campaign.cpp
+  runner_integration_frontier.cpp
+  runner_integration_power_affine.cpp
+  runner_math_algebra.cpp
+  runner_math_calculus.cpp
+  runner_math_ndsolve_parity.cpp
+  runner_math_ode_advanced.cpp
+  runner_math_ode_adversarial.cpp
+  runner_math_ode_classify.cpp
+  runner_math_ode_families.cpp
+  runner_math_ode_target_families.cpp
+  runner_math_quantico.cpp
+  runner_math_solver.cpp
+  runner_math_sturm.cpp
+  runner_noint_multidim.cpp
+  runner_pauli_workflow.cpp
+  runner_physics_workflow.cpp
+  runner_sympy_parity.cpp
+  runner_transformation_stress.cpp

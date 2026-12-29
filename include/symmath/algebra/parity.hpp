@@ -20,6 +20,7 @@
 #include <optional>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/assumptions.hpp"   // Assumption even()/odd() — a ponte declaration↔proof
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
@@ -30,18 +31,13 @@ namespace symmath {
 // reservado e NÃO é emitido hoje (ver header: exige canal de decidibilidade que ainda não há).
 enum class Parity { Even, Odd, Neither, Unknown };
 
-/**
- * @details Devolve o nome estável de um tipo de paridade.
- * @param parity Tipo de paridade cuja designação textual é solicitada.
- * @return Nome ASCII do tipo de paridade, nunca nulo.
- */
-SYMMATH_API const char* parity_name(Parity parity);   // diagnostico (nomes ASCII estáveis)
+   // diagnostico (nomes ASCII estáveis)
 
 struct ParityReport {
   Parity kind = Parity::Unknown;
   bool verified = false;             // true ⇔ a identidade f(±x) foi PROVADA por canonização
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;      // motivo NOMEADO quando kind==Unknown (ausência != mudez)
+  FailureDetail reason = FailureDetail::None;      // motivo NOMEADO quando kind==Unknown (ausência != mudez)
 };
 
 /**

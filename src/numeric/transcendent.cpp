@@ -34,6 +34,22 @@ const char* transcendent_refusal_name(TranscendentRefusal refusal) {
   return "?";
 }
 
+const char* numv_refusal_name(NumvRefusal refusal) {
+  switch (refusal) {
+    case NumvRefusal::SymbolNotBound: return "symbol_not_bound";
+    case NumvRefusal::DivisionByZero: return "division_by_zero";
+    case NumvRefusal::DenominatorNearZero: return "denominator_near_zero";
+    case NumvRefusal::FunctionOutsideRoute: return "function_outside_route";
+    case NumvRefusal::NonIntegerExponent: return "non_integer_exponent";
+    case NumvRefusal::ExponentBeyondCap: return "exponent_beyond_recursive_cap";
+    case NumvRefusal::BindingCycle: return "binding_cycle";
+    case NumvRefusal::MagnitudeOutsideDouble: return "magnitude_outside_double";
+    case NumvRefusal::InvalidDigitsRequest: return "digits_invalid_request";
+    case NumvRefusal::UnsupportedForm: return "unsupported_form";
+  }
+  return "?";
+}
+
 namespace {
 
 // Fração p/q com q > 0 sempre normalizado (gcd aplicado; sinal mora no numerador).
@@ -264,21 +280,6 @@ TranscendentDigits transcendental_digits(const Expression& expression, long long
 
 // ===== [NUMV-DISTRIB] avaliador recursivo estrutural ==========================================
 // Ver o contrato no header (homomorfismo do dono + propagação de erro documentada por operador).
-const char* numv_refusal_name(NumvRefusal refusal) {
-  switch (refusal) {
-    case NumvRefusal::SymbolNotBound: return "symbol_not_bound";
-    case NumvRefusal::DivisionByZero: return "division_by_zero";
-    case NumvRefusal::DenominatorNearZero: return "denominator_near_zero";
-    case NumvRefusal::FunctionOutsideRoute: return "function_outside_route";
-    case NumvRefusal::NonIntegerExponent: return "non_integer_exponent";
-    case NumvRefusal::ExponentBeyondCap: return "exponent_beyond_recursive_cap";
-    case NumvRefusal::BindingCycle: return "binding_cycle";
-    case NumvRefusal::MagnitudeOutsideDouble: return "magnitude_outside_double";
-    case NumvRefusal::InvalidDigitsRequest: return "digits_invalid_request";
-    case NumvRefusal::UnsupportedForm: return "unsupported_form";
-  }
-  return "?";
-}
 
 namespace {
 
@@ -1076,18 +1077,7 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
 
     case FnKind::None:
 
-
-
-
-
-
-
-
     case FnKind::BigO:
-
-
-
-
 
     case FnKind::Binomial:
 
@@ -1517,7 +1507,6 @@ NumvStep numv_evaluate_fn(const Expression& node, NumvContext& ctx) {
       }
   return numv_evaluate_fn_1arg(node, ctx, *kind);
 }
-
 
 NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
   if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);

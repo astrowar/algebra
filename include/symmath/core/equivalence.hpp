@@ -62,13 +62,6 @@ SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
 enum class OrderResult { Less, Equal, Greater, NotComparable };
 
 /**
- * @details Retorna o nome diagnóstico de um OrderResult.
- * @param result Resultado consultado.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* order_result_name(OrderResult result);
-
-/**
  * @details Ordena matematicamente dois valores quando a ordem é provável.
  * @param left Primeiro valor.
  * @param right Segundo valor.

@@ -810,8 +810,8 @@ Expression expand_all(const Expression& expression) {
  */
 FrontierReport expand_report(const Expression& expression, const Assumptions& assumptions) {
   if (expression.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
-  return FrontierReport{expand(expression, assumptions), FailureKind::None, nullptr};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
+  return FrontierReport{expand(expression, assumptions), FailureKind::None, FailureDetail::None};
 }
 
 /**
@@ -831,8 +831,8 @@ FrontierReport expand_report(const Expression& expression) {
  */
 FrontierReport expand_all_report(const Expression& expression, const Assumptions& assumptions) {
   if (expression.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
-  return FrontierReport{expand_all(expression, assumptions), FailureKind::None, nullptr};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
+  return FrontierReport{expand_all(expression, assumptions), FailureKind::None, FailureDetail::None};
 }
 
 /**
@@ -976,23 +976,23 @@ Expression reduce_expanded_mod_p(const Expression& expression, long long p,
  */
 FrontierReport expand_report(const Expression& expression, Modulus modulus) {
   if (expression.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
   if (modulus.p <= 1)
-    return FrontierReport{expression, FailureKind::InvalidArgument, "modulus_le_one"};
+    return FrontierReport{expression, FailureKind::InvalidArgument, FailureDetail::ModulusLeOne};
   switch (modulus_prime_verdict(modulus.p)) {
     case ModulusPrimeVerdict::NotPrime:
-      return FrontierReport{expression, FailureKind::InvalidArgument, "modulus_not_prime"};
+      return FrontierReport{expression, FailureKind::InvalidArgument, FailureDetail::ModulusNotPrime};
     case ModulusPrimeVerdict::BudgetExceeded:
       return FrontierReport{expression, FailureKind::ResourceLimit,
-                            "modulus_primality_budget_exceeded"};
+                            FailureDetail::ModulusPrimalityBudgetExceeded};
     case ModulusPrimeVerdict::Prime: break;
   }
   bool bad_denominator = false;
   const Expression reduced = reduce_expanded_mod_p(expand(expression), modulus.p, bad_denominator);
   if (bad_denominator)
     return FrontierReport{expression, FailureKind::InvalidArgument,
-                          "modulus_denominator_not_invertible"};
-  return FrontierReport{reduced, FailureKind::None, nullptr};
+                          FailureDetail::ModulusDenominatorNotInvertible};
+  return FrontierReport{reduced, FailureKind::None, FailureDetail::None};
 }
 
 /**

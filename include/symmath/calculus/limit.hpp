@@ -14,7 +14,6 @@
 #pragma once
 #include "symmath/core/api.hpp"
 
-
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -30,12 +29,7 @@ namespace symmath {
 
 enum class DirectionKind { TwoSided, FromAbove, FromBelow, Complex, Angle };
 
-/**
- * @details Devolve o literal diagnóstico estável do tipo de direção de limite indicado.
- * @param kind tipo de direção a nomear
- * @return Literal em minúsculas com hífens (ex.: "from-below"); valor fora do enum cai em "?".
- */
-SYMMATH_API const char* direction_kind_name(DirectionKind kind);   // diagnostico
+   // diagnostico
 
 struct Direction {
   DirectionKind kind = DirectionKind::TwoSided;
@@ -63,12 +57,7 @@ SYMMATH_API inline LimitPoint limit_point(const Expression& variable, const Expr
 
 enum class LimitStatus { Exists, DoesNotExist, Bounded, Unknown };
 
-/**
- * @details Devolve o literal diagnóstico estável do status de limite indicado.
- * @param status status a nomear
- * @return Literal em minúsculas com hífens (ex.: "does-not-exist"); valor fora do enum cai em "?".
- */
-SYMMATH_API const char* limit_status_name(LimitStatus status);   // diagnostico
+   // diagnostico
 
 struct LimitResult {
   Expression value;                       // valor quando status == Exists (pode ser Extended)

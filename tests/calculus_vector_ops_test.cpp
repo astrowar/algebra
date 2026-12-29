@@ -36,8 +36,8 @@ Expression Tt() { return symbol("t"); }
 Expression L2(Expression a, Expression b) { return list({a, b}); }
 std::vector<Expression> V3(Expression a, Expression b, Expression c) { return {a, b, c}; }
 
-bool lit_eq(const char* reason, const char* expected) {
-  return reason != nullptr && std::string(reason) == expected;
+bool lit_eq(FailureDetail reason, FailureDetail expected) {
+  return reason == expected;
 }
 
 static int symmath_suite_calculus_vector_ops() {
@@ -111,7 +111,7 @@ static int symmath_suite_calculus_vector_ops() {
   check(r.failure == FailureKind::None, "hessiana sem falha");
   check(r.certainty == HessianCertainty::VerifiedSymmetric,
         "Ex 6.1: simetria PROVADA (Schwarz visível) ⇒ VerifiedSymmetric");
-  check(r.reason == nullptr, "VerifiedSymmetric não carrega motivo de dúvida");
+  check(r.reason == FailureDetail::None, "VerifiedSymmetric não carrega motivo de dúvida");
   check(format(value_of(r.hessian.at(1, 1))) == "mul(mul(3,mul(2,x)),y)", "H[1,1]=6xy (golden canônico)");
   check(format(value_of(r.hessian.at(1, 2))) == "mul(3,pow(x,2))", "H[1,2]=3x² (golden canônico)");
   check(format(value_of(r.hessian.at(2, 2))) == "2", "H[2,2]=2 exato (golden canônico)");
@@ -134,7 +134,7 @@ static int symmath_suite_calculus_vector_ops() {
   check(r.failure == FailureKind::None, "Ex 6.7: hessiana calculada sem falha estrutural");
   check(r.certainty == HessianCertainty::ReportedUnverified,
         "Ex 6.7: ReportedUnverified — a prova de simetria FALHA honestamente");
-  check(lit_eq(r.reason, "hessian_symmetry_unchecked"),
+  check(lit_eq(r.reason, FailureDetail::HessianSymmetryUnchecked),
         "marcador literal 'hessian_symmetry_unchecked' (FailureKind None: parada legítima)");
   check(r.hessian.rows() == 2 && ok(r.hessian.at(1, 2)) && ok(r.hessian.at(2, 1)),
         "as DUAS mistas legítimas são publicadas (apresentadas, nunca silenciadas)");
@@ -266,35 +266,37 @@ static int symmath_suite_calculus_vector_ops() {
   const Expression x = X(), y = Y(), z = Z();
   VectorFieldOutcome not_list = divergence(x, {diff_var(x)});
   check(not_list.failure == FailureKind::InvalidArgument &&
-            lit_eq(not_list.reason, "vector_field_not_a_list"),
+            lit_eq(not_list.reason, FailureDetail::VectorFieldNotAList),
         "divergence(escalar) ⇒ invalid-argument 'vector_field_not_a_list'");
   VectorFieldOutcome two_vars = curl(list({number(1), number(2)}), {diff_var(x), diff_var(y)});
-  check(two_vars.failure == FailureKind::InvalidArgument && lit_eq(two_vars.reason, "curl_needs_3_vars"),
+  check(two_vars.failure == FailureKind::InvalidArgument && lit_eq(two_vars.reason, FailureDetail::CurlNeeds3Vars),
         "curl em 2 variáveis ⇒ 'curl_needs_3_vars' (dimensão é CONTRATO, não palpite WL)");
   VectorFieldOutcome short_field = curl(list({x, y, z}), {});
   check(short_field.failure == FailureKind::InvalidArgument &&
-            lit_eq(short_field.reason, "vector_ops_empty_vars"),
+            lit_eq(short_field.reason, FailureDetail::VectorOpsEmptyVars),
         "curl vars vazias ⇒ 'vector_ops_empty_vars'");
   VectorFieldOutcome mismatch = divergence(list({x, y}), {diff_var(x), diff_var(y), diff_var(z)});
   check(mismatch.failure == FailureKind::InvalidArgument &&
-            lit_eq(mismatch.reason, "vector_field_length_mismatch"),
+            lit_eq(mismatch.reason, FailureDetail::VectorFieldLengthMismatch),
         "|field|≠|vars| ⇒ 'vector_field_length_mismatch'");
   GradientResult grad_list = gradient(list({x, y}), {diff_var(x)});
   check(grad_list.failure == FailureKind::InvalidArgument &&
-            lit_eq(grad_list.reason, "vector_field_not_a_list"),
+            lit_eq(grad_list.reason, FailureDetail::VectorFieldNotAList),
         "gradient(List) ⇒ 'vector_field_not_a_list' (gradiente é de ESCALAR)");
   HessianResult empty = hessian(x, {});
-  check(empty.failure == FailureKind::InvalidArgument && lit_eq(empty.reason, "vector_ops_empty_vars"),
+  check(empty.failure == FailureKind::InvalidArgument && lit_eq(empty.reason, FailureDetail::VectorOpsEmptyVars),
         "hessian vars vazias ⇒ 'vector_ops_empty_vars'");
   // dimensão do ponto ≠ vars: política dot/matmul/cross — reject nomeado (trap sob NO_EXCEPTIONS)
   EXPECT_REJECT(classify_critical_point(make_pow(x, number(2)), Vector{number(0), number(1)},
                                         {diff_var(x)}),
                 "classify com |point|≠|vars| é reject (mesma política de cross/dot)");
   // TODO literal publicado está NA NORMA (core/failure_matrix.hpp é o espelho único)
-  const char* literals[] = {"vector_field_not_a_list", "vector_ops_empty_vars", "curl_needs_3_vars",
-                            "vector_field_length_mismatch", "hessian_symmetry_unchecked"};
+  const FailureDetail motivos[] = {FailureDetail::VectorFieldNotAList, FailureDetail::VectorOpsEmptyVars,
+                                   FailureDetail::CurlNeeds3Vars,
+                                   FailureDetail::VectorFieldLengthMismatch,
+                                   FailureDetail::HessianSymmetryUnchecked};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : motivos) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "todo literal do módulo vector_ops está tabulado na failure_matrix (critério 8)");
   });
 
@@ -305,7 +307,7 @@ static int symmath_suite_calculus_vector_ops() {
   const Expression u = custom_function(Identifier{"u"}, {x, y});
   GradientResult gu = gradient(u, {diff_var(x)});
   check(!gu.complete() && gu.blocked_at == 0 && gu.failure == FailureKind::NotSupported &&
-            gu.reason == nullptr,
+            gu.reason == FailureDetail::None,
         "função do usuário sem definição ⇒ blocked_at=0 + canal tipado NotSupported (sem literal: OAD-103)");
   // Critério 6: exatidão preservada quando exata — coeficiente racional permanece EXATO (Q)
   const Expression fr = make_mul({rational(3, 2), make_pow(x, number(2)), y});
@@ -348,18 +350,18 @@ static int symmath_suite_calculus_vector_ops() {
   // Guardas por face: vars vazias e campo não-List recusam com literal nomeado.
   const Expression x = X(), y = Y(), z = Z();
   check(gradient(x, {}).failure == FailureKind::InvalidArgument &&
-            lit_eq(gradient(x, {}).reason, "vector_ops_empty_vars"),
+            lit_eq(gradient(x, {}).reason, FailureDetail::VectorOpsEmptyVars),
         "gradient vars vazias => 'vector_ops_empty_vars'");
   check(jacobian(x, {}).failure == FailureKind::InvalidArgument,
         "jacobian vars vazias => InvalidArgument");
   check(jacobian(list({}), {diff_var(x)}).failure == FailureKind::InvalidArgument &&
-            lit_eq(jacobian(list({}), {diff_var(x)}).reason, "vector_field_not_a_list"),
+            lit_eq(jacobian(list({}), {diff_var(x)}).reason, FailureDetail::VectorFieldNotAList),
         "jacobian(List vazia) => 'vector_field_not_a_list'");
   // Escalar vira linha única por convenção: jacobian(x, {x}) = [[1]].
   check(jacobian(x, {diff_var(x)}).failure == FailureKind::None,
         "jacobian(escalar) vira linha única por convenção");
   check(divergence(list({x}), {}).failure == FailureKind::InvalidArgument &&
-            lit_eq(divergence(list({x}), {}).reason, "vector_ops_empty_vars"),
+            lit_eq(divergence(list({x}), {}).reason, FailureDetail::VectorOpsEmptyVars),
         "divergence vars vazias => 'vector_ops_empty_vars'");
   // Hessiano com segunda derivada bloqueada: função do usuário (sem definição) na
   // segunda ordem — canal bloqueado com índice, nunca placeholder.
@@ -410,12 +412,12 @@ static int symmath_suite_calculus_vector_ops() {
       value_of(Matrix::from_rows({{make_add({make_mul({number(12), pow(X(), 2)}), number(-4)}), number(0)},
                                    {number(0), number(2)}})));
   check(symbolic.kind == Definiteness::Undecided && symbolic.failure == FailureKind::None &&
-            symbolic.reason != nullptr,
+            symbolic.reason != FailureDetail::None,
         "N8 diag(12x^2-4, 2): Undecided honesto (menor simbólico)");
   // Não-simétrica: recusa nomeada.
   const QuadraticFormReport asym = classify_quadratic_form(mat2(1, 2, 3, 4));
   check(asym.failed() && asym.failure == FailureKind::InvalidArgument &&
-            lit_eq(asym.reason, "quadratic_form_non_symmetric_input"),
+            lit_eq(asym.reason, FailureDetail::QuadraticFormNonSymmetricInput),
         "N8 não-simétrica: quadratic_form_non_symmetric_input");
   check(std::string(definiteness_name(Definiteness::PositiveSemidefinite)) == "positive_semidefinite",
         "N8 [NOME] positive_semidefinite");
@@ -447,26 +449,24 @@ static int symmath_suite_calculus_vector_ops() {
   // Singular: Phi=(u,u) tem det PROVADO 0 — recusa nomeada, nunca |det|=0 silencioso.
   ChangeOfVariables2dResult sing = change_of_variables_2d(L2(u, u), {diff_var(u), diff_var(v)});
   check(!sing.complete() && sing.failure == FailureKind::InvalidArgument &&
-            lit_eq(sing.reason, "change_of_variables_singular_jacobian") && sing.det_is_zero,
+            lit_eq(sing.reason, FailureDetail::ChangeOfVariablesSingularJacobian) && sing.det_is_zero,
         "L-COV singular (u,u): change_of_variables_singular_jacobian com det_is_zero");
   // Recusas de aridade/ordem nomeadas.
-  check(lit_eq(change_of_variables_2d(linear, {diff_var(u)}).reason,
-               "change_of_variables_needs_two_vars"),
+  check(lit_eq(change_of_variables_2d(linear, {diff_var(u)}).reason, FailureDetail::ChangeOfVariablesNeedsTwoVars),
         "L-COV vars != 2: change_of_variables_needs_two_vars");
-  check(lit_eq(change_of_variables_2d(u, {diff_var(u), diff_var(v)}).reason,
-               "change_of_variables_needs_two_components"),
+  check(lit_eq(change_of_variables_2d(u, {diff_var(u), diff_var(v)}).reason, FailureDetail::ChangeOfVariablesNeedsTwoComponents),
         "L-COV substituicao escalar: change_of_variables_needs_two_components");
-  check(lit_eq(change_of_variables_2d(linear, {diff_var(u, number(2)), diff_var(v)}).reason,
-               "change_of_variables_needs_first_order_vars"),
+  check(lit_eq(change_of_variables_2d(linear, {diff_var(u, number(2)), diff_var(v)}).reason, FailureDetail::ChangeOfVariablesNeedsFirstOrderVars),
         "L-COV ordem != 1: change_of_variables_needs_first_order_vars");
-  const char* literals[] = {"change_of_variables_needs_two_components",
-                            "change_of_variables_needs_two_vars",
-                            "change_of_variables_needs_first_order_vars",
-                            "change_of_variables_singular_jacobian",
-                            "line_integral_needs_two_components", "line_integral_variable_null",
-                            "green_theorem_bound_null"};
+  const FailureDetail motivos[] = {FailureDetail::ChangeOfVariablesNeedsTwoComponents,
+                                  FailureDetail::ChangeOfVariablesNeedsTwoVars,
+                                  FailureDetail::ChangeOfVariablesNeedsFirstOrderVars,
+                                  FailureDetail::ChangeOfVariablesSingularJacobian,
+                                  FailureDetail::LineIntegralNeedsTwoComponents,
+                                  FailureDetail::LineIntegralVariableNull,
+                                  FailureDetail::GreenTheoremBoundNull};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : motivos) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV: todos os literais novos estao na failure_matrix");
   });
 
@@ -487,11 +487,9 @@ static int symmath_suite_calculus_vector_ops() {
   check(circle.ok() && format(circle.integral.value) == "mul(2,pi)" &&
             equivalent(expand(circle.integrand), number(1)),
         "L-COV circulo: circulacao 2π com integrando ≡ 1 provado");
-  check(lit_eq(line_integral(list({x}), L2(t, t), x, y, t, number(0), number(1)).reason,
-               "line_integral_needs_two_components"),
+  check(lit_eq(line_integral(list({x}), L2(t, t), x, y, t, number(0), number(1)).reason, FailureDetail::LineIntegralNeedsTwoComponents),
         "L-COV campo de 1 componente: line_integral_needs_two_components");
-  check(lit_eq(line_integral(L2(x, y), L2(t, t), x, y, Expression(), number(0), number(1)).reason,
-               "line_integral_variable_null"),
+  check(lit_eq(line_integral(L2(x, y), L2(t, t), x, y, Expression(), number(0), number(1)).reason, FailureDetail::LineIntegralVariableNull),
         "L-COV parametro nulo: line_integral_variable_null");
   });
 
@@ -520,8 +518,7 @@ static int symmath_suite_calculus_vector_ops() {
             equivalent(expand(zero.area_integral), number(0)) &&
             equivalent(expand(zero.circulation), number(0)),
         "L-COV Green (x²,y³): curl=0, area=0 e circulacao=0 — cancelamento dos lados provado");
-  check(lit_eq(green_theorem_2d(field, x, y, Expression(), number(1), number(0), number(1), s).reason,
-               "green_theorem_bound_null"),
+  check(lit_eq(green_theorem_2d(field, x, y, Expression(), number(1), number(0), number(1), s).reason, FailureDetail::GreenTheoremBoundNull),
         "L-COV Green limite nulo: green_theorem_bound_null");
   });
 
@@ -548,18 +545,15 @@ static int symmath_suite_calculus_vector_ops() {
   check(big.verified && equivalent(expand(big.area_integral), make_mul({number(8), constant("pi")})) &&
             equivalent(expand(big.boundary_integral), make_mul({number(8), constant("pi")})) ,
         "L-COV Stokes disco r=2: area=8pi e fronteira=8pi (escala com a area, nao com o raio)");
-  check(lit_eq(stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y, number(0), r, th, s).reason,
-               "stokes_theorem_disk_radius_not_positive"),
+  check(lit_eq(stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y, number(0), r, th, s).reason, FailureDetail::StokesTheoremDiskRadiusNotPositive),
         "L-COV Stokes raio 0: stokes_theorem_disk_radius_not_positive");
-  check(lit_eq(stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y, symbol("a"), r, th, s).reason,
-               "stokes_theorem_disk_radius_not_positive"),
+  check(lit_eq(stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y, symbol("a"), r, th, s).reason, FailureDetail::StokesTheoremDiskRadiusNotPositive),
         "L-COV Stokes raio simbolico: recusado (raio racional positivo e o contrato)");
-  check(lit_eq(stokes_theorem_disk(list({x}), x, y, number(1), r, th, s).reason,
-               "line_integral_needs_two_components"),
+  check(lit_eq(stokes_theorem_disk(list({x}), x, y, number(1), r, th, s).reason, FailureDetail::LineIntegralNeedsTwoComponents),
         "L-COV Stokes campo de 1 componente: line_integral_needs_two_components");
-  const char* literals[] = {"stokes_theorem_disk_radius_not_positive"};
+  const FailureDetail motivos[] = {FailureDetail::StokesTheoremDiskRadiusNotPositive};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : motivos) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Stokes: literal InvalidArgument novo esta na failure_matrix");
   });
 
@@ -589,21 +583,17 @@ static int symmath_suite_calculus_vector_ops() {
             equivalent(expand(squares.flux), number(3)),
         "L-COV Gauss (x^2,y^2,z^2): volume=3 e fluxo=3 (uma unidade por face superior)");
   check(lit_eq(gauss_theorem_cube(list({x, y}), x, y, z, number(0), number(1), number(0),
-                                   number(1), number(0), number(1)).reason,
-               "gauss_theorem_cube_needs_three_components"),
+                                   number(1), number(0), number(1)).reason, FailureDetail::GaussTheoremCubeNeedsThreeComponents),
         "L-COV Gauss campo de 2 componentes: gauss_theorem_cube_needs_three_components");
   check(lit_eq(gauss_theorem_cube(list(V3(x, y, z)), x, y, z, Expression(), number(1), number(0),
-                                   number(1), number(0), number(1)).reason,
-               "gauss_theorem_cube_bound_null"),
+                                   number(1), number(0), number(1)).reason, FailureDetail::GaussTheoremCubeBoundNull),
         "L-COV Gauss limite nulo: gauss_theorem_cube_bound_null");
   check(lit_eq(gauss_theorem_cube(list(V3(x, y, z)), x, y, Expression(), number(0), number(1),
-                                   number(0), number(1), number(0), number(1)).reason,
-               "gauss_theorem_cube_variable_null"),
+                                   number(0), number(1), number(0), number(1)).reason, FailureDetail::GaussTheoremCubeVariableNull),
         "L-COV Gauss variavel nula: gauss_theorem_cube_variable_null");
-  const char* literals[] = {"gauss_theorem_cube_variable_null", "gauss_theorem_cube_bound_null",
-                            "gauss_theorem_cube_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::GaussTheoremCubeVariableNull, FailureDetail::GaussTheoremCubeBoundNull, FailureDetail::GaussTheoremCubeNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Gauss: literais novos estao na failure_matrix");
   });
 
@@ -632,29 +622,26 @@ static int symmath_suite_calculus_vector_ops() {
   // OAD-103 — zero literais em Calculus×NotSupported), nunca palpite.
   const LagrangeMultiplierResult non_affine =
       lagrange_multiplier(make_mul({make_pow(x, number(2)), y}), make_add({x, y}), number(1), x, y);
-  check(non_affine.failure == FailureKind::NotSupported && non_affine.reason == nullptr &&
+  check(non_affine.failure == FailureKind::NotSupported && non_affine.reason == FailureDetail::None &&
             non_affine.point.empty(),
         "L-COV Lagrange x^2*y (gradiente nao-afim): NotSupported tipado, sem literal");
   const LagrangeMultiplierResult quad_constraint =
       lagrange_multiplier(make_mul({x, y}),
                           make_add({make_pow(x, number(2)), make_pow(y, number(2))}), number(1), x, y);
   check(quad_constraint.failure == FailureKind::NotSupported &&
-            quad_constraint.reason == nullptr,
+            quad_constraint.reason == FailureDetail::None,
         "L-COV Lagrange x^2+y^2=1 (gradiente da restricao nao-constante): NotSupported tipado");
   const LagrangeMultiplierResult inconsistent =
       lagrange_multiplier(x, make_add({x, y}), number(1), x, y);
-  check(inconsistent.failure == FailureKind::NotSupported && inconsistent.reason == nullptr,
+  check(inconsistent.failure == FailureKind::NotSupported && inconsistent.reason == FailureDetail::None,
         "L-COV Lagrange max x s.t. x+y=1 (sistema inconsistente): NotSupported tipado");
-  check(lit_eq(lagrange_multiplier(make_mul({x, y}), make_add({x, y}), symbol("a"), x, y).reason,
-               "lagrange_multiplier_constraint_value_not_rational"),
+  check(lit_eq(lagrange_multiplier(make_mul({x, y}), make_add({x, y}), symbol("a"), x, y).reason, FailureDetail::LagrangeMultiplierConstraintValueNotRational),
         "L-COV Lagrange c simbolico: lagrange_multiplier_constraint_value_not_rational");
-  check(lit_eq(lagrange_multiplier(make_mul({x, y}), make_add({x, y}), number(1), x, x).reason,
-               "lagrange_multiplier_needs_two_vars"),
+  check(lit_eq(lagrange_multiplier(make_mul({x, y}), make_add({x, y}), number(1), x, x).reason, FailureDetail::LagrangeMultiplierNeedsTwoVars),
         "L-COV Lagrange variaveis repetidas: lagrange_multiplier_needs_two_vars");
-  const char* literals[] = {"lagrange_multiplier_needs_two_vars",
-                            "lagrange_multiplier_constraint_value_not_rational"};
+  const FailureDetail literals[] = {FailureDetail::LagrangeMultiplierNeedsTwoVars, FailureDetail::LagrangeMultiplierConstraintValueNotRational};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Lagrange: literais InvalidArgument novos estao na failure_matrix");
   });
 
@@ -688,7 +675,7 @@ static int symmath_suite_calculus_vector_ops() {
   // Restricao nao-quadratica (x^3+y=2): fora da fatia — NotSupported tipado.
   const LagrangeMultiplierQuadResult cubic = lagrange_multiplier_quad(
       sumsq, make_add({make_pow(x, number(3)), y}), number(2), x, y);
-  check(cubic.failure == FailureKind::NotSupported && cubic.reason == nullptr &&
+  check(cubic.failure == FailureKind::NotSupported && cubic.reason == FailureDetail::None &&
             !cubic.verified && cubic.point.empty(),
         "L-COV Lagrange quadratico x^3+y=2 (nao-quadratica): NotSupported tipado, sem literal");
   // Objetivo nao-quadratico (x^2*y) tambem fora da fatia.
@@ -700,16 +687,13 @@ static int symmath_suite_calculus_vector_ops() {
   check(lagrange_multiplier_quad(sumsq, make_add({x, y}), number(1), x, y)
             .failure == FailureKind::NotSupported,
         "L-COV Lagrange quadratico restricao afim x+y=1: NotSupported (rota afim)");
-  check(lit_eq(lagrange_multiplier_quad(sumsq, make_mul({x, y}), symbol("a"), x, y).reason,
-               "lagrange_multiplier_quad_constraint_value_not_rational"),
+  check(lit_eq(lagrange_multiplier_quad(sumsq, make_mul({x, y}), symbol("a"), x, y).reason, FailureDetail::LagrangeMultiplierQuadConstraintValueNotRational),
         "L-COV Lagrange quadratico c simbolico: lagrange_multiplier_quad_constraint_value_not_rational");
-  check(lit_eq(lagrange_multiplier_quad(sumsq, make_mul({x, y}), number(1), x, x).reason,
-               "lagrange_multiplier_quad_needs_two_vars"),
+  check(lit_eq(lagrange_multiplier_quad(sumsq, make_mul({x, y}), number(1), x, x).reason, FailureDetail::LagrangeMultiplierQuadNeedsTwoVars),
         "L-COV Lagrange quadratico variaveis repetidas: lagrange_multiplier_quad_needs_two_vars");
-  const char* literals[] = {"lagrange_multiplier_quad_needs_two_vars",
-                            "lagrange_multiplier_quad_constraint_value_not_rational"};
+  const FailureDetail literals[] = {FailureDetail::LagrangeMultiplierQuadNeedsTwoVars, FailureDetail::LagrangeMultiplierQuadConstraintValueNotRational};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Lagrange quadratico: literais InvalidArgument novos estao na failure_matrix");
   });
 
@@ -771,7 +755,7 @@ static int symmath_suite_calculus_vector_ops() {
   // (x=y=3^(1/3)/2^(1/3) e y=3^(1/3) em x=0) — recusa tipada, nada publicado.
   const LagrangeMultiplierCubicResult no_rational =
       lagrange_multiplier_cubic(sumsq, sum_cubes, number(3), x, y);
-  check(no_rational.failure == FailureKind::NotSupported && no_rational.reason == nullptr &&
+  check(no_rational.failure == FailureKind::NotSupported && no_rational.reason == FailureDetail::None &&
             !no_rational.verified && no_rational.point.empty(),
         "L-COV Lagrange cubico x^3+y^3=3 (sem critico racional): NotSupported tipado, sem literal");
   // Restricao nao-cubica (quadratica) fica fora da fatia.
@@ -788,16 +772,13 @@ static int symmath_suite_calculus_vector_ops() {
                                   sum_cubes, number(1), x, y)
             .failure == FailureKind::NotSupported,
         "L-COV Lagrange cubico objetivo x^3+y^2: NotSupported tipado");
-  check(lit_eq(lagrange_multiplier_cubic(sumsq, sum_cubes, symbol("a"), x, y).reason,
-               "lagrange_multiplier_cubic_constraint_value_not_rational"),
+  check(lit_eq(lagrange_multiplier_cubic(sumsq, sum_cubes, symbol("a"), x, y).reason, FailureDetail::LagrangeMultiplierCubicConstraintValueNotRational),
         "L-COV Lagrange cubico c simbolico: lagrange_multiplier_cubic_constraint_value_not_rational");
-  check(lit_eq(lagrange_multiplier_cubic(sumsq, sum_cubes, number(1), x, x).reason,
-               "lagrange_multiplier_cubic_needs_two_vars"),
+  check(lit_eq(lagrange_multiplier_cubic(sumsq, sum_cubes, number(1), x, x).reason, FailureDetail::LagrangeMultiplierCubicNeedsTwoVars),
         "L-COV Lagrange cubico variaveis repetidas: lagrange_multiplier_cubic_needs_two_vars");
-  const char* literals[] = {"lagrange_multiplier_cubic_needs_two_vars",
-                            "lagrange_multiplier_cubic_constraint_value_not_rational"};
+  const FailureDetail literals[] = {FailureDetail::LagrangeMultiplierCubicNeedsTwoVars, FailureDetail::LagrangeMultiplierCubicConstraintValueNotRational};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Lagrange cubico: literais InvalidArgument novos estao na failure_matrix");
   });
 
@@ -829,17 +810,14 @@ static int symmath_suite_calculus_vector_ops() {
         "L-COV Stokes grafica z=x^2 (-y,x,0) em [-1,1]x[0,2]: superficie=8 e circulacao=8");
   check(lit_eq(stokes_theorem_graph(list(V3(make_mul({number(-1), y}), x, number(0))), x, y,
                                     Expression(), make_pow(x, number(2)), number(0), number(1),
-                                    number(0), number(1), s).reason,
-               "stokes_theorem_graph_variable_null"),
+                                    number(0), number(1), s).reason, FailureDetail::StokesTheoremGraphVariableNull),
         "L-COV Stokes grafica variavel nula: stokes_theorem_graph_variable_null");
   check(lit_eq(stokes_theorem_graph(list({x, y}), x, y, z, make_pow(x, number(2)), number(0),
-                                    number(1), number(0), number(1), s).reason,
-               "stokes_theorem_graph_needs_three_components"),
+                                    number(1), number(0), number(1), s).reason, FailureDetail::StokesTheoremGraphNeedsThreeComponents),
         "L-COV Stokes grafica campo de 2: stokes_theorem_graph_needs_three_components");
-  const char* literals[] = {"stokes_theorem_graph_variable_null", "stokes_theorem_graph_bound_null",
-                            "stokes_theorem_graph_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::StokesTheoremGraphVariableNull, FailureDetail::StokesTheoremGraphBoundNull, FailureDetail::StokesTheoremGraphNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Stokes grafica: literais novos estao na failure_matrix");
   });
 
@@ -872,23 +850,17 @@ static int symmath_suite_calculus_vector_ops() {
             equivalent(expand(shifted_y.flux), make_mul({rational(32, 3), constant("pi")})),
         "L-COV Gauss elipsoide deslocado centro (0,1,0) (x,y^2,z): volume=32pi/3 e fluxo=32pi/3");
   check(lit_eq(gauss_theorem_ellipsoid_offset(list(V3(x, y, z)), x, y, z, symbol("h"), number(0),
-                                              number(0), number(1), number(1), number(1), r, ph, th).reason,
-               "gauss_theorem_ellipsoid_offset_center_not_rational"),
+                                              number(0), number(1), number(1), number(1), r, ph, th).reason, FailureDetail::GaussTheoremEllipsoidOffsetCenterNotRational),
         "L-COV Gauss elipsoide deslocado centro simbolico: center_not_rational");
   check(lit_eq(gauss_theorem_ellipsoid_offset(list(V3(x, y, z)), x, y, z, number(0), number(0),
-                                              number(0), number(0), number(1), number(1), r, ph, th).reason,
-               "gauss_theorem_ellipsoid_offset_radius_not_positive"),
+                                              number(0), number(0), number(1), number(1), r, ph, th).reason, FailureDetail::GaussTheoremEllipsoidOffsetRadiusNotPositive),
         "L-COV Gauss elipsoide deslocado semi-eixo 0: radius_not_positive");
   check(lit_eq(gauss_theorem_ellipsoid_offset(list({x, y}), x, y, z, number(0), number(0),
-                                              number(0), number(1), number(1), number(1), r, ph, th).reason,
-               "gauss_theorem_ellipsoid_offset_needs_three_components"),
+                                              number(0), number(1), number(1), number(1), r, ph, th).reason, FailureDetail::GaussTheoremEllipsoidOffsetNeedsThreeComponents),
         "L-COV Gauss elipsoide deslocado campo de 2: needs_three_components");
-  const char* literals[] = {"gauss_theorem_ellipsoid_offset_variable_null",
-                            "gauss_theorem_ellipsoid_offset_center_not_rational",
-                            "gauss_theorem_ellipsoid_offset_radius_not_positive",
-                            "gauss_theorem_ellipsoid_offset_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::GaussTheoremEllipsoidOffsetVariableNull, FailureDetail::GaussTheoremEllipsoidOffsetCenterNotRational, FailureDetail::GaussTheoremEllipsoidOffsetRadiusNotPositive, FailureDetail::GaussTheoremEllipsoidOffsetNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Gauss elipsoide deslocado: literais novos estao na failure_matrix");
   });
 
@@ -928,17 +900,13 @@ static int symmath_suite_calculus_vector_ops() {
   check(unit_z.verified && equivalent(expand(unit_z.volume_integral), number(0)) &&
             equivalent(expand(unit_z.flux), number(0)),
         "L-COV Gauss paraboloides R=1 (0,0,1): volume=0 e fluxo=0");
-  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), x, y, z, symbol("a"), r, th).reason,
-               "gauss_theorem_paraboloid_radius_not_positive"),
+  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), x, y, z, symbol("a"), r, th).reason, FailureDetail::GaussTheoremParaboloidRadiusNotPositive),
         "L-COV Gauss paraboloides R simbolico: gauss_theorem_paraboloid_radius_not_positive");
-  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(0), r, th).reason,
-               "gauss_theorem_paraboloid_radius_not_positive"),
+  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(0), r, th).reason, FailureDetail::GaussTheoremParaboloidRadiusNotPositive),
         "L-COV Gauss paraboloides R=0: gauss_theorem_paraboloid_radius_not_positive");
-  check(lit_eq(gauss_theorem_paraboloid(list({x, y}), x, y, z, number(1), r, th).reason,
-               "gauss_theorem_paraboloid_needs_three_components"),
+  check(lit_eq(gauss_theorem_paraboloid(list({x, y}), x, y, z, number(1), r, th).reason, FailureDetail::GaussTheoremParaboloidNeedsThreeComponents),
         "L-COV Gauss paraboloides campo de 2: gauss_theorem_paraboloid_needs_three_components");
-  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), Expression(), y, z, number(1), r, th).reason,
-               "gauss_theorem_paraboloid_variable_null"),
+  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), Expression(), y, z, number(1), r, th).reason, FailureDetail::GaussTheoremParaboloidVariableNull),
         "L-COV Gauss paraboloides variavel nula: gauss_theorem_paraboloid_variable_null");
   // Campo nao-polinomial (sin(x),y,z): fora da fatia polinomial — a rota
   // nao fecha; recusa tipada (failure != None), jamais valor palpitado.
@@ -946,11 +914,9 @@ static int symmath_suite_calculus_vector_ops() {
       list(V3(make_fn(FnKind::Sin, {x}), y, z)), x, y, z, number(1), r, th);
   check(nonpoly.failure != FailureKind::None && !nonpoly.verified,
         "L-COV Gauss paraboloides campo nao-polinomial (sin(x),y,z): recusa tipada, nao verificado");
-  const char* literals[] = {"gauss_theorem_paraboloid_variable_null",
-                            "gauss_theorem_paraboloid_radius_not_positive",
-                            "gauss_theorem_paraboloid_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::GaussTheoremParaboloidVariableNull, FailureDetail::GaussTheoremParaboloidRadiusNotPositive, FailureDetail::GaussTheoremParaboloidNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Gauss paraboloides: literais novos estao na failure_matrix");
   });
 
@@ -1001,20 +967,15 @@ static int symmath_suite_calculus_vector_ops() {
   check(z_only.verified && equivalent(expand(z_only.surface_integral), number(0)) &&
             equivalent(expand(z_only.boundary_integral), number(0)),
         "L-COV Stokes paraboloides R=1 (0,z,0): superficie=0 e fronteira=0");
-  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, symbol("a"), r, th, s).reason,
-               "stokes_theorem_paraboloid_radius_not_positive"),
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, symbol("a"), r, th, s).reason, FailureDetail::StokesTheoremParaboloidRadiusNotPositive),
         "L-COV Stokes paraboloides R simbolico: stokes_theorem_paraboloid_radius_not_positive");
-  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(0), r, th, s).reason,
-               "stokes_theorem_paraboloid_radius_not_positive"),
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(0), r, th, s).reason, FailureDetail::StokesTheoremParaboloidRadiusNotPositive),
         "L-COV Stokes paraboloides R=0: stokes_theorem_paraboloid_radius_not_positive");
-  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(-1), r, th, s).reason,
-               "stokes_theorem_paraboloid_radius_not_positive"),
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(-1), r, th, s).reason, FailureDetail::StokesTheoremParaboloidRadiusNotPositive),
         "L-COV Stokes paraboloides R=-1: stokes_theorem_paraboloid_radius_not_positive");
-  check(lit_eq(stokes_theorem_paraboloid(list({x, y}), x, y, z, number(1), r, th, s).reason,
-               "stokes_theorem_paraboloid_needs_three_components"),
+  check(lit_eq(stokes_theorem_paraboloid(list({x, y}), x, y, z, number(1), r, th, s).reason, FailureDetail::StokesTheoremParaboloidNeedsThreeComponents),
         "L-COV Stokes paraboloides campo de 2: stokes_theorem_paraboloid_needs_three_components");
-  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), Expression(), y, z, number(1), r, th, s).reason,
-               "stokes_theorem_paraboloid_variable_null"),
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), Expression(), y, z, number(1), r, th, s).reason, FailureDetail::StokesTheoremParaboloidVariableNull),
         "L-COV Stokes paraboloides variavel nula: stokes_theorem_paraboloid_variable_null");
   // Campo nao-polinomial (0,sin(x),0): fora da fatia polinomial — curl =
   // (0,0,cos(x)) gera int cos(r*cos(theta))*r, que nao fecha; recusa
@@ -1024,11 +985,9 @@ static int symmath_suite_calculus_vector_ops() {
       list(V3(number(0), make_fn(FnKind::Sin, {x}), number(0))), x, y, z, number(1), r, th, s);
   check(nonpoly.failure != FailureKind::None && !nonpoly.verified,
         "L-COV Stokes paraboloides campo nao-polinomial (0,sin(x),0): recusa tipada, nao verificado");
-  const char* literals[] = {"stokes_theorem_paraboloid_variable_null",
-                            "stokes_theorem_paraboloid_radius_not_positive",
-                            "stokes_theorem_paraboloid_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::StokesTheoremParaboloidVariableNull, FailureDetail::StokesTheoremParaboloidRadiusNotPositive, FailureDetail::StokesTheoremParaboloidNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Stokes paraboloides: literais novos estao na failure_matrix");
   });
 
@@ -1077,21 +1036,18 @@ static int symmath_suite_calculus_vector_ops() {
       make_add({make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2))}),
       make_add({make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2))}), number(1),
       {x, y, z});
-  check(quad.failure == FailureKind::NotSupported && quad.reason == nullptr && quad.point.empty(),
+  check(quad.failure == FailureKind::NotSupported && quad.reason == FailureDetail::None && quad.point.empty(),
         "L-COV Lagrange exato n=3 restricao quadratica: NotSupported tipado, sem literal");
   check(lit_eq(lagrange_multiplier_n(make_add({make_pow(x, number(2)), make_pow(y, number(2)),
                                                make_pow(z, number(2))}),
-                                     make_add({x, y, z}), symbol("a"), {x, y, z}).reason,
-               "lagrange_multiplier_n_constraint_value_not_rational"),
+                                     make_add({x, y, z}), symbol("a"), {x, y, z}).reason, FailureDetail::LagrangeMultiplierNConstraintValueNotRational),
         "L-COV Lagrange exato n c simbolico: lagrange_multiplier_n_constraint_value_not_rational");
   check(lit_eq(lagrange_multiplier_n(make_add({make_pow(x, number(2)), make_pow(y, number(2))}),
-                                     make_add({x, y}), number(1), {x, y, x}).reason,
-               "lagrange_multiplier_n_needs_vars"),
+                                     make_add({x, y}), number(1), {x, y, x}).reason, FailureDetail::LagrangeMultiplierNNeedsVars),
         "L-COV Lagrange exato n variaveis repetidas: lagrange_multiplier_n_needs_vars");
-  const char* literals[] = {"lagrange_multiplier_n_needs_vars",
-                            "lagrange_multiplier_n_constraint_value_not_rational"};
+  const FailureDetail literals[] = {FailureDetail::LagrangeMultiplierNNeedsVars, FailureDetail::LagrangeMultiplierNConstraintValueNotRational};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Lagrange exato n: literais novos estao na failure_matrix");
   });
 
@@ -1127,11 +1083,9 @@ static int symmath_suite_calculus_vector_ops() {
             multi2.extremum == LagrangeExtremumKind::LocalMinimum,
         "L-COV Lagrange multi: min x^2+2y^2+3z^2 s.t. x+y+z=1, x-y=0 => (2/5,2/5,1/5), lambda (6/5,-2/5), 3/5");
   check(lit_eq(lagrange_multiplier_multi(sumsq, {make_add({x, y, z}), make_add({x, y})},
-                                         {number(1), symbol("a")}, {x, y, z}).reason,
-               "lagrange_multiplier_multi_constraint_value_not_rational"),
+                                         {number(1), symbol("a")}, {x, y, z}).reason, FailureDetail::LagrangeMultiplierMultiConstraintValueNotRational),
         "L-COV Lagrange multi c simbolico: lagrange_multiplier_multi_constraint_value_not_rational");
-  check(lit_eq(lagrange_multiplier_multi(sumsq, {make_add({x, y, z})}, {number(1)}, {x, y, z}).reason,
-               "lagrange_multiplier_multi_needs_constraints"),
+  check(lit_eq(lagrange_multiplier_multi(sumsq, {make_add({x, y, z})}, {number(1)}, {x, y, z}).reason, FailureDetail::LagrangeMultiplierMultiNeedsConstraints),
         "L-COV Lagrange multi uma restricao: lagrange_multiplier_multi_needs_constraints");
   // Desigualdade: maximizar xy s.t. x+y<=1 => ativo (1/2,1/2), lambda 1/2, valor 1/4.
   LagrangeInequalityResult ineq = lagrange_kkt_inequality(
@@ -1162,19 +1116,14 @@ static int symmath_suite_calculus_vector_ops() {
             ineq_min.extremum == LagrangeExtremumKind::LocalMinimum,
         "L-COV KKT desigualdade: min -xy s.t. x+y<=1 => ativo, lambda -1/2, -1/4, minimo");
   check(lit_eq(lagrange_kkt_inequality(make_mul({x, y}), make_add({x, y}), symbol("a"), {x, y}, true)
-                    .reason,
-               "lagrange_kkt_inequality_constraint_value_not_rational"),
+                    .reason, FailureDetail::LagrangeKktInequalityConstraintValueNotRational),
         "L-COV KKT c simbolico: lagrange_kkt_inequality_constraint_value_not_rational");
   check(lit_eq(lagrange_kkt_inequality(make_mul({x, y}), make_add({x, y}), number(1), {x, x}, true)
-                    .reason,
-               "lagrange_kkt_inequality_needs_vars"),
+                    .reason, FailureDetail::LagrangeKktInequalityNeedsVars),
         "L-COV KKT variaveis repetidas: lagrange_kkt_inequality_needs_vars");
-  const char* literals[] = {"lagrange_multiplier_multi_needs_constraints",
-                            "lagrange_multiplier_multi_constraint_value_not_rational",
-                            "lagrange_kkt_inequality_needs_vars",
-                            "lagrange_kkt_inequality_constraint_value_not_rational"};
+  const FailureDetail literals[] = {FailureDetail::LagrangeMultiplierMultiNeedsConstraints, FailureDetail::LagrangeMultiplierMultiConstraintValueNotRational, FailureDetail::LagrangeKktInequalityNeedsVars, FailureDetail::LagrangeKktInequalityConstraintValueNotRational};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Lagrange multi/desigualdade: literais novos estao na failure_matrix");
   });
 
@@ -1196,17 +1145,13 @@ static int symmath_suite_calculus_vector_ops() {
   check(mixed.verified && equivalent(expand(mixed.volume_integral), make_mul({rational(8, 3), constant("pi")})) &&
             equivalent(expand(mixed.flux), make_mul({rational(8, 3), constant("pi")})),
         "L-COV Gauss esfera (x^2,y,z): volume=8pi/3 e fluxo=8pi/3");
-  check(lit_eq(gauss_theorem_sphere(list(V3(x, y, z)), x, y, z, number(0), r, ph, th).reason,
-               "gauss_theorem_sphere_radius_not_positive"),
+  check(lit_eq(gauss_theorem_sphere(list(V3(x, y, z)), x, y, z, number(0), r, ph, th).reason, FailureDetail::GaussTheoremSphereRadiusNotPositive),
         "L-COV Gauss esfera raio 0: gauss_theorem_sphere_radius_not_positive");
-  check(lit_eq(gauss_theorem_sphere(list({x, y}), x, y, z, number(1), r, ph, th).reason,
-               "gauss_theorem_sphere_needs_three_components"),
+  check(lit_eq(gauss_theorem_sphere(list({x, y}), x, y, z, number(1), r, ph, th).reason, FailureDetail::GaussTheoremSphereNeedsThreeComponents),
         "L-COV Gauss esfera campo de 2: gauss_theorem_sphere_needs_three_components");
-  const char* literals[] = {"gauss_theorem_sphere_variable_null",
-                            "gauss_theorem_sphere_radius_not_positive",
-                            "gauss_theorem_sphere_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::GaussTheoremSphereVariableNull, FailureDetail::GaussTheoremSphereRadiusNotPositive, FailureDetail::GaussTheoremSphereNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Gauss esfera: literais novos estao na failure_matrix");
   });
 
@@ -1223,13 +1168,11 @@ static int symmath_suite_calculus_vector_ops() {
   check(quad.verified && equivalent(expand(quad.surface_integral), rational(1, 3)) &&
             equivalent(expand(quad.circulation), rational(1, 3)),
         "L-COV Stokes triangulo (0,x^2,0): superficie=1/3 e circulacao=1/3");
-  check(lit_eq(stokes_theorem_triangle(list({x, y}), x, y, z, s).reason,
-               "stokes_theorem_triangle_needs_three_components"),
+  check(lit_eq(stokes_theorem_triangle(list({x, y}), x, y, z, s).reason, FailureDetail::StokesTheoremTriangleNeedsThreeComponents),
         "L-COV Stokes triangulo campo de 2: stokes_theorem_triangle_needs_three_components");
-  const char* literals[] = {"stokes_theorem_triangle_variable_null",
-                            "stokes_theorem_triangle_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::StokesTheoremTriangleVariableNull, FailureDetail::StokesTheoremTriangleNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Stokes triangulo: literais novos estao na failure_matrix");
   });
 
@@ -1252,17 +1195,14 @@ static int symmath_suite_calculus_vector_ops() {
   // A fatia exata continua recusando a mesma entrada nao-linear (contraste).
   const LagrangeMultiplierResult exact =
       lagrange_multiplier(objective, constraint, number(1), x, y);
-  check(exact.failure == FailureKind::NotSupported && exact.reason == nullptr,
+  check(exact.failure == FailureKind::NotSupported && exact.reason == FailureDetail::None,
         "L-COV Lagrange exato segue recusando x^2+y^3 / x^2+y^2 (Newton e a rota nao-linear)");
   check(lit_eq(lagrange_multiplier_newton(objective, constraint, symbol("a"), x, y,
-                                          Vector{number(2), number(1)}, number(0)).reason,
-               "lagrange_multiplier_newton_constraint_value_not_rational"),
+                                          Vector{number(2), number(1)}, number(0)).reason, FailureDetail::LagrangeMultiplierNewtonConstraintValueNotRational),
         "L-COV Lagrange Newton c simbolico: lagrange_multiplier_newton_constraint_value_not_rational");
-  const char* literals[] = {"lagrange_multiplier_newton_needs_two_vars",
-                            "lagrange_multiplier_newton_constraint_value_not_rational",
-                            "lagrange_multiplier_newton_initial_point_not_rational"};
+  const FailureDetail literals[] = {FailureDetail::LagrangeMultiplierNewtonNeedsTwoVars, FailureDetail::LagrangeMultiplierNewtonConstraintValueNotRational, FailureDetail::LagrangeMultiplierNewtonInitialPointNotRational};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Lagrange Newton: literais novos estao na failure_matrix");
   });
 
@@ -1288,17 +1228,13 @@ static int symmath_suite_calculus_vector_ops() {
             equivalent(expand(zero.circulation), number(0)),
         "L-COV Stokes hemiesferio (0,x^2,0): superficie=0 e circulacao=0 (cancelamento)");
   check(lit_eq(stokes_theorem_hemisphere(list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z,
-                                          number(0), ph, th, s).reason,
-               "stokes_theorem_hemisphere_radius_not_positive"),
+                                          number(0), ph, th, s).reason, FailureDetail::StokesTheoremHemisphereRadiusNotPositive),
         "L-COV Stokes hemiesferio raio 0: stokes_theorem_hemisphere_radius_not_positive");
-  check(lit_eq(stokes_theorem_hemisphere(list({x, y}), x, y, z, number(1), ph, th, s).reason,
-               "stokes_theorem_hemisphere_needs_three_components"),
+  check(lit_eq(stokes_theorem_hemisphere(list({x, y}), x, y, z, number(1), ph, th, s).reason, FailureDetail::StokesTheoremHemisphereNeedsThreeComponents),
         "L-COV Stokes hemiesferio campo de 2: stokes_theorem_hemisphere_needs_three_components");
-  const char* literals[] = {"stokes_theorem_hemisphere_variable_null",
-                            "stokes_theorem_hemisphere_radius_not_positive",
-                            "stokes_theorem_hemisphere_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::StokesTheoremHemisphereVariableNull, FailureDetail::StokesTheoremHemisphereRadiusNotPositive, FailureDetail::StokesTheoremHemisphereNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Stokes hemiesferio: literais novos estao na failure_matrix");
   });
 
@@ -1317,17 +1253,13 @@ static int symmath_suite_calculus_vector_ops() {
   check(mixed.verified && equivalent(expand(mixed.volume_integral), make_mul({rational(16, 3), constant("pi")})) &&
             equivalent(expand(mixed.flux), make_mul({rational(16, 3), constant("pi")})),
         "L-COV Gauss elipsoide (1,1,2) (x^2,y,z): volume=16pi/3 e fluxo=16pi/3");
-  check(lit_eq(gauss_theorem_ellipsoid(list(V3(x, y, z)), x, y, z, number(0), number(1), number(1), r, ph, th).reason,
-               "gauss_theorem_ellipsoid_radius_not_positive"),
+  check(lit_eq(gauss_theorem_ellipsoid(list(V3(x, y, z)), x, y, z, number(0), number(1), number(1), r, ph, th).reason, FailureDetail::GaussTheoremEllipsoidRadiusNotPositive),
         "L-COV Gauss elipsoide semi-eixo 0: gauss_theorem_ellipsoid_radius_not_positive");
-  check(lit_eq(gauss_theorem_ellipsoid(list({x, y}), x, y, z, number(1), number(1), number(1), r, ph, th).reason,
-               "gauss_theorem_ellipsoid_needs_three_components"),
+  check(lit_eq(gauss_theorem_ellipsoid(list({x, y}), x, y, z, number(1), number(1), number(1), r, ph, th).reason, FailureDetail::GaussTheoremEllipsoidNeedsThreeComponents),
         "L-COV Gauss elipsoide campo de 2: gauss_theorem_ellipsoid_needs_three_components");
-  const char* literals[] = {"gauss_theorem_ellipsoid_variable_null",
-                            "gauss_theorem_ellipsoid_radius_not_positive",
-                            "gauss_theorem_ellipsoid_needs_three_components"};
+  const FailureDetail literals[] = {FailureDetail::GaussTheoremEllipsoidVariableNull, FailureDetail::GaussTheoremEllipsoidRadiusNotPositive, FailureDetail::GaussTheoremEllipsoidNeedsThreeComponents};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Gauss elipsoide: literais novos estao na failure_matrix");
   });
 
@@ -1365,18 +1297,14 @@ static int symmath_suite_calculus_vector_ops() {
             std::abs(*sumsq_lam - 2.0 / 3.0) <= 1e-6,
         "L-COV Lagrange Newton n=3 x^2+y^2+z^2: (1/3,1/3,1/3), lambda=2/3");
   check(lit_eq(lagrange_multiplier_newton_n(make_mul({x, y, z}), make_add({x, y, z}), symbol("a"),
-                                            {x, y, z}, Vector{number(1), number(1), number(1)}, number(0)).reason,
-               "lagrange_multiplier_newton_n_constraint_value_not_rational"),
+                                            {x, y, z}, Vector{number(1), number(1), number(1)}, number(0)).reason, FailureDetail::LagrangeMultiplierNewtonNConstraintValueNotRational),
         "L-COV Lagrange Newton n c simbolico: lagrange_multiplier_newton_n_constraint_value_not_rational");
   check(lit_eq(lagrange_multiplier_newton_n(make_mul({x, y, z}), make_add({x, y, z}), number(1),
-                                            {x, y, x}, Vector{number(1), number(1), number(1)}, number(0)).reason,
-               "lagrange_multiplier_newton_n_needs_vars"),
+                                            {x, y, x}, Vector{number(1), number(1), number(1)}, number(0)).reason, FailureDetail::LagrangeMultiplierNewtonNNeedsVars),
         "L-COV Lagrange Newton n variaveis repetidas: lagrange_multiplier_newton_n_needs_vars");
-  const char* literals[] = {"lagrange_multiplier_newton_n_needs_vars",
-                            "lagrange_multiplier_newton_n_constraint_value_not_rational",
-                            "lagrange_multiplier_newton_n_initial_point_not_rational"};
+  const FailureDetail literals[] = {FailureDetail::LagrangeMultiplierNewtonNNeedsVars, FailureDetail::LagrangeMultiplierNewtonNConstraintValueNotRational, FailureDetail::LagrangeMultiplierNewtonNInitialPointNotRational};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV Lagrange Newton n: literais novos estao na failure_matrix");
   });
 
@@ -1415,18 +1343,14 @@ static int symmath_suite_calculus_vector_ops() {
             *multi.max_residual.try_numeric_payload() <= 1e-9,
         "L-COV Newton multi m=2: min x^2+y^2+z^2 s.t. x*y=1, z=1 => (1,1,1), lambda=(2,0)");
   check(lit_eq(lagrange_multiplier_newton_multi(make_pow(x, number(2)), {make_mul({x, y})}, {symbol("a")},
-                                                {x, y}, Vector{number(1), number(1)}, Vector{number(0)}).reason,
-               "lagrange_multiplier_newton_multi_constraint_value_not_rational"),
+                                                {x, y}, Vector{number(1), number(1)}, Vector{number(0)}).reason, FailureDetail::LagrangeMultiplierNewtonMultiConstraintValueNotRational),
         "L-COV Newton multi c simbolico: lagrange_multiplier_newton_multi_constraint_value_not_rational");
   check(lit_eq(lagrange_multiplier_newton_multi(make_pow(x, number(2)), {make_mul({x, y})}, {number(1)},
-                                                {x, x}, Vector{number(1), number(1)}, Vector{number(0)}).reason,
-               "lagrange_multiplier_newton_multi_needs_vars"),
+                                                {x, x}, Vector{number(1), number(1)}, Vector{number(0)}).reason, FailureDetail::LagrangeMultiplierNewtonMultiNeedsVars),
         "L-COV Newton multi variaveis repetidas: lagrange_multiplier_newton_multi_needs_vars");
-  const char* newton_literals[] = {"lagrange_multiplier_newton_multi_needs_vars",
-                                   "lagrange_multiplier_newton_multi_constraint_value_not_rational",
-                                   "lagrange_multiplier_newton_multi_initial_point_not_rational"};
+  const FailureDetail newton_literals[] = {FailureDetail::LagrangeMultiplierNewtonMultiNeedsVars, FailureDetail::LagrangeMultiplierNewtonMultiConstraintValueNotRational, FailureDetail::LagrangeMultiplierNewtonMultiInitialPointNotRational};
   bool newton_normed = true;
-  for (const char* lit : newton_literals) newton_normed = newton_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : newton_literals) newton_normed = newton_normed && failure_matrix_lookup(motivo) != nullptr;
   check(newton_normed, "L-COV Newton multi: literais novos estao na failure_matrix");
   // Duas desigualdades: max xy s.t. x+y<=1, x-y<=1. Active-set unico
   // verificado: so a primeira ativa, (1/2,1/2), lambda=(1/2,0),
@@ -1454,17 +1378,13 @@ static int symmath_suite_calculus_vector_ops() {
             equivalent(expand(ineq_min.objective_value), number(0)) &&
             ineq_min.extremum == LagrangeExtremumKind::LocalMinimum,
         "L-COV KKT duas desigualdades inativas: min x^2+y^2 => (0,0), nenhum ativo, minimo");
-  check(lit_eq(lagrange_kkt_inequalities(make_mul({x, y}), {make_add({x, y})}, {number(1)}, {x, y}, true).reason,
-               "lagrange_kkt_inequalities_needs_constraints"),
+  check(lit_eq(lagrange_kkt_inequalities(make_mul({x, y}), {make_add({x, y})}, {number(1)}, {x, y}, true).reason, FailureDetail::LagrangeKktInequalitiesNeedsConstraints),
         "L-COV KKT duas desigualdades uma restricao: lagrange_kkt_inequalities_needs_constraints");
-  check(lit_eq(lagrange_kkt_inequalities(make_mul({x, y}), {make_add({x, y}), make_add({x, y})}, {number(1), symbol("a")}, {x, y}, true).reason,
-               "lagrange_kkt_inequalities_constraint_value_not_rational"),
+  check(lit_eq(lagrange_kkt_inequalities(make_mul({x, y}), {make_add({x, y}), make_add({x, y})}, {number(1), symbol("a")}, {x, y}, true).reason, FailureDetail::LagrangeKktInequalitiesConstraintValueNotRational),
         "L-COV KKT duas desigualdades c simbolico: lagrange_kkt_inequalities_constraint_value_not_rational");
-  const char* ineq_literals[] = {"lagrange_kkt_inequalities_needs_vars",
-                                 "lagrange_kkt_inequalities_needs_constraints",
-                                 "lagrange_kkt_inequalities_constraint_value_not_rational"};
+  const FailureDetail ineq_literals[] = {FailureDetail::LagrangeKktInequalitiesNeedsVars, FailureDetail::LagrangeKktInequalitiesNeedsConstraints, FailureDetail::LagrangeKktInequalitiesConstraintValueNotRational};
   bool ineq_normed = true;
-  for (const char* lit : ineq_literals) ineq_normed = ineq_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : ineq_literals) ineq_normed = ineq_normed && failure_matrix_lookup(motivo) != nullptr;
   check(ineq_normed, "L-COV KKT duas desigualdades: literais novos estao na failure_matrix");
   });
 
@@ -1516,7 +1436,7 @@ static int symmath_suite_calculus_vector_ops() {
   const ChangeOfVariablesIntegralResult singular = integrate_iterated_with_change_of_variables(
       number(1), x, y, L2(u, u), u, v, original, diamond);
   check(!singular.ok() && !singular.verified && singular.failure == FailureKind::InvalidArgument &&
-            lit_eq(singular.reason, "change_of_variables_singular_jacobian"),
+            lit_eq(singular.reason, FailureDetail::ChangeOfVariablesSingularJacobian),
         "L-COV cov-var singular (u,u): change_of_variables_singular_jacobian nomeada");
   // |det J| nao decidido em Q (polares: det=r, |det|=Abs(r) formal):
   // canal tipado NotSupported, sem literal (OAD-103).
@@ -1526,23 +1446,19 @@ static int symmath_suite_calculus_vector_ops() {
       number(1), x, y,
       L2(make_mul({r, make_fn(FnKind::Cos, {th})}), make_mul({r, make_fn(FnKind::Sin, {th})})),
       r, th, original, polar_ranges);
-  check(!polar.ok() && polar.failure == FailureKind::NotSupported && polar.reason == nullptr,
+  check(!polar.ok() && polar.failure == FailureKind::NotSupported && polar.reason == FailureDetail::None,
         "L-COV cov-var polares: |det J|=Abs(r) nao decidido => NotSupported tipado");
   // Recusas estruturais nomeadas.
   check(lit_eq(integrate_iterated_with_change_of_variables(number(1), x, y, phi, u, v,
                                                             std::vector<IteratedRange>{{x, number(0), number(1)}},
-                                                            diamond).reason,
-               "integrate_iterated_with_change_of_variables_needs_two_ranges"),
+                                                            diamond).reason, FailureDetail::IntegrateIteratedWithChangeOfVariablesNeedsTwoRanges),
         "L-COV cov-var 1 faixa original: needs_two_ranges");
   check(lit_eq(integrate_iterated_with_change_of_variables(number(1), Expression(), y, phi, u, v,
-                                                            original, diamond).reason,
-               "integrate_iterated_with_change_of_variables_variable_null"),
+                                                            original, diamond).reason, FailureDetail::IntegrateIteratedWithChangeOfVariablesVariableNull),
         "L-COV cov-var variavel nula: variable_null");
-  const char* literals[] = {"integrate_iterated_with_change_of_variables_variable_null",
-                            "integrate_iterated_with_change_of_variables_needs_two_ranges",
-                            "change_of_variables_singular_jacobian"};
+  const FailureDetail literals[] = {FailureDetail::IntegrateIteratedWithChangeOfVariablesVariableNull, FailureDetail::IntegrateIteratedWithChangeOfVariablesNeedsTwoRanges, FailureDetail::ChangeOfVariablesSingularJacobian};
   bool all_normed = true;
-  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  for (const FailureDetail motivo : literals) all_normed = all_normed && failure_matrix_lookup(motivo) != nullptr;
   check(all_normed, "L-COV cov-var: literais InvalidArgument novos estao na failure_matrix");
   });
 

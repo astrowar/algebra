@@ -35,7 +35,6 @@ Expression rational_list(const std::vector<Rational>& values) {
 using detail::RatGrid;
 using detail::RatVec;
 
-
 /**
  * @details Indica se a matriz é quadrada.
  * @return true se rows == cols.
@@ -1056,39 +1055,12 @@ std::optional<LinearSolution> parametric_linear_system(const Matrix& matrix, con
 
 }  // namespace
 
-const char* zero_kind_name(ZeroKind kind) {
-  switch (kind) {
-    case ZeroKind::Zero: return "zero";
-    case ZeroKind::NonZero: return "non-zero";
-    case ZeroKind::Unknown: return "unknown";
-  }
-  return "?";
-}
-
 ZeroKind default_zero_test(const Expression& value) {
   // Só literal decide. Símbolo exige prova, e prova vive em equivalent() — que hoje é igualdade
   // estrutural, logo devolve Unknown em vez de afirmar nonzero.
   const auto rational = detail::try_rational_entry(value);
   if (!rational) return ZeroKind::Unknown;
   return rational->is_zero() ? ZeroKind::Zero : ZeroKind::NonZero;
-}
-
-const char* consistency_name(Consistency consistency) {
-  switch (consistency) {
-    case Consistency::Consistent: return "consistent";
-    case Consistency::Inconsistent: return "inconsistent";
-    case Consistency::Unknown: return "unknown";
-  }
-  return "?";
-}
-
-const char* factorization_status_name(FactorizationStatus status) {
-  switch (status) {
-    case FactorizationStatus::Factored: return "factored";
-    case FactorizationStatus::Singular: return "singular";
-    case FactorizationStatus::Undecided: return "undecided";
-  }
-  return "?";
 }
 
 // S-11: `options` é lido, não aceito-e-ignorado. Os tetos internos de
@@ -1254,42 +1226,42 @@ LeastSquaresResult least_squares(const Matrix& design, const Vector& y,
   LeastSquaresResult result;
   if (static_cast<long long>(y.size()) != design.rows()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "design_row_length_mismatch";
+    result.reason = FailureDetail::DesignRowLengthMismatch;
     return result;
   }
   if (design.rows() == 0 || design.cols() == 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "empty_design";
+    result.reason = FailureDetail::EmptyDesign;
     return result;
   }
   const auto normal_matrix = matmul(design.transpose(), design);
   if (!ok(normal_matrix)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "normal_matrix_failed";
+    result.reason = FailureDetail::NormalMatrixFailed;
     return result;
   }
   const auto normal_rhs = matvec(design.transpose(), y);
   if (!ok(normal_rhs)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "normal_rhs_failed";
+    result.reason = FailureDetail::NormalRhsFailed;
     return result;
   }
   result.normal = linear_solve(value_of(normal_matrix), value_of(normal_rhs), options);
   if (result.normal.failed()) {
     result.failure = result.normal.failure;
-    result.reason = "normal_equations_failed";
+    result.reason = FailureDetail::NormalEquationsFailed;
     return result;
   }
   if (result.normal.consistency == Consistency::Inconsistent) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "normal_equations_inconsistent";
+    result.reason = FailureDetail::NormalEquationsInconsistent;
     return result;
   }
   result.coefficients = result.normal.particular;
   const auto fitted = matvec(design, result.coefficients);
   if (!ok(fitted)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "residual_failed";
+    result.reason = FailureDetail::ResidualFailed;
     return result;
   }
   result.residual.reserve(y.size());
@@ -1393,16 +1365,6 @@ LinearSystem coefficient_arrays(const std::vector<Expression>& equations,
   return extract_linear_system(equations, keys, budget);
 }
 
-const char* matrix_status_name(MatrixStatus status) {
-  switch (status) {
-    case MatrixStatus::Invertible: return "invertible";
-    case MatrixStatus::ConditionallyInvertible: return "conditionally-invertible";
-    case MatrixStatus::Singular: return "singular";
-    case MatrixStatus::Unknown: return "unknown";
-  }
-  return "?";
-}
-
 InverseResult inverse(const Matrix& matrix, const LinalgOptions& options) {
   if (!require_square(matrix)) return refused_inverse(FailureKind::InvalidArgument);
   if (const auto refusal = options_refusal(matrix, options, nullptr)) return refused_inverse(*refusal);
@@ -1476,13 +1438,13 @@ DetResult determinant(const Matrix& matrix, const LinalgOptions& options) {
 Result<long long> rank(const Matrix& matrix, const LinalgOptions& options) {
   const RowReduceResult reduced = row_reduce(matrix, options);
   if (reduced.failed())
-    return Error{reduced.failure, "rank: redução não decidível para esta matriz"};
+    return Error{reduced.failure, FailureDetail::RankReducaoNaoDecidivelParaEstaMatriz};
   return static_cast<long long>(reduced.pivot_columns.size());
 }
 
 Result<Matrix> minor(const Matrix& matrix, long long row, long long column) {
   if (matrix.empty() || row < 1 || row > matrix.rows() || column < 1 || column > matrix.cols())
-    return Error{FailureKind::InvalidArgument, "minor: índice fora do intervalo (1-based)"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::MinorIndiceForaDoIntervalo1Based};
   std::vector<Vector> kept;
   for (long long r = 1; r <= matrix.rows(); ++r) {
     if (r == row) continue;
@@ -1508,13 +1470,13 @@ Result<Expression> cofactor(const Matrix& matrix, long long row, long long colum
   } else {
     det = determinant(std::get<Matrix>(sub), options);
   }
-  if (det.failed()) return Error{det.failure, "cofactor: determinante do menor indisponível"};
+  if (det.failed()) return Error{det.failure, FailureDetail::CofactorDeterminanteDoMenorIndisponivel};
   return ((row + column) % 2 == 0) ? det.value : negated(det.value);
 }
 
 Result<Matrix> adjugate(const Matrix& matrix, const LinalgOptions& options) {
   if (!require_square(matrix) || matrix.empty())
-    return Error{FailureKind::InvalidArgument, "adjugate: matriz quadrada não-vazia exigida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::AdjugateMatrizQuadradaNaoVaziaExigida};
   if (matrix.rows() == 1) return Matrix::identity(1);  // adj([[a]]) = [[1]]
   std::vector<Vector> rows;
   for (long long r = 1; r <= matrix.rows(); ++r) {
@@ -1532,9 +1494,9 @@ Result<Matrix> adjugate(const Matrix& matrix, const LinalgOptions& options) {
 Result<Expression> permanent(const Matrix& matrix) {
   if (!require_square(matrix) || matrix.empty() || matrix.rows() > 12)
     return Error{FailureKind::InvalidArgument,
-                 "permanent: matriz quadrada não-vazia com n <= 12 (Ryser O(n·2^n))"};
+                 FailureDetail::PermanentMatrizQuadradaNaoVaziaComN12RyserON2N};
   const auto grid = detail::try_rational_grid(matrix);
-  if (!grid) return Error{FailureKind::NotSupported, "permanent: entradas não-racionais"};
+  if (!grid) return Error{FailureKind::NotSupported, FailureDetail::PermanentEntradasNaoRacionais};
   const std::size_t n = static_cast<std::size_t>(matrix.rows());
   // Ryser: per(A) = (-1)^n Σ_{S⊆[n]} (-1)^{|S|} Π_i (Σ_{j∈S} a_{ij})
   Rational total(0);
@@ -1556,7 +1518,7 @@ Result<Expression> permanent(const Matrix& matrix) {
 
 Result<std::vector<Vector>> nullspace(const Matrix& matrix) {
   const auto grid = detail::try_rational_grid(matrix);
-  if (!grid) return Error{FailureKind::NotSupported, "nullspace: entradas não-racionais"};
+  if (!grid) return Error{FailureKind::NotSupported, FailureDetail::NullspaceEntradasNaoRacionais};
   const detail::RrefResult reduced = detail::rat_rref(*grid);
   const std::size_t cols = static_cast<std::size_t>(matrix.cols());
   std::vector<char> is_pivot(cols, 0);
@@ -1578,7 +1540,7 @@ Result<std::vector<Vector>> nullspace(const Matrix& matrix) {
 Result<std::vector<Vector>> columnspace(const Matrix& matrix) {
   const RowReduceResult reduced = row_reduce(matrix);
   if (reduced.failed())
-    return Error{reduced.failure, "columnspace: redução não decidível para esta matriz"};
+    return Error{reduced.failure, FailureDetail::ColumnspaceReducaoNaoDecidivelParaEstaMatriz};
   std::vector<Vector> basis;
   for (const long long column : reduced.pivot_columns) {
     Vector vec;
@@ -1591,7 +1553,7 @@ Result<std::vector<Vector>> columnspace(const Matrix& matrix) {
 Result<std::vector<Vector>> rowspace(const Matrix& matrix) {
   const RowReduceResult reduced = row_reduce(matrix);
   if (reduced.failed())
-    return Error{reduced.failure, "rowspace: redução não decidível para esta matriz"};
+    return Error{reduced.failure, FailureDetail::RowspaceReducaoNaoDecidivelParaEstaMatriz};
   std::vector<Vector> basis;
   for (long long r = 1; r <= static_cast<long long>(reduced.rref.rows()); ++r) {
     const Vector& line = reduced.rref.rows_data()[static_cast<std::size_t>(r - 1)];

@@ -55,25 +55,6 @@
 
 namespace symmath {
 
-const char* pattern_kind_name(PatternKind kind) {
-  switch (kind) {
-    case PatternKind::Any: return "any";
-    case PatternKind::OfType: return "of-type";
-    case PatternKind::Variable: return "variable";
-    case PatternKind::Conditional: return "conditional";
-    case PatternKind::Alternative: return "alternative";
-    case PatternKind::OptionalPart: return "optional-part";
-    case PatternKind::SequenceAny: return "sequence-any";
-    case PatternKind::Satisfying: return "satisfying";
-    case PatternKind::Headed: return "headed";
-    case PatternKind::Literal: return "literal";
-    case PatternKind::Named: return "named";
-    case PatternKind::Except: return "except";
-    case PatternKind::Sequence: return "sequence";
-  }
-  return "?";
-}
-
 Pattern any() {
   Pattern pattern;
   pattern.kind = PatternKind::Any;
@@ -222,15 +203,6 @@ PatternEquality pattern_equality(const Pattern& left, const Pattern& right) {
     return PatternEquality::Equal;
   return left.predicate_id == right.predicate_id ? PatternEquality::Equal
                                                  : PatternEquality::Different;
-}
-
-const char* pattern_equality_name(PatternEquality equality) {
-  switch (equality) {
-    case PatternEquality::Equal: return "equal";
-    case PatternEquality::Different: return "different";
-    case PatternEquality::Indeterminate: return "indeterminate";
-  }
-  return "?";
 }
 
 // --- Núcleo do casamento -----------------------------------------------------
@@ -1039,21 +1011,21 @@ Result<long long> indexed_ord(const std::vector<const Node*>& order, const Index
     case IndexKind::Position:
       if (index.start < 1 || index.start > size)
         return Error{FailureKind::InvalidArgument,
-                     "replace_part[Index]: posicao fora do alcance da arvore"};
+                     FailureDetail::ReplacePartIndexPosicaoForaDoAlcanceDaArvore};
       return index.start - 1;
     case IndexKind::FromEnd:
       if (index.start < 1 || index.start > size)
         return Error{FailureKind::InvalidArgument,
-                     "replace_part[Index]: posicao a partir do fim fora do alcance"};
+                     FailureDetail::ReplacePartIndexPosicaoAPartirDoFimForaDoAlcance};
       return size - index.start;
     case IndexKind::All:
       return Error{FailureKind::InvalidArgument,
-                   "replace_part[Index]: All seleciona multiplas partes — use Position/FromEnd"};
+                   FailureDetail::ReplacePartIndexAllSelecionaMultiplasPartesUsePositionFromEnd};
     case IndexKind::Span:
       return Error{FailureKind::InvalidArgument,
-                   "replace_part[Index]: Span seleciona multiplas partes — use Position/FromEnd"};
+                   FailureDetail::ReplacePartIndexSpanSelecionaMultiplasPartesUsePositionFromEnd};
   }
-  return Error{FailureKind::NotSupported, "replace_part[Index]: especie de indice desconhecida"};
+  return Error{FailureKind::NotSupported, FailureDetail::ReplacePartIndexEspecieDeIndiceDesconhecida};
 }
 
 }  // namespace
@@ -1063,7 +1035,7 @@ Result<Expression> replace_part(const Expression& expression, const Index& index
   const auto ord = indexed_ord(linear_index(expression), index);   // coordenada primeiro
   if (!ok(ord)) return error_of(ord);
   if (replacement.is_null())
-    return Error{FailureKind::InvalidArgument, "replace_part: substituto nulo"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::ReplacePartSubstitutoNulo};
   return replace_at_position(expression, value_of(ord), replacement);
 }
 

@@ -5,17 +5,4 @@
 
 namespace symmath {
 
-const char* proof_origin_name(ProofOrigin origin) {
-  switch (origin) {
-    case ProofOrigin::Unverified: return "unverified";
-    case ProofOrigin::ExactComputation: return "exact_computation";
-    case ProofOrigin::VerificationBySubstitution: return "verification_by_substitution";
-    case ProofOrigin::RewritingProved: return "rewriting_proved";
-    case ProofOrigin::ExhaustiveEnumeration: return "exhaustive_enumeration";
-    case ProofOrigin::StructuralInduction: return "structural_induction";
-    case ProofOrigin::UserAssumed: return "user_assumed";
-  }
-  return "?";
-}
-
 }  // namespace symmath

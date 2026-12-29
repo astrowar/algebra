@@ -11,21 +11,6 @@
 
 namespace symmath {
 
-const char* numerical_method_name(NumericalMethod method) {
-  switch (method) {
-    case NumericalMethod::Unspecified: return "unspecified";
-    case NumericalMethod::Bisection: return "bisection";
-    case NumericalMethod::Newton: return "newton";
-    case NumericalMethod::AdaptiveQuadrature: return "adaptive-quadrature";
-    case NumericalMethod::MultistepPECE: return "multistep-pece";
-    case NumericalMethod::RungeKuttaDormandPrince: return "runge-kutta-dormand-prince";
-    case NumericalMethod::PatternSearch: return "pattern-search";
-    case NumericalMethod::WynnEpsilon: return "wynn-epsilon";
-    case NumericalMethod::LinearInterpolation: return "linear-interpolation";
-  }
-  return "?";
-}
-
 // Qualificação explícita: o membro trusted_value() ESCONDE a função livre de mesmo nome na
 // resolução de nomes — sem ::symmath:: a chamada recursaria sobre si mesma.
 std::optional<Rational> NumericalResult::trusted_value() const {

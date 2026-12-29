@@ -359,12 +359,12 @@ struct ProperPart {
  */
 std::optional<ProperPart> proper_part(const CanonPoly& num, const CanonPoly& den,
                                      AtomId var, long long degree,
-                                     const char** why) {
+                                     FailureDetail* why) {
   if (poly_degree_in(num, var) < degree) return ProperPart{std::nullopt, num};
   CanonBudget budget{kWorkBudget};
   const auto step = canon_poly_div(num, den, budget);
   if (!step) {
-    *why = "poly_division_failed";
+    *why = FailureDetail::PolyDivisionFailed;
     return std::nullopt;
   }
   ProperPart part;
@@ -407,29 +407,29 @@ std::optional<Expression> assemble_decomposition(const ProperPart& part,
  */
 Tagged apart_tagged(const Expression& expression, const std::optional<std::string>& forced_key) {
   const auto context = rational_form(expression);
-  if (!context) return Tagged{expression, "not_rationalizable"};
+  if (!context) return Tagged{expression, FailureDetail::NotRationalizable};
   const std::optional<AtomId> var =
       forced_key ? std::optional<AtomId>(atom_intern(*forced_key)) : sole_symbol_id(context->atoms);
-  if (!var) return Tagged{expression, "no_unique_symbol"};
+  if (!var) return Tagged{expression, FailureDetail::NoUniqueSymbol};
   // [POLÍTICA-STRINGS] conversão texto→ID UMA vez na borda deste subsistema; daqui em diante
   // transporta-se AtomId (o registro CanonAtoms é keyed por AtomId, A.9/L-STRINGS P1).
   if (!poly_mentions(context->fn.den, *var))
-    return Tagged{expression, "variable_absent_from_denominator"};
+    return Tagged{expression, FailureDetail::VariableAbsentFromDenominator};
   if (!poly_univariate_in(context->fn.num, *var))
-    return Tagged{expression, "numerator_not_univariate"};   // residuos exigem polo numerico
+    return Tagged{expression, FailureDetail::NumeratorNotUnivariate};   // residuos exigem polo numerico
   const auto base = matching_base(expression, context->fn.den);
-  if (!base) return Tagged{expression, "denominator_base_not_matched"};
+  if (!base) return Tagged{expression, FailureDetail::DenominatorBaseNotMatched};
   const auto shape = denominator_shape(*base, context->fn.den, *var, context->atoms);
-  if (!shape) return Tagged{expression, "pole_shape_unsupported"};
-  if (!poles_are_distinct(*shape)) return Tagged{expression, "poles_not_distinct"};
+  if (!shape) return Tagged{expression, FailureDetail::PoleShapeUnsupported};
+  if (!poles_are_distinct(*shape)) return Tagged{expression, FailureDetail::PolesNotDistinct};
   const long long degree = poly_degree_in(context->fn.den, *var);
   if (degree <= 0 || degree > static_cast<long long>(kMaxPoleCount))
-    return Tagged{expression, "degree_out_of_range"};
-  const char* division_failure = nullptr;
+    return Tagged{expression, FailureDetail::DegreeOutOfRange};
+  FailureDetail division_failure = FailureDetail::None;
   const auto proper = proper_part(context->fn.num, context->fn.den, *var, degree, &division_failure);
   if (!proper) return Tagged{expression, division_failure};
   const auto decomp = assemble_decomposition(*proper, *shape, *var, context->atoms);
-  return decomp ? Tagged{*decomp} : Tagged{expression, "partial_fractions_failed"};
+  return decomp ? Tagged{*decomp} : Tagged{expression, FailureDetail::PartialFractionsFailed};
 }
 
 /**
@@ -439,9 +439,9 @@ Tagged apart_tagged(const Expression& expression, const std::optional<std::strin
  */
 Tagged together_tagged(const Expression& expression) {
   const auto context = rational_form(expression);
-  if (!context) return Tagged{expression, "not_rationalizable"};
+  if (!context) return Tagged{expression, FailureDetail::NotRationalizable};
   const auto result = rf_to_expr(context->fn, context->atoms);
-  return result ? Tagged{*result} : Tagged{expression, "rebuild_failed"};
+  return result ? Tagged{*result} : Tagged{expression, FailureDetail::RebuildFailed};
 }
 
 // [C-F20 FU] Termo fracionário: Pow de expoente racional negativo, ou Mul
@@ -496,7 +496,7 @@ Expression fu_tagged_expr(const Expression& expression) {
     if (fu_term_is_fractional(term)) ++fractional;
   if (fractional < 2) return expression;
   const Tagged joined = together_tagged(expression);
-  if (joined.reason != nullptr || joined.expr == expression) return expression;
+  if (joined.reason != FailureDetail::None || joined.expr == expression) return expression;
   return fu_is_single_fraction(joined.expr) ? joined.expr : expression;
 }
 
@@ -507,12 +507,12 @@ Expression fu_tagged_expr(const Expression& expression) {
  */
 Tagged cancel_tagged(const Expression& expression) {
   const auto context = rational_form(expression);
-  if (!context) return Tagged{expression, "not_rationalizable"};
+  if (!context) return Tagged{expression, FailureDetail::NotRationalizable};
   CanonBudget budget{kWorkBudget};
   const auto reduced = rf_reduce(context->fn, budget);
-  if (!reduced) return Tagged{expression, "reduce_failed"};
+  if (!reduced) return Tagged{expression, FailureDetail::ReduceFailed};
   const auto result = rf_to_expr(*reduced, context->atoms);
-  return result ? Tagged{*result} : Tagged{expression, "rebuild_failed"};
+  return result ? Tagged{*result} : Tagged{expression, FailureDetail::RebuildFailed};
 }
 
 /**
@@ -521,7 +521,7 @@ Tagged cancel_tagged(const Expression& expression) {
  * @return FrontierReport de sucesso quando sem motivo; InvalidArgument com o motivo caso contrário.
  */
 FrontierReport frontier_of(const Tagged& tagged) {
-  if (!tagged.reason) return FrontierReport{tagged.expr, FailureKind::None, nullptr};
+  if (tagged.reason == FailureDetail::None) return FrontierReport{tagged.expr, FailureKind::None, FailureDetail::None};
   return FrontierReport{tagged.expr, FailureKind::InvalidArgument, tagged.reason};
 }
 

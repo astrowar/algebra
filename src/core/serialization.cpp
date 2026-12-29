@@ -277,15 +277,15 @@ bool parse_identifier_payload(std::string_view token, Identifier& out) {
 struct ParseOutcome {
   std::optional<Expression> value;
   DeserializationRefusal refusal = DeserializationRefusal::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
-ParseOutcome refused(DeserializationRefusal refusal, const char* reason) {
+ParseOutcome refused(DeserializationRefusal refusal, FailureDetail reason) {
   return ParseOutcome{std::nullopt, refusal, reason};
 }
 
 ParseOutcome accepted(Expression value) {
-  return ParseOutcome{std::move(value), DeserializationRefusal::None, nullptr};
+  return ParseOutcome{std::move(value), DeserializationRefusal::None, FailureDetail::None};
 }
 
 ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
@@ -295,14 +295,14 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
   // O teto é o orçamento efetivo de deserialize_report() (min do pedido e
   // do teto auditado de construção da AST, canal único stack_budget_max_depth()).
   if (static_cast<std::size_t>(depth) > max_depth)
-    return refused(DeserializationRefusal::DepthBudget, "depth_budget");
+    return refused(DeserializationRefusal::DepthBudget, FailureDetail::DepthBudget);
   const std::string_view name = parser.read_token();
-  if (name.empty()) return refused(DeserializationRefusal::BadPayload, "empty_name");
+  if (name.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::EmptyName);
   if (name == "null") return accepted(Expression());
   // Resolve "familia.subtipo" para identidade.
   const std::size_t dot = name.find('.');
   if (dot == std::string_view::npos)
-    return refused(DeserializationRefusal::UnknownIdentity, "missing_family_separator");
+    return refused(DeserializationRefusal::UnknownIdentity, FailureDetail::MissingFamilySeparator);
   NodeFamily family = NodeFamily::Count;
   for (std::uint8_t value = 0; value < static_cast<std::uint8_t>(NodeFamily::Count); ++value) {
     if (node_family_name(static_cast<NodeFamily>(value)) == name.substr(0, dot)) {
@@ -311,7 +311,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
     }
   }
   if (family == NodeFamily::Count)
-    return refused(DeserializationRefusal::UnknownIdentity, "unknown_family");
+    return refused(DeserializationRefusal::UnknownIdentity, FailureDetail::UnknownFamily);
   std::uint16_t subtype = 0;
   bool matched = false;
   for (std::size_t candidate = 0; candidate < node_identity_count(family); ++candidate) {
@@ -323,10 +323,10 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
     }
   }
   if (!matched)
-    return refused(DeserializationRefusal::UnknownIdentity, "unknown_subtype");
+    return refused(DeserializationRefusal::UnknownIdentity, FailureDetail::UnknownSubtype);
   const NodeIdentity identity{family, subtype};
   if (!is_constructible_identity(identity))
-    return refused(DeserializationRefusal::UnknownIdentity, "reserved_identity");
+    return refused(DeserializationRefusal::UnknownIdentity, FailureDetail::ReservedIdentity);
 
   auto node = new_node(identity);
   // Payload opcional: token antes de '(' (citado pode conter delimitadores).
@@ -337,18 +337,18 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
     case NodeFamily::Numeric:
       switch (static_cast<NumericNodeType>(identity.subtype)) {
         case NumericNodeType::Rational: {
-          if (payload.rfind("r:", 0) != 0) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (payload.rfind("r:", 0) != 0) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           const std::size_t slash = payload.find('/', 2);
-          if (slash == std::string_view::npos) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (slash == std::string_view::npos) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           Integer numerator, denominator;
           if (!parse_decimal_integer(payload.substr(2, slash - 2), numerator) ||
               !parse_decimal_integer(payload.substr(slash + 1), denominator) || denominator.is_zero())
-            return refused(DeserializationRefusal::BadPayload, "bad_payload");
+            return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           node->numeric_value_ref() = NumericValue(Rational(numerator, denominator));
           break;
         }
         case NumericNodeType::Approximate: {
-          if (payload.rfind("a:", 0) != 0 || payload.size() != 18) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (payload.rfind("a:", 0) != 0 || payload.size() != 18) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           std::uint64_t bits = 0;
           for (std::size_t i = 2; i < 18; ++i) {
             const char c = payload[i];
@@ -360,7 +360,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
             else if (c >= 'A' && c <= 'F')
               bits |= static_cast<std::uint64_t>(c - 'A' + 10);
             else
-              return refused(DeserializationRefusal::BadPayload, "bad_payload");
+              return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           }
           double value = 0;
           std::memcpy(&value, &bits, 8);
@@ -370,7 +370,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case NumericNodeType::Extended: {
           std::size_t index = 0;
           if (payload.rfind("e:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 3)
-            return refused(DeserializationRefusal::BadPayload, "bad_payload");
+            return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           node->extended_ref() = static_cast<ExtendedKind>(index);
           break;
         }
@@ -378,7 +378,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case NumericNodeType::SpecialFunction:  // reservado
         case NumericNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");  // nó sem payload não aceita token
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);  // nó sem payload não aceita token
           break;
       }
       break;
@@ -387,13 +387,13 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case AtomicNodeType::Symbol:
         case AtomicNodeType::Constant: {
           Identifier id;
-          if (payload.rfind("s:", 0) != 0 || !parse_identifier_payload(payload, id)) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (payload.rfind("s:", 0) != 0 || !parse_identifier_payload(payload, id)) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           node->symbol_id_ref() = id;
           break;
         }
         case AtomicNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
@@ -405,7 +405,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case AlgebraicNodeType::RootOf:
         case AlgebraicNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
@@ -416,21 +416,21 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
             std::size_t index = 0;
             const auto kind = parse_index(payload.substr(2), index) ? fn_kind_from_index(index)
                                                                      : std::nullopt;
-            if (!kind.has_value()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+            if (!kind.has_value()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
             node->fn_payload_ref().kind = *kind;
           } else if (payload.rfind("c:", 0) == 0) {
             Identifier id;
-            if (!parse_identifier_payload(payload, id)) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+            if (!parse_identifier_payload(payload, id)) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
             node->fn_payload_ref().identity = id;
           } else {
-            return refused(DeserializationRefusal::BadPayload, "bad_payload");
+            return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           }
           break;
         case FunctionalNodeType::Lambda:
         case FunctionalNodeType::Apply:
         case FunctionalNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
@@ -440,7 +440,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case EvaluationNodeType::Inactive:
         case EvaluationNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
@@ -450,7 +450,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case StructuralNodeType::Piecewise:
         case StructuralNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
@@ -464,7 +464,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case CalculusNodeType::Series:
         case CalculusNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
@@ -474,7 +474,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case LinearAlgebraNodeType::Tensor:  // reservado
         case LinearAlgebraNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
@@ -484,45 +484,45 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
         case LogicNodeType::LogicalOp: {
           std::size_t index = 0;
           if (payload.rfind("k:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 8)
-            return refused(DeserializationRefusal::BadPayload, "bad_payload");
+            return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           node->relation_ref() = static_cast<RelationKind>(index);
           break;
         }
         case LogicNodeType::Boolean:
-          if (payload != "b:0" && payload != "b:1") return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (payload != "b:0" && payload != "b:1") return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           node->boolean_value_ref() = payload == "b:1";
           break;
         case LogicNodeType::Count:
         default:
-          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);
           break;
       }
       break;
     case NodeFamily::Quantum:  // família inteira reservada
     case NodeFamily::Count:
     default:
-      if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");  // nó sem payload não aceita token
+      if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, FailureDetail::BadPayload);  // nó sem payload não aceita token
       break;
   }
-  if (!parser.consume('(')) return refused(DeserializationRefusal::Arity, "missing_children_list");
+  if (!parser.consume('(')) return refused(DeserializationRefusal::Arity, FailureDetail::MissingChildrenList);
   std::vector<Expression> children;
   for (;;) {
     parser.skip_ws();
     if (parser.pos >= parser.text.size())
-      return refused(DeserializationRefusal::Arity, "unterminated_children");
+      return refused(DeserializationRefusal::Arity, FailureDetail::UnterminatedChildren);
     if (parser.text[parser.pos] == ')') {
       ++parser.pos;
       break;
     }
     const ParseOutcome child = parse_node(parser, depth + 1, max_depth);
     if (!child.value.has_value()) return child;  // propaga a recusa do filho verbatim
-    if (child.value->is_null()) return refused(DeserializationRefusal::Arity, "null_child");
+    if (child.value->is_null()) return refused(DeserializationRefusal::Arity, FailureDetail::NullChild);
     children.push_back(*child.value);
   }
   for (const Expression& child : children) push_operand(node, child, "deserialize");
   Expression built(adopt(std::move(node)));
   if (!node_invariants_hold(built))
-    return refused(DeserializationRefusal::Arity, "arity_invariant");
+    return refused(DeserializationRefusal::Arity, FailureDetail::ArityInvariant);
   return accepted(built);
 }
 
@@ -532,17 +532,6 @@ std::string serialize_expression(const Expression& expression) {
   std::string out;
   append_node(out, expression);
   return out;
-}
-
-const char* deserialization_refusal_name(DeserializationRefusal refusal) {
-  switch (refusal) {
-    case DeserializationRefusal::None: return "none";
-    case DeserializationRefusal::DepthBudget: return "depth_budget";
-    case DeserializationRefusal::UnknownIdentity: return "unknown_identity";
-    case DeserializationRefusal::BadPayload: return "bad_payload";
-    case DeserializationRefusal::Arity: return "arity";
-  }
-  return "?";
 }
 
 FailureKind deserialization_refusal_failure_kind(DeserializationRefusal refusal) {
@@ -573,7 +562,7 @@ DeserializeResult deserialize_report(std::string_view text, DeserializeBudget bu
     parser.skip_ws();
     if (parser.pos != parser.text.size()) {
       result.refusal = DeserializationRefusal::BadPayload;  // lixo após o nó
-      result.reason = "trailing_input";
+      result.reason = FailureDetail::TrailingInput;
     } else {
       result.value = std::move(*parsed.value);
     }

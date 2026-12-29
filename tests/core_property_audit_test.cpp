@@ -120,7 +120,7 @@ bool n_value_deterministic(const Expression& expr) {
   if (ok(first) != ok(second)) return false;
   if (!ok(first)) {
     return error_of(first).kind == error_of(second).kind &&
-           std::string(error_of(first).reason) == std::string(error_of(second).reason);
+           error_of(first).detail == error_of(second).detail;
   }
   const Approximation& a = std::get<Approximation>(first);
   const Approximation& b = std::get<Approximation>(second);

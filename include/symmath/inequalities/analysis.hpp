@@ -3,6 +3,7 @@
 // inversão de sentido nasce sem condição de sinal ESTABELECIDA aqui ou por hipótese.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <vector>
 
@@ -80,14 +81,6 @@ SYMMATH_API SignVerdict sign_of_verdict(const Expression& expression,
 /// (o motivo nomeado em RelationWitness::reason diz por quê — ausência ≠ palpite).
 enum class RelationVerdict { True_, False_, Undecided };
 
-/**
- * @details Retorna o nome ASCII canônico de um veredicto de relação.
- * @param verdict Veredicto a nomear.
- * @return Nome ASCII do veredicto: "true", "false" ou "undecided".
- * @note Valor fora do enumerador devolve "undecided".
- */
-SYMMATH_API const char* relation_verdict_name(RelationVerdict verdict);
-
 /// Causa tipada de uma recusa de `verify_relation`/`verify_constraint` (E-02, §1 B).
 /// Append-only: `None` primeiro; cada valor tem UM literal canônico em
 /// `relation_witness_refusal_name()` (projeção em `RelationWitness::reason`) e
@@ -135,7 +128,7 @@ struct RelationWitness {
   bool exact = false;
   double lhs = 0.0;
   double rhs = 0.0;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   RelationWitnessRefusal refusal = RelationWitnessRefusal::None;
 };
 
@@ -170,7 +163,7 @@ SYMMATH_API RelationWitness verify_constraint(const InequalityConstraint& constr
 // (o chamador chama com (rhs, lhs)); relações não estritas ficam fora desta fatia.
 struct StrictInequalityDecision {
   RelationVerdict verdict = RelationVerdict::Undecided;
-  const char* reason = nullptr;   // nullptr quando decidida; literal nomeado quando Undecided
+  FailureDetail reason = FailureDetail::None;   // nullptr quando decidida; literal nomeado quando Undecided
 };
 
 /**
@@ -213,7 +206,7 @@ struct StrictInequalityIntervalDecision {
   std::vector<StrictInequalityInterval> intervals;  // partição ordenada das células abertas
   std::vector<Expression> critical_points;           // pontos críticos exatos, em ordem
   bool complete = false;                             // todas as células decididas e partição completa
-  const char* reason = nullptr;                      // literal nomeado quando !complete / fora da família
+  FailureDetail reason = FailureDetail::None;                      // literal nomeado quando !complete / fora da família
 };
 
 /**
@@ -236,7 +229,7 @@ SYMMATH_API StrictInequalityIntervalDecision decide_strict_inequality_by_interva
 // decomposição é sobre o sinal de rhs-lhs, nunca sobre double.
 struct NonStrictInequalityDecision {
   RelationVerdict verdict = RelationVerdict::Undecided;
-  const char* reason = nullptr;   // nullptr quando decidida; literal nomeado quando Undecided
+  FailureDetail reason = FailureDetail::None;   // nullptr quando decidida; literal nomeado quando Undecided
 };
 
 /**
@@ -269,7 +262,7 @@ struct NonStrictInequalityIntervalDecision {
   std::vector<Expression> critical_points;              // pontos críticos exatos, em ordem
   std::vector<RelationVerdict> critical_verdicts;       // paralelo a critical_points (True_ = igualdade)
   bool complete = false;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -306,7 +299,7 @@ struct TrigPiLatticeDecision {
   std::vector<TrigPiLatticeCell> cells;  // células de um período, em ordem
   Rational period_pi;                     // período em unidades de pi (2 => 2*pi); zero quando indecidido
   bool complete = false;                  // todas as células de um período decididas
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -348,7 +341,7 @@ struct TrigPiLatticePolyDecision {
   Rational period_u_pi;                      // 2 => período 2*pi em u; zero quando indecidido
   std::vector<Expression> critical_points;   // raízes reais coletadas por solve() p/ k=0..4, na ordem de k
   bool complete = false;                     // 4 células decididas e partição g(x)=k*pi/2 decidida
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -392,7 +385,7 @@ struct TrigPiLatticeMixedDecision {
   std::vector<Expression> distinct_arguments;    // polinômios g_i, em ordem de primeira aparição
   std::vector<Expression> critical_points;       // união das raízes por solve() p/ k=0..4
   bool complete = false;                         // todas as combinações e a partição decididas
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -416,7 +409,7 @@ SYMMATH_API TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_po
 // estritos => Undecided + "multi_inequality_non_strict_atom".
 struct StrictInequalitySystemDecision {
   RelationVerdict verdict = RelationVerdict::Undecided;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   std::vector<RelationVerdict> atom_verdicts;  // um por constraint, na ordem do sistema
 };
 

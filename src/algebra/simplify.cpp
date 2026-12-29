@@ -813,13 +813,6 @@ Expression choose_searched(const CandidateSearch& search, const ComplexityFuncti
  * @param scope Escopo cuja designação é solicitada.
  * @return Nome ASCII do escopo, ou "?" para valor desconhecido.
  */
-const char* transformation_scope_name(TransformationScope scope) {
-  switch (scope) {
-    case TransformationScope::Automatic: return "automatic";
-    case TransformationScope::Extended: return "extended";
-  }
-  return "?";
-}
 
 /**
  * @details Lista as transformações predefinidas por escopo na representação leve.
@@ -1228,10 +1221,10 @@ GuardedExpression refine_with_domain(const Expression& expression, const Assumpt
  * @param assumptions Hipóteses inspecionadas.
  * @return Motivo "parity_conflict_even_odd" quando há sujeito com even e odd; nullopt caso contrário.
  */
-std::optional<const char*> parity_contradiction(const Assumptions& assumptions) {
+std::optional<FailureDetail> parity_contradiction(const Assumptions& assumptions) {
   for (const Assumption& item : assumptions.items()) {
     if (item.kind != PredicateKind::Even || item.subject.is_null()) continue;
-    if (assumptions.has_odd(item.subject)) return "parity_conflict_even_odd";
+    if (assumptions.has_odd(item.subject)) return FailureDetail::ParityConflictEvenOdd;
   }
   return std::nullopt;
 }
@@ -1246,18 +1239,18 @@ std::optional<const char*> parity_contradiction(const Assumptions& assumptions) 
 FrontierReport simplify_report(const Expression& expression, const Assumptions& assumptions,
                                const SimplifyOptions& options) {
   if (expression.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
   if (const auto conflict = parity_contradiction(assumptions))
     return FrontierReport{expression, FailureKind::InvalidArgument, *conflict};
   // Mesma recursão da face pura: o canal report não pode divergir da face.
   const Expression simplified = simplify_recursive(expression, assumptions, options, 0);
   if (!simplified.is_null())
-    return FrontierReport{simplified, FailureKind::None, nullptr};
+    return FrontierReport{simplified, FailureKind::None, FailureDetail::None};
   const CandidateSearch search = build_candidates(expression, assumptions, options);
   if (search.truncated)
-    return FrontierReport{expression, FailureKind::ResourceLimit, "candidate_search_truncated"};
+    return FrontierReport{expression, FailureKind::ResourceLimit, FailureDetail::CandidateSearchTruncated};
   return FrontierReport{choose_best(search.origin, options.cost, search.forms),
-                        FailureKind::None, nullptr};
+                        FailureKind::None, FailureDetail::None};
 }
 
 /**

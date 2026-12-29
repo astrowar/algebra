@@ -25,7 +25,7 @@ namespace {
  * @param echo Constraint recebida, ecoada no resultado.
  * @return Outcome em falha com `failure` e `reason` preenchidos.
  */
-RuleOutcome refused(FailureKind failure, const char* reason, const InequalityConstraint& echo) {
+RuleOutcome refused(FailureKind failure, FailureDetail reason, const InequalityConstraint& echo) {
   RuleOutcome outcome;
   outcome.result.constraints.push_back(echo);   // eco da entrada RECEBIDA (precedência FrontierReport)
   outcome.failure = failure;
@@ -89,10 +89,10 @@ Relation weakest_of(Relation first, Relation second) {
 
 RuleOutcome transitive_chain(const InequalityConstraint& first, const InequalityConstraint& second) {
   if (!is_valid_constraint(first) || !is_valid_constraint(second))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", first);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, first);
   // O meio precisa COINCIDIR estruturalmente: a RHS do primeiro é a LHS do segundo.
   if (first.rhs != second.lhs)
-    return refused(FailureKind::InvalidArgument, "middle_term_mismatch", first);
+    return refused(FailureKind::InvalidArgument, FailureDetail::MiddleTermMismatch, first);
   const Relation r1 = first.relation;
   const Relation r2 = second.relation;
   // igualdade é identidade passante no elo: a=R b, b=c ⇒ a R c.
@@ -103,14 +103,14 @@ RuleOutcome transitive_chain(const InequalityConstraint& first, const Inequality
     return accepted(make_constraint(first.lhs, weakest_of(r1, r2), second.rhs), "transitivity");
   if (points_down(r1) && points_down(r2))
     return accepted(make_constraint(first.lhs, weakest_of(r1, r2), second.rhs), "transitivity");
-  return refused(FailureKind::NotSupported, "chain_direction_conflict", first);
+  return refused(FailureKind::NotSupported, FailureDetail::ChainDirectionConflict, first);
 }
 
 RuleOutcome add_both_sides(const InequalityConstraint& constraint, const Expression& value) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   if (value.is_null())
-    return refused(FailureKind::InvalidArgument, "addend_absent", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::AddendAbsent, constraint);
   // §3: a<b ⇔ a+c<b+c em ℝ para TODO c — sem verificação de sinal (prova aditiva).
   const InequalityConstraint result =
       make_constraint(make_add({constraint.lhs, value}), constraint.relation,
@@ -136,10 +136,10 @@ RuleOutcome scale_both_sides(const InequalityConstraint& constraint, const Expre
                              const Expression& condition_source, const Assumptions& hypotheses,
                              ScaleKind kind) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   if (factor.is_null())
     return refused(FailureKind::InvalidArgument,
-                   kind == ScaleKind::Multiply ? "multiplier_absent" : "divisor_absent", constraint);
+                   kind == ScaleKind::Multiply ? FailureDetail::MultiplierAbsent : FailureDetail::DivisorAbsent, constraint);
   const Sign sign = sign_of(condition_source, hypotheses);
   Relation relation = constraint.relation;
   Assumptions conditions;
@@ -156,7 +156,7 @@ RuleOutcome scale_both_sides(const InequalityConstraint& constraint, const Expre
     case Sign::Zero:
       // §4 tabela: c=0 colapsa a estrita (ac=bc) e invalida divisão.
       return refused(FailureKind::InvalidArgument,
-                     kind == ScaleKind::Multiply ? "zero_multiplier_collapse" : "zero_divisor",
+                     kind == ScaleKind::Multiply ? FailureDetail::ZeroMultiplierCollapse : FailureDetail::ZeroDivisor,
                      constraint);
     case Sign::NonPositive:
     case Sign::NonNegative:
@@ -166,7 +166,7 @@ RuleOutcome scale_both_sides(const InequalityConstraint& constraint, const Expre
       // >=0 ainda ADMITE zero (colapso) e <=0 idem; !=0 não dá direção.
       // Sem sinal ESTRITO estabelecido não há regra sonora (§4).
       return refused(FailureKind::NotSupported,
-                     kind == ScaleKind::Multiply ? "multiplier_sign_unknown" : "divisor_sign_unknown",
+                     kind == ScaleKind::Multiply ? FailureDetail::MultiplierSignUnknown : FailureDetail::DivisorSignUnknown,
                      constraint);
   }
   const InequalityConstraint result =
@@ -186,19 +186,19 @@ RuleOutcome divide_both_sides(const InequalityConstraint& constraint, const Expr
                               const Assumptions& hypotheses) {
   // Ausência do divisor é recusada ANTES de construir o inverso (pow(null,-1) não é nulo).
   if (divisor.is_null())
-    return refused(FailureKind::InvalidArgument, "divisor_absent", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::DivisorAbsent, constraint);
   // Quociente como pow(divisor,-1): a mesma aritmética que operator/ já usa na casa.
   return scale_both_sides(constraint, pow(divisor, -1LL), divisor, hypotheses, ScaleKind::Divide);
 }
 
 RuleOutcome combine_additive(const InequalityConstraint& first, const InequalityConstraint& second) {
   if (!is_valid_constraint(first) || !is_valid_constraint(second))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", first);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, first);
   // §5 soma: exige orientações COMPATÍVEIS (ambas para cima ou ambas para baixo; Equal é neutra).
   const bool both_up = points_up(first.relation) && points_up(second.relation);
   const bool both_down = points_down(first.relation) && points_down(second.relation);
   if (!both_up && !both_down)
-    return refused(FailureKind::NotSupported, "orientation_mismatch", first);
+    return refused(FailureKind::NotSupported, FailureDetail::OrientationMismatch, first);
   Relation relation = weakest_of(first.relation, second.relation);
   const InequalityConstraint result =
       make_constraint(make_add({first.lhs, second.lhs}), relation,
@@ -209,18 +209,18 @@ RuleOutcome combine_additive(const InequalityConstraint& first, const Inequality
 RuleOutcome combine_multiplicative(const InequalityConstraint& first, const InequalityConstraint& second,
                                    const Assumptions& hypotheses) {
   if (!is_valid_constraint(first) || !is_valid_constraint(second))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", first);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, first);
   // §5: multiplicação só com SINAIS ESTABELECIDOS e orientações coerentes. Os extremos que
   // precisam ser >=0 são os MENORES de cada elo: para cima são as lhs; para baixo são as rhs
   // (em a>b>=0 o produto sonoro é b·d >= 0, não a·c).
   const bool both_up = points_up(first.relation) && points_up(second.relation);
   const bool both_down = points_down(first.relation) && points_down(second.relation);
   if (!both_up && !both_down)
-    return refused(FailureKind::NotSupported, "orientation_mismatch", first);
+    return refused(FailureKind::NotSupported, FailureDetail::OrientationMismatch, first);
   const Sign small_first = both_up ? sign_of(first.lhs, hypotheses) : sign_of(first.rhs, hypotheses);
   const Sign small_second = both_up ? sign_of(second.lhs, hypotheses) : sign_of(second.rhs, hypotheses);
   if (!(sign_implies(small_first, Sign::NonNegative) && sign_implies(small_second, Sign::NonNegative)))
-    return refused(FailureKind::NotSupported, "sign_premise_missing", first);
+    return refused(FailureKind::NotSupported, FailureDetail::SignPremiseMissing, first);
   const bool strict = relation_is_strict(first.relation) || relation_is_strict(second.relation);
   const Relation relation =
       both_down ? (strict ? Relation::Greater : Relation::GreaterEqual)
@@ -256,16 +256,16 @@ namespace {
 RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expression& var,
                              const Assumptions& hypotheses) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   if (var.is_null() || var.type() != identity_of(AtomicNodeType::Symbol))
-    return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::VariableNotPresent, constraint);
   if (!mentions(constraint.lhs, var) && !mentions(constraint.rhs, var))
-    return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::VariableNotPresent, constraint);
   // Leitor afim canônico (dono único): D = L − Rr = A·v + B com A,B Expressões (nulo = zero).
   const auto left = internal::linear_form(constraint.lhs, var);
   const auto right = internal::linear_form(constraint.rhs, var);
   if (!left || !right)
-    return refused(FailureKind::NotSupported, "non_affine_in_variable", constraint);
+    return refused(FailureKind::NotSupported, FailureDetail::NonAffineInVariable, constraint);
   Expression coefficient;
   if (!left->coeff.is_null() && !right->coeff.is_null()) {
     coefficient = make_add({left->coeff, -right->coeff});
@@ -274,7 +274,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
   } else if (!right->coeff.is_null()) {
     coefficient = -right->coeff;
   } else {
-    return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::CoefficientVanishes, constraint);
   }
   // DOBRA CANÔNICA DO LÍDER antes da decisão de sinal: expressões como mul(-1,2) (forma com que
   // o parser de entrada transporta '-2*k') precisam dobrar em RATIONAL para a ordem canônica
@@ -292,7 +292,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
   const auto literal = coefficient.try_rational();
   if (literal && literal->denominator().fits_long_long()) {
     if (literal->is_zero())
-      return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
+      return refused(FailureKind::InvalidArgument, FailureDetail::CoefficientVanishes, constraint);
     if (literal->is_negative()) {
       relation = relation_reverse(relation);
       conditions = assumptions({less(coefficient, number(0))});
@@ -330,7 +330,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
     };
     switch (sign) {
       case Sign::Zero:
-        return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
+        return refused(FailureKind::InvalidArgument, FailureDetail::CoefficientVanishes, constraint);
       case Sign::Positive:
         conditions = assumptions({positive(coefficient)});
         sign_basis = positive_hypothesis() ? "sinal_via_hipotese" : "sinal_estabelecido";
@@ -345,7 +345,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
       case Sign::NonZero:
       case Sign::Unknown:
       default:
-        return refused(FailureKind::NotSupported, "multiplier_sign_unknown", constraint);
+        return refused(FailureKind::NotSupported, FailureDetail::MultiplierSignUnknown, constraint);
     }
   }
   // PROVA DA FORMA ISOLADA (álgebra afim exata; aditividade §3 sem condição de sinal nos elos
@@ -376,10 +376,10 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
 
 RuleOutcome power_odd_exponent(const InequalityConstraint& constraint, long long exponent) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   // Expoente ímpar válido: |n| ímpar >= 1 (n=±1 é identidade; guardas de recursão locais).
   if (exponent == 0 || exponent % 2 == 0 || (exponent < 0 && exponent > -1))
-    return refused(FailureKind::InvalidArgument, "exponent_not_odd", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ExponentNotOdd, constraint);
   // PROVA ESTRUTURAL (spec §6): x↦xⁿ com n ímpar é estritamente crescente EM TODO ℝ —
   // derivada n·x^(n-1) com n-1 par ⇒ ≥0 e nula só em x=0 (ponto isolado: monotonia estrita
   // sobrevive). Bijetiva ⇒ preserva = e ≠ também. Consequência: relação INTACTA,
@@ -392,12 +392,12 @@ RuleOutcome power_odd_exponent(const InequalityConstraint& constraint, long long
 RuleOutcome power_even_exponent(const InequalityConstraint& constraint, long long exponent,
                                 const Assumptions& hypotheses) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   if (exponent <= 0 || exponent % 2 != 0)
-    return refused(FailureKind::InvalidArgument, "exponent_not_even_positive", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ExponentNotEvenPositive, constraint);
   if (constraint.relation == Relation::NotEqual)
     // a≠b NÃO implica aⁿ≠bⁿ (falta informação de módulo: (-2)²=2²): ausência ≠ palpite.
-    return refused(FailureKind::NotSupported, "power_even_requires_nonnegative", constraint);
+    return refused(FailureKind::NotSupported, FailureDetail::PowerEvenRequiresNonnegative, constraint);
   // §6: par só sob 0 ≤ menor extremo — NonNegative estabelecido nos DOIS lados menores.
   const Expression lower =
       relation_is_strict(constraint.relation) || constraint.relation == Relation::Less ||
@@ -408,7 +408,7 @@ RuleOutcome power_even_exponent(const InequalityConstraint& constraint, long lon
   const Sign other_sign = sign_of(lower == constraint.lhs ? constraint.rhs : constraint.lhs, hypotheses);
   if (!(sign_implies(lower_sign, Sign::NonNegative) &&
         sign_implies(other_sign, Sign::NonNegative)))
-    return refused(FailureKind::NotSupported, "power_even_requires_nonnegative", constraint);
+    return refused(FailureKind::NotSupported, FailureDetail::PowerEvenRequiresNonnegative, constraint);
   const InequalityConstraint result = make_constraint(
       pow(constraint.lhs, exponent), constraint.relation, pow(constraint.rhs, exponent));
   // Condição publicada quando o NonNegative veio de hipótese estrita (positive): gap do
@@ -425,13 +425,13 @@ RuleOutcome power_even_exponent(const InequalityConstraint& constraint, long lon
 RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
                                  const Assumptions& hypotheses) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   const Sign left_sign = sign_of(constraint.lhs, hypotheses);
   const Sign right_sign = sign_of(constraint.rhs, hypotheses);
   if (constraint.relation == Relation::Equal) {
     // a=b ⇒ 1/a=1/b (ambos não-nulos bastam; a hipótese Positive cobre o domínio).
     if (!(sign_implies(left_sign, Sign::NonZero) && sign_implies(right_sign, Sign::NonZero)))
-      return refused(FailureKind::NotSupported, "reciprocal_sign_premise_missing", constraint);
+      return refused(FailureKind::NotSupported, FailureDetail::ReciprocalSignPremiseMissing, constraint);
     const InequalityConstraint result = make_constraint(
         pow(constraint.lhs, -1LL), Relation::Equal, pow(constraint.rhs, -1LL));
     return accepted(result, "reciprocal_transform");
@@ -439,7 +439,7 @@ RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
   // §6: decrescente EM cada componente — exige Positive (não basta NonZero: cruzar o zero
   // destrói a ordem) nos DOIS lados.
   if (!(sign_implies(left_sign, Sign::Positive) && sign_implies(right_sign, Sign::Positive)))
-    return refused(FailureKind::NotSupported, "reciprocal_sign_premise_missing", constraint);
+    return refused(FailureKind::NotSupported, FailureDetail::ReciprocalSignPremiseMissing, constraint);
   const InequalityConstraint result = make_constraint(
       pow(constraint.lhs, -1LL), relation_reverse(constraint.relation),
       pow(constraint.rhs, -1LL));
@@ -449,7 +449,7 @@ RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
 
 RuleOutcome exp_monotone(const InequalityConstraint& constraint) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   // §7 catálogo: eˣ é estritamente crescente E injetora em ℝ (derivada eˣ > 0 sempre —
   // eˣ>0 já está no SignAnalysis da casa). Preserva toda relação, incondicional.
   const InequalityConstraint result = make_constraint(
@@ -460,12 +460,12 @@ RuleOutcome exp_monotone(const InequalityConstraint& constraint) {
 RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
                                      const Assumptions& hypotheses) {
   if (!is_valid_constraint(constraint))
-    return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   // Padrão: Fn(Abs,{arg}) R q. Qualquer outro padrão => recusa nomeada (porta fechada).
   const Expression& lhs = constraint.lhs;
   if (lhs.is_null() || lhs.type() != identity_of(FunctionalNodeType::Fn) || lhs.fn_kind() != FnKind::Abs ||
       ast_arg_count(lhs) != 1)
-    return refused(FailureKind::InvalidArgument, "abs_pattern_expected", constraint);
+    return refused(FailureKind::InvalidArgument, FailureDetail::AbsPatternExpected, constraint);
   const Expression arg = ast_arg_at(lhs, 0);
   const Expression radius = constraint.rhs;
   // Raio negativo canônico: literal dobra em-Q (-3 limpo, não mul(-1,3)); simbólico segue
@@ -508,7 +508,7 @@ RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
       // |x| = r só equivale a (x=r ∨ x=−r) com r >= 0 ESTABELECIDO: r<0 quebra (medido:
       // |x|=−2 falso vs x=−2∨x=2 verdadeiro em x=2). Sem NonNegative(radius) => recusa.
       if (!sign_implies(sign_of(radius, hypotheses), Sign::NonNegative))
-        return refused(FailureKind::NotSupported, "sign_premise_missing", constraint);
+        return refused(FailureKind::NotSupported, FailureDetail::SignPremiseMissing, constraint);
       InequalitySystem system;
       system.op = constraint.relation == Relation::Equal ? LogicalOperator::Or
                                                          : LogicalOperator::And;
@@ -525,7 +525,7 @@ RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
       return outcome;
     }
   }
-  return refused(FailureKind::NotSupported, "abs_pattern_expected", constraint);
+  return refused(FailureKind::NotSupported, FailureDetail::AbsPatternExpected, constraint);
 }
 
 }  // namespace symmath

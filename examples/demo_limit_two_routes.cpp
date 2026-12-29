@@ -8,6 +8,7 @@
 //   (a casa mantém floats FORA do caminho exato; o demo os usa só como segunda opinião).
 // Inclui um limite no infinito ((x^2+1)/(x^2-x) -> 1), resolvido sem ambiguidade.
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 
 #include <cmath>
 #include <cstdio>

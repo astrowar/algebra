@@ -1082,7 +1082,7 @@ SumOutcome evaluate_sum_node(const Expression& node) {
 Result<Expression> sum_node(const Expression& term, const Expression& index, const Expression& lower,
                     const Expression& upper) {
   if (term.is_null() || index.is_null() || lower.is_null() || upper.is_null())
-    return Error{FailureKind::InvalidArgument, "sum_node: termo e limites devem ser expressões não-nulas"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SumNodeTermoELimitesDevemSerExpressoesNaoNulas};
   // Core factory (Calculus::Sum, Expression-returning): desambiguar do overload
   // Result-returning acima via ponteiro de função tipado.
   using CoreMakeSum = Expression (*)(const Expression&, const Expression&, const Expression&,
@@ -1093,7 +1093,7 @@ Result<Expression> sum_node(const Expression& term, const Expression& index, con
 Result<Expression> product_node(const Expression& term, const Expression& index, const Expression& lower,
                         const Expression& upper) {
   if (term.is_null() || index.is_null() || lower.is_null() || upper.is_null())
-    return Error{FailureKind::InvalidArgument, "product_node: termo e limites devem ser expressões não-nulas"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::ProductNodeTermoELimitesDevemSerExpressoesNaoNulas};
   // Core factory (Calculus::Product, Expression-returning): desambiguar do overload
   // Result-returning acima via ponteiro de função tipado.
   using CoreMakeProduct = Expression (*)(const Expression&, const Expression&, const Expression&,
@@ -1103,41 +1103,41 @@ Result<Expression> product_node(const Expression& term, const Expression& index,
 
 Result<Expression> binomial(const Expression& n, const Expression& k) {
   if (n.is_null() || k.is_null())
-    return Error{FailureKind::InvalidArgument, "binomial: argumentos não-nulos exigidos"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::BinomialArgumentosNaoNulosExigidos};
   return make_fn(FnKind::Binomial, {n, k});
 }
 
 Result<Expression> harmonic_number(const Expression& x) {
   if (x.is_null())
-    return Error{FailureKind::InvalidArgument, "harmonic_number: argumento não-nulo exigido"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::HarmonicNumberArgumentoNaoNuloExigido};
   return make_fn(FnKind::HarmonicNumber, {x});
 }
 
 Result<Expression> harmonic_number(const Expression& x, const Expression& p) {
   if (x.is_null() || p.is_null())
-    return Error{FailureKind::InvalidArgument, "harmonic_number: argumentos não-nulos exigidos"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::HarmonicNumberArgumentosNaoNulosExigidos};
   return make_fn(FnKind::HarmonicNumber, {x, p});
 }
 
 Result<Expression> zeta(const Expression& p) {
-  if (p.is_null()) return Error{FailureKind::InvalidArgument, "zeta: argumento não-nulo exigido"};
+  if (p.is_null()) return Error{FailureKind::InvalidArgument, FailureDetail::ZetaArgumentoNaoNuloExigido};
   return make_fn(FnKind::Zeta, {p});
 }
 
 Result<Expression> zeta_deriv(const Expression& k, const Expression& s) {
   if (k.is_null() || s.is_null())
-    return Error{FailureKind::InvalidArgument, "zeta_deriv: argumentos não-nulos exigidos"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::ZetaDerivArgumentosNaoNulosExigidos};
   const auto order = k.try_rational();
   if (!order || !order->is_integer() || !order->numerator().fits_long_long() ||
       order->numerator().to_long_long() < 0)
-    return Error{FailureKind::InvalidArgument, "zeta_deriv: ordem k deve ser inteiro >= 0"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::ZetaDerivOrdemKDeveSerInteiro0};
   if (order->numerator().to_long_long() == 0) return zeta(s);
   return make_fn(FnKind::ZetaDeriv, {k, s});
 }
 
 Result<Expression> polygamma(const Expression& n, const Expression& z) {
   if (n.is_null() || z.is_null())
-    return Error{FailureKind::InvalidArgument, "polygamma: argumentos não-nulos exigidos"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::PolygammaArgumentosNaoNulosExigidos};
   return make_fn(FnKind::PolyGamma, {n, z});
 }
 
@@ -1157,11 +1157,11 @@ Result<Expression> special_poly_recurrence(long long n, const Expression& x, con
                                                                          long long)>& step) {
   (void)family;
   if (x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialVariavelNaoNulaExigida};
   if (n < 0)
-    return Error{FailureKind::InvalidArgument, "special_polynomial: n negativo"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialNNegativo};
   if (n > kSpecialPolyNMax)
-    return Error{FailureKind::ResourceLimit, "special_polynomial: n acima do teto local 64"};
+    return Error{FailureKind::ResourceLimit, FailureDetail::SpecialPolynomialNAcimaDoTetoLocal64};
   Expression current = (n == 0) ? p0 : (n == 1 ? p1 : p0);
   if (n >= 2) {
     Expression previous = p0;
@@ -1169,7 +1169,7 @@ Result<Expression> special_poly_recurrence(long long n, const Expression& x, con
     for (long long k = 1; k < n; ++k) {
       Expression next = step(previous, current, k);
       if (next.is_null())
-        return Error{FailureKind::NotSupported, "special_polynomial: recorrência sem forma"};
+        return Error{FailureKind::NotSupported, FailureDetail::SpecialPolynomialRecorrenciaSemForma};
       previous = current;
       current = next;
     }
@@ -1184,10 +1184,10 @@ Result<Expression> special_poly_from_expression(const Expression& n_expr, const 
                                                Result<Expression> (*make)(long long, const Expression&)) {
   (void)family;
   if (n_expr.is_null() || x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: argumentos não-nulos exigidos"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialArgumentosNaoNulosExigidos};
   const auto order = n_expr.try_rational();
   if (!order || !order->is_integer() || !order->numerator().fits_long_long())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: n deve ser inteiro >= 0"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialNDeveSerInteiro0};
   return make(order->numerator().to_long_long(), x);
 }
 }  // namespace
@@ -1222,7 +1222,7 @@ Result<Expression> chebyshev_t(const Expression& n, const Expression& x) {
 
 Result<Expression> chebyshev_u(long long n, const Expression& x) {
   if (x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialVariavelNaoNulaExigida};
   return special_poly_recurrence(n, x, "chebyshev_u", number(1),
                                  fold_exact(make_mul({number(2), x})),
                                  [&](const Expression& previous, const Expression& current,
@@ -1238,7 +1238,7 @@ Result<Expression> chebyshev_u(const Expression& n, const Expression& x) {
 
 Result<Expression> laguerre_l(long long n, const Expression& x) {
   if (x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialVariavelNaoNulaExigida};
   return special_poly_recurrence(n, x, "laguerre_l", number(1),
                                  fold_exact(make_add({number(1), make_mul({number(-1), x})})),
                                  [&](const Expression& previous, const Expression& current,
@@ -1257,10 +1257,10 @@ Result<Expression> laguerre_l(const Expression& n, const Expression& x) {
 
 Result<Expression> laguerre_l_alpha(long long n, const Rational& alpha, const Expression& x) {
   if (alpha.is_negative())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: alpha deve ser racional >= 0"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialAlphaDeveSerRacional0};
   if (alpha.is_zero()) return laguerre_l(n, x);  // alpha = 0: redução exata a L_n
   if (x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialVariavelNaoNulaExigida};
   return special_poly_recurrence(
       n, x, "laguerre_l_alpha", number(1),
       fold_exact(make_add({canon_rat_expr(canon_rat_add(Rational(1), alpha)),
@@ -1277,25 +1277,25 @@ Result<Expression> laguerre_l_alpha(long long n, const Rational& alpha, const Ex
 }
 Result<Expression> laguerre_l_alpha(long long n, const Expression& alpha, const Expression& x) {
   if (alpha.is_null() || x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: argumentos não-nulos exigidos"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialArgumentosNaoNulosExigidos};
   const auto alpha_rational = alpha.try_rational();
   if (!alpha_rational)
-    return Error{FailureKind::InvalidArgument, "special_polynomial: alpha deve ser racional >= 0"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialAlphaDeveSerRacional0};
   return laguerre_l_alpha(n, *alpha_rational, x);
 }
 Result<Expression> laguerre_l_alpha(const Expression& n, const Expression& alpha,
                                     const Expression& x) {
   if (n.is_null() || alpha.is_null() || x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: argumentos não-nulos exigidos"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialArgumentosNaoNulosExigidos};
   const auto order = n.try_rational();
   if (!order || !order->is_integer() || !order->numerator().fits_long_long())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: n deve ser inteiro >= 0"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialNDeveSerInteiro0};
   return laguerre_l_alpha(order->numerator().to_long_long(), alpha, x);
 }
 
 Result<Expression> hermite_h(long long n, const Expression& x) {
   if (x.is_null())
-    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SpecialPolynomialVariavelNaoNulaExigida};
   return special_poly_recurrence(n, x, "hermite_h", number(1),
                                  fold_exact(make_mul({number(2), x})),
                                  [&](const Expression& previous, const Expression& current,
@@ -1320,7 +1320,7 @@ Result<Expression> hermite_h(const Expression& n, const Expression& x) {
 Result<Expression> hyperexpand(const Expression& expression) {
   if (expression.is_null() || expression.type() != identity_of(FunctionalNodeType::Fn) ||
       expression.fn_kind() != FnKind::Hypergeometric2F1 || ast_arg_count(expression) != 4)
-    return Error{FailureKind::InvalidArgument, "hyperexpand_invalid_expression"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
   const Expression a_expr = ast_arg_at(expression, 0);
   const Expression b_expr = ast_arg_at(expression, 1);
   const Expression c_expr = ast_arg_at(expression, 2);
@@ -1329,9 +1329,9 @@ Result<Expression> hyperexpand(const Expression& expression) {
   const auto b = b_expr.try_rational();
   const auto c = c_expr.try_rational();
   if (!a || !b || !c)
-    return Error{FailureKind::NotSupported, "hyperexpand_parameters_not_rational"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
   if (c->is_integer() && c->sign() <= 0)
-    return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
   auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
     if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
       return std::nullopt;
@@ -1352,9 +1352,9 @@ Result<Expression> hyperexpand(const Expression& expression) {
         const Rational denominator =
             canon_rat_mul(canon_rat_add(c_eff, Rational(k - 1)), Rational(k));
         if (denominator.is_zero())
-          return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+          return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
         const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
-        if (!next) return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+        if (!next) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
         coefficient = *next;
         if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
       }
@@ -1383,7 +1383,7 @@ Result<Expression> hyperexpand(const Expression& expression) {
         degree_a && degree_b ? std::min(*degree_a, *degree_b)
                              : (degree_a ? *degree_a : *degree_b);
     if (degree > kSpecialPolyNMax)
-      return Error{FailureKind::ResourceLimit, "hyperexpand_degree_over_budget"};
+      return Error{FailureKind::ResourceLimit, FailureDetail::HyperexpandDegreeOverBudget};
     return terminating_polynomial(*a, *b, *c, degree);
   }
   // Kummer: só quando a forma transformada termina (c-a ou c-b inteiro <= 0)
@@ -1393,14 +1393,14 @@ Result<Expression> hyperexpand(const Expression& expression) {
   const auto degree_ap = nonpositive_degree(a_prime);
   const auto degree_bp = nonpositive_degree(b_prime);
   if (!degree_ap && !degree_bp)
-    return Error{FailureKind::NotSupported, "hyperexpand_series_not_terminating"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandSeriesNotTerminating};
   const long long degree_t =
       degree_ap && degree_bp ? std::min(*degree_ap, *degree_bp)
                              : (degree_ap ? *degree_ap : *degree_bp);
   if (degree_t > kSpecialPolyNMax)
-    return Error{FailureKind::ResourceLimit, "hyperexpand_degree_over_budget"};
+    return Error{FailureKind::ResourceLimit, FailureDetail::HyperexpandDegreeOverBudget};
   if (z_rational && (*z_rational <= Rational(-1) || *z_rational >= Rational(1)))
-    return Error{FailureKind::NotSupported, "hyperexpand_series_not_terminating"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandSeriesNotTerminating};
   const auto transformed = terminating_polynomial(a_prime, b_prime, *c, degree_t);
   if (!ok(transformed)) return transformed;
   const Rational exponent = canon_rat_sub(canon_rat_sub(*c, *a), *b);  // c - a - b
@@ -1433,16 +1433,16 @@ Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& 
                                    const Expression& b2_expr, const Expression& z_expr) {
   if (a1_expr.is_null() || a2_expr.is_null() || a3_expr.is_null() || b1_expr.is_null() ||
       b2_expr.is_null() || z_expr.is_null())
-    return Error{FailureKind::InvalidArgument, "hyperexpand_invalid_expression"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
   const auto a1 = a1_expr.try_rational();
   const auto a2 = a2_expr.try_rational();
   const auto a3 = a3_expr.try_rational();
   const auto b1 = b1_expr.try_rational();
   const auto b2 = b2_expr.try_rational();
   if (!a1 || !a2 || !a3 || !b1 || !b2)
-    return Error{FailureKind::NotSupported, "hyperexpand_parameters_not_rational"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
   if ((b1->is_integer() && b1->sign() <= 0) || (b2->is_integer() && b2->sign() <= 0))
-    return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
   auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
     if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
       return std::nullopt;
@@ -1454,9 +1454,9 @@ Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& 
       degree = degree ? std::min(*degree, *candidate) : *candidate;
   }
   if (!degree)
-    return Error{FailureKind::NotSupported, "hyperexpand_series_not_terminating"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandSeriesNotTerminating};
   if (*degree > kSpecialPolyNMax)
-    return Error{FailureKind::ResourceLimit, "hyperexpand_degree_over_budget"};
+    return Error{FailureKind::ResourceLimit, FailureDetail::HyperexpandDegreeOverBudget};
   const auto z_rational = z_expr.try_rational();
   Rational coefficient(1);
   Rational z_power(1);
@@ -1472,9 +1472,9 @@ Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& 
                                        canon_rat_add(*b2, Rational(k - 1))),
                          Rational(k));
       if (denominator.is_zero())
-        return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+        return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
       const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
-      if (!next) return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+      if (!next) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
       coefficient = *next;
       if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
     }
@@ -1511,7 +1511,7 @@ Result<Expression> hyperexpand_4f3(const Expression& a1_expr, const Expression& 
                                    const Expression& b3_expr, const Expression& z_expr) {
   if (a1_expr.is_null() || a2_expr.is_null() || a3_expr.is_null() || a4_expr.is_null() ||
       b1_expr.is_null() || b2_expr.is_null() || b3_expr.is_null() || z_expr.is_null())
-    return Error{FailureKind::InvalidArgument, "hyperexpand_invalid_expression"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
   const auto a1 = a1_expr.try_rational();
   const auto a2 = a2_expr.try_rational();
   const auto a3 = a3_expr.try_rational();
@@ -1520,10 +1520,10 @@ Result<Expression> hyperexpand_4f3(const Expression& a1_expr, const Expression& 
   const auto b2 = b2_expr.try_rational();
   const auto b3 = b3_expr.try_rational();
   if (!a1 || !a2 || !a3 || !a4 || !b1 || !b2 || !b3)
-    return Error{FailureKind::NotSupported, "hyperexpand_parameters_not_rational"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
   if ((b1->is_integer() && b1->sign() <= 0) || (b2->is_integer() && b2->sign() <= 0) ||
       (b3->is_integer() && b3->sign() <= 0))
-    return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
   auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
     if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
       return std::nullopt;
@@ -1535,9 +1535,9 @@ Result<Expression> hyperexpand_4f3(const Expression& a1_expr, const Expression& 
       degree = degree ? std::min(*degree, *candidate) : *candidate;
   }
   if (!degree)
-    return Error{FailureKind::NotSupported, "hyperexpand_series_not_terminating"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandSeriesNotTerminating};
   if (*degree > kSpecialPolyNMax)
-    return Error{FailureKind::ResourceLimit, "hyperexpand_degree_over_budget"};
+    return Error{FailureKind::ResourceLimit, FailureDetail::HyperexpandDegreeOverBudget};
   const auto z_rational = z_expr.try_rational();
   Rational coefficient(1);
   Rational z_power(1);
@@ -1552,9 +1552,9 @@ Result<Expression> hyperexpand_4f3(const Expression& a1_expr, const Expression& 
         denominator = canon_rat_mul(denominator, canon_rat_add(*lower, Rational(k - 1)));
       denominator = canon_rat_mul(denominator, Rational(k));
       if (denominator.is_zero())
-        return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+        return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
       const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
-      if (!next) return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+      if (!next) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
       coefficient = *next;
       if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
     }
@@ -1594,7 +1594,7 @@ Result<Expression> hyperexpand_5f4(const Expression& a1_expr, const Expression& 
   if (a1_expr.is_null() || a2_expr.is_null() || a3_expr.is_null() || a4_expr.is_null() ||
       a5_expr.is_null() || b1_expr.is_null() || b2_expr.is_null() || b3_expr.is_null() ||
       b4_expr.is_null() || z_expr.is_null())
-    return Error{FailureKind::InvalidArgument, "hyperexpand_invalid_expression"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
   const auto a1 = a1_expr.try_rational();
   const auto a2 = a2_expr.try_rational();
   const auto a3 = a3_expr.try_rational();
@@ -1605,10 +1605,10 @@ Result<Expression> hyperexpand_5f4(const Expression& a1_expr, const Expression& 
   const auto b3 = b3_expr.try_rational();
   const auto b4 = b4_expr.try_rational();
   if (!a1 || !a2 || !a3 || !a4 || !a5 || !b1 || !b2 || !b3 || !b4)
-    return Error{FailureKind::NotSupported, "hyperexpand_parameters_not_rational"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
   if ((b1->is_integer() && b1->sign() <= 0) || (b2->is_integer() && b2->sign() <= 0) ||
       (b3->is_integer() && b3->sign() <= 0) || (b4->is_integer() && b4->sign() <= 0))
-    return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
   auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
     if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
       return std::nullopt;
@@ -1620,9 +1620,9 @@ Result<Expression> hyperexpand_5f4(const Expression& a1_expr, const Expression& 
       degree = degree ? std::min(*degree, *candidate) : *candidate;
   }
   if (!degree)
-    return Error{FailureKind::NotSupported, "hyperexpand_series_not_terminating"};
+    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandSeriesNotTerminating};
   if (*degree > kSpecialPolyNMax)
-    return Error{FailureKind::ResourceLimit, "hyperexpand_degree_over_budget"};
+    return Error{FailureKind::ResourceLimit, FailureDetail::HyperexpandDegreeOverBudget};
   const auto z_rational = z_expr.try_rational();
   Rational coefficient(1);
   Rational z_power(1);
@@ -1637,9 +1637,9 @@ Result<Expression> hyperexpand_5f4(const Expression& a1_expr, const Expression& 
         denominator = canon_rat_mul(denominator, canon_rat_add(*lower, Rational(k - 1)));
       denominator = canon_rat_mul(denominator, Rational(k));
       if (denominator.is_zero())
-        return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+        return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
       const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
-      if (!next) return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+      if (!next) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
       coefficient = *next;
       if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
     }
@@ -2426,16 +2426,6 @@ ConvergenceOutcome convergence_analysis(const Expression& term, const Expression
   return unknown();
 }
 
-const char* convergence_verdict_name(ConvergenceVerdict verdict) {
-  switch (verdict) {
-    case ConvergenceVerdict::Converges: return "converges";
-    case ConvergenceVerdict::ConvergesAbsolutely: return "converges_absolutely";
-    case ConvergenceVerdict::Diverges: return "diverges";
-    case ConvergenceVerdict::Unknown: return "unknown";
-  }
-  return "?";
-}
-
 const char* convergence_test_name(ConvergenceTest test) {
   switch (test) {
     case ConvergenceTest::None: return "none";
@@ -2462,16 +2452,16 @@ Expression finite_difference(const Expression& f, const Expression& variable,
 Result<Expression> finite_difference(const Expression& f, const Expression& variable,
                                     const Expression& step, long long order) {
   if (f.is_null() || variable.is_null() || step.is_null())
-    return Error{FailureKind::InvalidArgument, "finite_difference: operando nulo"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::FiniteDifferenceOperandoNulo};
   if (order < 0)
-    return Error{FailureKind::InvalidArgument, "finite_difference: ordem negativa"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::FiniteDifferenceOrdemNegativa};
   if (order > 64)
-    return Error{FailureKind::InvalidArgument, "finite_difference: ordem acima do teto local 64"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::FiniteDifferenceOrdemAcimaDoTetoLocal64};
   Expression current = f;
   for (long long step_order = 0; step_order < order; ++step_order) {
     current = finite_difference(current, variable, step);
     if (current.is_null())
-      return Error{FailureKind::NotSupported, "finite_difference: iteracao sem forma"};
+      return Error{FailureKind::NotSupported, FailureDetail::FiniteDifferenceIteracaoSemForma};
   }
   return current;
 }
@@ -2892,41 +2882,41 @@ GosperOutcome gosper(const Expression& term, const Expression& index) {
   GosperOutcome outcome;
   if (term.is_null() || index.is_null()) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "gosper_null_operand";
+    outcome.reason = FailureDetail::GosperNullOperand;
     return outcome;
   }
   if (index.type() != identity_of(AtomicNodeType::Symbol)) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "gosper_non_symbol_index";
+    outcome.reason = FailureDetail::GosperNonSymbolIndex;
     return outcome;
   }
   const Expression folded = fold_exact(term);
   if (folded.is_null()) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_not_hypergeometric";
+    outcome.reason = FailureDetail::GosperNotHypergeometric;
     return outcome;
   }
   if (const auto zero = folded.try_rational(); zero && zero->is_zero()) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_zero_term";
+    outcome.reason = FailureDetail::GosperZeroTerm;
     return outcome;
   }
   const auto ratio = gosper_ratio_dense(folded, index);
   if (!ratio) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_not_hypergeometric";
+    outcome.reason = FailureDetail::GosperNotHypergeometric;
     return outcome;
   }
   GosperDense p = ratio->first;
   GosperDense q = ratio->second;
   if (p.empty()) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_zero_ratio";
+    outcome.reason = FailureDetail::GosperZeroRatio;
     return outcome;
   }
   if (gosper_degree(p) > kGosperDegreeCap || gosper_degree(q) > kGosperDegreeCap) {
     outcome.failure = FailureKind::ResourceLimit;
-    outcome.reason = "gosper_budget_exceeded";
+    outcome.reason = FailureDetail::GosperBudgetExceeded;
     return outcome;
   }
   // Reduz P/Q por gcd monico (condicao gcd(A,B) = 1 da fatoracao).
@@ -2937,7 +2927,7 @@ GosperOutcome gosper(const Expression& term, const Expression& index) {
       const auto q_q = densepoly::poly_exact_quotient(q, g);
       if (!p_q || !q_q) {
         outcome.failure = FailureKind::NotSupported;
-        outcome.reason = "gosper_factorization_failed";
+        outcome.reason = FailureDetail::GosperFactorizationFailed;
         return outcome;
       }
       p = *p_q;
@@ -2947,50 +2937,50 @@ GosperOutcome gosper(const Expression& term, const Expression& index) {
   GosperDense a, b, c;
   if (!gosper_factor_ratio(p, q, a, b, c)) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_factorization_failed";
+    outcome.reason = FailureDetail::GosperFactorizationFailed;
     return outcome;
   }
   const auto bound = gosper_degree_bound(a, b, c);
   if (!bound) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_no_telescoping_certificate";
+    outcome.reason = FailureDetail::GosperNoTelescopingCertificate;
     return outcome;
   }
   if (*bound > kGosperUnknownCap) {
     outcome.failure = FailureKind::ResourceLimit;
-    outcome.reason = "gosper_budget_exceeded";
+    outcome.reason = FailureDetail::GosperBudgetExceeded;
     return outcome;
   }
   const auto x_poly = gosper_solve_equation(a, b, c, *bound);
   if (!x_poly) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_no_telescoping_certificate";
+    outcome.reason = FailureDetail::GosperNoTelescopingCertificate;
     return outcome;
   }
   if (!gosper_verify(p, q, b, c, *x_poly)) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_verification_failed";
+    outcome.reason = FailureDetail::GosperVerificationFailed;
     return outcome;
   }
   const Expression r_num_expr = gosper_expr_from_dense(gosper_poly_mul(gosper_poly_shift(b, -1), *x_poly), index);
   const Expression r_den_expr = gosper_expr_from_dense(c, index);
   if (r_num_expr.is_null() || r_den_expr.is_null()) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_verification_failed";
+    outcome.reason = FailureDetail::GosperVerificationFailed;
     return outcome;
   }
   const Expression ratio_expr = fold_exact(make_mul({r_num_expr, make_pow(r_den_expr, number(-1))}));
   const Expression s_expr = ratio_expr.is_null() ? Expression() : fold_exact(make_mul({ratio_expr, folded}));
   if (ratio_expr.is_null() || s_expr.is_null()) {
     outcome.failure = FailureKind::NotSupported;
-    outcome.reason = "gosper_verification_failed";
+    outcome.reason = FailureDetail::GosperVerificationFailed;
     return outcome;
   }
   outcome.value = s_expr;
   outcome.ratio = ratio_expr;
   outcome.verified = true;
   outcome.failure = FailureKind::None;
-  outcome.reason = "gosper_telescoping_found";
+  outcome.reason = FailureDetail::GosperTelescopingFound;
   return outcome;
 }
 
@@ -2998,7 +2988,7 @@ GuessOutcome guess(const Expression& term, const Expression& index) {
   GuessOutcome outcome;
   if (term.is_null() || index.is_null()) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "guess_null_operand";
+    outcome.reason = FailureDetail::GuessNullOperand;
   }
   return outcome;
 }
@@ -3052,7 +3042,7 @@ BinomialResult binomial_core(const Integer& n, const Integer& k) {
   BinomialResult result;
   if (n.is_negative() || k.is_negative()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "binomial_negative_argument";
+    result.reason = FailureDetail::BinomialNegativeArgument;
     return result;
   }
   result.origin = ProofOrigin::ExactComputation;
@@ -3067,7 +3057,7 @@ BinomialResult binomial_core(const Integer& n, const Integer& k) {
     if (!div.remainder.is_zero()) {  // inalcançável: C(n, i) é inteiro
       result.value = Integer(0);
       result.failure = FailureKind::NotSupported;
-      result.reason = "binomial_division_not_exact";
+      result.reason = FailureDetail::BinomialDivisionNotExact;
       result.origin = ProofOrigin::Unverified;
       return result;
     }
@@ -3082,7 +3072,7 @@ FactorialResult factorial_core(const Integer& n) {
   FactorialResult result;
   if (n.is_negative()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "factorial_negative";
+    result.reason = FailureDetail::FactorialNegative;
     return result;
   }
   result.origin = ProofOrigin::ExactComputation;
@@ -3097,26 +3087,26 @@ MultinomialResult multinomial_core(const Integer& n, const std::vector<Integer>&
   MultinomialResult result;
   if (n.is_negative()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "multinomial_negative_total";
+    result.reason = FailureDetail::MultinomialNegativeTotal;
     return result;
   }
   if (parts.empty()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "multinomial_empty";
+    result.reason = FailureDetail::MultinomialEmpty;
     return result;
   }
   Integer sum(0);
   for (const Integer& part : parts) {
     if (part.is_negative()) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "multinomial_negative_part";
+      result.reason = FailureDetail::MultinomialNegativePart;
       return result;
     }
     sum = sum + part;
   }
   if (sum != n) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "multinomial_sum_mismatch";
+    result.reason = FailureDetail::MultinomialSumMismatch;
     return result;
   }
   result.origin = ProofOrigin::ExactComputation;
@@ -3165,12 +3155,12 @@ PowModResult mod_pow(const Integer& base, const Integer& exponent, const Integer
   PowModResult result;
   if (modulus <= Integer(0)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "mod_pow_nonpositive_modulus";
+    result.reason = FailureDetail::ModPowNonpositiveModulus;
     return result;
   }
   if (exponent.is_negative()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "negative_exponent_needs_inverse";
+    result.reason = FailureDetail::NegativeExponentNeedsInverse;
     return result;
   }
   result.origin = ProofOrigin::ExactComputation;
@@ -3193,7 +3183,7 @@ PrimalityReport primeQ(const Integer& n) {
   PrimalityReport report;
   if (n.is_negative()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "primeq_negative";
+    report.reason = FailureDetail::PrimeqNegative;
     return report;
   }
   if (n < Integer(2)) {
@@ -3209,7 +3199,7 @@ PrimalityReport primeQ(const Integer& n) {
       report.is_prime = false;
       report.origin = ProofOrigin::Unverified;
       report.failure = FailureKind::ResourceLimit;
-      report.reason = "primeq_budget_exceeded";
+      report.reason = FailureDetail::PrimeqBudgetExceeded;
       return report;
     }
     if ((n % divisor) == Integer(0)) {
@@ -3237,13 +3227,13 @@ ModularInverseResult modular_inverse(const Integer& a, const Integer& n) {
   ModularInverseResult result;
   if (n <= Integer(0)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "modular_inverse_nonpositive_modulus";
+    result.reason = FailureDetail::ModularInverseNonpositiveModulus;
     return result;
   }
   result.gcd_value = gcd(a.abs(), n);
   if (result.gcd_value != Integer(1)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "not_coprime";
+    result.reason = FailureDetail::NotCoprime;
     return result;
   }
   const auto inverse = modular_inverse_internal(euclidean_mod(a, n), n);
@@ -3259,7 +3249,7 @@ EulerPhiResult euler_phi(const Integer& n) {
   EulerPhiResult result;
   if (n <= Integer(0)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "euler_phi_nonpositive";
+    result.reason = FailureDetail::EulerPhiNonpositive;
     return result;
   }
   result.origin = ProofOrigin::ExactComputation;
@@ -3271,7 +3261,7 @@ EulerPhiResult euler_phi(const Integer& n) {
     if (++tested > kTrialDivisionBudget) {
       result.origin = ProofOrigin::Unverified;
       result.failure = FailureKind::ResourceLimit;
-      result.reason = "factorization_incomplete";
+      result.reason = FailureDetail::FactorizationIncomplete;
       return result;
     }
     if ((remaining % divisor) == Integer(0)) {
@@ -3290,18 +3280,18 @@ CrtResult chinese_remainder(const std::vector<Integer>& residues, const std::vec
   CrtResult result;
   if (residues.empty() || moduli.empty()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "crt_empty";
+    result.reason = FailureDetail::CrtEmpty;
     return result;
   }
   if (residues.size() != moduli.size()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "crt_size_mismatch";
+    result.reason = FailureDetail::CrtSizeMismatch;
     return result;
   }
   for (const Integer& modulus : moduli)
     if (modulus <= Integer(0)) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "crt_nonpositive_modulus";
+      result.reason = FailureDetail::CrtNonpositiveModulus;
       return result;
     }
   result.origin = ProofOrigin::ExactComputation;
@@ -3315,7 +3305,7 @@ CrtResult chinese_remainder(const std::vector<Integer>& residues, const std::vec
     if ((difference % common) != Integer(0)) {
       result.origin = ProofOrigin::Unverified;
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "crt_insoluble";
+      result.reason = FailureDetail::CrtInsoluble;
       return result;
     }
     const Integer next_lcm = modulus_lcm / common * modulus;
@@ -3323,7 +3313,7 @@ CrtResult chinese_remainder(const std::vector<Integer>& residues, const std::vec
     if (!step) {  // inalcançável: os quocientes são coprimos por construção
       result.origin = ProofOrigin::Unverified;
       result.failure = FailureKind::NotSupported;
-      result.reason = "crt_inverse_unavailable";
+      result.reason = FailureDetail::CrtInverseUnavailable;
       return result;
     }
     const Integer t = euclidean_mod((difference / common) * *step, modulus / common);

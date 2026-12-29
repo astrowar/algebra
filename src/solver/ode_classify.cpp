@@ -36,30 +36,6 @@
 
 namespace symmath {
 
-const char* ode_classification_reason_name(OdeClassificationReason reason) {
-  switch (reason) {
-    case OdeClassificationReason::Direct: return "direct";
-    case OdeClassificationReason::ConstantCoefficients: return "constcoef";
-    case OdeClassificationReason::CauchyEuler: return "cauchy-euler";
-    case OdeClassificationReason::HermiteEigenfunction: return "hermite-eigenfunction";
-    case OdeClassificationReason::SpecialODE: return "special-ode";
-    case OdeClassificationReason::AiryParametric: return "airy-parametric";
-    case OdeClassificationReason::ParametricCoefficients: return "parametric-coefficients";
-    case OdeClassificationReason::FirstOrderLinear: return "linear";
-    case OdeClassificationReason::Separable: return "separable";
-    case OdeClassificationReason::HomogeneousFirstOrder: return "homogeneous";
-    case OdeClassificationReason::Bernoulli: return "bernoulli";
-    case OdeClassificationReason::ExactDifferential: return "exact";
-    case OdeClassificationReason::NonconstantFactorUnderDerivative:
-      return "nonconstant_factor_under_derivative";
-    case OdeClassificationReason::NoDerivativeTerms: return "no_derivative_terms";
-    case OdeClassificationReason::NonlinearDependentTerm: return "nonlinear_dependent_term";
-    case OdeClassificationReason::OrderOrTermUnsupported: return "order_or_term_unsupported";
-    case OdeClassificationReason::CoefficientUnsupportedForm: return "coefficient_unsupported_form";
-  }
-  return "?";
-}
-
 namespace {
 
 struct OdeClassifyTerm {
@@ -1822,5 +1798,4 @@ ClassificationDecision classify_ode_equation_decision(const Expression& eq,
   return decision;
 }
 }  // namespace symmath
-
 

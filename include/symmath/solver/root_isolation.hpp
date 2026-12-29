@@ -43,13 +43,6 @@ enum class RootIsolationRefusal {
   SturmOverBudget
 };
 
-/**
- * @details Devolve o literal ASCII canônico de uma causa de recusa do isolamento de raízes reais.
- * @param refusal causa de recusa a nomear
- * @return literal ASCII da causa; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* root_isolation_refusal_name(RootIsolationRefusal refusal);
-
 /* Tetos configuráveis (o chamador aperta para alvos embarcados; defaults comportam o desktop).
  * Os três tetos são INDEPENDENTES de propósito: profundidade barra bisseção patológica, bits
  * barra explosão de coeficientes na cadeia de Sturm, unidades barra custo total de Horner. */

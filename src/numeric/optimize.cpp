@@ -40,29 +40,11 @@
 
 namespace symmath {
 
-const char* optimization_scope_name(OptimizationScope scope) {
-  switch (scope) {
-    case OptimizationScope::Local: return "local";
-    case OptimizationScope::GlobalAttempt: return "global-attempt";
-  }
-  return "?";
-}
-
-const char* kkt_verdict_name(KktVerdict verdict) {
-  switch (verdict) {
-    case KktVerdict::Unique: return "unique";
-    case KktVerdict::NonUnique: return "non-unique";
-    case KktVerdict::Inconsistent: return "inconsistent";
-  }
-  return "?";
-}
-
 namespace {
 
 using num_detail::rational_of_double;
 using num_detail::sample_double;
 using num_detail::rational_to_double;
-
 
 /**
  * @details Substitui as variáveis pelo ponto racional dado na expressão.
@@ -179,7 +161,6 @@ struct SearchState {
   long long budget = 100000;
 };
 
-
 /**
  * @details Calcula a resolução mínima da busca de padrão.
  * @return Metade dos dígitos de trabalho da configuração, como unidade decimal.
@@ -255,7 +236,7 @@ bool below_resolution(const SearchState& state) {
  */
 struct PatternSearchOutcome {
   std::optional<SearchState> state;
-  const char* refusal_reason = nullptr;  // ausência nomeada; nullptr = ausência genérica
+  FailureDetail refusal_reason = FailureDetail::None;  // enum; None = ausência genérica
 };
 
 std::vector<std::vector<Rational>> start_scan_candidates(const std::vector<Rational>& origin) {
@@ -333,7 +314,7 @@ PatternSearchOutcome run_pattern_search(const Expression& objective,
     // [C-G01] Forma primeiro: restrição fora do escopo é recusa nomeada, sem busca.
     for (const Expression& constraint : constraints)
       if (!constraint_form_supported(constraint))
-        return PatternSearchOutcome{std::nullopt, "unsupported_constraint_form"};
+        return PatternSearchOutcome{std::nullopt, FailureDetail::UnsupportedConstraintForm};
     bool saw_unevaluable = false;
     bool saw_infeasible = false;
     bool accepted_start = false;
@@ -352,16 +333,16 @@ PatternSearchOutcome run_pattern_search(const Expression& objective,
     }
     if (!accepted_start) {
       if (saw_unevaluable && !saw_infeasible)
-        return PatternSearchOutcome{std::nullopt, "constraint_not_evaluable"};
+        return PatternSearchOutcome{std::nullopt, FailureDetail::ConstraintNotEvaluable};
       if (saw_infeasible)
-        return PatternSearchOutcome{std::nullopt, "no_feasible_start"};
+        return PatternSearchOutcome{std::nullopt, FailureDetail::NoFeasibleStart};
       return PatternSearchOutcome{};  // nenhum candidato sequer avaliado (budget): ausência genérica
     }
   }
   while (!below_resolution(state) && state.evaluations < state.budget)
     if (!sweep(state))
       for (Rational& step : state.step) step = detail::rat_half(step);
-  return PatternSearchOutcome{std::optional<SearchState>(std::move(state)), nullptr};
+  return PatternSearchOutcome{std::optional<SearchState>(std::move(state)), FailureDetail::None};
 }
 
 /**
@@ -663,7 +644,7 @@ OptimizationResult find_minimum(const Expression& objective, const std::vector<S
   // Ausências nomeadas viajam em `reason` (distintas de NotConverged e de ausências
   // genéricas de partida/objetivo, que seguem sem motivo).
   const PatternSearchOutcome outcome = run_pattern_search(objective, starts, options, constraints);
-  if (outcome.refusal_reason) {
+  if (outcome.refusal_reason != FailureDetail::None) {
     OptimizationResult refused;
     refused.reason = outcome.refusal_reason;
     return refused;

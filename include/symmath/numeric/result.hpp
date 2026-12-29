@@ -44,12 +44,6 @@ enum class NumericalMethod {
   LinearInterpolation   // dense output Hermite/cordal
 };
 
-/**
- * @details Devolve o nome diagnóstico do método numérico.
- * @return Nome ASCII do método, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* numerical_method_name(NumericalMethod method);
-
 struct NumericalResult {
   // Valor ± raio; nullopt = AUSÊNCIA (zero-mágico proibido). Error zero + Rigorous == EXATO.
   std::optional<Approximation> value;

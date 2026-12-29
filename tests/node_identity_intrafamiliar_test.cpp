@@ -262,12 +262,12 @@ void test_logica_aninhada_e_recusa_nomeada_em_solve() {
 void test_apply_piecewise_pinoados_e_rootof_familias() {
   // NI-19: recusas nomeadas/pinadas de Apply e Piecewise.
   check(!ok(n_value(apply_function(lambda({Identifier{"x"}}, X()), {X()}), 10)) &&
-            std::string(error_of(n_value(apply_function(lambda({Identifier{"x"}}, X()), {X()}), 10)).reason) ==
-                "n_value: ApplyNotSupported",
+            error_of(n_value(apply_function(lambda({Identifier{"x"}}, X()), {X()}), 10)).detail ==
+                FailureDetail::NValueApplyNotSupported,
         "n_value(Apply) recusa ApplyNotSupported (NI-19)");
   check(!ok(n_value(piecewise({{cond_greater(X(), N(0)), N(1)}}, N(0)), 10)) &&
-            std::string(error_of(n_value(piecewise({{cond_greater(X(), N(0)), N(1)}}, N(0)), 10)).reason) ==
-                "n_value: PiecewiseNotSupported",
+            error_of(n_value(piecewise({{cond_greater(X(), N(0)), N(1)}}, N(0)), 10)).detail ==
+                FailureDetail::NValuePiecewiseNotSupported,
         "n_value(Piecewise) recusa PiecewiseNotSupported (NI-19)");
   check(differentiate(piecewise({{cond_greater(X(), N(0)), N(1)}}, N(0)), X()).is_null(),
         "differentiate(Piecewise) é ausência honesta (nullopt) (NI-19)");

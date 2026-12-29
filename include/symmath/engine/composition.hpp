@@ -15,6 +15,7 @@
 // (CompositionOutcome); as faces puras mantêm seu contrato histórico de trap/ausência.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <functional>
 #include <initializer_list>
@@ -166,7 +167,7 @@ struct CompositionOutcome {
   bool converged = false;             // true <=> ponto fixo atingido / predicado falso antes do teto
   long long steps_used = 0;           // aplicacoes de `function` consumidas
   FailureKind failure = FailureKind::None;  // categorizacao (None != sucesso: ver `converged`)
-  const char* reason = nullptr;       // sitio da parada; nullptr quando convergiu
+  FailureDetail reason = FailureDetail::None;       // sitio da parada; nullptr quando convergiu
   /**
    * @details Indica se o resultado de uma rota iterativa não convergiu ou registrou falha.
    * @return true quando converged é falso ou failure não é None.

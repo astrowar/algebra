@@ -22,13 +22,6 @@ enum class NumericRefusal {
   Estendido             // ±∞/indeterminado: nunca disfarcado em double (§6 da spec)
 };
 
-/**
- * @details Retorna o nome diagnóstico de uma NumericRefusal.
- * @param refusal Motivo consultado.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* numeric_refusal_name(NumericRefusal refusal);
-
 struct NumericFromExpression {
   std::optional<NumericValue> value;
   NumericRefusal refusal = NumericRefusal::NaoNumerico;

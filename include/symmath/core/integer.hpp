@@ -257,6 +257,11 @@ class Integer {
    * @note Magnitude negativa recusa via trap.
    */
   SYMMATH_API explicit Integer(long long magnitude, bool negative);
+  /**
+   * @details Cria um inteiro não negativo a partir de um unsigned long long.
+   * @param value Valor inicial (até 2^64−1, incluindo magnitudes acima de LLONG_MAX).
+   */
+  SYMMATH_API static Integer from_unsigned(unsigned long long value);
 
   /**
    * @details Analisa um inteiro a partir de dígitos decimais com sinal opcional.

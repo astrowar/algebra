@@ -614,20 +614,6 @@ RuleSet transformation_rules(std::initializer_list<RuleSet> sets) {
   return merged;
 }
 
-const char* stop_reason_name(StopReason reason) {
-  switch (reason) {
-    case StopReason::FixedPoint: return "fixed-point";
-    case StopReason::MaxIterations: return "max-iterations";
-    case StopReason::NodeLimit: return "node-limit";
-    case StopReason::RecursionLimit: return "recursion-limit";
-    case StopReason::CycleDetected: return "cycle-detected";
-    case StopReason::TimeBudget: return "time-budget";
-    case StopReason::NoRules: return "no-rules";
-    case StopReason::MemoryBudget: return "memory-budget";
-  }
-  return "?";
-}
-
 // [MEM-BUDGET/R4(1)(3)] Cobrança pré-alocação POR OPERAÇÃO: footprint × fator de segurança contra
 // options.memory_budget_bytes (0 = ilimitado). O teto de nós mantém precedência (compatibilidade:
 // NodeLimit continua sendo quem recusa primeiro quando ambos estouram) — o orçamento de memória

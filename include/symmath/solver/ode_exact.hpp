@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
@@ -60,13 +61,6 @@ enum class OdeClass {
   HomogeneousFirstOrder,  // y' = F(y/x) (homogeneous_ratio = F em v) — OAF-002
   ExactDifferential       // M(x,y)·dx + N(x,y)·dy = 0 (exact_mx/exact_nx) — OAF-001
 };
-
-/**
- * @details Devolve o literal ASCII canônico de uma classe de EDO.
- * @param kind classe a nomear
- * @return literal ASCII da classe; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* ode_class_name(OdeClass kind);
 
 // Descricao ESTRUTURADA da EDO. Campos inexistentes na classe pedida sao ignorados; campos
 // obrigatorios ausentes viram failure=InvalidArgument (ausencia tipada, nunca lancamento).
@@ -139,13 +133,6 @@ enum class OdeClassificationReason {
   OrderOrTermUnsupported,              // "order_or_term_unsupported"
   CoefficientUnsupportedForm           // "coefficient_unsupported_form"
 };
-
-/**
- * @details Devolve o literal ASCII canônico de um motivo de classificação de EDO por equação.
- * @param reason motivo a nomear
- * @return literal ASCII do motivo; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* ode_classification_reason_name(OdeClassificationReason reason);
 
 struct OdeClassificationResult {
   bool ok = false;
@@ -277,19 +264,19 @@ enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBe
                             AiryAi, AiryBi, ParabolicCylindrical };
 
 /**
- * @details Devolve o literal ASCII canônico de uma família de função especial.
- * @param kind família a nomear
- * @return literal ASCII da família; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* special_function_name(SpecialFunction kind);
-
-/**
  * @details Constrói o termo Z(ν, x) de uma função especial definida por EDO, como nó de função custom com ordem e argumento.
  * @param kind família da função especial
  * @param order ordem da família
  * @param argument argumento da função
  * @return expressão do termo Z(ν, x).
  */
+/**
+ * @details Devolve o literal ASCII canonico de uma familia de funcao especial.
+ * @param kind familia a nomear
+ * @return literal ASCII da familia; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* special_function_name(SpecialFunction kind);
+
 SYMMATH_API Expression special_function(SpecialFunction kind, const Expression& order,
                                         const Expression& argument);
 
@@ -423,17 +410,9 @@ enum class FixConstantsVerdict {
   Underdetermined  // núcleo não-vazio: `general` preservado, `remaining_constants` viaja
 };
 
-/**
- * @details Devolve o literal ASCII canônico de um veredicto de `fix_constants`.
- * @param verdict veredicto a nomear
- * @return literal ASCII do veredicto; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* fix_constants_verdict_name(FixConstantsVerdict verdict);
-
-// Motivo tipado da recusa de `fix_constants` (E-02: exemplar `ode_exact` — só esta
-// face; os demais `const char* reason` do repo seguem na fila). APPEND-ONLY:
-// valores novos só no fim; os literais são os mesmos de antes, agora nomeados
-// uma única vez em `fix_constants_refusal_name()`.
+// Motivo tipado da recusa de `fix_constants` (E-02). APPEND-ONLY: valores novos
+// só no fim. `reason` (FailureDetail) é a projeção deste enum, construída por
+// switch no .cpp; `fix_constants_refusal_name()` é só a projeção de texto (UI).
 //   None — sem recusa (sucesso, Inconsistent ou Underdetermined).
 enum class FixConstantsRefusal {
   None,
@@ -463,7 +442,7 @@ struct FixConstantsResult {
   std::vector<Identifier> remaining_constants;   // não-pivôs em Underdetermined (demais: vazio)
   FixConstantsVerdict verdict = FixConstantsVerdict::Underdetermined;  // válido só se failure==None
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;                  // PROJEÇÃO de `refusal` (literal via fix_constants_refusal_name)
+  FailureDetail reason = FailureDetail::None;                  // PROJEÇÃO tipada de `refusal` (enum FailureDetail)
   FixConstantsRefusal refusal = FixConstantsRefusal::None;  // APPEND-ONLY no fim; fonte tipada de `reason`
 };
 

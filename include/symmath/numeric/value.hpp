@@ -32,12 +32,6 @@ namespace symmath {
 // Como o erro foi obtido. Rigorous exige aritmética exata/provada; Estimated é adaptação clássica.
 enum class BoundKind { Rigorous, Estimated, Unknown };
 
-/**
- * @details Devolve o nome diagnóstico do tipo de cota de erro.
- * @return Nome ASCII do tipo de cota, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* bound_kind_name(BoundKind kind);
-
 // Motivos pelos quais um cálculo numérico parou. Separados de FailureKind: este diz SOBRE O MÉTODO,
 // aquele sobre o suporte da operação. StopReason continua restrito ao motor de regras (ver
 // engine/rules.hpp): aqui não há motor, logo não há "parou por falta de regras".
@@ -52,12 +46,6 @@ enum class NumericStatus {
   NotConverged
 };
 
-/**
- * @details Devolve o nome diagnóstico do status numérico.
- * @return Nome ASCII do status, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* numeric_status_name(NumericStatus status);
-
 enum class NumericWarning {
   InteriorSingularity,        // singularidade dentro da região de integração
   GoalAboveWorkingPrecision,  // meta acima da precisão de trabalho: inatingível por construção
@@ -70,12 +58,6 @@ enum class NumericWarning {
    * e este aviso rotula COMO DADO que a fronteira não é racional exato. */
   BoundaryDigitized
 };
-
-/**
- * @details Devolve o nome diagnóstico do aviso numérico.
- * @return Nome ASCII do aviso, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* numeric_warning_name(NumericWarning warning);
 
 // Valor com raio: |verdadeiro - value| <= error. Error zero com BoundKind::Rigorous significa EXATO.
 struct Approximation {

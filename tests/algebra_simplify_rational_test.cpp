@@ -864,12 +864,12 @@ void test_cor02_simplify_truncamento_mascarado() {
 void frontier_collect_des12f() {
   const Expression poly = number(3) * pow(X(), 2) + number(2) * X() * Y() + number(5) * X();
   const FrontierReport ok = collect_report(poly, X());
-  check(!ok.failed() && ok.reason == nullptr && ok.expression == collect(poly, X()),
+  check(!ok.failed() && ok.reason == FailureDetail::None && ok.expression == collect(poly, X()),
         "[DES12-F] collect_report sucesso: forma identica a API pura");
   const Expression approx_frac = approximate(Numeric{0.5}) * (pow(X(), 2) + number(1));
   const FrontierReport domain = collect_report(approx_frac, X());
   check(domain.failed() && domain.failure == FailureKind::InvalidArgument &&
-            std::string(domain.reason) == "outside_polynomial_domain" &&
+            domain.reason == FailureDetail::OutsidePolynomialDomain &&
             domain.expression == approx_frac,
         "[DES12-F] collect_report fora-do-dominio: 'outside_polynomial_domain' + eco da entrada");
   check(collect(approx_frac, X()) == approx_frac,
@@ -879,7 +879,7 @@ void frontier_collect_des12f() {
 void frontier_collect_variavel_invalida_des12f() {
   const Expression poly = number(3) * pow(X(), 2) + number(5) * X();
   const FrontierReport composed = collect_report(poly, X() + number(1));
-  check(composed.failed() && std::string(composed.reason) == "non_atomic_variable" &&
+  check(composed.failed() && composed.reason == FailureDetail::NonAtomicVariable &&
             composed.expression == poly,
         "[DES12-F] collect_report variavel composta: 'non_atomic_variable' nomeado");
   check(collect(poly, X() + number(1)).is_null(),
@@ -896,7 +896,7 @@ void frontier_simplify_des12f() {
   const Expression src8 = pow(X() + number(1), number(8));
   const FrontierReport cut = simplify_report(src8, Assumptions{}, tight);
   check(cut.failed() && cut.failure == FailureKind::ResourceLimit &&
-            std::string(cut.reason) == "candidate_search_truncated" && cut.expression == src8,
+            cut.reason == FailureDetail::CandidateSearchTruncated && cut.expression == src8,
         "[DES12-F] corte de orçamento NAMED: ResourceLimit 'candidate_search_truncated'");
   check(simplify(src8, Assumptions{}, tight).is_null(),
         "[DES12-F] PIN NEGATIVO COR-02: truncate segue Ausência explícita na API pura");
@@ -905,7 +905,7 @@ void frontier_simplify_des12f() {
 void frontier_simplify_ausencias_des12f() {
   const FrontierReport nul = simplify_report(Expression());
   check(nul.failed() && nul.failure == FailureKind::InvalidArgument &&
-            std::string(nul.reason) == "null_expression" && nul.expression.is_null(),
+            nul.reason == FailureDetail::NullExpression && nul.expression.is_null(),
         "[DES12-F] simplify_report entrada nula: InvalidArgument 'null_expression'");
   const Expression square = pow(X() + number(1), number(2));
   const FrontierReport full = full_simplify_report(square);
@@ -927,7 +927,7 @@ void frontier_sucesso_together_cancel_des12f() {
   const Expression frac = (pow(X(), 2) - number(1)) / (X() - number(1));
   const FrontierReport together_ok = together_report(frac);
   check(!together_ok.failed() && together_ok.failure == FailureKind::None &&
-            together_ok.reason == nullptr && together_ok.expression == together(frac),
+            together_ok.reason == FailureDetail::None && together_ok.expression == together(frac),
         "[DES12-F] together_report sucesso: None + forma identica a API pura");
   const FrontierReport cancel_ok = cancel_report(frac);
   check(!cancel_ok.failed() && equivalent(cancel_ok.expression, X() + number(1)),
@@ -940,7 +940,7 @@ void frontier_sucesso_together_cancel_des12f() {
 void frontier_apart_gap_resolvido_des12f() {
   const Expression gap_input = (pow(X(), 2) + number(1)) / (pow(X(), 2) + X());
   const FrontierReport apart_ok = apart_report(gap_input);
-  check(!apart_ok.failed() && apart_ok.reason == nullptr &&
+  check(!apart_ok.failed() && apart_ok.reason == FailureDetail::None &&
             apart_ok.expression == apart(gap_input),
         "[DES12-F] apart_report((x^2+1)/(x^2+x)): sucesso None + forma identica a API pura");
   check_dump(apart_ok.expression, "add(1,add(pow(x,-1),mul(-2,pow(add(1,x),-1))))",
@@ -956,14 +956,14 @@ void frontier_recusas_dominio_des12f() {
   const Expression approx_frac = approximate(Numeric{0.5}) * (pow(X(), 2) + number(1));
   const FrontierReport domain_refusal = together_report(approx_frac);
   check(domain_refusal.failed() && domain_refusal.failure == FailureKind::InvalidArgument &&
-            std::string(domain_refusal.reason) == "not_rationalizable" &&
+            domain_refusal.reason == FailureDetail::NotRationalizable &&
             domain_refusal.expression == approx_frac,
         "[DES12-F] together_report fora-do-dominio: 'not_rationalizable' + eco da entrada");
   check(together(approx_frac) == approx_frac,
         "[DES12-F] PIN NEGATIVO: together antiga mantem identidade honesta (contrato R vivo)");
   const Expression two_vars = number(1) / (X() + Y());
   const FrontierReport symbol_refusal = apart_report(two_vars);
-  check(symbol_refusal.failed() && std::string(symbol_refusal.reason) == "no_unique_symbol" &&
+  check(symbol_refusal.failed() && symbol_refusal.reason == FailureDetail::NoUniqueSymbol &&
             symbol_refusal.expression == two_vars,
         "[DES12-F] apart_report(1/(x+y)): 'no_unique_symbol' nomeado");
   check(apart(two_vars) == two_vars,
@@ -974,19 +974,19 @@ void frontier_recusas_apart_sitos_des12f() {
   const FrontierReport univariate_refusal =
       apart_report((X() * Y() + X()) / (pow(X(), 2) - number(1)), X());
   check(univariate_refusal.failed() &&
-            std::string(univariate_refusal.reason) == "numerator_not_univariate",
+            univariate_refusal.reason == FailureDetail::NumeratorNotUnivariate,
         "[DES12-F] apart_report numerador multivariado: 'numerator_not_univariate'");
   const FrontierReport pole_refusal = apart_report(number(1) / pow(X() - number(1), 2), X());
-  check(pole_refusal.failed() && std::string(pole_refusal.reason) == "pole_shape_unsupported",
+  check(pole_refusal.failed() && pole_refusal.reason == FailureDetail::PoleShapeUnsupported,
         "[DES12-F] apart_report polo repetido: 'pole_shape_unsupported' (mesma dobra de sempre)");
   const FrontierReport absent_var_refusal =
       apart_report(number(1) / (pow(X(), 2) - number(1)), Y());
   check(absent_var_refusal.failed() &&
-            std::string(absent_var_refusal.reason) == "variable_absent_from_denominator",
+            absent_var_refusal.reason == FailureDetail::VariableAbsentFromDenominator,
         "[DES12-F] apart_report variavel ausente do denominador: nomeado");
   const FrontierReport cancel_refusal =
       cancel_report(approximate(Numeric{0.5}) * (pow(X(), 2) + number(1)));
-  check(cancel_refusal.failed() && std::string(cancel_refusal.reason) == "not_rationalizable",
+  check(cancel_refusal.failed() && cancel_refusal.reason == FailureDetail::NotRationalizable,
         "[DES12-F] cancel_report fora-do-dominio: 'not_rationalizable'");
 }
 
@@ -1159,7 +1159,7 @@ void test_parity_conflict_s2f() {
         "[ABSTRACT-S2F] even+odd juntos: paridade fica INERTE — nenhum fold escolhido em silêncio");
   const FrontierReport report = simplify_report(fx_neg, both);
   check(report.failed() && report.failure == FailureKind::InvalidArgument &&
-            std::string(report.reason) == "parity_conflict_even_odd",
+            report.reason == FailureDetail::ParityConflictEvenOdd,
         "[ABSTRACT-S2F] contradião DECLARADA no canal adjunto (reason nomeado, não silêncio)");
 }
 

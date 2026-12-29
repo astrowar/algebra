@@ -43,6 +43,7 @@
 #include "symmath/calculus/differentiate.hpp"   // DiffVar/diff_var — variáveis com ordem
 #include "symmath/calculus/integrate.hpp"       // IntegrationResult/IteratedRange (L-COV line/green)
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"             // FailureKind
 #include "symmath/linalg/matrix.hpp"            // Matrix/Vector
@@ -66,7 +67,7 @@ struct GradientResult {
   std::vector<Expression> components;          // ∂₁f..∂ₙf (prefixo até blocked_at)
   std::optional<std::size_t> blocked_at;       // índice do 1º componente bloqueado
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;                // literal da failure_matrix (borda única)
+  FailureDetail reason = FailureDetail::None;                // literal da failure_matrix (borda única)
   // [ONDA-1/LIB item1] APPEND-ONLY no FIM (DEC-35): motivo TIPADO do bloqueio (canal sem
   // literal novo — OAD-103 intacta). Preenchido SOMENTE quando blocked_at está presente e não há
   // reason dedicada; Unknown mantém o contrato kind-only antigo idêntico byte-a-byte.
@@ -105,7 +106,7 @@ struct JacobianResult {
   Matrix jacobian;                            // m×n; VAZIA sob recusa total
   std::optional<std::size_t> blocked_row;     // linha (campo) cuja componente bloqueou
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
   ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
@@ -141,12 +142,7 @@ enum class HessianCertainty {
   ReportedUnverified      // mistura assimétrica NÃO provada idêntica — presented, jamais silenciada
 };
 
-/**
- * @details Devolve o literal diagnóstico estável da certeza de simetria da Hessiana indicada.
- * @param certainty certeza a nomear
- * @return Literal em snake_case ("verified_symmetric" ou "reported_unverified"); valor fora do enum cai em "?".
- */
-SYMMATH_API const char* hessian_certainty_name(HessianCertainty certainty);   // diagnostico
+   // diagnostico
 
 // Hessiana H=[∂ᵢ∂ⱼf]: componentes calculadas EM SEQUÊNCIA (diferenciação aplicada, não nó
 // sintático — ∂ⱼ(∂ᵢf) avaliada pelas regras formais). Symmetry verificada ⇒ certainty
@@ -159,7 +155,7 @@ struct HessianResult {
   Matrix hessian;                             // [i][j] = ∂ᵢ∂ⱼ f; VAZIA sob recusa/block
   HessianCertainty certainty = HessianCertainty::ReportedUnverified;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
   ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 };
@@ -192,7 +188,7 @@ SYMMATH_API HessianResult hessian(const Expression& f, const std::vector<DiffVar
 struct VectorFieldOutcome {
   std::vector<Expression> value;              // componentes (vazio sob recusa total)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
   ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
@@ -261,19 +257,14 @@ enum class CriticalPointClass {
   StrictMin, StrictMax, Saddle, Degenerate, NotACriticalPoint, Unverified
 };
 
-/**
- * @details Devolve o literal diagnóstico estável da classe de ponto crítico indicada.
- * @param klass classe a nomear
- * @return Literal em snake_case (ex.: "not_a_critical_point"); valor fora do enum cai em "?".
- */
-SYMMATH_API const char* critical_point_class_name(CriticalPointClass klass);   // diagnostico
+   // diagnostico
 
 struct CriticalPointReport {
   CriticalPointClass klass = CriticalPointClass::Unverified;
   Expression value_at_point;             // f(p) avaliável; nulo quando não reduzível
   Matrix hessian_at_point;               // publicada também sob Unverified/Degenerate (auditoria)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;          // canal TIPADO (regra 4 da matriz): permanece nullptr
+  FailureDetail reason = FailureDetail::None;          // canal TIPADO (regra 4 da matriz): permanece nullptr
 };
 
 /**
@@ -301,12 +292,7 @@ enum class Definiteness {
   Indefinite, Undecided   // Undecided carrega reason — nunca falso-positivo
 };
 
-/**
- * @details Devolve o literal diagnóstico estável da definitude indicada.
- * @param kind definitude a nomear
- * @return Literal em snake_case (ex.: "positive_semidefinite"); valor fora do enum cai em "?".
- */
-SYMMATH_API const char* definiteness_name(Definiteness kind);   // diagnostico
+   // diagnostico
 
 struct QuadraticFormReport {
   Definiteness kind = Definiteness::Undecided;
@@ -320,7 +306,7 @@ struct QuadraticFormReport {
    * @return true quando failure difere de FailureKind::None.
    */
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
-  const char* reason = nullptr;   // "quadratic_form_non_symmetric_input" | "quadratic_form_minor_undecided" | ...
+  FailureDetail reason = FailureDetail::None;   // "quadratic_form_non_symmetric_input" | "quadratic_form_minor_undecided" | ...
 };
 
 /**
@@ -350,7 +336,7 @@ struct ChangeOfVariables2dResult {
   bool abs_decided = false;      // true somente quando |det J| foi decidido em Q (racional)
   bool det_is_zero = false;      // det J PROVADO zero (Phi degenerada)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 
   /**
    * @details Indica se a substituicao produziu determinante sem falha estrutural.
@@ -387,7 +373,7 @@ struct LineIntegralResult {
   Expression integrand;          // p(gamma(s))·x'(s) + q(gamma(s))·y'(s) (forma construida)
   IntegrationResult integral;  // integrate_definite(integrand, {parameter, lower, upper})
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;  // recusa ESTRUTURAL; falha de integracao mora em integral
+  FailureDetail reason = FailureDetail::None;  // recusa ESTRUTURAL; falha de integracao mora em integral
 
   /**
    * @details Indica se a integral de linha fechou sem falha estrutural nem de integracao.
@@ -430,7 +416,7 @@ struct GreenTheoremResult {
   Expression circulation;        // ∮ p dx + q dy, CCW, soma dos 4 lados
   bool verified = false;         // ambas fecharam E equivalencia exata provada
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -465,7 +451,7 @@ struct StokesTheoremDiskResult {
   Expression boundary_integral;  // ∮ p dx + q dy no circulo, CCW
   bool verified = false;         // ambas fecharam E equivalencia exata provada
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -501,7 +487,7 @@ struct GaussTheoremCubeResult {
   Expression flux;              // ∯ F·n dS pela fronteira (soma das 6 faces)
   bool verified = false;        // ambas fecharam E equivalencia exata provada
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -538,12 +524,7 @@ SYMMATH_API GaussTheoremCubeResult gauss_theorem_cube(const Expression& field,
 // seguem residuais.
 enum class LagrangeExtremumKind { LocalMaximum, LocalMinimum, StationaryOnly };
 
-/**
- * @details Devolve o literal ASCII canonico de um tipo de extremo de Lagrange.
- * @param kind tipo de extremo a nomear
- * @return Literal em snake_case; valor fora do enum cai em "?".
- */
-SYMMATH_API const char* lagrange_extremum_kind_name(LagrangeExtremumKind kind);   // diagnostico
+   // diagnostico
 
 struct LagrangeMultiplierResult {
   Vector point;                                // (x*, y*) — vazio sob recusa
@@ -552,7 +533,7 @@ struct LagrangeMultiplierResult {
   LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
   bool verified = false;                       // condicao de gradiente + restricao reprovadas
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -587,7 +568,7 @@ struct LagrangeMultiplierNResult {
   LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
   bool verified = false;       // condicao de gradiente + restricao reprovadas
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -630,7 +611,7 @@ struct LagrangeMultiplierQuadResult {
   LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
   bool verified = false;        // KKT + restricao reprovados nos originais
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -680,7 +661,7 @@ struct LagrangeMultiplierCubicResult {
   LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
   bool verified = false;        // KKT + restricao reprovados nos originais
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -718,7 +699,7 @@ struct LagrangeMultiplierMultiResult {
   LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
   bool verified = false;        // condicao de gradiente + restricoes reprovadas
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -754,7 +735,7 @@ struct LagrangeInequalityResult {
   bool constraint_active = false;  // true: g(ponto)=c (ativo); false: g(ponto)<c
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -798,7 +779,7 @@ struct LagrangeInequalitiesResult {
   std::vector<bool> active;      // active[j]: g_j(ponto) = c_j (estrito <c_j se false)
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -832,7 +813,7 @@ struct GaussTheoremSphereResult {
   Expression flux;              // proi F.n dS pela esfera
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API GaussTheoremSphereResult gauss_theorem_sphere(const Expression& field,
@@ -859,7 +840,7 @@ struct GaussTheoremEllipsoidResult {
   Expression flux;              // proi F.n dS pela superficie parametrizada
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field,
@@ -889,7 +870,7 @@ struct GaussTheoremEllipsoidOffsetResult {
   Expression flux;
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API GaussTheoremEllipsoidOffsetResult gauss_theorem_ellipsoid_offset(
@@ -920,7 +901,7 @@ struct GaussTheoremParaboloidResult {
   Expression flux;              // proi F.n dS: paraboloide + base + cilindro r=R
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API GaussTheoremParaboloidResult gauss_theorem_paraboloid(
@@ -940,7 +921,7 @@ struct StokesTheoremTriangleResult {
   Expression circulation;              // poi F.dr nos 3 lados
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API StokesTheoremTriangleResult stokes_theorem_triangle(const Expression& field,
@@ -963,7 +944,7 @@ struct StokesTheoremHemisphereResult {
   Expression circulation;              // poi F.dr no circulo grande
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API StokesTheoremHemisphereResult stokes_theorem_hemisphere(
@@ -986,7 +967,7 @@ struct StokesTheoremGraphResult {
   Expression circulation;              // poi F.dr no retangulo CCW
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API StokesTheoremGraphResult stokes_theorem_graph(
@@ -1010,7 +991,7 @@ struct StokesTheoremParaboloidResult {
   Expression boundary_integral;        // poi F.dr no circulo r=R, z=R^2, CCW
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -1048,7 +1029,7 @@ struct LagrangeNewtonResult {
   Expression max_residual;     // maior |residuo| recomputado por substituicao
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API LagrangeNewtonResult lagrange_multiplier_newton(
@@ -1073,7 +1054,7 @@ struct LagrangeNewtonNResult {
   Expression max_residual;     // maior |residuo| recomputado por substituicao
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API LagrangeNewtonNResult lagrange_multiplier_newton_n(
@@ -1102,7 +1083,7 @@ struct LagrangeNewtonMultiResult {
   Expression max_residual;      // maior |residuo| recomputado por substituicao
   bool verified = false;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 SYMMATH_API LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
@@ -1139,7 +1120,7 @@ struct ChangeOfVariablesIntegralResult {
   Expression direct_value;           // integrate_iterated(f, original_ranges).value, quando fecha
   bool verified = false;             // Jacobiano decidido + transformada == direta (provado)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;      // literal InvalidArgument da failure_matrix, ou nullptr (tipado)
+  FailureDetail reason = FailureDetail::None;      // literal InvalidArgument da failure_matrix, ou nullptr (tipado)
 
 /**
  * @details Indica se a integral transformada fecha e foi verificada contra a integral direta.

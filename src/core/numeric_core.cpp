@@ -12,25 +12,8 @@
 
 namespace symmath {
 
-const char* numeric_kind_name(NumericKind kind) {
-  switch (kind) {
-    case NumericKind::Integer: return "integer";
-    case NumericKind::Rational: return "rational";
-    case NumericKind::MachineReal: return "machine-real";
-  }
-  return "?";
-}
-
 /* [TRANSCENDENTES] Nomes canônicos + derivação única do rótulo de origem (append-only:
  * ordinais pinados em tests/transcendent_test.cpp td01). */
-const char* numeric_origin_name(NumericOrigin origin) {
-  switch (origin) {
-    case NumericOrigin::Exact: return "exact";
-    case NumericOrigin::MachineApproximation: return "machine-approximation";
-    case NumericOrigin::ArbitraryApproximation: return "arbitrary-approximation";
-  }
-  return "?";
-}
 
 NumericOrigin numeric_origin_of(const NumericValue& value) {
   return value.is_machine() ? NumericOrigin::MachineApproximation : NumericOrigin::Exact;
@@ -171,16 +154,6 @@ NumericFacadeBoundary numeric_accepts(const Rational& exact) {
 }
 
 // ===== [F1/ROLLOUT] bordas AST↔facade ==========================================================
-
-const char* numeric_refusal_name(NumericRefusal refusal) {
-  switch (refusal) {
-    case NumericRefusal::Accepted: return "aceito";
-    case NumericRefusal::NaoNumerico: return "nao_numerico";
-    case NumericRefusal::ForaDeLongLong: return "fora_de_long_long";
-    case NumericRefusal::Estendido: return "estendido";
-  }
-  return "?";
-}
 
 NumericFromExpression numeric_from_expression(const Expression& expression) {
   NumericFromExpression result;

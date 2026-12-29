@@ -30,25 +30,15 @@
 //      linhas `reason == nullptr`, que é justamente a norma "nao inventar literal aqui".
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_enums.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include "symmath/core/expression.hpp"
 
 namespace symmath {
 
-enum class FailureKind {
-  None,            // operacao concluiu dentro dos limites
-  NotSupported,    // operacao ainda nao tem implementacao (estagio esqueleto)
-  InvalidArgument, // entrada fora do dominio esperado (ex.: denominador zero)
-  ResourceLimit,   // iteracoes, profundidade, nos ou orcamento temporal estourados
-  // APPEND-ONLY (E-01/DEC-35): valores 0..3 acima sao estaveis bit-a-bit; novos
-  // valores so sao acrescentados no fim. ResourceLimit permanece legal como valor
-  // legado (catch-all historico); os valores abaixo o substituem em novos sitios.
-  BudgetExhausted,    // um teto/orcamento cortou o trabalho (retentavel com maior orcamento)
-  NotProven,          // candidato existe, mas um gate de verificacao nao fechou
-  SingularityEncountered, // polo/singularidade nao-integravel encontrada (E-07)
-  Divergent,          // serie/soma provada divergente (nao e "nao implementado")
-  Incomplete          // resultado parcial publicado; completude nao estabelecida (E-01)
-};
+// FailureKind e FailureFamily vivem em failure_enums.hpp (header folha, sem
+// dependencia de FailureDetail) — ver include/symmath/core/failure_enums.hpp.
 
 /**
  * @details Retorna o nome diagnóstico canônico de um FailureKind.
@@ -82,7 +72,7 @@ SYMMATH_API bool is_failure(FailureKind kind);
 struct FrontierReport {
   Expression expression;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   // APPEND-ONLY (S-12 / include-others.md §1): sinal maquina-legivel de que a face `*_report`
   // consultou o parametro `Assumptions` recebido. Default false: faces sem `Assumptions` e
   // chamadas pre-existentes (3 campos) nao afirmam consulta; `complex_expand_report(...,

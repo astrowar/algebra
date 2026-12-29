@@ -270,7 +270,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
   report.expression = expression;   // REGRA DE PRECEDÊNCIA D14: sob recusa ecoa a entrada
   if (expression.is_null()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "null_expression";
+    report.reason = FailureDetail::NullExpression;
     return report;
   }
   // Registro de átomos para render determinístico DegreeDesc: a própria normalização canônica
@@ -280,14 +280,14 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
   CanonAtoms atoms;
   if (!canon_rational_form(expression, Assumptions{}, registry_budget, &atoms)) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "outside_polynomial_domain";   // approx NS-05/Lambda/Hold... fora do canon
+    report.reason = FailureDetail::OutsidePolynomialDomain;   // approx NS-05/Lambda/Hold... fora do canon
     return report;
   }
   bool too_big = false;
   std::vector<Expression> leaves = distribute_sums(expression, too_big);
   if (too_big || leaves.empty()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "outside_polynomial_domain";   // cotas da onda 1 são domínio declarado
+    report.reason = FailureDetail::OutsidePolynomialDomain;   // cotas da onda 1 são domínio declarado
     return report;
   }
   std::vector<ReduceTerm> terms;
@@ -297,7 +297,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
     collect_product_factors(leaf, parsed);
     if (!parsed.ok) {
       report.failure = FailureKind::InvalidArgument;
-      report.reason = "outside_polynomial_domain";
+      report.reason = FailureDetail::OutsidePolynomialDomain;
       return report;
     }
     terms.push_back(std::move(parsed));
@@ -317,7 +317,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
       if (!seen) {
         if (bases.size() >= kMaxBases) {
           report.failure = FailureKind::InvalidArgument;
-          report.reason = "outside_polynomial_domain";
+          report.reason = FailureDetail::OutsidePolynomialDomain;
           return report;
         }
         bases.push_back(entry.first);
@@ -331,7 +331,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
     const auto base_poly = canon_polynomial(bases[k], Assumptions{}, base_budget);
     if (!base_poly) {
       report.failure = FailureKind::InvalidArgument;
-      report.reason = "outside_polynomial_domain";
+      report.reason = FailureDetail::OutsidePolynomialDomain;
       return report;
     }
     powers[k].push_back(reduce_one_poly());
@@ -339,7 +339,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
       auto next = canon_poly_mul(powers[k].back(), *base_poly, budget);
       if (!next) {
         report.failure = FailureKind::ResourceLimit;
-        report.reason = "scan_interrupted_by_budget";   // orçamento vigente da família algebra
+        report.reason = FailureDetail::ScanInterruptedByBudget;   // orçamento vigente da família algebra
         return report;
       }
       powers[k].push_back(std::move(*next));
@@ -354,13 +354,13 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
       const auto part_poly = canon_polynomial(part, Assumptions{}, part_budget);
       if (!part_poly) {
         report.failure = FailureKind::InvalidArgument;
-        report.reason = "outside_polynomial_domain";
+        report.reason = FailureDetail::OutsidePolynomialDomain;
         return report;
       }
       auto product = canon_poly_mul(fragment, *part_poly, budget);
       if (!product) {
         report.failure = FailureKind::ResourceLimit;
-        report.reason = "scan_interrupted_by_budget";
+        report.reason = FailureDetail::ScanInterruptedByBudget;
         return report;
       }
       fragment = std::move(*product);
@@ -374,7 +374,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
         auto product = canon_poly_mul(fragment, powers[k][static_cast<std::size_t>(needed)], budget);
         if (!product) {
           report.failure = FailureKind::ResourceLimit;
-          report.reason = "scan_interrupted_by_budget";
+          report.reason = FailureDetail::ScanInterruptedByBudget;
           return report;
         }
         fragment = std::move(*product);
@@ -388,7 +388,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
     auto product = canon_poly_mul(denominator, powers[k][static_cast<std::size_t>(max_exponents[k])], budget);
     if (!product) {
       report.failure = FailureKind::ResourceLimit;
-      report.reason = "scan_interrupted_by_budget";
+      report.reason = FailureDetail::ScanInterruptedByBudget;
       return report;
     }
     denominator = std::move(*product);
@@ -397,7 +397,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
   const auto denominator_expr = canon_render(denominator, atoms, CanonRenderOrder::DegreeDesc);
   if (!numerator_expr || !denominator_expr) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "rebuild_failed";
+    report.reason = FailureDetail::RebuildFailed;
     return report;
   }
   Expression reduced =
@@ -409,7 +409,7 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
   CanonBudget certificate{kCertificateBudget};
   if (!canon_rat_functions_equal(reduced, expression, Assumptions{}, certificate)) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "rebuild_failed";   // defensivo: forma NÃO provada jamais é publicada
+    report.reason = FailureDetail::RebuildFailed;   // defensivo: forma NÃO provada jamais é publicada
     return report;
   }
   report.expression = reduced;

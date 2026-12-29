@@ -22,6 +22,7 @@
 
 #include "symmath/calculus/limit.hpp"   // LimitResult/LimitStatus — reuso integral
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 
@@ -31,12 +32,7 @@ namespace symmath {
 
 enum class ContinuityClass { Continuous, Removable, Jump, Infinite, Oscillatory, Undetermined };
 
-/**
- * @details Devolve o literal diagnóstico estável da classe de continuidade indicada.
- * @param kind classe a nomear
- * @return Literal em minúsculas (ex.: "continuous", "jump"); valor fora do enum cai em "undetermined".
- */
-SYMMATH_API const char* continuity_class_name(ContinuityClass kind);   // diagnostico
+   // diagnostico
 
 /**
  * @details Decisão pura sobre laterais já medidas, tratando expressão nula como lateral sem medição e valores estendidos ±∞ como infinitos.
@@ -65,7 +61,7 @@ struct ContinuityReport {
   LimitResult from_below;        // laterais medidos: canal de diagnóstico completo
   LimitResult from_above;
   FailureKind failure = FailureKind::None;   // falha estruturada do motor propaga verbatim
-  const char* reason = nullptr;              // motivo nomeado quando houver recusa struct
+  FailureDetail reason = FailureDetail::None;              // motivo nomeado quando houver recusa struct
 };
 
 /**
@@ -88,7 +84,7 @@ struct SingularitiesReport {
   std::vector<Expression> points;   // raizes do denominador (vazio = nenhuma, se complete)
   bool complete = false;            // conjunto provadamente completo (solve Complete)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;     // motivo nomeado quando houver recusa
+  FailureDetail reason = FailureDetail::None;     // motivo nomeado quando houver recusa
 
   /// True somente quando o conjunto de singularidades é completo e sem falha.
   SYMMATH_API bool resolved() const { return complete && failure == FailureKind::None; }
@@ -113,7 +109,7 @@ SYMMATH_API SingularitiesReport singularities(const Expression& f, const Express
 struct ResidueResult {
   Expression value;                 // nulo = nao computado (ausencia nomeada)
   FailureKind failure = FailureKind::NotSupported;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   unsigned pole_order = 0;          // ordem do polo quando valor publicado (0 = regular)
 
   SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }

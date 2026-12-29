@@ -294,16 +294,6 @@ OrderResult compare_values(const Expression& left, const Expression& right) {
   }
 }
 
-const char* order_result_name(OrderResult result) {
-  switch (result) {
-    case OrderResult::Less: return "less";
-    case OrderResult::Equal: return "equal";
-    case OrderResult::Greater: return "greater";
-    case OrderResult::NotComparable: return "not-comparable";
-  }
-  return "?";
-}
-
 namespace {
 
 /**

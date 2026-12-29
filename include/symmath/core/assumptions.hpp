@@ -230,7 +230,6 @@ class Assumptions {
    */
   SYMMATH_API bool has_nonnegative(const Expression& x) const;
 
-
  private:
   std::vector<Assumption> items_;
 };
@@ -448,8 +447,6 @@ enum class Property { Positive, Negative, NonNegative, NonPositive, NonZero, Rea
  */
 SYMMATH_API TruthValue prove(const Expression& expr, Property prop,
                              const Assumptions& assumptions = Assumptions{});
-/** @details Nome diagnostico de uma Property; "?" fora do enum. */
-SYMMATH_API const char* property_name(Property prop);
 
 // Politica de geracao de condicoes (GenerateConditions do Wolfram): tri-estado, usado por
 // integrate e limit. Vive aqui porque condicionas sao hipoteses, nao detalhe de um modulo.
@@ -458,11 +455,6 @@ SYMMATH_API const char* property_name(Property prop);
 // sob condicoes. O ultimo existe para quem prefere ausencia a validade condicionada.
 enum class ConditionPolicy { Automatic, Always, Never, RejectConditional };
 
-/**
- * @details Retorna o nome diagnóstico de uma ConditionPolicy.
- * @param policy Política consultada.
- * @return Literal ASCII da política; "?" para valor fora do enum.
- */
-SYMMATH_API const char* condition_policy_name(ConditionPolicy policy);   // diagnostico
+   // diagnostico
 
 }  // namespace symmath

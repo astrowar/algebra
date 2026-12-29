@@ -31,12 +31,7 @@ namespace symmath {
 // Ordem em que as regras sao tentadas sobre a AST.
 enum class EvaluationStrategy { Sequential, LeftmostOutermost, LeftmostInnermost };
 
-/**
- * @details Devolve o nome textual de uma estratégia de avaliação.
- * @param strategy Estratégia cuja representação textual é pedida.
- * @return Nome ASCII da estratégia ou ? para valor desconhecido.
- */
-SYMMATH_API const char* evaluation_strategy_name(EvaluationStrategy strategy);  // diagnostico
+  // diagnostico
 
 // ---------------------------------------------------------------------------
 // Fabricas de regras

@@ -702,7 +702,7 @@ void suite_ode_families_cubic_complex_pair() {
 void suite_fix_constants_typed_refusal() {
   run([] {
     check(FixConstantsResult{}.refusal == FixConstantsRefusal::None &&
-              FixConstantsResult{}.reason == nullptr,
+              FixConstantsResult{}.reason == FailureDetail::None,
           "E-02 default: sem recusa ⇒ refusal None e reason nullptr");
     check(fix_constants_refusal_name(FixConstantsRefusal::None) == nullptr &&
               std::string(fix_constants_refusal_name(FixConstantsRefusal::NonlinearConstant)) ==
@@ -713,7 +713,7 @@ void suite_fix_constants_typed_refusal() {
         make_pow(symbol("C1"), number(2)), X(), {{0, number(0), number(0)}});
     check(nonlinear.failure == FailureKind::NotSupported &&
               nonlinear.refusal == FixConstantsRefusal::NonlinearConstant &&
-              std::string(nonlinear.reason) == "nonlinear_constant",
+              nonlinear.reason == FailureDetail::NonlinearConstant,
           "E-02 C1^2 ⇒ refusal NonlinearConstant com reason projetado");
     // DEC-13: 0^0 na família ⇒ ZeroPowZero, nunca dobrado.
     const FixConstantsResult zero_pow_zero = fix_constants(
@@ -721,7 +721,7 @@ void suite_fix_constants_typed_refusal() {
         {{0, number(0), number(0)}});
     check(zero_pow_zero.failure == FailureKind::NotSupported &&
               zero_pow_zero.refusal == FixConstantsRefusal::ZeroPowZero &&
-              std::string(zero_pow_zero.reason) == "zero_pow_zero",
+              zero_pow_zero.reason == FailureDetail::ZeroPowZero,
           "E-02 0^0 ⇒ refusal ZeroPowZero (DEC-13) com reason projetado");
   });
 }

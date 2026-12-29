@@ -174,7 +174,7 @@ void test_differentiate_guards() {
   check(differentiate(x, Expression{}).is_null(), "derivada wrt variável nula: ausência");
   const auto negative = differentiate(make_pow(x, number(2)), x, -1);
   check(!ok(negative) && error_of(negative).kind == FailureKind::InvalidArgument &&
-            std::string(error_of(negative).reason) == "negative_order",
+            error_of(negative).detail == FailureDetail::DifferentiateNegativeOrder,
         "ordem negativa: Error nomeado (não integral disfarçada)");
   check(equivalent(value_of(differentiate(make_pow(x, number(2)), x, 0)), make_pow(x, number(2))),
         "ordem 0: identidade");
@@ -197,11 +197,11 @@ void test_differentiate_guards() {
   // Gamma sem regra no catálogo: ausência genérica (reason nulo no canal
   // differentiate_with_reason — o literal é do consumidor).
   check(differentiate(fn1(FnKind::Gamma, x), x).is_null(), "D Gamma(x): ausência (sem regra)");
-  const char* reason = "sentinela";
+  FailureDetail reason = FailureDetail::None;
   const Expression gamma_deriv =
       differentiate_with_reason(fn1(FnKind::Gamma, x), x, Assumptions{}, &reason);
-  check(gamma_deriv.is_null() && reason == nullptr,
-        "differentiate_with_reason(Gamma): reason nulo (ausência genérica)");
+  check(gamma_deriv.is_null() && reason == FailureDetail::None,
+        "differentiate_with_reason(Gamma): reason None (ausência genérica)");
   // Cadeia de trig: D sin(sin(x)) existe (regra da cadeia).
   check(!differentiate(fn1(FnKind::Sin, fn1(FnKind::Sin, x)), x).is_null(),
         "D sin(sin(x)): regra da cadeia publica");

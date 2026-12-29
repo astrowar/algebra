@@ -81,7 +81,7 @@ SYMMATH_API Expression differentiate(const Expression& expression, const Express
  */
 SYMMATH_API Expression differentiate_with_reason(const Expression& expression,
                          const Expression& variable, const Assumptions& assumptions = {},
-                         const char** reason = nullptr);
+                         FailureDetail* reason = nullptr);
 
 /**
  * @details Ordem explícita: 0 devolve a entrada (identidade); negativa é entrada inválida — Result<Expression>: Error{InvalidArgument, reason} em vez de trap (uniforme com a ausência das ordens fracionárias/simbólicas, que devolvem Expression()).
@@ -153,17 +153,11 @@ enum class ComponentBlockCause {
   SignHypothesisUndeclared  // |u| sem nonzero/positive declarado — falta INFO na entrada (prova)
 };
 
-/**
- * @details Nome diagnóstico estável (borda; nunca semântica): "unknown" / "outside_derivation_rules" / "sign_hypothesis_undeclared".
- * @return Literal diagnóstico estável correspondente.
- */
-SYMMATH_API const char* component_block_cause_name(ComponentBlockCause cause);
-
 // [§6/E-02] Recusa TIPADA das faces Result<Expression> de differentiate: antes, os dois
 // sitios devolviam free-text duplicado ("differentiate: fora das regras de derivação").
-// APPEND-ONLY (DEC-35): valores só são acrescentados no fim. O literal estável de cada
-// valor vive ÚNICO em differentiate_refusal_name() — o Error carregado no Result usa esse
-// literal como reason (Error não tem campo de enum próprio, core/error.hpp).
+// APPEND-ONLY (DEC-35): valores só são acrescentados no fim. O Error carregado no
+// Result usa FailureDetail (core/failure_detail.hpp) — ENUM, nunca string; a
+// conversao para texto e da UI (differentiate_refusal_name REMOVIDA).
 enum class DifferentiateRefusal {
   OutsideRules,             // nenhuma regra de derivação cobre a forma
   FractionalOrder,          // ordem fracionária/simbólica/fora-do-intervalo (não-inteira)
@@ -171,12 +165,6 @@ enum class DifferentiateRefusal {
   ChainUndetermined,        // átomo Derivative cuja dependência não é determinável
   SignHypothesisUndeclared  // |u| sem hipótese nonzero/positive declarada
 };
-
-/**
- * @details Nome diagnóstico estável da recusa tipada de differentiate (único ponto literal).
- * @return Literal em minúsculas (ex.: "outside_derivation_rules"); valor fora do enum cai em "outside_derivation_rules".
- */
-SYMMATH_API const char* differentiate_refusal_name(DifferentiateRefusal refusal);
 
 /**
  * @details Derivative[n1, n2, ...][f]; ordens zero em tudo devolvem f (identidade por construcao).

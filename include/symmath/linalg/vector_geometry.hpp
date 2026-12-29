@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (dimensao errada = erro previsível)
 #include "symmath/core/failure.hpp"
@@ -54,7 +55,7 @@ SYMMATH_API Result<Expression> norm(const Vector& v);
 struct AngleCosResult {
   Expression cos_theta;   // nulo sob recusa (falha ⇒ apenas failure+reason significativos)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -73,7 +74,7 @@ struct ProjectionResult {
   Vector value;            // vazio sob recusa
   Expression conditions;   // Nonzero(e·e) quando o zero-test não decidiu; nulo caso contrário
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -108,7 +109,7 @@ struct GramSchmidtResult {
    * @return true quando failure difere de FailureKind::None.
    */
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
-  const char* reason = nullptr;   // "gs_input_linearly_dependent" | "gs_dimension_mismatch" | "gs_empty_input"
+  FailureDetail reason = FailureDetail::None;   // "gs_input_linearly_dependent" | "gs_dimension_mismatch" | "gs_empty_input"
 };
 
 /**

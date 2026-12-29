@@ -34,7 +34,7 @@ namespace symmath {
  */
 inline std::size_t ast_arg_count(const Expression& expression) {
   const NodePtr& node = expression.node();
-  return node ? node->args.size() : 0;
+  return node ? node->arg_size() : 0;
 }
 
 /**
@@ -44,8 +44,8 @@ inline std::size_t ast_arg_count(const Expression& expression) {
  */
 inline Expression ast_arg_at(const Expression& expression, std::size_t index) {
   const NodePtr& node = expression.node();
-  if (!node || index >= node->args.size()) return Expression();
-  return Expression(node->args[index]);
+  if (!node || index >= node->arg_size()) return Expression();
+  return Expression(node->arg_at(index));
 }
 
 // [R2 — additive, zero-copy] Iterator face sobre os operandos diretos: `args_view()`
@@ -71,8 +71,8 @@ class args_range {
     iterator(NodePtr node, std::size_t index) : node_(node), index_(index) {}
 
     Expression operator*() const {
-      if (!node_ || index_ >= node_->args.size()) return Expression();
-      return Expression(node_->args[index_]);
+      if (!node_ || index_ >= node_->arg_size()) return Expression();
+      return Expression(node_->arg_at(index_));
     }
     iterator& operator++() {
       ++index_;
@@ -96,11 +96,11 @@ class args_range {
 
   iterator begin() const { return iterator(node_, 0); }
   iterator end() const { return iterator(node_, size()); }
-  std::size_t size() const { return node_ ? node_->args.size() : 0; }
+  std::size_t size() const { return node_ ? node_->arg_size() : 0; }
   bool empty() const { return size() == 0; }
   Expression operator[](std::size_t index) const {
-    if (!node_ || index >= node_->args.size()) return Expression();
-    return Expression(node_->args[index]);
+    if (!node_ || index >= node_->arg_size()) return Expression();
+    return Expression(node_->arg_at(index));
   }
 
  private:

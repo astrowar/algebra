@@ -37,6 +37,12 @@ option(SYMMATH_NO_IO
        "Remove operator<< dos headers: saida só por format_into (perfil ESP32, sem iostream)" OFF)
 option(SYMMATH_EMBEDDED_PROFILE
        "Perfil completo de flash para ESP32: flags de codigo pequeno + gc-sections" OFF)
+# Orçamento de heap para blocos de nó (IntrusivePtr::make): 0 (padrão) = sem teto.
+# Para a app de 256 KB do ESP32 (pilha budget 73.728 B + globals), um valor
+# típico é 128 (128 KiB de heap de nós); estourar vira recusa nomeada
+# (reject_overflow), nunca OOM silencioso. Só afeta o alvo symmath.
+set(SYMMATH_HEAP_BUDGET_KB 0 CACHE STRING "Orçamento de heap de nós em KiB (0 = sem teto)")
+# (A definição SYMMATH_NODE_HEAP_BUDGET_BYTES é aplicada logo após add_library(symmath).)
 # [TOOLS-RETIRED] as duas opções que só existiam para registras gates de shell/python
 # (SYMMATH_STRICT_CHECKS -> tools/static_analysis.sh; SYMMATH_SANITIZED_WSL -> tools/sanitize_wsl.sh)
 # foram removidas junto com a árvore tools/: não há mais o que habilitar.
@@ -221,6 +227,23 @@ add_library(symmath
 target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(symmath PUBLIC cxx_std_23)
 
+# Modulo de LOCALIZACAO: enum -> texto (helpers *_name). O nucleo da lib nao
+# carrega strings de exibicao; trocar de idioma = trocar este modulo (ou o
+# equivalente da UI), sem tocar na lib. Alvo separado de proposito: testes e
+# exemplos linkam symmath_localize; consumidores embarcados que so precisam
+# de enums nao o puxam.
+add_library(symmath_localize src/localize/names.cpp)
+target_link_libraries(symmath_localize PUBLIC symmath)
+target_include_directories(symmath_localize PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_features(symmath_localize PUBLIC cxx_std_23)
+# Orçamento de heap de nós (ver SYMMATH_HEAP_BUDGET_KB acima): > 0 liga o teto
+# fail-closed em IntrusivePtr::make; 0 mantém o comportamento padrão (sem teto).
+if(SYMMATH_HEAP_BUDGET_KB GREATER 0)
+  math(EXPR _SYMMATH_HEAP_BUDGET_BYTES "${SYMMATH_HEAP_BUDGET_KB} * 1024")
+  target_compile_definitions(symmath PUBLIC
+    SYMMATH_NODE_HEAP_BUDGET_BYTES=${_SYMMATH_HEAP_BUDGET_BYTES})
+endif()
+
 # [MULTI-GCC] Carimbo de identidade do compilador ao lado do libsymmath.a:
 # consumidores externos (ex.: ui/CMakeLists.txt) linkam esta lib com outro
 # driver; se o major do compilador do consumidor divergir do major que
@@ -265,7 +288,7 @@ set(SYMMATH_HOST_EXAMPLE_TARGETS "")
 # Exemplo/demonstração host: linka symmath; 3o argumento opcional = nome do teste ctest.
 function(symmath_add_example target_name source)
   add_executable(${target_name} ${source})
-  target_link_libraries(${target_name} PRIVATE symmath)
+  target_link_libraries(${target_name} PRIVATE symmath symmath_localize)
   if(ARGC GREATER 2)
     add_test(NAME ${ARGV2} COMMAND ${target_name})
   endif()
@@ -334,7 +357,7 @@ add_custom_target(check
 set(SYMMATH_TEST_TARGETS "")
 function(symmath_add_family target_name ctest_name suite)
   add_executable(${target_name} ${ARGN})
-  target_link_libraries(${target_name} PRIVATE symmath)
+  target_link_libraries(${target_name} PRIVATE symmath symmath_localize)
   if(suite)
     add_test(NAME ${ctest_name} COMMAND ${target_name} ${suite})
   else()
@@ -884,3 +907,46 @@ if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
     target_link_options(${target} PRIVATE -flto)
   endforeach()
 endif()
+
+# --- Classificacao functional vs stress (labels do CTest) ---
+# Criterio (medido: `ctest -j1`, 10,29 s serial): stress = teste que domina o
+# tempo/pico de memoria (serial >= 0,25 s) OU cuja intencao e' carga pesada
+# (churn de alocacao, campanha de integracao, expand^n, transformacao pesada).
+# O restante e' funcional: cobertura rapida de comportamento.
+# Uso: `ctest -L functional -j12` (gate rapido, ~0,5 s serial) |
+#      `ctest -L stress -j12` (carga pesada) | `ctest -j12` (todos).
+# `check` continua rodando TUDO; check_functional/check_stress isolam cada
+# classe sem mexer em executaveis nem em suites.
+set(SYMMATH_STRESS_TESTS
+  alloc_stress
+  inequalities
+  math_calculus
+  noint_multidim
+  math_solver
+  math_quantico
+  math_ode_classify
+  integration_campaign
+  integration_power_affine
+  math_ode_families
+  sympy_parity
+  transformation_stress
+  math_algebra_expand_factor)
+get_property(SYMMATH_ALL_TESTS DIRECTORY PROPERTY TESTS)
+foreach(_test IN LISTS SYMMATH_ALL_TESTS)
+  set_tests_properties(${_test} PROPERTIES LABELS functional)
+endforeach()
+foreach(_test IN LISTS SYMMATH_STRESS_TESTS)
+  if(TEST ${_test})
+    set_tests_properties(${_test} PROPERTIES LABELS stress)
+  endif()
+endforeach()
+add_custom_target(check_functional
+                COMMAND ${CMAKE_CTEST_COMMAND} -L functional -j${CHECK_JOBS}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+                COMMENT "Rodando apenas testes funcionais (label functional)",
+                USES_TERMINAL)
+add_custom_target(check_stress
+                COMMAND ${CMAKE_CTEST_COMMAND} -L stress -j${CHECK_JOBS}
+                WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+                COMMENT "Rodando apenas testes de stress (label stress)",
+                USES_TERMINAL)

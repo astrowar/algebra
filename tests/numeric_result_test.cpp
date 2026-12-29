@@ -207,8 +207,8 @@ void scenario_rollout_faces() {
       make_mul({X(), X()}), std::vector<StartPoint>{StartPoint{X(), number(1)}},
       std::vector<Expression>{make_mul({number(-1), X()})} /* -x: não é Relation */);
   check(!com_restricao.converged() && com_restricao.failure == FailureKind::NotSupported &&
-            com_restricao.reason != nullptr &&
-            std::string(com_restricao.reason) == "unsupported_constraint_form" &&
+            com_restricao.reason != FailureDetail::None &&
+            com_restricao.reason == FailureDetail::UnsupportedConstraintForm &&
             com_restricao.point.empty(),
         "[C-G01] restrição não-Relation recusada com motivo nomeado unsupported_constraint_form");
 
@@ -393,7 +393,7 @@ void scenario_otimizacao_restrita() {
   const OptimizationResult fronteira =
       n_minimize(obj, {x, y}, {cond_geq(make_add({x, y}), number(1))});
   check(fronteira.status == NumericStatus::Converged && fronteira.failure == FailureKind::None &&
-            fronteira.reason == nullptr && fronteira.point.size() == 2,
+            fronteira.reason == FailureDetail::None && fronteira.point.size() == 2,
         "[C-G01] min x²+y² s.t. x+y>=1 converge a partir de (0,0) inviável");
   if (fronteira.point.size() == 2) {
     const double xv = NumericValue(fronteira.point[0].re.value).to_double().value_or(-1.0);
@@ -455,7 +455,7 @@ void scenario_otimizacao_restrita() {
       n_minimize(obj, {x, y}, {cond_geq(make_add({x, y}), number(1)),
                                 cond_geq(make_add({x, y}), number(1))});
   check(duplicada.status == NumericStatus::Converged && duplicada.failure == FailureKind::None &&
-            duplicada.reason == nullptr && duplicada.kkt.has_value() &&
+            duplicada.reason == FailureDetail::None && duplicada.kkt.has_value() &&
             duplicada.kkt->verdict == KktVerdict::NonUnique && duplicada.kkt->determined &&
             std::string(kkt_verdict_name(duplicada.kkt->verdict)) == "non-unique" &&
             duplicada.kkt->active_constraint_indices == std::vector<std::size_t>({0, 1}) &&
@@ -468,7 +468,7 @@ void scenario_otimizacao_restrita() {
     std::size_t typed_kkt_rows = 0;
     for_each_failure_matrix_entry([&typed_kkt_rows](const FailureMatrixEntry& entry) {
       if (entry.family == FailureFamily::Numeric && entry.kind == FailureKind::None &&
-          entry.reason == nullptr && entry.producer != nullptr &&
+          entry.reason == FailureDetail::None && entry.producer != nullptr &&
           std::string(entry.producer).find("KktVerdict") != std::string::npos)
         ++typed_kkt_rows;
     });
@@ -517,7 +517,7 @@ void scenario_otimizacao_restrita() {
       n_minimize(make_pow(x, number(2)), {x},
                   {cond_leq(make_pow(make_add({x, number(-1)}), number(2)), number(0))});
   check(degenerada.status == NumericStatus::Converged && degenerada.failure == FailureKind::None &&
-            degenerada.reason == nullptr && degenerada.kkt.has_value() &&
+            degenerada.reason == FailureDetail::None && degenerada.kkt.has_value() &&
             degenerada.kkt->verdict == KktVerdict::Inconsistent && !degenerada.kkt->determined &&
             std::string(kkt_verdict_name(degenerada.kkt->verdict)) == "inconsistent" &&
             degenerada.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
@@ -538,15 +538,15 @@ void scenario_otimizacao_restrita() {
   // Sistema inviável (x>=2 e x<=1): varredura sem candidato viável.
   const OptimizationResult inviavel = n_minimize(make_pow(x, number(2)), {x},
                                                   {cond_geq(x, number(2)), cond_leq(x, number(1))});
-  check(!inviavel.converged() && inviavel.point.empty() && inviavel.reason != nullptr &&
-            std::string(inviavel.reason) == "no_feasible_start",
+  check(!inviavel.converged() && inviavel.point.empty() && inviavel.reason != FailureDetail::None &&
+            inviavel.reason == FailureDetail::NoFeasibleStart,
         "[C-G01] sistema inviável: recusa nomeada no_feasible_start");
   // Restrição sobre símbolo fora das variáveis: não amostrável.
   const OptimizationResult nao_amostravel =
       n_minimize(make_pow(x, number(2)), {x}, {cond_geq(symbol("z"), number(2))});
   check(!nao_amostravel.converged() && nao_amostravel.point.empty() &&
-            nao_amostravel.reason != nullptr &&
-            std::string(nao_amostravel.reason) == "constraint_not_evaluable",
+            nao_amostravel.reason != FailureDetail::None &&
+            nao_amostravel.reason == FailureDetail::ConstraintNotEvaluable,
         "[C-G01] restrição em símbolo desconhecido: constraint_not_evaluable");
   // Ir restrito continua idêntico: x² a partir de 1 converge a 0.
   const OptimizationResult livre = find_minimum(make_pow(x, number(2)),
@@ -569,7 +569,7 @@ void scenario_maximizacao_kkt_restrita() {
   const OptimizationResult um_d = n_maximize(make_mul({number(-1), make_pow(x, number(2))}),
                                               {x}, {cond_geq(x, number(1))});
   check(um_d.status == NumericStatus::Converged && um_d.failure == FailureKind::None &&
-            um_d.reason == nullptr && um_d.point.size() == 1 &&
+            um_d.reason == FailureDetail::None && um_d.point.size() == 1 &&
             std::fabs(NumericValue(um_d.point[0].re.value).to_double().value_or(-1.0) - 1.0) <= 1e-6 &&
             std::fabs(NumericValue(um_d.value.value).to_double().value_or(0.0) + 1.0) <= 1e-6 &&
             um_d.kkt.has_value() && um_d.kkt->verdict == KktVerdict::Unique && um_d.kkt->determined &&
@@ -586,7 +586,7 @@ void scenario_maximizacao_kkt_restrita() {
   const OptimizationResult fronteira_max =
       n_maximize(obj_max, {x, y}, {cond_geq(make_add({x, y}), number(1))});
   check(fronteira_max.status == NumericStatus::Converged && fronteira_max.failure == FailureKind::None &&
-            fronteira_max.reason == nullptr && fronteira_max.point.size() == 2 &&
+            fronteira_max.reason == FailureDetail::None && fronteira_max.point.size() == 2 &&
             std::fabs(NumericValue(fronteira_max.point[0].re.value).to_double().value_or(-1.0) - 0.5) <= 1e-6 &&
             std::fabs(NumericValue(fronteira_max.point[1].re.value).to_double().value_or(-1.0) - 0.5) <= 1e-6 &&
             std::fabs(NumericValue(fronteira_max.value.value).to_double().value_or(0.0) + 0.5) <= 1e-6 &&
@@ -630,7 +630,7 @@ void scenario_maximizacao_kkt_restrita() {
       n_maximize(obj_max, {x, y}, {cond_geq(make_add({x, y}), number(1)),
                                    cond_geq(make_add({x, y}), number(1))});
   check(duplicada_max.status == NumericStatus::Converged && duplicada_max.failure == FailureKind::None &&
-            duplicada_max.reason == nullptr && duplicada_max.kkt.has_value() &&
+            duplicada_max.reason == FailureDetail::None && duplicada_max.kkt.has_value() &&
             duplicada_max.kkt->verdict == KktVerdict::NonUnique && duplicada_max.kkt->determined &&
             std::string(kkt_verdict_name(duplicada_max.kkt->verdict)) == "non-unique" &&
             duplicada_max.kkt->active_constraint_indices == std::vector<std::size_t>({0, 1}) &&
@@ -644,7 +644,7 @@ void scenario_maximizacao_kkt_restrita() {
       n_maximize(make_mul({number(-1), make_pow(x, number(2))}), {x},
                  {cond_leq(make_pow(make_add({x, number(-1)}), number(2)), number(0))});
   check(degenerada_max.status == NumericStatus::Converged && degenerada_max.failure == FailureKind::None &&
-            degenerada_max.reason == nullptr && degenerada_max.kkt.has_value() &&
+            degenerada_max.reason == FailureDetail::None && degenerada_max.kkt.has_value() &&
             degenerada_max.kkt->verdict == KktVerdict::Inconsistent && !degenerada_max.kkt->determined &&
             std::string(kkt_verdict_name(degenerada_max.kkt->verdict)) == "inconsistent" &&
             degenerada_max.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
@@ -697,18 +697,18 @@ void scenario_euler_maclaurin() {
         "[C-G04] Σ1/k² em Auto: fallback EulerMaclaurin");
   // Harmônica diverge: primitiva log não tem limite certificado.
   const NSumResult harm = n_sum(make_pow(k, number(-1)), k, number(1), oo, number(1), opt);
-  check(!harm.converged() && harm.reason != nullptr &&
-            std::string(harm.reason) == "em_bound_uncertified",
+  check(!harm.converged() && harm.reason != FailureDetail::None &&
+            harm.reason == FailureDetail::EmBoundUncertified,
         "[C-G04] harmônica por EM: recusa nomeada em_bound_uncertified");
   // Gamma(k) não tem derivada no catálogo de differentiate().
   const NSumResult gamma = n_sum(make_fn(FnKind::Gamma, {k}), k, number(1), oo, number(1), opt);
-  check(!gamma.converged() && gamma.reason != nullptr &&
-            std::string(gamma.reason) == "em_derivative_unavailable",
+  check(!gamma.converged() && gamma.reason != FailureDetail::None &&
+            gamma.reason == FailureDetail::EmDerivativeUnavailable,
         "[C-G04] Γ(k) por EM: recusa nomeada em_derivative_unavailable");
   // Passo != 1 fora do escopo desta fatia.
   const NSumResult passo = n_sum(make_pow(k, number(-2)), k, number(1), oo, number(2), opt);
-  check(!passo.converged() && passo.reason != nullptr &&
-            std::string(passo.reason) == "em_step_unsupported",
+  check(!passo.converged() && passo.reason != FailureDetail::None &&
+            passo.reason == FailureDetail::EmStepUnsupported,
         "[C-G04] passo 2 por EM: recusa nomeada em_step_unsupported");
 }
 

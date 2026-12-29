@@ -59,7 +59,7 @@ static int symmath_suite_calculus_continuity_parity() {
     ParityReport sinp = parity(sin(x) + x, x);
     check(sinp.kind == Parity::Unknown && !sinp.verified,
           "sin(x)+x: UNKNOWN honesto (paridade trig nao provavel hoje)");
-    check(sinp.reason != nullptr && std::string(sinp.reason).size() > 0,
+    check(sinp.reason != FailureDetail::None,
           "UNKNOWN carrega motivo NOMEADO (nunca ausencia muda)");
 
     // Ponte declaration↔proof: even()/odd() exigem sujeito FN ABSTRATO — expressão concreta
@@ -198,8 +198,8 @@ static int symmath_suite_calculus_continuity_parity() {
     check(removable.complete && contains(removable, number(1)),
           "singularities((x^2-1)/(x-1), x) inclui buraco removivel 1 (denominador sem gcd)");
     SingularitiesReport trans = singularities(sin(x), x);
-    check(trans.failure == FailureKind::NotSupported && trans.reason != nullptr &&
-              std::string(trans.reason) == "singularities_not_rational" && trans.points.empty(),
+    check(trans.failure == FailureKind::NotSupported && trans.reason != FailureDetail::None &&
+              trans.reason == FailureDetail::SingularitiesNotRational && trans.points.empty(),
           "singularities(sin(x), x): recusa nomeada singularities_not_rational");
     check(singularities(Expression(), x).failure == FailureKind::InvalidArgument,
           "singularities com f nulo => InvalidArgument");
@@ -232,12 +232,12 @@ static int symmath_suite_calculus_continuity_parity() {
     ResidueResult regular = residue(sin(x) / x, x, number(0));
     check(is_rat(regular, 0) && regular.pole_order == 0, "residue(sin(x)/x, x, 0) == 0, regular");
     ResidueResult above_cap = residue(number(1) / pow(x - number(1), number(5)), x, number(1));
-    check(!above_cap.resolved() && above_cap.reason != nullptr &&
-              std::string(above_cap.reason) == "residue_pole_order_above_cap",
+    check(!above_cap.resolved() && above_cap.reason != FailureDetail::None &&
+              above_cap.reason == FailureDetail::ResiduePoleOrderAboveCap,
           "residue(1/(x-1)^5): teto m<=4 => recusa residue_pole_order_above_cap");
     ResidueResult log_branch = residue(log(x) / x, x, number(0));
-    check(!log_branch.resolved() && log_branch.reason != nullptr &&
-              std::string(log_branch.reason) == "residue_log_not_meromorphic",
+    check(!log_branch.resolved() && log_branch.reason != FailureDetail::None &&
+              log_branch.reason == FailureDetail::ResidueLogNotMeromorphic,
           "residue(log(x)/x): ramo logaritmico => recusa nomeada");
     check(residue(Expression(), x, number(0)).failure == FailureKind::InvalidArgument,
           "residue com f nulo => InvalidArgument");

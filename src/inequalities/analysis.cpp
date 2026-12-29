@@ -660,15 +660,6 @@ Sign sign_of(const Expression& expression, const Assumptions& hypotheses) {
   return sign_of_verdict(expression, hypotheses).sign;  // face bare-Sign: projecao
 }
 
-const char* relation_verdict_name(RelationVerdict verdict) {
-  switch (verdict) {
-    case RelationVerdict::True_: return "true";
-    case RelationVerdict::False_: return "false";
-    case RelationVerdict::Undecided: return "undecided";
-  }
-  return "undecided";
-}
-
 const char* relation_witness_refusal_name(RelationWitnessRefusal refusal) {
   switch (refusal) {
     case RelationWitnessRefusal::None: return "none";
@@ -693,10 +684,18 @@ FailureKind relation_witness_refusal_kind(RelationWitnessRefusal refusal) {
 
 namespace {
 // Single point where a witness refusal is born: typed enum first, `reason`
-// is only the projection (byte-identical literals to the historical strings).
+// is the FailureDetail projection of it.
 void refuse(RelationWitness& witness, RelationWitnessRefusal refusal) {
   witness.refusal = refusal;
-  witness.reason = relation_witness_refusal_name(refusal);
+  switch (refusal) {
+    case RelationWitnessRefusal::None: witness.reason = FailureDetail::None; break;
+    case RelationWitnessRefusal::RelationExpected: witness.reason = FailureDetail::RelationExpected; break;
+    case RelationWitnessRefusal::BindingIncomplete: witness.reason = FailureDetail::BindingIncomplete; break;
+    case RelationWitnessRefusal::WithinMachineTolerance:
+      witness.reason = FailureDetail::ComparisonWithinMachineTolerance; break;
+    case RelationWitnessRefusal::OrderingNotDecidable:
+      witness.reason = FailureDetail::OrderingNotDecidable; break;
+  }
 }
 }  // namespace
 
@@ -877,7 +876,7 @@ StrictInequalityDecision decide_strict_inequality(const Expression& lhs, const E
                                                   const Assumptions& assumptions) {
   StrictInequalityDecision decision;
   if (lhs.is_null() || rhs.is_null()) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   // lhs < rhs  <=>  rhs - lhs > 0. A diferença é montada sem dobra: prove() lê
@@ -895,7 +894,7 @@ StrictInequalityDecision decide_strict_inequality(const Expression& lhs, const E
       else if (prove_strict_by_sum(difference, assumptions, false))
         decision.verdict = RelationVerdict::False_;
       else
-        decision.reason = "strict_sign_not_proved";
+        decision.reason = FailureDetail::StrictSignNotProved;
       break;
   }
   return decision;
@@ -966,12 +965,12 @@ std::optional<double> interval_rat_to_double(const Rational& value) {
 // por substituição); irracionais ganham certificado de localização por
 // isolamento Sturm. Devolve false com motivo nomeado em *refusal.
 bool interval_collect_criticals(const Expression& poly, const Expression& variable,
-                                std::vector<IntervalBoundary>* out, const char** refusal) {
+                                std::vector<IntervalBoundary>* out, FailureDetail* refusal) {
   SolutionSet roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
                             Assumptions(), SolveOptions());
   if (roots.failure != FailureKind::None ||
       (!roots.proven_empty() && roots.status != SolveStatus::Complete)) {
-    *refusal = "interval_layer_critical_points_incomplete";
+    *refusal = FailureDetail::IntervalLayerCriticalPointsIncomplete;
     return false;
   }
   std::vector<Rational> rational_roots;
@@ -999,14 +998,14 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
         }
         if (const auto rational = value.try_rational()) {
           if (!interval_root_verified(poly, value, variable)) {
-            *refusal = "interval_layer_critical_root_not_verified";
+            *refusal = FailureDetail::IntervalLayerCriticalRootNotVerified;
             return false;
           }
           rational_roots.push_back(*rational);
           continue;
         }
         if (!interval_root_verified(poly, value, variable)) {
-          *refusal = "interval_layer_critical_root_not_verified";
+          *refusal = FailureDetail::IntervalLayerCriticalRootNotVerified;
           return false;
         }
         bool duplicate = false;
@@ -1021,21 +1020,21 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
   if (!irrational_roots.empty()) {
     const RootIsolationResult iso = isolate_real_roots(poly, variable);
     if (!iso.ok() || !iso.complete) {
-      *refusal = "interval_layer_isolation_incomplete";
+      *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
       return false;
     }
     std::vector<const IsolatedRealRoot*> open_leaves;
     for (const IsolatedRealRoot& leaf : iso.roots)
       if (!leaf.point_exact) open_leaves.push_back(&leaf);
     if (open_leaves.size() != irrational_roots.size()) {
-      *refusal = "interval_layer_isolation_incomplete";
+      *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
       return false;
     }
     std::vector<std::size_t> leaf_user(open_leaves.size(), std::size_t(-1));
     for (const Expression& root : irrational_roots) {
       const Expression approximated = n_evaluate(root);
       if (approximated.type() != identity_of(NumericNodeType::Approximate)) {
-        *refusal = "interval_layer_isolation_incomplete";
+        *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
         return false;
       }
       const double probe = approximated.numeric_payload();
@@ -1045,7 +1044,7 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
         const auto lo = interval_rat_to_double(open_leaves[j]->interval.lower());
         const auto hi = interval_rat_to_double(open_leaves[j]->interval.upper());
         if (!lo || !hi) {
-          *refusal = "interval_layer_isolation_incomplete";
+          *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
           return false;
         }
         if (probe > *lo && probe < *hi) {
@@ -1054,7 +1053,7 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
         }
       }
       if (hits != 1u || found == std::size_t(-1) || leaf_user[found] != std::size_t(-1)) {
-        *refusal = "interval_layer_isolation_incomplete";
+        *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
         return false;
       }
       leaf_user[found] = 1;
@@ -1112,7 +1111,7 @@ StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
   StrictInequalityIntervalDecision decision;
   if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
       variable.type() != identity_of(AtomicNodeType::Symbol)) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
@@ -1131,33 +1130,33 @@ StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
         decision.complete = true;
         break;
       case TruthValue::Unknown:
-        decision.reason = "strict_sign_not_proved";
+        decision.reason = FailureDetail::StrictSignNotProved;
         break;
     }
     return decision;
   }
   if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
-    decision.reason = "interval_layer_non_univariate";
+    decision.reason = FailureDetail::IntervalLayerNonUnivariate;
     return decision;
   }
   const Expression rational_form = together(difference);
   if (rational_form.is_null()) {
-    decision.reason = "interval_layer_non_rational";
+    decision.reason = FailureDetail::IntervalLayerNonRational;
     return decision;
   }
   const auto split = interval_split_rational_form(rational_form);
   if (!split) {
-    decision.reason = "interval_layer_non_rational";
+    decision.reason = FailureDetail::IntervalLayerNonRational;
     return decision;
   }
   const DegreeResult num_degree = degree(split->first, variable);
   const DegreeResult den_degree = degree(split->second, variable);
   if (!num_degree.is_polynomial || !den_degree.is_polynomial || den_degree.is_zero) {
-    decision.reason = "interval_layer_non_rational";
+    decision.reason = FailureDetail::IntervalLayerNonRational;
     return decision;
   }
   std::vector<IntervalBoundary> boundaries;
-  const char* refusal = nullptr;
+  FailureDetail refusal = FailureDetail::None;
   if (!num_degree.is_zero &&
       !interval_collect_criticals(split->first, variable, &boundaries, &refusal)) {
     decision.reason = refusal;
@@ -1210,7 +1209,7 @@ StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
     decision.intervals.push_back(interval);
   }
   decision.complete = all_decided;
-  if (!all_decided) decision.reason = "interval_layer_sample_not_decidable";
+  if (!all_decided) decision.reason = FailureDetail::IntervalLayerSampleNotDecidable;
   return decision;
 }
 
@@ -1219,7 +1218,7 @@ NonStrictInequalityDecision decide_non_strict_inequality(const Expression& lhs, 
                                                          const Assumptions& assumptions) {
   NonStrictInequalityDecision decision;
   if (lhs.is_null() || rhs.is_null()) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   // Dobrar a diferença primeiro: x <= x+1 tem diferença formal x+1-x,
@@ -1254,7 +1253,7 @@ NonStrictInequalityDecision decide_non_strict_inequality(const Expression& lhs, 
     decision.verdict = RelationVerdict::False_;
     return decision;
   }
-  decision.reason = "non_strict_sign_not_proved";
+  decision.reason = FailureDetail::NonStrictSignNotProved;
   return decision;
 }
 
@@ -1271,7 +1270,7 @@ NonStrictInequalityIntervalDecision decide_non_strict_inequality_by_intervals(
   decision.critical_points = strict.critical_points;
   if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
       variable.type() != identity_of(AtomicNodeType::Symbol)) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   if (strict.intervals.empty()) {
@@ -1295,9 +1294,9 @@ NonStrictInequalityIntervalDecision decide_non_strict_inequality_by_intervals(
   for (const NonStrictInequalityInterval& cell : decision.intervals)
     if (cell.verdict == RelationVerdict::Undecided) all_cells_decided = false;
   decision.complete = strict.complete && all_cells_decided && all_classified;
-  if (!decision.complete && decision.reason == nullptr)
-    decision.reason = all_classified ? "interval_layer_sample_not_decidable"
-                                     : "non_strict_interval_critical_not_classified";
+  if (!decision.complete && decision.reason == FailureDetail::None)
+    decision.reason = all_classified ? FailureDetail::IntervalLayerSampleNotDecidable
+                                     : FailureDetail::NonStrictIntervalCriticalNotClassified;
   return decision;
 }
 
@@ -1368,17 +1367,17 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
   TrigPiLatticeDecision decision;
   if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
       variable.type() != identity_of(AtomicNodeType::Symbol)) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
   const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
   if (free_ids.empty()) {
-    decision.reason = "trig_lattice_no_trig_term";
+    decision.reason = FailureDetail::TrigLatticeNoTrigTerm;
     return decision;
   }
   if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
-    decision.reason = "trig_lattice_non_univariate";
+    decision.reason = FailureDetail::TrigLatticeNonUnivariate;
     return decision;
   }
   struct TrigTerm {
@@ -1433,18 +1432,18 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
     if (bad_term) break;
     Rational slope, intercept;
     if (!trig_affine_coeffs(ast_arg_at(trig_factor, 0), variable, &slope, &intercept)) {
-      decision.reason = "trig_lattice_argument_not_affine";
+      decision.reason = FailureDetail::TrigLatticeArgumentNotAffine;
       return decision;
     }
     saw_trig = true;
     trig_terms.push_back(TrigTerm{trig_factor.fn_kind(), slope, intercept, coeff});
   }
   if (bad_term) {
-    decision.reason = "trig_lattice_term_not_supported";
+    decision.reason = FailureDetail::TrigLatticeTermNotSupported;
     return decision;
   }
   if (!saw_trig) {
-    decision.reason = "trig_lattice_no_trig_term";
+    decision.reason = FailureDetail::TrigLatticeNoTrigTerm;
     return decision;
   }
   // Período comum: P (em pi) com a*P múltiplo par de 1 para todo a: P = 2*lcm
@@ -1453,13 +1452,13 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
   for (const TrigTerm& trig : trig_terms) {
     const Integer den = trig.slope.denominator();
     if (!den.fits_long_long()) {
-      decision.reason = "trig_lattice_period_too_large";
+      decision.reason = FailureDetail::TrigLatticePeriodTooLarge;
       return decision;
     }
     const long long d = den.to_long_long();
     denom_lcm = denom_lcm / std::gcd(denom_lcm, d) * d;
     if (denom_lcm > 8) {
-      decision.reason = "trig_lattice_period_too_large";
+      decision.reason = FailureDetail::TrigLatticePeriodTooLarge;
       return decision;
     }
   }
@@ -1480,7 +1479,7 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
   }
   std::sort(criticals.begin(), criticals.end());
   if (criticals.empty() || criticals.size() > 32u) {
-    decision.reason = "trig_lattice_period_too_large";
+    decision.reason = FailureDetail::TrigLatticePeriodTooLarge;
     return decision;
   }
   bool all_decided = true;
@@ -1539,7 +1538,7 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
     decision.cells.push_back(cell);
   }
   decision.complete = all_decided;
-  if (!all_decided) decision.reason = "trig_lattice_cell_not_decided";
+  if (!all_decided) decision.reason = FailureDetail::TrigLatticeCellNotDecided;
   return decision;
 }
 
@@ -1553,17 +1552,17 @@ TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
   TrigPiLatticePolyDecision decision;
   if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
       variable.type() != identity_of(AtomicNodeType::Symbol)) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
   const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
   if (free_ids.empty()) {
-    decision.reason = "trig_lattice_no_trig_term";
+    decision.reason = FailureDetail::TrigLatticeNoTrigTerm;
     return decision;
   }
   if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
-    decision.reason = "trig_lattice_non_univariate";
+    decision.reason = FailureDetail::TrigLatticeNonUnivariate;
     return decision;
   }
   struct PolyTrigTerm { FnKind kind = FnKind::None; Rational coeff; };
@@ -1614,23 +1613,23 @@ TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
     if (common_g.is_null())
       common_g = g_expanded;
     else if (!expr_equal(common_g, g_expanded)) {
-      decision.reason = "trig_lattice_poly_mixed_arguments";
+      decision.reason = FailureDetail::TrigLatticePolyMixedArguments;
       return decision;
     }
     saw_trig = true;
     terms.push_back(PolyTrigTerm{trig_factor.fn_kind(), coeff});
   }
   if (bad_term) {
-    decision.reason = "trig_lattice_term_not_supported";
+    decision.reason = FailureDetail::TrigLatticeTermNotSupported;
     return decision;
   }
   if (!saw_trig) {
-    decision.reason = "trig_lattice_no_trig_term";
+    decision.reason = FailureDetail::TrigLatticeNoTrigTerm;
     return decision;
   }
   const DegreeResult g_degree = degree(common_g, variable);
   if (!g_degree.is_polynomial || g_degree.degree < 2) {
-    decision.reason = "trig_lattice_poly_argument_not_polynomial";
+    decision.reason = FailureDetail::TrigLatticePolyArgumentNotPolynomial;
     return decision;
   }
   // Partition validation: decide g(x) = k*pi/2 for k=0..4 via solve().
@@ -1643,7 +1642,7 @@ TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
                               std::vector<Expression>{variable}, Assumptions(), SolveOptions());
     if (roots.failure != FailureKind::None ||
         (!roots.proven_empty() && roots.status != SolveStatus::Complete)) {
-      decision.reason = "trig_lattice_poly_partition_incomplete";
+      decision.reason = FailureDetail::TrigLatticePolyPartitionIncomplete;
       return decision;
     }
     for (const auto& assignment_set : roots.solutions) {
@@ -1684,7 +1683,7 @@ TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
     decision.cells.push_back(cell);
   }
   decision.complete = all_decided;
-  if (!all_decided) decision.reason = "trig_lattice_cell_not_decided";
+  if (!all_decided) decision.reason = FailureDetail::TrigLatticeCellNotDecided;
   return decision;
 }
 
@@ -1698,17 +1697,17 @@ TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_poly_mixed(
   TrigPiLatticeMixedDecision decision;
   if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
       variable.type() != identity_of(AtomicNodeType::Symbol)) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
   const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
   if (free_ids.empty()) {
-    decision.reason = "trig_lattice_no_trig_term";
+    decision.reason = FailureDetail::TrigLatticeNoTrigTerm;
     return decision;
   }
   if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
-    decision.reason = "trig_lattice_non_univariate";
+    decision.reason = FailureDetail::TrigLatticeNonUnivariate;
     return decision;
   }
   struct MixedTrigTerm {
@@ -1769,21 +1768,21 @@ TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_poly_mixed(
     terms.push_back(MixedTrigTerm{trig_factor.fn_kind(), coeff, argument_index});
   }
   if (bad_term) {
-    decision.reason = "trig_lattice_term_not_supported";
+    decision.reason = FailureDetail::TrigLatticeTermNotSupported;
     return decision;
   }
   if (!saw_trig) {
-    decision.reason = "trig_lattice_no_trig_term";
+    decision.reason = FailureDetail::TrigLatticeNoTrigTerm;
     return decision;
   }
   if (decision.distinct_arguments.size() > 3u) {
-    decision.reason = "trig_lattice_poly_mixed_too_many_arguments";
+    decision.reason = FailureDetail::TrigLatticePolyMixedTooManyArguments;
     return decision;
   }
   for (const Expression& g : decision.distinct_arguments) {
     const DegreeResult g_degree = degree(g, variable);
     if (!g_degree.is_polynomial || g_degree.is_zero || g_degree.degree < 1) {
-      decision.reason = "trig_lattice_poly_argument_not_polynomial";
+      decision.reason = FailureDetail::TrigLatticePolyArgumentNotPolynomial;
       return decision;
     }
   }
@@ -1797,7 +1796,7 @@ TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_poly_mixed(
                                 std::vector<Expression>{variable}, Assumptions(), SolveOptions());
       if (roots.failure != FailureKind::None ||
           (!roots.proven_empty() && roots.status != SolveStatus::Complete)) {
-        decision.reason = "trig_lattice_poly_mixed_partition_incomplete";
+        decision.reason = FailureDetail::TrigLatticePolyMixedPartitionIncomplete;
         return decision;
       }
       for (const auto& assignment_set : roots.solutions) {
@@ -1850,7 +1849,7 @@ TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_poly_mixed(
     decision.cells.push_back(cell);
   }
   decision.complete = all_decided;
-  if (!all_decided) decision.reason = "trig_lattice_cell_not_decided";
+  if (!all_decided) decision.reason = FailureDetail::TrigLatticeCellNotDecided;
   return decision;
 }
 
@@ -1859,20 +1858,20 @@ StrictInequalitySystemDecision decide_strict_inequality_system(
     const InequalitySystem& system, const Assumptions& assumptions) {
   StrictInequalitySystemDecision decision;
   if (system.constraints.empty()) {
-    decision.reason = "relation_expected";
+    decision.reason = FailureDetail::RelationExpected;
     return decision;
   }
   for (const InequalityConstraint& constraint : system.constraints) {
     if (!is_valid_constraint(constraint)) {
-      decision.reason = "relation_expected";
+      decision.reason = FailureDetail::RelationExpected;
       return decision;
     }
     if (constraint.relation != Relation::Less && constraint.relation != Relation::Greater) {
-      decision.reason = "multi_inequality_non_strict_atom";
+      decision.reason = FailureDetail::MultiInequalityNonStrictAtom;
       return decision;
     }
   }
-  const char* first_undecided_reason = nullptr;
+  FailureDetail first_undecided_reason = FailureDetail::None;
   for (const InequalityConstraint& constraint : system.constraints) {
     // Normaliza para lhs < rhs.
     const Expression& lo_side = constraint.relation == Relation::Less ? constraint.lhs : constraint.rhs;
@@ -1897,16 +1896,17 @@ StrictInequalitySystemDecision decide_strict_inequality_system(
         }
         if (all_true && slice.critical_points.empty()) {
           atom.verdict = RelationVerdict::True_;
-          atom.reason = nullptr;
+          atom.reason = FailureDetail::None;
         } else if (all_false) {
           atom.verdict = RelationVerdict::False_;
-          atom.reason = nullptr;
+          atom.reason = FailureDetail::None;
         }
         if (atom.verdict != RelationVerdict::Undecided) break;
       }
     }
-    if (atom.verdict == RelationVerdict::Undecided && first_undecided_reason == nullptr)
-      first_undecided_reason = atom.reason ? atom.reason : "multi_inequality_atom_not_proved";
+    if (atom.verdict == RelationVerdict::Undecided && first_undecided_reason == FailureDetail::None)
+      first_undecided_reason = atom.reason != FailureDetail::None ? atom.reason
+                                                                  : FailureDetail::MultiInequalityAtomNotProved;
     decision.atom_verdicts.push_back(atom.verdict);
   }
   if (system.op == LogicalOperator::And) {
@@ -1921,8 +1921,9 @@ StrictInequalitySystemDecision decide_strict_inequality_system(
     } else if (any_false) {
       decision.verdict = RelationVerdict::False_;
     } else {
-      decision.reason = first_undecided_reason ? first_undecided_reason
-                                               : "multi_inequality_atom_not_proved";
+      decision.reason = first_undecided_reason != FailureDetail::None
+                            ? first_undecided_reason
+                            : FailureDetail::MultiInequalityAtomNotProved;
     }
   } else {  // Or
     bool any_true = false;
@@ -1936,8 +1937,9 @@ StrictInequalitySystemDecision decide_strict_inequality_system(
     } else if (all_false) {
       decision.verdict = RelationVerdict::False_;
     } else {
-      decision.reason = first_undecided_reason ? first_undecided_reason
-                                               : "multi_inequality_atom_not_proved";
+      decision.reason = first_undecided_reason != FailureDetail::None
+                            ? first_undecided_reason
+                            : FailureDetail::MultiInequalityAtomNotProved;
     }
   }
   return decision;

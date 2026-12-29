@@ -29,13 +29,6 @@ enum class AlgebraicRefusal {
   ExpoenteInvalido    // expoente não inteiro ou n<2
 };
 
-/**
- * @details Devolve o literal ASCII canônico de uma causa de recusa ao reconhecer um número algébrico.
- * @param refusal causa de recusa a nomear
- * @return literal ASCII da causa; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* algebraic_refusal_name(AlgebraicRefusal refusal);
-
 /* Testemunho bem-formado: polinômio mínimo ASCENDENTE [−q,0,…,1] em coeficientes INTIROS com
  * conteúdo gcd=1 e líder positivo; isolamento [lower,upper] com troca de sinal PROVADA nos dois
  * extremos (bisseção determinística de profundidade fixa — mesma entrada, mesmo testemunho). */
@@ -157,12 +150,6 @@ struct AlgebraicCompareResult {
   std::optional<AlgebraicOrder> order;   // presente somente quando status == Decided
 };
 
-/**
- * @details Devolve o literal ASCII canônico de uma ordenação entre algébricos.
- * @param order ordenação a nomear
- * @return literal ASCII da ordenação; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* algebraic_order_name(AlgebraicOrder order);
 /**
  * @details Compara dois números algébricos distintos devolvendo sua ordem total, refinando os intervalos de isolamento até separá-los ou até esgotar o orçamento.
  * @param left primeiro número algébrico

@@ -135,10 +135,9 @@ Expression ineq_full_line_piece(const Expression& variable) {
  * @param overflow_reason Destino do literal de motivo quando a conversão transborda.
  * @return Valor em double, ou 0.0 quando numerador/denominador não cabem em long long e `overflow_reason` recebe "critical_isol_match_overflow".
  */
-double rat_to_double_checked(const Rational& value,
-                                    const char** overflow_reason) {
+double rat_to_double_checked(const Rational& value, FailureDetail* overflow_reason) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) {
-    *overflow_reason = "critical_isol_match_overflow";
+    *overflow_reason = FailureDetail::CriticalIsolMatchOverflow;
     return 0.0;
   }
   return static_cast<double>(value.numerator().to_long_long()) /
@@ -201,7 +200,7 @@ bool boundary_less(const CriticalBoundary& a, const CriticalBoundary& b) {
  * @return nullopt em sucesso; literal de recusa nomeado quando as fronteiras não são certificáveis.
  * @note Usa solve() com prova de rootness, re-rodada incremental com Radicals e isolamento Sturm para irracionais; raízes do denominador são tratadas pelo chamador como descontinuidades.
  */
-std::optional<const char*> collect_critical_boundaries(const Expression& poly,
+std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
                                                        const Expression& variable,
                                                        std::vector<CriticalBoundary>* out) {
   std::vector<CriticalBoundary> boundaries;
@@ -216,7 +215,7 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
     roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
                   Assumptions(), SolveOptions());
     if (roots.failure != FailureKind::None) {
-      return "inequality_roots_absent";
+      return FailureDetail::InequalityRootsAbsent;
     }
     /* [STORM] Coleta das soluções do solver em três classes: racionais (Q), complexos
      * genuínos (ignorados no eixo real — pin do dono) e algébricos NÃO-racionais candidatos.
@@ -297,7 +296,7 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
     };
     if (!roots.proven_empty()) {
       if (roots.status != SolveStatus::Complete) {
-        return "critical_points_not_complete";
+        return FailureDetail::CriticalPointsNotComplete;
       }
       std::vector<Expression> unverified;
       collect(roots, critical, algebraic_irrational, unverified);
@@ -313,12 +312,12 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
                          Assumptions(), radical_policy);
         if (radicals.failure != FailureKind::None ||
             (!radicals.proven_empty() && radicals.status != SolveStatus::Complete)) {
-          return "critical_points_not_complete";
+          return FailureDetail::CriticalPointsNotComplete;
         }
         unverified.clear();   // a re-rodada SUBSTITUI a lista: candidatos da rota default não herdam
         collect(radicals, critical, algebraic_irrational, unverified);
         if (!unverified.empty()) {
-          return "critical_root_not_verified";
+          return FailureDetail::CriticalRootNotVerified;
         }
       }
     }
@@ -331,11 +330,11 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
     const RootIsolationResult iso = isolate_real_roots(poly, variable);
     if (!iso.ok()) {
       return iso.refusal == RootIsolationRefusal::SturmOverBudget
-                     ? "critical_isolation_over_budget"
-                     : "critical_isolation_refused";
+                     ? FailureDetail::CriticalIsolationOverBudget
+                     : FailureDetail::CriticalIsolationRefused;
     }
     if (!iso.complete) {
-      return "critical_isolation_incomplete";
+      return FailureDetail::CriticalIsolationIncomplete;
     }
     /* Folhas ABERTAS = raízes irracionais certificadas; os singletons do isolamento já estão na
      * lista racional (mesma varredura de raíz racional por baixo) — contagem tem de CASAR com as
@@ -344,7 +343,7 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
     for (const IsolatedRealRoot& leaf : iso.roots)
       if (!leaf.point_exact) open_leaves.push_back(&leaf);
     if (open_leaves.size() != algebraic_irrational.size()) {
-      return "critical_isol_count_mismatch";
+      return FailureDetail::CriticalIsolCountMismatch;
     }
     /* Matching por chave aproximada ~ (ORDEM entre raízes não existe como álgebra em Q; a
      * certificação vem de rootness simbólica + disjunção dos certificados — o double indexa,
@@ -354,21 +353,21 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
     for (size_t i = 0; i < algebraic_irrational.size(); i++) {
       const Expression approximated = n_evaluate(algebraic_irrational[i]);
       if (approximated.type() != identity_of(NumericNodeType::Approximate)) {
-        return "critical_value_not_digitizable";
+        return FailureDetail::CriticalValueNotDigitizable;
       }
       const double probe = approximated.numeric_payload();
       size_t found = SIZE_MAX;
       size_t hits = 0;
       for (size_t j = 0; j < open_leaves.size(); j++) {
-        const char* overflow = nullptr;
+        FailureDetail overflow = FailureDetail::None;
         const double lo = rat_to_double_checked(open_leaves[j]->interval.lower(), &overflow);
-        if (overflow) return overflow;
+        if (overflow != FailureDetail::None) return overflow;
         const double hi = rat_to_double_checked(open_leaves[j]->interval.upper(), &overflow);
-        if (overflow) return overflow;
+        if (overflow != FailureDetail::None) return overflow;
         if (probe > lo && probe < hi) { found = j; ++hits; }
       }
       if (hits != 1u || found == std::size_t(-1) || leaf_user[found] != std::size_t(-1)) {
-        return "critical_isol_match_ambiguous";
+        return FailureDetail::CriticalIsolMatchAmbiguous;
       }
       leaf_user[found] = i;
       assignment[i] = found;
@@ -456,7 +455,7 @@ std::optional<RationalForm> split_rational_form(const Expression& f) {
  * -> Element[x, Reals]; x>Infinity -> False). -∞ chega também como mul(-1,+∞)
  * (o parser nega o alias inf/oo); reconhecida localmente. ComplexInfinity/
  * Indeterminate não têm ordem total: fora daqui (recusa nomeada mais abaixo). */
-std::optional<std::variant<InequalityReductionResult, const char*>> inequality_solve_extended_boundary(
+std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality_solve_extended_boundary(
     const InequalityConstraint& constraint, Relation relation, const Expression& variable) {
   InequalityReductionResult result;
   auto neg_infinity_bound = [](const Expression& bound) {
@@ -522,7 +521,7 @@ std::optional<std::variant<InequalityReductionResult, const char*>> inequality_s
     return result;
   }
   if (is_extended(constraint.lhs) || is_extended(constraint.rhs))
-    return std::variant<InequalityReductionResult, const char*>("non_polynomial_inequality");
+    return std::variant<InequalityReductionResult, FailureDetail>(FailureDetail::NonPolynomialInequality);
   return std::nullopt;
 }
 
@@ -531,7 +530,7 @@ std::optional<std::variant<InequalityReductionResult, const char*>> inequality_s
  * normalizada (variável à esquerda) — sem amostragem: vale para qualquer
  * constante, inclusive transcendentes (x < √2, x > π), que a máquina de
  * forma racional recusaria por não serem polinomiais. */
-std::optional<std::variant<InequalityReductionResult, const char*>> inequality_solve_constant_boundary(
+std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality_solve_constant_boundary(
     const Expression& relation_node, const InequalityConstraint& constraint, Relation relation,
     const Expression& variable) {
   InequalityReductionResult result;
@@ -563,7 +562,7 @@ std::optional<std::variant<InequalityReductionResult, const char*>> inequality_s
       default: flipped = Relation::Less; break;
     }
     const auto normalized = relation_to_expression(flipped, variable, constraint.lhs);
-    if (!normalized) return std::variant<InequalityReductionResult, const char*>("relation_form_lost");
+    if (!normalized) return std::variant<InequalityReductionResult, FailureDetail>(FailureDetail::RelationFormLost);
     result.pieces.push_back(*normalized);
     return result;
   }
@@ -574,7 +573,7 @@ std::optional<std::variant<InequalityReductionResult, const char*>> inequality_s
  * (compare_values, racionais) e, quando a ordem não é exata (transcendentes),
  * por avaliação NUMÉRICA RIGOROSA com cota de erro (numv_eval): o sinal só é
  * decidido se [valor - cota, valor + cota] exclui 0 — nunca palpite de double. */
-std::optional<std::variant<InequalityReductionResult, const char*>> inequality_solve_constant_relation(
+std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality_solve_constant_relation(
     const Expression& f, Relation relation, const Expression& variable) {
   InequalityReductionResult result;
   const Expression diff = simplify(f);
@@ -600,7 +599,7 @@ std::optional<std::variant<InequalityReductionResult, const char*>> inequality_s
       break;
     case OrderResult::NotComparable:
     default:
-      return std::variant<InequalityReductionResult, const char*>("constant_order_not_decidable");
+      return std::variant<InequalityReductionResult, FailureDetail>(FailureDetail::ConstantOrderNotDecidable);
   }
   if (holds) {
     result.pieces.push_back(ineq_full_line_piece(variable));
@@ -610,21 +609,21 @@ std::optional<std::variant<InequalityReductionResult, const char*>> inequality_s
   return result;
 }
 
-std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
+std::variant<InequalityReductionResult, FailureDetail> inequality_solve_impl(
     const Expression& relation_node, const Expression& variable) {
   InequalityReductionResult result;
 
   const auto constraint_opt = constraint_from_expression(relation_node);
-  if (!constraint_opt) return "relation_not_an_atom";
+  if (!constraint_opt) return FailureDetail::RelationNotAnAtom;
   const InequalityConstraint& constraint = *constraint_opt;
   const Relation relation = constraint.relation;
   if (relation == Relation::Equal) {
     /* forma de EQUAÇÃO segue a rota solve histórica (nunca interceptada por engano) */
-    return "relation_is_equation_use_solve";
+    return FailureDetail::RelationIsEquationUseSolve;
   }
   if (relation == Relation::NotEqual) {
     /* != é complemento — fora da fatia 1; ausência HONESTA nomeada (gramática nem emite '!') */
-    return "relation_neq_unsupported";
+    return FailureDetail::RelationNeqUnsupported;
   }
 
   if (const auto extended = inequality_solve_extended_boundary(constraint, relation, variable))
@@ -637,7 +636,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
    * fracao unica SEM cancelar. */
   Expression f = together(add({constraint.lhs, mul({number(-1), constraint.rhs})}));
   if (f.is_null()) {
-    return "relation_form_lost";
+    return FailureDetail::RelationFormLost;
   }
 
   std::vector<Expression> symbols;
@@ -647,7 +646,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
       return *constant;
   /* Passo 2: a desconhecida PEDIDA precisa aparecer na relação (ausência nomeada). */
   if (!ineq_mentions(f, variable)) {
-    return "variable_not_in_relation";
+    return FailureDetail::VariableNotInRelation;
   }
 
   /* Passo 3: família = FUNÇÃO RACIONAL univariada (numerador e denominador
@@ -656,12 +655,12 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
    * ponto de solução, nunca fusão de runs — a descontinuidade divide o eixo. */
   const auto form = split_rational_form(f);
   if (!form) {
-    return "non_polynomial_inequality";
+    return FailureDetail::NonPolynomialInequality;
   }
   const DegreeResult num_deg = degree(form->numerator, variable);
   const DegreeResult den_deg = degree(form->denominator, variable);
   if (!num_deg.is_polynomial || !den_deg.is_polynomial) {
-    return "non_polynomial_inequality";
+    return FailureDetail::NonPolynomialInequality;
   }
   if (den_deg.is_zero) {
     /* denominador identicamente zero: f indefinida em todo o eixo */
@@ -729,7 +728,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
     const std::optional<Rational> value = expand(at_sample).try_rational();
     if (!value) {
       /* impossível para polinômio sobre Q — defesa honesta: ausência tipada, nunca chute */
-      return "sample_sign_not_decidable";
+      return FailureDetail::SampleSignNotDecidable;
     }
     /* numerador identicamente zero: f ≡ 0 onde definida — todos os segmentos
      * valem sse a relacao inclui zeros (pontos de descontinuidade excluidos). */
@@ -807,24 +806,12 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
 namespace {
 
 /**
- * @details Mapeia um literal de recusa do motor interno para FailureKind.
- * @param reason Literal de recusa, ou nullptr.
- * @return FailureKind correspondente; literais desconhecidos e nullptr devolvem NotSupported.
+ * @details Especie (FailureKind) de um motivo do motor interno — FailureDetail
+ * ja carrega (family, kind, code); nenhum mapeamento paralelo e necessario.
+ * @param reason Motivo do motor interno.
+ * @return FailureKind do motivo (None para FailureDetail::None).
  */
-FailureKind failure_kind_for_reason(const char* reason) {
-  if (reason == nullptr) return FailureKind::NotSupported;
-  if (std::string_view(reason) == "relation_not_an_atom" ||
-      std::string_view(reason) == "relation_is_equation_use_solve" ||
-      std::string_view(reason) == "relation_form_lost" ||
-      std::string_view(reason) == "variable_not_in_relation") {
-    return FailureKind::InvalidArgument;
-  }
-  if (std::string_view(reason) == "critical_isolation_over_budget" ||
-      std::string_view(reason) == "critical_isol_match_overflow") {
-    return FailureKind::ResourceLimit;
-  }
-  return FailureKind::NotSupported;
-}
+FailureKind failure_kind_for_reason(FailureDetail reason) { return reason.kind; }
 
 }  // namespace
 
@@ -1014,7 +1001,7 @@ InequalityReductionResult reduce_inequality_system(
   InequalityReductionResult result;
   if (relations.empty()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "relation_not_an_atom";
+    result.reason = FailureDetail::RelationNotAnAtom;
     return result;
   }
   // Resolve cada relação e mantém a lista corrente de intervalos (começa com
@@ -1044,7 +1031,7 @@ InequalityReductionResult reduce_inequality_system(
         const auto flats = flatten_pieces(piece, variable);
         if (!flats) {
           result.failure = FailureKind::NotSupported;
-          result.reason = "inequality_intersection_unreadable";
+          result.reason = FailureDetail::InequalityIntersectionUnreadable;
           result.pieces.clear();
           return result;
         }
@@ -1063,7 +1050,7 @@ InequalityReductionResult reduce_inequality_system(
   }
   for (const PieceInterval& interval : current) result.pieces.push_back(rebuild_piece(interval, variable));
   result.failure = FailureKind::None;
-  result.reason = nullptr;
+  result.reason = FailureDetail::None;
   return result;
 }
 
@@ -1072,15 +1059,15 @@ InequalityReductionResult reduce_inequality(const Expression& relation, const Ex
   if (const auto* found = std::get_if<InequalityReductionResult>(&outcome)) {
     InequalityReductionResult result = *found;
     result.failure = FailureKind::None;
-    result.reason = nullptr;
+    result.reason = FailureDetail::None;
     return result;
   }
   // Recusa: o impl nomeia o motivo; aqui o literal vira FailureKind tipado.
   // reason nunca fica nulo sob recusa (toda variante de falha nomeia um literal).
-  const char* refusal = std::get<const char*>(outcome);
+  const FailureDetail refusal = std::get<FailureDetail>(outcome);
   InequalityReductionResult result;
   result.failure = failure_kind_for_reason(refusal);
-  result.reason = refusal != nullptr ? refusal : "inequality_solve_refused";
+  result.reason = refusal != FailureDetail::None ? refusal : FailureDetail::InequalitySolveRefused;
   return result;
 }
 

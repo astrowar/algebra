@@ -45,23 +45,23 @@ bool has_piece(const InequalityReductionResult& result, const Expression& piece)
 // Sucesso com exatamente estas pecas, nesta ordem (fronteiras ordenadas pelo motor).
 void check_pieces(const InequalityReductionResult& result,
                   const std::vector<Expression>& expected, const std::string& description) {
-  check(result.resolved() && result.failure == FailureKind::None && result.reason == nullptr &&
+  check(result.resolved() && result.failure == FailureKind::None && result.reason == FailureDetail::None &&
             !result.empty_proven && result.pieces == expected,
         description);
 }
 
 // Vazio PROVADO: sucesso (None) sem pecas, mas empty_proven — nunca recusa.
 void check_empty_proven(const InequalityReductionResult& result, const std::string& description) {
-  check(result.resolved() && result.failure == FailureKind::None && result.reason == nullptr &&
+  check(result.resolved() && result.failure == FailureKind::None && result.reason == FailureDetail::None &&
             result.empty_proven && result.pieces.empty(),
         description);
 }
 
 // Recusa nomeada: failure tipado + literal exato; pieces vazio, empty_proven falso.
 void check_refusal(const InequalityReductionResult& result, FailureKind expected_failure,
-                   const char* expected_reason, const std::string& description) {
-  check(!result.resolved() && result.failure == expected_failure && result.reason != nullptr &&
-            std::string(result.reason) == expected_reason && result.pieces.empty() &&
+                   FailureDetail expected_reason, const std::string& description) {
+  check(!result.resolved() && result.failure == expected_failure && result.reason != FailureDetail::None &&
+            result.reason == expected_reason && result.pieces.empty() &&
             !result.empty_proven,
         description);
 }
@@ -151,32 +151,32 @@ void test_zero_numerator_and_denominator() {
   // identicamente zero na forma nao expandida recusa — o caminho
   // den_deg.is_zero -> empty_proven nao e atingido por 1/(x-x).
   check_refusal(reduce_inequality(cond_greater(N(1) / make_add({x, neg(x)}), N(0)), x),
-                FailureKind::NotSupported, "non_polynomial_inequality",
+                FailureKind::NotSupported, FailureDetail::NonPolynomialInequality,
                 "1/(x-x)>0: recusa non_polynomial_inequality (borda: denominador identicamente zero nao expandido)");
   check_refusal(reduce_inequality(cond_greater(N(1) / N(0), N(0)), x),
-                FailureKind::NotSupported, "constant_order_not_decidable",
+                FailureKind::NotSupported, FailureDetail::ConstantOrderNotDecidable,
                 "1/0>0: recusa constant_order_not_decidable (constante indefinida)");
 }
 
 void test_refusals_named() {
   const Expression x = X();
   check_refusal(reduce_inequality(cond_greater(make_fn(FnKind::Abs, {x}), N(1)), x),
-                FailureKind::NotSupported, "non_polynomial_inequality",
+                FailureKind::NotSupported, FailureDetail::NonPolynomialInequality,
                 "abs(x)>1: fora da familia racional => non_polynomial_inequality");
   check_refusal(reduce_inequality(cond_greater(make_fn(FnKind::Sin, {x}), N(0)), x),
-                FailureKind::NotSupported, "non_polynomial_inequality",
+                FailureKind::NotSupported, FailureDetail::NonPolynomialInequality,
                 "sin(x)>0: fora da familia racional => non_polynomial_inequality");
   check_refusal(reduce_inequality(cond_equal(x, N(1)), x),
-                FailureKind::InvalidArgument, "relation_is_equation_use_solve",
+                FailureKind::InvalidArgument, FailureDetail::RelationIsEquationUseSolve,
                 "x==1: equacao segue a rota solve => relation_is_equation_use_solve");
   check_refusal(reduce_inequality(cond_not_equal(x, N(1)), x),
-                FailureKind::NotSupported, "relation_neq_unsupported",
+                FailureKind::NotSupported, FailureDetail::RelationNeqUnsupported,
                 "x!=1: complemento fora do recorte => relation_neq_unsupported");
   check_refusal(reduce_inequality(cond_greater(Y(), N(0)), x),
-                FailureKind::InvalidArgument, "variable_not_in_relation",
+                FailureKind::InvalidArgument, FailureDetail::VariableNotInRelation,
                 "y>0 com variavel x: => variable_not_in_relation");
   check_refusal(reduce_inequality(x, x),
-                FailureKind::InvalidArgument, "relation_not_an_atom",
+                FailureKind::InvalidArgument, FailureDetail::RelationNotAnAtom,
                 "entrada nao-atomica (x solto): => relation_not_an_atom");
 }
 
@@ -207,7 +207,7 @@ void test_system_conjunctions() {
   // Recusa de uma relação propaga (sin fora da família racional).
   const auto refused = reduce_inequality_system({cond_greater(make_fn(FnKind::Sin, {x}), N(0)), cond_less(x, N(1))}, x);
   check(refused.failure == FailureKind::NotSupported &&
-            std::string(refused.reason) == "non_polynomial_inequality",
+            refused.reason == FailureDetail::NonPolynomialInequality,
         "[SYS] recusa de relação propaga o literal nomeado");
 }
 

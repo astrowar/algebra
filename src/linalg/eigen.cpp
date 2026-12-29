@@ -1020,25 +1020,6 @@ std::optional<EigenResult> attempt_higher_degree(long long degree, const RatGrid
 
 }  // namespace
 
-const char* eigen_gate_kind_name(EigenGateKind kind) {
-  switch (kind) {
-    case EigenGateKind::ResidualZero: return "residual-zero";
-    case EigenGateKind::Multiplicity: return "multiplicity";
-    case EigenGateKind::Distinctness: return "distinctness";
-  }
-  return "?";
-}
-
-const char* eigen_gate_outcome_name(EigenGateOutcome outcome) {
-  switch (outcome) {
-    case EigenGateOutcome::Proven: return "proven";
-    case EigenGateOutcome::Refuted: return "refuted";
-    case EigenGateOutcome::BudgetExhausted: return "budget-exhausted";
-    case EigenGateOutcome::Undecided: return "undecided";
-  }
-  return "?";
-}
-
 bool EigenProof::all_proven() const {
   if (gates.empty()) return false;
   for (const EigenGate& gate : gates)
@@ -1159,10 +1140,10 @@ bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
 
 Result<Expression> characteristic_polynomial(const Matrix& matrix, const Expression& variable) {
   if (matrix.rows() != matrix.cols())
-    return Error{FailureKind::InvalidArgument, "characteristic_polynomial: exige matriz quadrada"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::CharacteristicPolynomialExigeMatrizQuadrada};
   if (variable.is_null() || variable.type() != identity_of(AtomicNodeType::Symbol))
     return Error{FailureKind::InvalidArgument,
-                 "characteristic_polynomial: a variavel precisa ser um Symbol"};
+                 FailureDetail::CharacteristicPolynomialAVariavelPrecisaSerUmSymbol};
   // [SHC-097] Colisao de binder: charpoly(A;t) pressupoem entradas CONSTANTES relativas a t.
   // Um token Symbol com o MESMO nome de t colapsa var-var -> 0 dentro de det(tI-A) e publicava
   // literalmente 0 (S1 false-silent medido PRE-fix; o proprio sympy tambem publica 0 para
@@ -1171,19 +1152,19 @@ Result<Expression> characteristic_polynomial(const Matrix& matrix, const Express
   // vira RECUSA NOMEADA: ausencia sobre suposicao (DEC-04/DEC-10).
   if (shc097_binder_collides(matrix, variable))
     return Error{FailureKind::InvalidArgument,
-                 "characteristic_polynomial: variavel colide com simbolo da matriz"};
+                 FailureDetail::CharacteristicPolynomialVariavelColideComSimboloDaMatriz};
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
     // [SHC-056/DEC-51] rota Q(atomos-livres): det(tI-A) via machinery canonico; fora do dominio
     // (irracionais puramente numericos / teto MAT-03) segue a ausencia honesta anterior.
     if (const auto symbolic = symbolic_charpoly(matrix, variable)) return *symbolic;
     return Error{FailureKind::NotSupported,
-                 "characteristic_polynomial: fora do dominio racional/simbolico"};
+                 FailureDetail::CharacteristicPolynomialForaDoDominioRacionalSimbolico};
   }
   // Interpolação densa via charpoly_dense (dono único): aqui só resta a renderização.
   const auto coeffs = charpoly_dense(*grid);
   if (coeffs) return horner_tree(*coeffs, variable);
-  return Error{FailureKind::NotSupported, "characteristic_polynomial: charpoly fora do teto"};
+  return Error{FailureKind::NotSupported, FailureDetail::CharacteristicPolynomialCharpolyForaDoTeto};
 }
 
 DiagonalizationReport diagonalize(const Matrix& matrix) {
@@ -1191,14 +1172,14 @@ DiagonalizationReport diagonalize(const Matrix& matrix) {
   const EigenResult eigen = eigensystem(matrix);
   if (eigen.failed()) {
     report.failure = eigen.failure;
-    report.reason = "eigensystem_failed";
+    report.reason = FailureDetail::EigensystemFailed;
     return report;   // decided=false: ausência do eigensystem não é prova de não-diagonalizável
   }
   for (const Eigenpair& pair : eigen.pairs)
     if (is_complex_number(pair.value)) {
       // Real-only: autovalor complexo (par conjugado) diagonaliza sobre ℂ, não sobre ℝ.
       report.decided = true;
-      report.reason = "diagonalize_real_only";
+      report.reason = FailureDetail::DiagonalizeRealOnly;
       return report;
     }
   std::size_t total_basis = 0;
@@ -1211,14 +1192,14 @@ DiagonalizationReport diagonalize(const Matrix& matrix) {
     // Real-only: sem par real (ex. rotação [[0,-1],[1,0]], autovalores ±i) — sobre ℂ é
     // diagonalizável, sobre ℝ não há diagonalização real.
     report.decided = true;
-    report.reason = "diagonalize_real_only";
+    report.reason = FailureDetail::DiagonalizeRealOnly;
     return report;
   }
   if (static_cast<long long>(total_basis) == matrix.rows()) {
     for (const Eigenpair& pair : eigen.pairs)
       for (const Vector& vector : pair.eigenspace_basis)
         if (static_cast<long long>(vector.size()) != matrix.rows()) {
-          report.reason = "eigensystem_basis_incomplete";
+          report.reason = FailureDetail::EigensystemBasisIncomplete;
           return report;   // decided=false: vetor fora da dimensão não prova nada
         }
     std::vector<Vector> columns;
@@ -1232,7 +1213,7 @@ DiagonalizationReport diagonalize(const Matrix& matrix) {
     for (std::size_t row = 0; rows.size() > row; ++row)
       for (std::size_t col = 0; columns.size() > col; ++col) rows[row].push_back(columns[col][row]);
     const auto p = Matrix::from_rows(rows);
-    if (!ok(p)) { report.failure = FailureKind::InvalidArgument; report.reason = "eigensystem_failed"; return report; }
+    if (!ok(p)) { report.failure = FailureKind::InvalidArgument; report.reason = FailureDetail::EigensystemFailed; return report; }
     report.p = value_of(p);
     report.d = Matrix::diagonal(diagonal_entries);
     report.diagonalizable = true;
@@ -1241,11 +1222,11 @@ DiagonalizationReport diagonalize(const Matrix& matrix) {
   }
   if (any_empty_basis) {
     // Base incompleta (RootOf sem prova / ausência geométrica): falso false proibido (N7.6).
-    report.reason = "eigensystem_basis_incomplete";
+    report.reason = FailureDetail::EigensystemBasisIncomplete;
     return report;   // decided=false
   }
   report.decided = true;
-  report.reason = "not_diagonalizable";   // Σ dim E_λ < n com bases provadas não vazias (ex. shear)
+  report.reason = FailureDetail::NotDiagonalizable;   // Σ dim E_λ < n com bases provadas não vazias (ex. shear)
   return report;
 }
 

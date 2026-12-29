@@ -80,12 +80,6 @@ struct OdeRange {
 enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
                       AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3, BDF1, BDF2, BDF3, Rosenbrock };
 
-/**
- * @details Devolve o nome diagnóstico do método de EDO.
- * @return Nome ASCII do método, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* ode_method_name(OdeMethod method);
-
 struct OdeOptions : NumericOptions {
   OdeMethod method = OdeMethod::Auto;
   long long difference_order = 0;              // 0 = automático

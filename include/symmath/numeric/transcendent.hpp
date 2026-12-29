@@ -29,10 +29,7 @@ enum class TranscendentRefusal {
   InvalidDigitsRequest   // dígitos solicitados <= 0 (molde da recusa de n_value)
 };
 
-/**
- * @details Devolve o nome diagnóstico da recusa de transcendente.
- * @return Nome ASCII da recusa, ou "?" para valor desconhecido.
- */
+// Mantidos na lib: os métodos inline refusal_name_or_empty() abaixo dependem deles.
 SYMMATH_API const char* transcendent_refusal_name(TranscendentRefusal refusal);
 
 struct TranscendentDigits {
@@ -108,11 +105,9 @@ enum class NumvRefusal {
   UnsupportedForm          // qualquer outra forma (List, comparacoes, Extended, nulo…)
 };
 
-/**
- * @details Devolve o nome canônico ASCII da recusa do avaliador numv.
- * @return Nome ASCII da recusa, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* numv_refusal_name(NumvRefusal refusal);   // nomes canônicos ASCII
+   // nomes canônicos ASCII
+
+SYMMATH_API const char* numv_refusal_name(NumvRefusal refusal);
 
 struct NumvEvaluated {
   bool available = false;

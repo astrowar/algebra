@@ -28,13 +28,6 @@ enum class IntervalRefusal {
 };
 
 /**
- * @details Retorna o nome diagnóstico de um IntervalRefusal.
- * @param refusal Motivo consultado.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* interval_refusal_name(IntervalRefusal refusal);
-
-/**
  * @details Mapeia um IntervalRefusal para o FailureKind canonico (E-01).
  * @param refusal Motivo consultado.
  * @return FailureKind correspondente: teto de pow -> BudgetExhausted;
@@ -200,7 +193,6 @@ struct IntervalResult {
    */
   bool refused() const { return !accepted(); }
 };
-
 
 /**
  * @details Testa se a ordem dos limites é válida.

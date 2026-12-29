@@ -33,13 +33,6 @@ namespace symmath {
 
 enum class IndexKind { Position, FromEnd, All, Span };
 
-/**
- * @details Retorna o nome diagnóstico de um IndexKind.
- * @param kind Tipo de índice consultado.
- * @return Literal ASCII do tipo; "?" para valor fora do enum.
- */
-SYMMATH_API const char* index_kind_name(IndexKind kind);
-
 struct Index {
   IndexKind kind = IndexKind::Position;
   long long start = 0;  // Position / FromEnd / limite inicial do Span

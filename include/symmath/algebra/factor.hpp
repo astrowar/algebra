@@ -5,6 +5,7 @@
 // quem precisa distinguir "irredutível" de "recusado" usa factor_report() (DES12-F).
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <string>
 #include <utility>
@@ -64,25 +65,25 @@ SYMMATH_API std::vector<FactorEntry> factor_list(const Expression& expression);
 struct FactorListReport {
   std::vector<FactorEntry> entries;                       // idêntico a factor_list() em sucesso
   FailureKind failure = FailureKind::None;                // None em sucesso; recusa: ver reason
-  const char* reason = nullptr;                           // literal da failure_matrix quando falha
+  FailureDetail reason = FailureDetail::None;                           // literal da failure_matrix quando falha
 
   /** @details Relatório de sucesso completo com as entradas fatoradas. */
   static FactorListReport ok(std::vector<FactorEntry> entries) {
     FactorListReport report;
     report.entries = std::move(entries);
     report.failure = FailureKind::None;
-    report.reason = nullptr;
+    report.reason = FailureDetail::None;
     return report;
   }
   /** @details Relatório de recusa total (sem entradas) com kind e motivo nomeado. */
-  static FactorListReport refused(FailureKind failure, const char* reason) {
+  static FactorListReport refused(FailureKind failure, FailureDetail reason) {
     FactorListReport report;
     report.failure = failure;
     report.reason = reason;
     return report;
   }
   /** @details Relatório de parcial de domínio: entradas preservadas, failure Incomplete. */
-  static FactorListReport incomplete(std::vector<FactorEntry> entries, const char* reason) {
+  static FactorListReport incomplete(std::vector<FactorEntry> entries, FailureDetail reason) {
     FactorListReport report;
     report.entries = std::move(entries);
     report.failure = FailureKind::Incomplete;

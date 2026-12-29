@@ -7,6 +7,7 @@
 // Gauss, raiz quadrada exata de Inteiros), não estrutural.
 #pragma once
 
+#include "symmath/core/failure_detail.hpp"
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -90,7 +91,7 @@ struct FactorResult {
 };
 
 // Canal TIPADO de falha de factorize (T-20, docs/architecture/modules/algebra.md §5/§7,
-// revalidação 28/dez/2026). Substitui o par `bool* truncated` + `const char** abort_reason`
+// revalidação 28/dez/2026). Substitui o par `bool* truncated` + `FailureDetail* abort_reason`
 // como a fonte primária da verdade: a recusa viaja como valor, não como side channel de
 // string. Append-only: novos motivos só são acrescentados no fim.
 enum class FactorRefusal {
@@ -121,7 +122,7 @@ struct FactorOutcome {
   bool complete = false;               // true iff result presente e sem corte de orçamento nem abort de domínio
   FactorRefusal refusal = FactorRefusal::None;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -151,7 +152,7 @@ FactorOutcome factorize_outcome(const CanonPoly& poly, CanonBudget& budget);
  * (rational.cpp / trigonometric.cpp).
  */
 std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
-                                      const char** abort_reason = nullptr);
+                                      FailureDetail* abort_reason = nullptr);
 
 }  // namespace ef
 }  // namespace symmath

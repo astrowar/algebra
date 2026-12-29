@@ -524,7 +524,7 @@ namespace {
 struct CollectResult {
   Expression collected;                 // forma agrupada (identidade preservada no skip de domínio)
   bool domain_skipped = false;          // alguma variável caiu fora do domínio polinomial
-  const char* hard_failure = nullptr;   // non_atomic_variable / collect_render_failed (COR-02)
+  FailureDetail hard_failure = FailureDetail::None;   // non_atomic_variable / collect_render_failed (COR-02)
 };
 
 /**
@@ -542,7 +542,7 @@ CollectResult collect_internal(const Expression& expression,
     // em vez da identidade silenciosa, alinhando com as irmãs coefficient()/exponent().
     const auto key = atom_of(variable);
     if (!key) {
-      result.hard_failure = "non_atomic_variable";
+      result.hard_failure = FailureDetail::NonAtomicVariable;
       return result;
     }
     const auto context = canonicalize(result.collected);
@@ -552,7 +552,7 @@ CollectResult collect_internal(const Expression& expression,
     }
     const auto grouped = collect_powers(*context, *key, variable);
     if (!grouped) {
-      result.hard_failure = "collect_render_failed";       // renderização falhou: ausência muda
+      result.hard_failure = FailureDetail::CollectRenderFailed;       // renderização falhou: ausência muda
       return result;
     }
     result.collected = *grouped;
@@ -567,14 +567,14 @@ CollectResult collect_internal(const Expression& expression,
  * @return FrontierReport com a forma coletada em sucesso ou o motivo nomeado da recusa.
  */
 FrontierReport frontier_collect(const CollectResult& result, const Expression& expression) {
-  if (result.hard_failure)
+  if (result.hard_failure != FailureDetail::None)
     return FrontierReport{expression, FailureKind::InvalidArgument, result.hard_failure};
   // Política conservadora documentada no header: qualquer variável fora do domínio marca a operação
   // inteira como recusa com eco da entrada ORIGINAL (ausência > palpite: saída parcial não pode ser
   // lida como coleta completa). No caso univariado isto coincide exatamente com a identidade antiga.
   if (result.domain_skipped)
-    return FrontierReport{expression, FailureKind::InvalidArgument, "outside_polynomial_domain"};
-  return FrontierReport{result.collected, FailureKind::None, nullptr};
+    return FrontierReport{expression, FailureKind::InvalidArgument, FailureDetail::OutsidePolynomialDomain};
+  return FrontierReport{result.collected, FailureKind::None, FailureDetail::None};
 }
 
 }  // namespace
@@ -587,7 +587,7 @@ FrontierReport frontier_collect(const CollectResult& result, const Expression& e
  */
 Expression collect(const Expression& expression, const std::vector<Expression>& variables) {
   const CollectResult result = collect_internal(expression, variables);
-  return result.hard_failure ? Expression() : result.collected;   // contrato antigo intacto
+  return result.hard_failure != FailureDetail::None ? Expression() : result.collected;   // contrato antigo intacto
 }
 
 /**
@@ -778,7 +778,7 @@ namespace {
 struct GcdResult {
   Expression gcd;                                // MESMO valor da face pura (nulo quando não publicado)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -793,14 +793,14 @@ std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyCont
   const auto shared = shared_atom_key(lhs.poly, rhs.poly);
   if (!shared) {                                   // sem átomo comum único: gcd indeterminado
     out.failure = FailureKind::InvalidArgument;
-    out.reason = "gcd_no_shared_atom";
+    out.reason = FailureDetail::GcdNoSharedAtom;
     return std::nullopt;
   }
   CanonBudget budget{kWorkBudget};
   const auto gcd = poly_gcd(lhs.poly, rhs.poly, budget);
   if (!gcd) {                                     // canon_poly_div só falha por orçamento/guarda
     out.failure = FailureKind::ResourceLimit;
-    out.reason = "gcd_euclid_over_budget";
+    out.reason = FailureDetail::GcdEuclidOverBudget;
     return std::nullopt;
   }
   AtomMap atoms = lhs.atoms;
@@ -808,7 +808,7 @@ std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyCont
   const auto rendered = render_poly(*gcd, atoms);
   if (!rendered) {
     out.failure = FailureKind::InvalidArgument;
-    out.reason = "gcd_render_failed";
+    out.reason = FailureDetail::GcdRenderFailed;
     return std::nullopt;
   }
   return rendered;
@@ -865,7 +865,7 @@ std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyConte
   const auto key = param_main_key(lhs.poly, rhs.poly);
   if (!key) {                                    // mesmo sítio semântico do caminho univariado
     out.failure = FailureKind::InvalidArgument;
-    out.reason = "gcd_no_shared_atom";
+    out.reason = FailureDetail::GcdNoSharedAtom;
     return std::nullopt;
   }
   CanonBudget budget{kWorkBudget};
@@ -873,7 +873,7 @@ std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyConte
   const auto right = pv_split(rhs.poly, *key, budget);
   if (!left || !right) {
     out.failure = FailureKind::ResourceLimit;
-    out.reason = "gcd_parametric_split_failed";
+    out.reason = FailureDetail::GcdParametricSplitFailed;
     return std::nullopt;
   }
   const auto gcd = pv_gcd(*left, *right, budget);
@@ -881,7 +881,7 @@ std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyConte
   // registrada no header). Ausência legítima de publicação, portanto NOT SUPPORTED e não invalidade.
   if (!gcd || pv_degree(*gcd) < 1) {
     out.failure = FailureKind::NotSupported;
-    out.reason = "gcd_unit_not_published";
+    out.reason = FailureDetail::GcdUnitNotPublished;
     return std::nullopt;
   }
   AtomMap atoms = lhs.atoms;
@@ -889,7 +889,7 @@ std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyConte
   const auto rendered = pv_render(*gcd, *key, atoms, budget);
   if (!rendered) {
     out.failure = FailureKind::ResourceLimit;
-    out.reason = "gcd_parametric_render_failed";
+    out.reason = FailureDetail::GcdParametricRenderFailed;
     return std::nullopt;
   }
   return rendered;
@@ -912,7 +912,7 @@ GcdResult gcd_internal(const Expression& a, const Expression& b) {
   const auto rhs = canonicalize(b);
   if (!lhs || !rhs) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "outside_polynomial_domain";
+    result.reason = FailureDetail::OutsidePolynomialDomain;
     return result;
   }
   // Os helpers devolvem a forma por optional e escrevem o MOTIVO em `out`: o valor publicado é
@@ -936,13 +936,13 @@ Expression polynomial_gcd(const Expression& a, const Expression& b) { return gcd
  */
 FrontierReport polynomial_gcd_report(const Expression& a, const Expression& b) {
   const GcdResult result = gcd_internal(a, b);
-  if (result.reason != nullptr)
+  if (result.reason != FailureDetail::None)
     // Fail-closed: todo sítio que nomeia motivo também categoriza (InvalidArgument/ResourceLimit/
     // NotSupported). O default aqui é defensivo contra um futuro sítio que esqueça o FailureKind.
     return FrontierReport{a, result.failure == FailureKind::None ? FailureKind::InvalidArgument
                                                                 : result.failure,
                           result.reason};
-  return FrontierReport{result.gcd, FailureKind::None, nullptr};
+  return FrontierReport{result.gcd, FailureKind::None, FailureDetail::None};
 }
 
 // --- [ROAD-008..010] Fundamentos algébricos sobre Q[x] ------------------------------------------
@@ -1213,10 +1213,10 @@ std::optional<Expression> polynomial_resultant(const Expression& a, const Expres
 FrontierReport polynomial_resultant_report(const Expression& a, const Expression& b,
                                            const Expression& variable) {
   if (a.is_null() || b.is_null() || variable.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
   const auto value = polynomial_resultant(a, b, variable);
-  if (!value) return FrontierReport{a, FailureKind::NotSupported, nullptr};
-  return FrontierReport{*value, FailureKind::None, nullptr};
+  if (!value) return FrontierReport{a, FailureKind::NotSupported, FailureDetail::None};
+  return FrontierReport{*value, FailureKind::None, FailureDetail::None};
 }
 
 /**
@@ -1251,10 +1251,10 @@ std::optional<Expression> polynomial_discriminant(const Expression& poly,
  */
 FrontierReport polynomial_discriminant_report(const Expression& poly, const Expression& variable) {
   if (poly.is_null() || variable.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
   const auto value = polynomial_discriminant(poly, variable);
-  if (!value) return FrontierReport{poly, FailureKind::NotSupported, nullptr};
-  return FrontierReport{*value, FailureKind::None, nullptr};
+  if (!value) return FrontierReport{poly, FailureKind::NotSupported, FailureDetail::None};
+  return FrontierReport{*value, FailureKind::None, FailureDetail::None};
 }
 
 namespace {
@@ -1324,29 +1324,29 @@ SquareFreeResult square_free_decomposition(const Expression& poly, const Express
   SquareFreeResult result;   // failure NotSupported por padrão: preservado em toda recusa (D-06)
   const auto key = atom_of(variable);
   if (!key) {   // variável não atômica: recusa nomeada
-    result.reason = "square_free_non_atomic_variable";
+    result.reason = FailureDetail::SquareFreeNonAtomicVariable;
     return result;
   }
   const auto slice = rational_slice(poly, variable);
   if (!slice) {   // fora de Q[v]: ausência honesta (sin(x), coeficiente y, polinômio nulo)
-    result.reason = "square_free_outside_polynomial_domain";
+    result.reason = FailureDetail::SquareFreeOutsidePolynomialDomain;
     return result;
   }
   const auto primitive = rational_primitive_part(slice->coeffs);
   if (!primitive || rat_deg(slice->coeffs) < 1) {   // constante/nulo: nada a decompor
-    result.reason = "square_free_degree_below_one";
+    result.reason = FailureDetail::SquareFreeDegreeBelowOne;
     return result;
   }
   const auto classes = squarefree_classes(primitive->second);
   if (!classes) {
-    result.reason = "square_free_deflation_failed";
+    result.reason = FailureDetail::SquareFreeDeflationFailed;
     return result;
   }
   for (const auto& [multiplicity, coeffs] : *classes) {
     const auto factor = render_rational_poly(coeffs, *key, slice->atoms);
     if (!factor) {   // renderização falhou: ausência nomeada, sem publicar partes parciais
       SquareFreeResult refused;
-      refused.reason = "square_free_render_failed";
+      refused.reason = FailureDetail::SquareFreeRenderFailed;
       return refused;
     }
     result.parts.push_back(SquareFreePart{multiplicity, *factor});
@@ -1361,12 +1361,12 @@ SquareFreeResult square_free_decomposition(const Expression& poly, const Express
   const auto escalar = rat_exact_quotient(slice->coeffs, produto);
   if (!escalar || escalar->empty() || rat_deg(*escalar) != 0) {   // recomposição não fecha
     SquareFreeResult refused;
-    refused.reason = "square_free_scalar_quotient_failed";
+    refused.reason = FailureDetail::SquareFreeScalarQuotientFailed;
     return refused;
   }
   if (!escalar->front().is_one()) result.content = canon_rat_expr(escalar->front());
   result.failure = FailureKind::None;
-  result.reason = nullptr;   // sucesso: nenhum motivo a declarar
+  result.reason = FailureDetail::None;   // sucesso: nenhum motivo a declarar
   return result;
 }
 

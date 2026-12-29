@@ -19,12 +19,6 @@ namespace symmath {
 
 enum class ConstraintSense { AtLeast, Equal, AtMost };
 
-/**
- * @details Devolve o nome textual do sentido de uma restrição.
- * @return Literal ASCII do sentido, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* constraint_sense_name(ConstraintSense sense);
-
 struct VariableBounds {
   long long variable_index = 0;   // 1-based, coerente com Index e Matrix::at
   Expression lower;               // Expression() nulo = sem limite inferior
@@ -41,12 +35,6 @@ struct LinearProgram {
 };
 
 enum class LpStatus { Optimal, Infeasible, Unbounded, Unknown };
-
-/**
- * @details Devolve o nome textual de um status de programação linear.
- * @return Literal ASCII do status, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* lp_status_name(LpStatus status);
 
 struct LpResult {
   Vector solution;

@@ -9,6 +9,7 @@
 // Bônus honesto: uma integral que o motor AINDA não resolve (sqrt) é mostrada como recusa nomeada
 // (Unevaluated) — ausência é comportamento legítimo da casa, não falha do demo.
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 
 #include <cmath>
 #include <cstdio>

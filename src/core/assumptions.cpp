@@ -1047,9 +1047,30 @@ QuadCompletion quad_completion(const Expression& expr) {
 // matrix is), a zero pivot forces a zero row/column, and a negative
 // diagonal or a zero pivot with a nonzero row refutes PSD. This is
 // equivalent to all principal minors >= 0, in O(n^3) instead of 2^n.
-bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite) {
+bool gram_sos_nonnegative_impl(const Expression& expr, bool require_positive_definite) {
   const Expression expanded = expand(expr);
   if (expanded.is_null()) return false;
+  // Cheap shape gate: prove() reaches this fallback for every subterm,
+  // including bare symbols, rationals and odd powers, where a Gram
+  // matrix can never apply (degree < 2, odd, or non-polynomial). Reject
+  // before the std::map parse -- these calls dominated the profile
+  // (45k univariate calls vs ~900 genuine Gram candidates).
+  if (expanded.type() == identity_of(AtomicNodeType::Symbol) ||
+      expanded.type() == identity_of(AtomicNodeType::Constant) ||
+      expanded.try_rational().has_value())
+    return false;
+  if (expanded.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expanded) == 2) {
+    const auto e = ast_arg_at(expanded, 1).try_rational();
+    const Expression base = ast_arg_at(expanded, 0);
+    if (!e || !e->is_integer() || !e->numerator().fits_long_long() ||
+        base.type() != identity_of(AtomicNodeType::Symbol))
+      return false;
+    const long long n = e->numerator().to_long_long();
+    if (n < 2 || n > 12 || n % 2 != 0) return false;
+  } else if (expanded.type() != identity_of(AlgebraicNodeType::Add) &&
+             expanded.type() != identity_of(AlgebraicNodeType::Mul) &&
+             expanded.type() != identity_of(AlgebraicNodeType::Pow))
+    return false;
   std::vector<Expression> symbols;
   std::map<std::array<int, 28>, Rational> coeffs;
   const auto register_symbol = [&](const Expression& sym) -> std::optional<std::size_t> {
@@ -2069,90 +2090,130 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     var_pairs.emplace_back(i, j);
   }
   const int nvars = static_cast<int>(var_pairs.size());
-  const int nrows = static_cast<int>(row_exps.size());
-  std::vector<std::vector<Rational>> aug(static_cast<std::size_t>(nrows),
-                                         std::vector<Rational>(static_cast<std::size_t>(nvars) + 1, Rational{0}));
-  for (int r = 0; r < nrows; ++r) {
-    for (const auto& [i, j] : var_pairs) {
-      const std::array<int, 28> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
-                                   basis[static_cast<std::size_t>(i)][1] + basis[static_cast<std::size_t>(j)][1],
-                                   basis[static_cast<std::size_t>(i)][2] + basis[static_cast<std::size_t>(j)][2],
-                                   basis[static_cast<std::size_t>(i)][3] + basis[static_cast<std::size_t>(j)][3],
-                                   basis[static_cast<std::size_t>(i)][4] + basis[static_cast<std::size_t>(j)][4],
-                                   basis[static_cast<std::size_t>(i)][5] + basis[static_cast<std::size_t>(j)][5],
-                                   basis[static_cast<std::size_t>(i)][6] + basis[static_cast<std::size_t>(j)][6],
-                                   basis[static_cast<std::size_t>(i)][7] + basis[static_cast<std::size_t>(j)][7],
-                                   basis[static_cast<std::size_t>(i)][8] + basis[static_cast<std::size_t>(j)][8],
-                                   basis[static_cast<std::size_t>(i)][9] + basis[static_cast<std::size_t>(j)][9],
-                                   basis[static_cast<std::size_t>(i)][10] + basis[static_cast<std::size_t>(j)][10],
-                                   basis[static_cast<std::size_t>(i)][11] + basis[static_cast<std::size_t>(j)][11],
-                                   basis[static_cast<std::size_t>(i)][12] + basis[static_cast<std::size_t>(j)][12],
-                                   basis[static_cast<std::size_t>(i)][13] + basis[static_cast<std::size_t>(j)][13],
-                                   basis[static_cast<std::size_t>(i)][14] + basis[static_cast<std::size_t>(j)][14],
-                                   basis[static_cast<std::size_t>(i)][15] + basis[static_cast<std::size_t>(j)][15],
-                                   basis[static_cast<std::size_t>(i)][16] + basis[static_cast<std::size_t>(j)][16],
-                                   basis[static_cast<std::size_t>(i)][17] + basis[static_cast<std::size_t>(j)][17],
-                                   basis[static_cast<std::size_t>(i)][18] + basis[static_cast<std::size_t>(j)][18],
-                                   basis[static_cast<std::size_t>(i)][19] + basis[static_cast<std::size_t>(j)][19],
-                                   basis[static_cast<std::size_t>(i)][20] + basis[static_cast<std::size_t>(j)][20],
-                                   basis[static_cast<std::size_t>(i)][21] + basis[static_cast<std::size_t>(j)][21],
-                                   basis[static_cast<std::size_t>(i)][22] + basis[static_cast<std::size_t>(j)][22],
-                                   basis[static_cast<std::size_t>(i)][23] + basis[static_cast<std::size_t>(j)][23],
-                                   basis[static_cast<std::size_t>(i)][24] + basis[static_cast<std::size_t>(j)][24],
-                                   basis[static_cast<std::size_t>(i)][25] + basis[static_cast<std::size_t>(j)][25],
-                                   basis[static_cast<std::size_t>(i)][26] + basis[static_cast<std::size_t>(j)][26],
-                                   basis[static_cast<std::size_t>(i)][27] + basis[static_cast<std::size_t>(j)][27]};
-      if (sum == row_exps[static_cast<std::size_t>(r)])
-        aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)])] =
-            Rational{i == j ? 1 : 2};
-    }
-    const auto it = coeffs.find(row_exps[static_cast<std::size_t>(r)]);
-    if (it != coeffs.end()) aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(nvars)] = it->second;
-  }
-  std::vector<int> pivot_row_for_col(static_cast<std::size_t>(nvars), -1);
-  int row = 0;
-  for (int col = 0; col < nvars && row < nrows; ++col) {
-    int pivot = -1;
-    for (int r = row; r < nrows; ++r) if (!aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)].is_zero()) { pivot = r; break; }
-    if (pivot < 0) continue;
-    std::swap(aug[static_cast<std::size_t>(row)], aug[static_cast<std::size_t>(pivot)]);
-    const Rational piv = aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(col)];
-    for (int c = col; c <= nvars; ++c) {
-      const auto scaled = canon_rat_div(aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)], piv);
-      if (!scaled) return false;
-      aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)] = *scaled;
-    }
-    for (int r = 0; r < nrows; ++r) {
-      if (r == row || aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)].is_zero()) continue;
-      const Rational factor = aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)];
-      for (int c = col; c <= nvars; ++c) {
-        const Rational sub = canon_rat_mul(factor, aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)]);
-        aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = canon_rat_sub(aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)], sub);
-      }
-    }
-    pivot_row_for_col[static_cast<std::size_t>(col)] = row; ++row;
-  }
-  for (int r = 0; r < nrows; ++r) {
-    bool all_zero = true;
-    for (int c = 0; c < nvars; ++c) if (!aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)].is_zero()) { all_zero = false; break; }
-    if (all_zero && !aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(nvars)].is_zero()) return false;
-  }
   std::vector<Rational> particular(static_cast<std::size_t>(nvars), Rational{0});
   std::vector<int> free_cols;
-  for (int col = 0; col < nvars; ++col) {
-    if (pivot_row_for_col[static_cast<std::size_t>(col)] >= 0)
-      particular[static_cast<std::size_t>(col)] = aug[static_cast<std::size_t>(pivot_row_for_col[static_cast<std::size_t>(col)])][static_cast<std::size_t>(nvars)];
-    else free_cols.push_back(col);
-  }
-  std::vector<std::vector<Rational>> null_basis;
-  for (int f : free_cols) {
-    std::vector<Rational> basis_vec(static_cast<std::size_t>(nvars), Rational{0});
-    basis_vec[static_cast<std::size_t>(f)] = Rational{1};
-    for (int col = 0; col < nvars; ++col)
+  // Compact RREF store replacing the dense null_basis (free_cols x nvars
+  // Rationals: 288 KB for the quadrivariate degree-4 Gram, alive
+  // alongside `aug`). Each pivot row of the RREF system is 1 at its pivot
+  // column and nonzero only at free columns, so store ONLY those free
+  // entries: pivot_cols.size() x free_cols.size() Rationals. `aug` dies
+  // at the end of the else block; descent then works from this store.
+  std::vector<int> pivot_cols;
+  std::vector<Rational> rref_free;  // row-major: pivot ordinal x free ordinal
+  if (h == 1) {
+    // Fast path (degree 2): basis is {1} + unit vectors, so each Gram
+    // variable Q[i][j] is determined by exactly one coefficient:
+    // Q[i][j] = coeff(basis[i] + basis[j]) / (i == j ? 1 : 2).
+    // No Gauss-Jordan over the (n(n+1)/2)^2 augmented matrix -- the
+    // general path below is O(n^6) rational operations at n=29.
+    // free_cols stays empty, so the caller falls through to
+    // acceptable(build_matrix(vars_for({}))) exactly as before.
+    for (const auto& [i, j] : var_pairs) {
+      std::array<int, 28> sum{};
+      for (int k = 0; k < 28; ++k)
+        sum[static_cast<std::size_t>(k)] = basis[static_cast<std::size_t>(i)][static_cast<std::size_t>(k)] +
+                                           basis[static_cast<std::size_t>(j)][static_cast<std::size_t>(k)];
+      const auto it = coeffs.find(sum);
+      if (it == coeffs.end()) continue;  // coefficient 0
+      Rational value = it->second;
+      if (i != j) {
+        const auto halved = canon_rat_div(value, Rational{2});
+        if (!halved) return false;
+        value = *halved;
+      }
+      particular[static_cast<std::size_t>(var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)])] = value;
+    }
+  } else {
+    const int nrows = static_cast<int>(row_exps.size());
+    const std::size_t aug_width = static_cast<std::size_t>(nvars) + 1;
+    // Flat augmented matrix: ONE allocation instead of nrows+1 (row
+    // vectors + per-row Rational{0} copies). Peak heap drops by the
+    // per-row vector overhead/fragmentation; access via AT(r, c).
+    std::vector<Rational> aug(static_cast<std::size_t>(nrows) * aug_width);
+    const auto AT = [&](int r, int c) -> Rational& {
+      return aug[static_cast<std::size_t>(r) * aug_width + static_cast<std::size_t>(c)];
+    };
+    const auto ATc = [&](int r, int c) -> const Rational& {
+      return aug[static_cast<std::size_t>(r) * aug_width + static_cast<std::size_t>(c)];
+    };
+    for (int r = 0; r < nrows; ++r) {
+      for (const auto& [i, j] : var_pairs) {
+        const std::array<int, 28> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
+                                     basis[static_cast<std::size_t>(i)][1] + basis[static_cast<std::size_t>(j)][1],
+                                     basis[static_cast<std::size_t>(i)][2] + basis[static_cast<std::size_t>(j)][2],
+                                     basis[static_cast<std::size_t>(i)][3] + basis[static_cast<std::size_t>(j)][3],
+                                     basis[static_cast<std::size_t>(i)][4] + basis[static_cast<std::size_t>(j)][4],
+                                     basis[static_cast<std::size_t>(i)][5] + basis[static_cast<std::size_t>(j)][5],
+                                     basis[static_cast<std::size_t>(i)][6] + basis[static_cast<std::size_t>(j)][6],
+                                     basis[static_cast<std::size_t>(i)][7] + basis[static_cast<std::size_t>(j)][7],
+                                     basis[static_cast<std::size_t>(i)][8] + basis[static_cast<std::size_t>(j)][8],
+                                     basis[static_cast<std::size_t>(i)][9] + basis[static_cast<std::size_t>(j)][9],
+                                     basis[static_cast<std::size_t>(i)][10] + basis[static_cast<std::size_t>(j)][10],
+                                     basis[static_cast<std::size_t>(i)][11] + basis[static_cast<std::size_t>(j)][11],
+                                     basis[static_cast<std::size_t>(i)][12] + basis[static_cast<std::size_t>(j)][12],
+                                     basis[static_cast<std::size_t>(i)][13] + basis[static_cast<std::size_t>(j)][13],
+                                     basis[static_cast<std::size_t>(i)][14] + basis[static_cast<std::size_t>(j)][14],
+                                     basis[static_cast<std::size_t>(i)][15] + basis[static_cast<std::size_t>(j)][15],
+                                     basis[static_cast<std::size_t>(i)][16] + basis[static_cast<std::size_t>(j)][16],
+                                     basis[static_cast<std::size_t>(i)][17] + basis[static_cast<std::size_t>(j)][17],
+                                     basis[static_cast<std::size_t>(i)][18] + basis[static_cast<std::size_t>(j)][18],
+                                     basis[static_cast<std::size_t>(i)][19] + basis[static_cast<std::size_t>(j)][19],
+                                     basis[static_cast<std::size_t>(i)][20] + basis[static_cast<std::size_t>(j)][20],
+                                     basis[static_cast<std::size_t>(i)][21] + basis[static_cast<std::size_t>(j)][21],
+                                     basis[static_cast<std::size_t>(i)][22] + basis[static_cast<std::size_t>(j)][22],
+                                     basis[static_cast<std::size_t>(i)][23] + basis[static_cast<std::size_t>(j)][23],
+                                     basis[static_cast<std::size_t>(i)][24] + basis[static_cast<std::size_t>(j)][24],
+                                     basis[static_cast<std::size_t>(i)][25] + basis[static_cast<std::size_t>(j)][25],
+                                     basis[static_cast<std::size_t>(i)][26] + basis[static_cast<std::size_t>(j)][26],
+                                     basis[static_cast<std::size_t>(i)][27] + basis[static_cast<std::size_t>(j)][27]};
+        if (sum == row_exps[static_cast<std::size_t>(r)])
+          AT(r, var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)]) = 
+              Rational{i == j ? 1 : 2};
+      }
+      const auto it = coeffs.find(row_exps[static_cast<std::size_t>(r)]);
+      if (it != coeffs.end()) AT(r, nvars) = it->second;
+    }
+    std::vector<int> pivot_row_for_col(static_cast<std::size_t>(nvars), -1);
+    int row = 0;
+    for (int col = 0; col < nvars && row < nrows; ++col) {
+      int pivot = -1;
+      for (int r = row; r < nrows; ++r) if (!ATc(r, col).is_zero()) { pivot = r; break; }
+      if (pivot < 0) continue;
+      for (std::size_t c = 0; c < aug_width; ++c)
+        std::swap(AT(row, static_cast<int>(c)), AT(pivot, static_cast<int>(c)));
+      const Rational piv = AT(row, col);
+      for (int c = col; c <= nvars; ++c) {
+        const auto scaled = canon_rat_div(AT(row, c), piv);
+        if (!scaled) return false;
+        AT(row, c) = *scaled;
+      }
+      for (int r = 0; r < nrows; ++r) {
+        if (r == row || AT(r, col).is_zero()) continue;
+        const Rational factor = AT(r, col);
+        for (int c = col; c <= nvars; ++c) {
+          const Rational sub = canon_rat_mul(factor, AT(row, c));
+          AT(r, c) = canon_rat_sub(AT(r, c), sub);
+        }
+      }
+      pivot_row_for_col[static_cast<std::size_t>(col)] = row; ++row;
+    }
+    for (int r = 0; r < nrows; ++r) {
+      bool all_zero = true;
+      for (int c = 0; c < nvars; ++c) if (!ATc(r, c).is_zero()) { all_zero = false; break; }
+      if (all_zero && !AT(r, nvars).is_zero()) return false;
+    }
+    for (int col = 0; col < nvars; ++col) {
       if (pivot_row_for_col[static_cast<std::size_t>(col)] >= 0)
-        basis_vec[static_cast<std::size_t>(col)] = canon_rat_neg(aug[static_cast<std::size_t>(pivot_row_for_col[static_cast<std::size_t>(col)])][static_cast<std::size_t>(f)]);
-    null_basis.push_back(std::move(basis_vec));
-  }
+        particular[static_cast<std::size_t>(col)] = AT(pivot_row_for_col[static_cast<std::size_t>(col)], nvars);
+      else free_cols.push_back(col);
+    }
+    for (int col = 0; col < nvars; ++col)
+      if (pivot_row_for_col[static_cast<std::size_t>(col)] >= 0) pivot_cols.push_back(col);
+    // Exact reserve: push_back growth would double past the 70x50 store
+    // (6144 slots, 295 KB) and the overshoot would sit next to `aug`.
+    rref_free.reserve(pivot_cols.size() * free_cols.size());
+    for (int col : pivot_cols)
+      for (int f : free_cols) rref_free.push_back(AT(pivot_row_for_col[static_cast<std::size_t>(col)], f));  }
   auto principal_det = [&](const std::vector<std::vector<Rational>>& mat, const std::vector<int>& idx) -> Rational {
     const int k = static_cast<int>(idx.size());
     std::vector<std::vector<Rational>> a(static_cast<std::size_t>(k), std::vector<Rational>(static_cast<std::size_t>(k), Rational{0}));
@@ -2255,17 +2316,24 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         alive[static_cast<std::size_t>(p)] = 0;
         continue;
       }
+      // Scaled pivot row once per pivot: a[q][p] * a[p][r] / pivot becomes
+      // a[q][p] * (a[p][r] / pivot) -- one division per row entry instead
+      // of a multiply+divide per matrix entry.
+      std::vector<Rational> prow(static_cast<std::size_t>(k), Rational{0});
+      for (int r = 0; r < k; ++r) {
+        if (!alive[static_cast<std::size_t>(r)] || r == p) continue;
+        const auto scaled = canon_rat_div(a[static_cast<std::size_t>(p)][static_cast<std::size_t>(r)], pivot);
+        if (!scaled) return false;
+        prow[static_cast<std::size_t>(r)] = *scaled;
+      }
       for (int q = 0; q < k; ++q) {
         if (!alive[static_cast<std::size_t>(q)] || q == p) continue;
         for (int r = 0; r < k; ++r) {
           if (!alive[static_cast<std::size_t>(r)] || r == p) continue;
-          const auto factor = canon_rat_div(
-              canon_rat_mul(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(p)],
-                            a[static_cast<std::size_t>(p)][static_cast<std::size_t>(r)]),
-              pivot);
-          if (!factor) return false;
           a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)] =
-              canon_rat_sub(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)], *factor);
+              canon_rat_sub(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)],
+                            canon_rat_mul(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(p)],
+                                          prow[static_cast<std::size_t>(r)]));
         }
       }
       alive[static_cast<std::size_t>(p)] = 0;
@@ -2309,17 +2377,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         alive[static_cast<std::size_t>(p)] = 0;
         continue;
       }
+      std::vector<Rational> prow(static_cast<std::size_t>(k), Rational{0});
+      for (int r = 0; r < k; ++r) {
+        if (!alive[static_cast<std::size_t>(r)] || r == p) continue;
+        const auto scaled = canon_rat_div(a[static_cast<std::size_t>(p)][static_cast<std::size_t>(r)], pivot);
+        if (!scaled) return {count + 1, magnitude};
+        prow[static_cast<std::size_t>(r)] = *scaled;
+      }
       for (int q = 0; q < k; ++q) {
         if (!alive[static_cast<std::size_t>(q)] || q == p) continue;
         for (int r = 0; r < k; ++r) {
           if (!alive[static_cast<std::size_t>(r)] || r == p) continue;
-          const auto factor = canon_rat_div(
-              canon_rat_mul(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(p)],
-                            a[static_cast<std::size_t>(p)][static_cast<std::size_t>(r)]),
-              pivot);
-          if (!factor) return {count + 1, magnitude};
           a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)] =
-              canon_rat_sub(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)], *factor);
+              canon_rat_sub(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)],
+                            canon_rat_mul(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(p)],
+                                          prow[static_cast<std::size_t>(r)]));
         }
       }
       alive[static_cast<std::size_t>(p)] = 0;
@@ -2332,6 +2404,13 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   // `acceptable`, not by requiring every minor > 0.
   const auto psd_on_allowed = [&](const std::vector<std::vector<Rational>>& mat,
                                   const std::vector<int>& allowed) -> bool {
+    // Identity subset: no submatrix copy -- is_psd_elim copies once internally.
+    if (allowed.size() == mat.size()) {
+      bool identity = true;
+      for (std::size_t i = 0; i < allowed.size(); ++i)
+        if (allowed[i] != static_cast<int>(i)) { identity = false; break; }
+      if (identity) return is_psd_elim(mat);
+    }
     std::vector<std::vector<Rational>> sub(allowed.size());
     for (std::size_t r = 0; r < allowed.size(); ++r) {
       sub[r].resize(allowed.size());
@@ -2345,16 +2424,29 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     for (int i = 0; i < n; ++i) idx.push_back(i);
     return idx;
   };
+  // Apply the first `count` free-variable assignments onto `vars`
+  // (starting from a `particular` copy): free vars take the assignment,
+  // pivot vars take -sum_t assignment[t] * RREF[pivot][t].
+  auto apply_assignment = [&](std::vector<Rational>& vars,
+                              const std::vector<Rational>& assignment, std::size_t count) {
+    const std::size_t fc = free_cols.size();
+    for (std::size_t t = 0; t < count; ++t)
+      vars[static_cast<std::size_t>(free_cols[t])] = canon_rat_add(vars[static_cast<std::size_t>(free_cols[t])], assignment[t]);
+    for (std::size_t p = 0; p < pivot_cols.size(); ++p) {
+      Rational acc = vars[static_cast<std::size_t>(pivot_cols[p])];
+      for (std::size_t t = 0; t < count; ++t) {
+        const Rational& entry = rref_free[p * fc + t];
+        if (!assignment[t].is_zero() && !entry.is_zero())
+          acc = canon_rat_sub(acc, canon_rat_mul(assignment[t], entry));
+      }
+      vars[static_cast<std::size_t>(pivot_cols[p])] = acc;
+    }
+  };
   auto vars_for = [&](const std::vector<Rational>& assignment) {
     std::vector<Rational> vars = particular;
-    for (std::size_t t = 0; t < assignment.size(); ++t)
-      for (int v = 0; v < nvars; ++v) {
-        const Rational add = canon_rat_mul(assignment[t], null_basis[t][static_cast<std::size_t>(v)]);
-        vars[static_cast<std::size_t>(v)] = canon_rat_add(vars[static_cast<std::size_t>(v)], add);
-      }
+    apply_assignment(vars, assignment, assignment.size());
     return vars;
-  };
-  // Full-matrix acceptance: PSD, and for the strict variant the kernel
+  };  // Full-matrix acceptance: PSD, and for the strict variant the kernel
   // test. Partial (allowed-subset) checks use psd_on_allowed alone,
   // which is a necessary condition for PSD and therefore a safe prune.
   const auto acceptable = [&](const std::vector<std::vector<Rational>>& mat) -> bool {
@@ -2373,9 +2465,12 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   }
   // last_affecting[v]: last free-variable position influencing Q entry v.
   std::vector<int> last_affecting(static_cast<std::size_t>(nvars), -1);
-  for (std::size_t t = 0; t < null_basis.size(); ++t)
-    for (int v = 0; v < nvars; ++v)
-      if (!null_basis[t][static_cast<std::size_t>(v)].is_zero()) last_affecting[static_cast<std::size_t>(v)] = static_cast<int>(t);
+  for (std::size_t t = 0; t < free_cols.size(); ++t)
+    last_affecting[static_cast<std::size_t>(free_cols[t])] = static_cast<int>(t);
+  for (std::size_t p = 0; p < pivot_cols.size(); ++p)
+    for (std::size_t t = 0; t < free_cols.size(); ++t)
+      if (!rref_free[p * free_cols.size() + t].is_zero())
+        last_affecting[static_cast<std::size_t>(pivot_cols[p])] = static_cast<int>(t);
   // Fixed-diagonal impossibility: a diagonal Q entry untouched by every free
   // variable must already be >= 0 (PSD). For the strict variant only the
   // first entry is additionally required > 0: Q00 = p(0), so Q00 fixed at
@@ -2436,12 +2531,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     std::function<bool(std::size_t)> search = [&](std::size_t pos) -> bool {
       {
         std::vector<Rational> prefix_vars = particular;
-        for (std::size_t t = 0; t < pos; ++t)
-          for (int v = 0; v < nvars; ++v) {
-            const Rational add = canon_rat_mul(assignment[t], null_basis[t][static_cast<std::size_t>(v)]);
-            prefix_vars[static_cast<std::size_t>(v)] = canon_rat_add(prefix_vars[static_cast<std::size_t>(v)], add);
-          }
-        std::vector<int> allowed;
+        apply_assignment(prefix_vars, assignment, pos);        std::vector<int> allowed;
         for (int i = 0; i < n; ++i) {
           bool determined = true;
           for (int j = 0; j < n; ++j) {
@@ -2477,34 +2567,18 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   // is a refusal, not a disproof, exactly as with the grid bound.
   long long eval_budget = n > 6 ? 1500 : 12000;
   bool budget_exhausted = false;
-  // Score: (number of violations, total violation magnitude); for n <= 10
-  // violations are failing principal minors, for n > 10 elimination
-  // violations (score 0 iff PSD, as in psd_score_elim). count_limit:
-  // stop as soon as the count exceeds it (candidate worse than the
-  // incumbent by count alone).
+  // Score: (number of violations, total violation magnitude), always
+  // from the O(n^3) symmetric-elimination score (psd_score_elim):
+  // score 0 iff PSD, same argument as is_psd_elim. The previous
+  // principal-minor enumeration (2^n determinants per evaluation) for
+  // n <= 10 was only a heuristic gradient and cost orders of magnitude
+  // more; acceptance still requires score 0 plus the kernel test.
+  // count_limit: stop as soon as the count exceeds it (candidate worse
+  // than the incumbent by count alone).
   const auto evaluate = [&](const std::vector<Rational>& assignment, long long count_limit) {
     if (budget_exhausted) return std::pair<long long, Rational>{-1, Rational{0}};
     if (--eval_budget < 0) { budget_exhausted = true; return std::pair<long long, Rational>{-1, Rational{0}}; }
-    const std::vector<std::vector<Rational>> mat = build_matrix(vars_for(assignment));
-    if (n > 10) return psd_score_elim(mat, count_limit);
-    long long count = 0;
-    Rational magnitude{0};
-    for (int sz = 1; sz <= n; ++sz) {
-      for (int mask = 1; mask < (1 << n); ++mask) {
-        int bits = 0; for (int b = mask; b != 0; b >>= 1) bits += b & 1;
-        if (bits != sz) continue;
-        std::vector<int> idx;
-        for (int t = 0; t < n; ++t) if ((mask & (1 << t)) != 0) idx.push_back(t);
-        const Rational d = principal_det(mat, idx);
-        const bool fail = d.sign() < 0;  // PSD scoring; strictness via the kernel test on acceptance
-        if (fail) {
-          ++count;
-          magnitude = canon_rat_add(magnitude, canon_rat_neg(d));
-          if (count > count_limit) return std::pair<long long, Rational>{count, magnitude};
-        }
-      }
-    }
-    return std::pair<long long, Rational>{count, magnitude};
+    return psd_score_elim(build_matrix(vars_for(assignment)), count_limit);
   };
   const auto is_accepted = [&](const std::vector<Rational>& assignment) -> bool {
     return !require_positive_definite || kernel_first_component_zero(build_matrix(vars_for(assignment)));
@@ -2543,6 +2617,24 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
 }
 
 // NonPositive via declared predicates: negative(x) (kind or less(x,0)) implies
+// Memoized wrapper: gram_sos is a pure function of (expr, flag) -- no
+// Assumptions input -- and prove()/decide()/sign_of() re-ask it on the
+// same expression dozens of times per test. Thread-local, small, and
+// checked before any work; expr_equal is structural, so distinct but
+// equal expressions share entries and no verdict is ever shared across
+// different inputs.
+bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite) {
+  struct Entry { Expression key; bool flag; bool result; };
+  static thread_local std::vector<Entry> cache;
+  for (auto it = cache.rbegin(); it != cache.rend(); ++it)
+    if (it->flag == require_positive_definite && expr_equal(it->key, expr))
+      return it->result;
+  const bool result = gram_sos_nonnegative_impl(expr, require_positive_definite);
+  if (cache.size() >= 16u) cache.erase(cache.begin());
+  cache.push_back(Entry{expr, require_positive_definite, result});
+  return result;
+}
+
 bool has_nonpositive_assumption(const Expression& expr, const Assumptions& assumptions) {
   if (assumptions.has_negative(expr)) return true;
   for (const auto& a : assumptions.items()) {
@@ -2721,7 +2813,11 @@ TruthValue mul_sign(const Expression& expr, Property prop, const Assumptions& as
 
 }  // namespace
 
-TruthValue prove(const Expression& expr, Property prop, const Assumptions& assumptions) {
+// Forward declaration: the memoized wrapper below is the public entry;
+// recursive calls inside prove_impl bind to it.
+TruthValue prove(const Expression& expr, Property prop, const Assumptions& assumptions);
+
+TruthValue prove_impl(const Expression& expr, Property prop, const Assumptions& assumptions) {
   if (expr.is_null()) return prop == Property::Defined ? TruthValue::False : TruthValue::Unknown;
   if (const auto r = expr.try_rational()) {
     switch (prop) {
@@ -3028,18 +3124,22 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
   return TruthValue::Unknown;
 }
 
-const char* property_name(Property prop) {
-  switch (prop) {
-    case Property::Positive: return "positive";
-    case Property::Negative: return "negative";
-    case Property::NonNegative: return "nonnegative";
-    case Property::NonPositive: return "nonpositive";
-    case Property::NonZero: return "nonzero";
-    case Property::Real: return "real";
-    case Property::Integer: return "integer";
-    case Property::Defined: return "defined";
-  }
-  return "?";
+// Memoized wrapper for prove(): pure function of (expr, prop, assumptions).
+// The heavy cost in the inequalities suite is the same subexpressions
+// (x^2, x^4, constants, small monomials) being re-proven by every
+// check's prove/decide/sign_of cascade. Cache only the assumptions-free
+// case (the dominant one in tests); non-empty assumptions fall through
+// to prove_impl directly. Thread-local, capped, most-recent-first.
+TruthValue prove(const Expression& expr, Property prop, const Assumptions& assumptions) {
+  if (!assumptions.items().empty()) return prove_impl(expr, prop, assumptions);
+  struct Entry { Expression key; Property prop; TruthValue result; };
+  static thread_local std::vector<Entry> cache;
+  for (auto it = cache.rbegin(); it != cache.rend(); ++it)
+    if (it->prop == prop && expr_equal(it->key, expr)) return it->result;
+  const TruthValue result = prove_impl(expr, prop, assumptions);
+  if (cache.size() >= 128u) cache.erase(cache.begin());
+  cache.push_back(Entry{expr, prop, result});
+  return result;
 }
 
 bool Assumptions::has_equal(const Expression& lhs, const Expression& rhs) const {
@@ -3089,7 +3189,7 @@ Result<Assumption> make_function_parity(PredicateKind kind, const Expression& f)
   // contradiz nunca entra calado — mesma classe do bug collapse_hit, barrada na entrada.
   if (!is_custom_function(f))
     return Error{FailureKind::InvalidArgument,
-                 "even/odd: sujeito precisa ser funcao abstrata (Fn com identidade)"};
+                 FailureDetail::EvenOddSujeitoPrecisaSerFuncaoAbstrataFnComIdentidade};
   Assumption a;
   a.kind = kind;
   a.subject = f;
@@ -3105,10 +3205,10 @@ Result<Assumption> odd(const Expression& f) { return make_function_parity(Predic
 // existência do item. Sujeito NATIVO é permitido AQUI (ao contrário da paridade): propriedade com
 // escopo declarado é axioma legítimo do usuário (sin é injetora em qualquer intervalo monótono).
 Result<Assumption> injective(const Expression& f, const Expression& domain) {
-  if (f.is_null()) return Error{FailureKind::InvalidArgument, "injective: sujeito nulo"};
+  if (f.is_null()) return Error{FailureKind::InvalidArgument, FailureDetail::InjectiveSujeitoNulo};
   if (domain.is_null())
     return Error{FailureKind::InvalidArgument,
-                 "injective: dominio explicito obrigatorio (claim global sem escopo recusada)"};
+                 FailureDetail::InjectiveDominioExplicitoObrigatorioClaimGlobalSemEscopoRecusada};
   Assumption a;
   a.kind = PredicateKind::Injective;
   a.subject = f;
@@ -3127,15 +3227,16 @@ Result<Assumption> injective(const Expression& f, const Expression& domain) {
  */
 Result<Assumption> make_monotone(PredicateKind kind, const char* /*nome*/, const Expression& f,
                          const Expression& lo, const Expression& hi) {
-  // reason é literal estático (Error.reason é const char*): distingue as duas fábricas.
+  // FailureDetail distingue as duas fábricas (enum, não literal).
   const bool increasing = kind == PredicateKind::Increasing;
   if (f.is_null())
     return Error{FailureKind::InvalidArgument,
-                 increasing ? "increasing_on: sujeito nulo" : "decreasing_on: sujeito nulo"};
+                 increasing ? FailureDetail::IncreasingOnSujeitoNulo
+                            : FailureDetail::DecreasingOnSujeitoNulo};
   if (lo.is_null() || hi.is_null())
     return Error{FailureKind::InvalidArgument,
-                 increasing ? "increasing_on: intervalo exige os dois limites nao-nulos"
-                            : "decreasing_on: intervalo exige os dois limites nao-nulos"};
+                 increasing ? FailureDetail::IncreasingOnIntervaloExigeOsDoisLimitesNaoNulos
+                            : FailureDetail::DecreasingOnIntervaloExigeOsDoisLimitesNaoNulos};
   Assumption a;
   a.kind = kind;
   a.subject = f;
@@ -3155,10 +3256,10 @@ Result<Assumption> decreasing_on(const Expression& f, const Expression& lo, cons
 // disciplina de injective — claim de dependência sem sujeito/variável é recusa NOMEADA,
 // jamais item silencioso). Variável viaja em lhs (campo existente; padrão periodic/injective).
 Result<Assumption> function_of(const Expression& f, const Expression& variable) {
-  if (f.is_null()) return Error{FailureKind::InvalidArgument, "function_of: sujeito nulo"};
+  if (f.is_null()) return Error{FailureKind::InvalidArgument, FailureDetail::FunctionOfSujeitoNulo};
   if (variable.is_null())
     return Error{FailureKind::InvalidArgument,
-                 "function_of: variavel obrigatoria (dependencia sem alvo eh claim vazio)"};
+                 FailureDetail::FunctionOfVariavelObrigatoriaDependenciaSemAlvoEhClaimVazio};
   Assumption a;
   a.kind = PredicateKind::FunctionOf;
   a.subject = f;
@@ -3174,10 +3275,10 @@ Result<Assumption> function_of(const Expression& f, const Expression& variable) 
 Result<Assumption> periodic(const Expression& f, const Expression& period) {
   if (!is_custom_function(f))
     return Error{FailureKind::InvalidArgument,
-                 "periodic: sujeito precisa ser funcao abstrata (Fn com identidade)"};
+                 FailureDetail::PeriodicSujeitoPrecisaSerFuncaoAbstrataFnComIdentidade};
   if (const auto t = period.try_rational())
     if (t->is_negative() || t->is_zero())
-      return Error{FailureKind::InvalidArgument, "periodic: periodo racional precisa ser positivo"};
+      return Error{FailureKind::InvalidArgument, FailureDetail::PeriodicPeriodoRacionalPrecisaSerPositivo};
   Assumption a;
   a.kind = PredicateKind::Periodic;
   a.subject = f;
@@ -3213,10 +3314,10 @@ namespace {
 
 // Fabrica validada compartilhada por greater/less/equal_checked (T-13): termino
 // nulo e recusa InvalidArgument nomeada, como injective()/function_of().
-Result<Assumption> checked_comparison(PredicateKind kind, const char* name,
+Result<Assumption> checked_comparison(PredicateKind kind, FailureDetail detail,
                                       const Expression& lhs, const Expression& rhs) {
-  if (lhs.is_null()) return Error{FailureKind::InvalidArgument, name};
-  if (rhs.is_null()) return Error{FailureKind::InvalidArgument, name};
+  if (lhs.is_null()) return Error{FailureKind::InvalidArgument, detail};
+  if (rhs.is_null()) return Error{FailureKind::InvalidArgument, detail};
   Assumption a;
   a.kind = kind;
   a.lhs = lhs;
@@ -3227,28 +3328,18 @@ Result<Assumption> checked_comparison(PredicateKind kind, const char* name,
 }  // namespace
 
 Result<Assumption> greater_checked(const Expression& lhs, const Expression& rhs) {
-  return checked_comparison(PredicateKind::Greater, "greater_checked: termino nulo", lhs, rhs);
+  return checked_comparison(PredicateKind::Greater, FailureDetail::GreaterCheckedNullTerm, lhs, rhs);
 }
 
 Result<Assumption> less_checked(const Expression& lhs, const Expression& rhs) {
-  return checked_comparison(PredicateKind::Less, "less_checked: termino nulo", lhs, rhs);
+  return checked_comparison(PredicateKind::Less, FailureDetail::LessCheckedNullTerm, lhs, rhs);
 }
 
 Result<Assumption> equal_checked(const Expression& lhs, const Expression& rhs) {
-  return checked_comparison(PredicateKind::Equal, "equal_checked: termino nulo", lhs, rhs);
+  return checked_comparison(PredicateKind::Equal, FailureDetail::EqualCheckedNullTerm, lhs, rhs);
 }
 
 Assumptions assumptions(std::initializer_list<Assumption> items) { return Assumptions(items); }
-
-const char* condition_policy_name(ConditionPolicy policy) {
-  switch (policy) {
-    case ConditionPolicy::Automatic: return "automatic";
-    case ConditionPolicy::Always: return "always";
-    case ConditionPolicy::Never: return "never";
-    case ConditionPolicy::RejectConditional: return "reject-conditional";
-  }
-  return "?";
-}
 
 // ===== Simplificador genérico de predicados [PRED-SIMPL] ===================================
 // Implementação de simplify_conditions(). Convenções: "true" = item omitido;

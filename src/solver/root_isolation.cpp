@@ -30,16 +30,6 @@
 
 namespace symmath {
 
-const char* root_isolation_refusal_name(RootIsolationRefusal refusal) {
-  switch (refusal) {
-    case RootIsolationRefusal::None: return "none";
-    case RootIsolationRefusal::NotAPolynomial: return "not_a_polynomial";
-    case RootIsolationRefusal::ZeroPolynomial: return "zero_polynomial";
-    case RootIsolationRefusal::SturmOverBudget: return "sturm_over_budget";
-  }
-  return "?";
-}
-
 namespace {
 
 using densepoly::Dense;

@@ -320,6 +320,15 @@ Integer::Integer(long long magnitude, bool negative) : Integer(magnitude) {
   magnitude_.set_negative(negative && !is_zero());
 }
 
+Integer Integer::from_unsigned(unsigned long long value) {
+  Integer result;
+  if (value != 0ull) {
+    result.magnitude_.push_back(static_cast<std::uint32_t>(value & kLimbMask));
+    if (value >> kLimbBits) result.magnitude_.push_back(static_cast<std::uint32_t>(value >> kLimbBits));
+  }
+  return result;
+}
+
 Integer Integer::from_decimal(std::string_view digits) {
   if (digits.empty()) reject("Integer::from_decimal: entrada vazia");
   std::size_t position = 0;

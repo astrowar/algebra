@@ -60,7 +60,7 @@ void push_operand(const MutableNode& node, const Expression& operand,
   // silencioso por stack overflow nem uma árvore parcial publicada como sucesso.
   if (operand_at_depth_ceiling(operand))
     reject_overflow("construcao recusada: profundidade acima do limite defensivo da AST");
-  node->args.push_back(operand.node());
+  node->arg_push_back(operand.node());
   const std::uint16_t operand_depth = operand.node() ? operand.node()->depth : 1;
   if (operand_depth >= node->depth) node->depth = static_cast<std::uint16_t>(operand_depth + 1);
 }
@@ -107,9 +107,20 @@ MutableNode new_node(NodeIdentity type) {
  */
 NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& children,
                      const char* context) {
+  // [MEM] Atalho de identidade: quando todos os filhos são o MESMO nó
+  // (ponteiro) que o da fonte, a reconstrução seria uma cópia fiel —
+  // devolver a fonte evita uma alocação de Node + cópia do buffer de
+  // operandos. A imutabilidade garante que nada muda de observable.
+  if (source.node() != nullptr && source.node()->arg_size() == children.size()) {
+    bool identical = true;
+    for (std::size_t i = 0; i < children.size(); ++i) {
+      if (children[i].node() != source.node()->arg_at(i)) { identical = false; break; }
+    }
+    if (identical) return source.node();
+  }
   // Cópia fiel do nó-fonte movida para uma NOVA caixa própria (rc=1); operands trocados abaixo.
   auto node = IntrusivePtr<Node>::make(Node(*source.node()));
-  node->args.clear();
+  node->arg_clear();
   // [DEPTH-RESET] A cópia herdava o depth cacheado da fonte: reconstruir um
   // nó profundo com filhos rasos manteria depth alto (estale) e um
   // push_operand ancestral abortaria falsamente. Recalcular de 1 —

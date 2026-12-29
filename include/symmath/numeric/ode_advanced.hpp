@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/core/rational_value.hpp"
@@ -51,18 +52,6 @@ namespace symmath {
 // pinada por teste (tests/ode_advanced_contract_test.cpp). Quando um corpo landar, ONLY o bit
 // daquela face muda — a forma das structs não muda, e por isso nada existente repina.
 enum class OdeAdvancedFace { Events, BoundaryValue, StiffnessDiagnosis, AutomaticJacobian };
-
-/**
- * @details Devolve o nome diagnóstico da face avançada de EDO.
- * @return Nome ASCII da face, ou "unknown-face" para valor fora de faixa.
- */
-SYMMATH_API const char* ode_advanced_face_name(OdeAdvancedFace face);
-
-/**
- * @details Devolve o literal de ausência nomeada da face avançada de EDO.
- * @return Literal de recusa da face, ou "unknown_face" para valor fora de faixa.
- */
-SYMMATH_API const char* ode_advanced_absence_reason(OdeAdvancedFace face);
 
 /**
  * @details Indica se a capacidade da face avançada de EDO está disponível neste build.
@@ -91,6 +80,14 @@ enum class OdeAdvancedRefusal {
   StiffnessMeasureNotImplemented, // capacidade: sem medição de rigidez (NotProven)
   JacobianNotImplemented          // capacidade: sem conversão estado->símbolo (NotProven)
 };
+
+/**
+ * @details Devolve a recusa tipada de ausência da face avançada de EDO.
+ * @return OdeAdvancedRefusal da capacidade ausente (enum; a conversao para
+ * texto e da UI). Valor fora de faixa cai em BvpBackendNotImplemented (primeira
+ * capacidade declarada) — nunca UB por valor invalido.
+ */
+SYMMATH_API OdeAdvancedRefusal ode_advanced_absence_reason(OdeAdvancedFace face);
 
 /**
  * @details Devolve o literal diagnóstico canônico de um OdeAdvancedRefusal.
@@ -139,7 +136,7 @@ struct OdeEventsOutcome {
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotProven;
   std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Verifica se há cruzamentos resolvidos sem falha.
    * @return true quando failure não é falha e crossings não está vazio.
@@ -192,7 +189,7 @@ struct ShootingOutcome {
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotProven;
   std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Verifica se o resultado de shooting foi integrado sem falha.
    * @return true quando integrated é verdadeiro e failure não é falha.
@@ -222,7 +219,7 @@ struct StiffnessDiagnosis {
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotProven;
   std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Verifica se o diagnóstico de rigidez foi declarado sem falha.
    * @return true quando failure não é falha e stiff_declared é verdadeiro.
@@ -248,7 +245,7 @@ struct JacobianOutcome {
   FailureKind failure = FailureKind::NotProven;
   std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
   NumericStatus status = NumericStatus::NotConverged;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Verifica se a jacobiana está completa sem falha.
    * @return true quando failure não é falha, rows cobre todos os componentes e components é maior que zero.

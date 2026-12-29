@@ -13,6 +13,7 @@
 //   [inerte]      a operacao devolveu a entrada — é esqueleto (operation_is_stub == true);
 //   [recusado]    o tipo diz por que não houve resultado (motivo estruturado, nunca silencio).
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 
 // stdout puro (sem iostream): mantém a receita leve no caminho de link estático do ESP32 —
 // medição em docs/size_ledger.md. Saída byte-idêntica à versão std::cout.

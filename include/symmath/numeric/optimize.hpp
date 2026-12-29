@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/numeric/roots.hpp"   // StartPoint
@@ -27,12 +28,6 @@ enum class KktVerdict {
   NonUnique,    // sistema CONSISTENTE com posto < nº de multiplicadores: existe mu, mas não é único
   Inconsistent  // nenhum mu em Q satisfaz a estacionariedade (ex.: gradiente ativo zero com grad f != 0)
 };
-
-/**
- * @details Devolve o nome diagnóstico do veredito KKT.
- * @return Nome ASCII do veredito, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* kkt_verdict_name(KktVerdict verdict);
 
 // Certificado KKT EXATO para um resultado restrito convergido (fatia C-G01).
 //
@@ -72,12 +67,6 @@ struct KktCertificate {
 
 enum class OptimizationScope { Local, GlobalAttempt };
 
-/**
- * @details Devolve o nome diagnóstico do escopo de otimização.
- * @return Nome ASCII do escopo, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* optimization_scope_name(OptimizationScope scope);
-
 struct OptimizationResult {
   Approximation value;
   std::vector<ComplexApproximation> point;
@@ -87,7 +76,7 @@ struct OptimizationResult {
   // [B1] Motivo nomeado da ausência quando a recusa é específica (ex.: restrições
   // enviadas a um método que não as implementa). nullptr = ausência sem motivo
   // específico — distinto de "não convergido": a busca nem começou. Additive-only.
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   // [follow-up] avisos viram DADOS (§princípio 4): estimativa sem prova viaja rotulada.
   std::vector<NumericWarning> warnings;
   // [C-G01] Certificado KKT exato, só quando a fatia exata fecha (ver KktCertificate).

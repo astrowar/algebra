@@ -115,17 +115,6 @@ NodeCategory node_category(NodeIdentity type) {
   return NodeCategory::Atom;  // reservado (Tensor/Quantum/SpecialFunction) ou inválido
 }
 
-const char* node_category_name(NodeCategory category) {
-  switch (category) {
-    case NodeCategory::Atom: return "atom";
-    case NodeCategory::Algebraic: return "algebraic";
-    case NodeCategory::Function: return "function";
-    case NodeCategory::Structure: return "structure";
-    case NodeCategory::Wrapper: return "wrapper";
-  }
-  return "?";
-}
-
 const char* extended_kind_name(ExtendedKind kind) {
   switch (kind) {
     case ExtendedKind::PosInfinity: return "+infinity";
@@ -472,11 +461,47 @@ bool Node::boolean_value_ref() const {
   return boolean_value;
 }
 
+NodeArgsStorage::~NodeArgsStorage() { delete[] heap_; }
+
+NodeArgsStorage::NodeArgsStorage(const NodeArgsStorage& other, std::uint16_t count)
+    : heap_(nullptr) {
+  if (other.heap_ != nullptr) {
+    heap_ = new NodePtr[count];
+    for (std::uint16_t i = 0; i < count; ++i) heap_[i] = other.heap_[i];
+  } else {
+    for (std::uint16_t i = 0; i < count; ++i) inline_[i] = other.inline_[i];
+  }
+}
+
+NodeArgsStorage::NodeArgsStorage(NodeArgsStorage&& other) noexcept : heap_(other.heap_) {
+  if (heap_ == nullptr) {
+    for (std::size_t i = 0; i < 2; ++i) inline_[i] = std::move(other.inline_[i]);
+  }
+  other.heap_ = nullptr;
+}
+
+void Node::arg_reserve(std::size_t n) {
+  if (n <= arg_capacity()) return;
+  std::size_t target = 4;
+  while (target < n) target *= 2;
+  NodePtr* fresh = new NodePtr[target];
+  for (std::size_t i = 0; i < arg_count_; ++i) fresh[i] = arg_data()[i];
+  delete[] args.heap_;
+  args.heap_ = fresh;
+}
+
+void Node::arg_push_back(NodePtr value) {
+  if (arg_count_ == arg_capacity()) arg_reserve(arg_count_ + 1);
+  arg_data()[arg_count_++] = std::move(value);
+}
+
 Node::Node(NodeIdentity node_type) : type(node_type) {
   node_construct_payload(this, type);
 }
 
-Node::Node(const Node& other) : type(other.type), depth(other.depth), args(other.args) {
+Node::Node(const Node& other)
+    : type(other.type), depth(other.depth), arg_count_(other.arg_count_),
+      args(other.args, other.arg_count_) {
   node_construct_payload(this, type);
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (type.family) {
@@ -565,7 +590,10 @@ Node::Node(const Node& other) : type(other.type), depth(other.depth), args(other
   }
 }
 
-Node::Node(Node&& other) noexcept : type(other.type), depth(other.depth), args(std::move(other.args)) {
+Node::Node(Node&& other) noexcept
+    : type(other.type), depth(other.depth), arg_count_(other.arg_count_),
+      args(std::move(other.args)) {
+  other.arg_count_ = 0;
   node_construct_payload(this, type);
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (type.family) {
@@ -657,27 +685,26 @@ Node::Node(Node&& other) noexcept : type(other.type), depth(other.depth), args(s
 Node::~Node() {
   node_destroy_payload(this);
   constexpr std::size_t kCapacity = 64;
-  if (args.size() > kCapacity) return;   // cond. (4): status quo documentado
+  if (arg_size() > kCapacity) return;   // cond. (4): status quo documentado
 
   NodePtr pending[kCapacity];            // slots VAZIOS: pilha, zero heap
   std::size_t top = 0;
-  for (NodePtr& child : args) pending[top++] = std::move(child);   // cond. (1)
-  args.clear();                          // libera o buffer (free, não alloc)
+  for (std::size_t i = 0; i < arg_size(); ++i)
+    pending[top++] = std::move(arg_data()[i]);   // cond. (1)
+  arg_clear();                           // libera o buffer (free, não alloc)
 
   while (top != 0) {
     --top;
     NodePtr victim = std::move(pending[top]);   // posse real até aqui (cond. 3)
-    const auto& kids = victim->args;
-    if (kids.empty() || victim.use_count() != 1) continue;         // cond. (2)
-    auto& mutable_kids = const_cast<std::vector<NodePtr>&>(kids);  // dono exclusivo provado
-    while (!mutable_kids.empty() && top < kCapacity) {
-      pending[top++] = std::move(mutable_kids.back());             // cond. (1)
-      mutable_kids.pop_back();
+    if (victim->arg_empty() || victim.use_count() != 1) continue;  // cond. (2)
+    auto& mutable_victim = const_cast<Node&>(*victim);  // dono exclusivo provado
+    while (!mutable_victim.arg_empty() && top < kCapacity) {
+      pending[top++] = std::move(mutable_victim.arg_back());       // cond. (1)
+      mutable_victim.arg_pop_back();
     }
     // Fim do escopo: victim liberado com args já drenados => liberação O(1), sem recurse.
   }
 }
-
 
 // Acessores defensivos delegam aos try_* (portão por tipo único): Rational{} / Identifier{} /
 // FnKind::None são os defaults documentados de cada face. [F6] nó Rational SEMPRE carrega a
@@ -727,8 +754,8 @@ std::vector<Expression> Expression::args() const {
   // GUARDA DE NULO (ver type()): vetor vazio em nulo mascarava propagação de ausência.
   if (node_ == nullptr) reject("Expression: args() sobre Expression nula (propagacao proibida)");
   std::vector<Expression> out;
-  out.reserve(node_->args.size());
-  for (const auto& arg : node_->args) out.emplace_back(arg);
+  out.reserve(node_->arg_size());
+  for (std::size_t i = 0; i < node_->arg_size(); ++i) out.emplace_back(node_->arg_at(i));
   return out;
 }
 
@@ -760,7 +787,7 @@ Expression build_nary(NodeIdentity type, FnKind fn_kind, const Expression* opera
                       std::size_t count, const char* context) {
   auto node = new_node(type);
   if (fn_kind != FnKind::None) node->fn_payload_ref().kind = fn_kind;
-  node->args.reserve(count);  // [PERF] count e' conhecido: sem crescimento 1->2->4 por push_operand
+  node->arg_reserve(count);  // [PERF] count e' conhecido: sem crescimento 1->2->4 por push_operand
   for (std::size_t index = 0; index < count; ++index) push_operand(node, operands[index], context);
   return Expression(adopt(std::move(node)));
 }
@@ -788,14 +815,16 @@ Expression build_mul(const std::vector<Expression>& factors) {
 // --- Construtores -----------------------------------------------------------
 
 namespace {
-// [STATIC-CACHE] Handles estáticos compartilhados para os inteiros -10..10 e os
+// [STATIC-CACHE] Handles estáticos compartilhados para os inteiros -16..16 e os
 // símbolos x, y, z, a, b (os mais quentes do motor): a AST é IMUTÁVEL, logo
 // compartilhar o nó entre chamadas é seguro (só o refcount intrusivo sobe).
 // Evita UMA alocação de Node por chamada de number()/symbol() — medido no
 // alloc_stress (ode_lin2). Contrato single-thread (902a475): sem lock; a
 // inicialização preguiçosa com flag só roda na primeira chamada.
-constexpr long long kStaticNumberMin = -10;
-constexpr long long kStaticNumberMax = 10;
+// Range -16..16 (33 nós): coeficientes fora da faixa pagam uma alocação
+// de Node por chamada — aceito em troca de um cache pequeno.
+constexpr long long kStaticNumberMin = -16;
+constexpr long long kStaticNumberMax = 16;
 constexpr std::size_t kStaticNumberCount =
     static_cast<std::size_t>(kStaticNumberMax - kStaticNumberMin + 1);
 Expression g_static_numbers[kStaticNumberCount];
@@ -912,6 +941,10 @@ Expression rational(long long numerator, long long denominator) {
 
 // Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
 Expression number(const Integer& value) {
+  if (value.fits_long_long()) {
+    const long long as_ll = value.to_long_long();
+    if (as_ll >= kStaticNumberMin && as_ll <= kStaticNumberMax) return number(as_ll);
+  }
   auto node = new_node(identity_of(NumericNodeType::Rational));
   node->numeric_value_ref() = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
@@ -994,7 +1027,7 @@ Expression lambda(const std::vector<Identifier>& parameters, const Expression& b
   for (const auto& parameter : parameters) {
     auto leaf = new_node(identity_of(AtomicNodeType::Symbol));
     leaf->symbol_id_ref() = parameter;
-    { const Expression leaf_expr(adopt(std::move(leaf))); node->args.push_back(leaf_expr.node()); note_child_depth(node, leaf_expr); }
+    { const Expression leaf_expr(adopt(std::move(leaf))); node->arg_push_back(leaf_expr.node()); note_child_depth(node, leaf_expr); }
   }
   push_operand(node, body, "lambda");
   return Expression(adopt(std::move(node)));

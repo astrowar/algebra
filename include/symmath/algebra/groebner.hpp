@@ -19,6 +19,7 @@
 
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -32,12 +33,6 @@ namespace symmath {
 
 /// Ordem monomial. vars = [x1, ..., xn] estabelece x1 > x2 > ... > xn.
 enum class GroebnerOrder { Lex, Grlex, Grevlex };
-/**
- * @details Devolve o nome estável da ordem monomial indicada.
- * @param order Ordem monomial cuja designação textual é solicitada.
- * @return Nome ASCII da ordem, nunca nulo.
- */
-SYMMATH_API const char* groebner_order_name(GroebnerOrder order);
 
 /// Corpo de coeficientes. QQ por padrao; GF(p) somente para p primo (validado em tempo de
 /// execucao — groebner_gf(6) nao lanca, devolve InvalidInput no calculo).
@@ -83,12 +78,6 @@ struct GroebnerLimits {
 };
 
 enum class GroebnerStatus { Ok, InvalidInput, Unsupported, ResourceLimit, Overflow, Cancelled, InternalError };
-/**
- * @details Devolve o nome estável do status de um cálculo de Groebner.
- * @param status Status cuja designação textual é solicitada.
- * @return Nome ASCII do status, nunca nulo.
- */
-SYMMATH_API const char* groebner_status_name(GroebnerStatus status);
 
 struct GroebnerStats {
   long long pairs_processed = 0;
@@ -105,7 +94,7 @@ struct GroebnerResult {
   GroebnerStatus status = GroebnerStatus::InternalError;
   std::vector<Expression> basis;  // valida somente quando ok()
   GroebnerStats stats;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se o resultado de GroebnerResult corresponde a uma base válida.
    * @return true somente quando o status é Ok.
@@ -135,7 +124,7 @@ struct GroebnerReductionResult {
   GroebnerStatus status = GroebnerStatus::InternalError;
   Expression remainder;  // valido somente quando ok()
   long long reduction_steps = 0;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se o resultado de redução de Groebner corresponde a um resto válido.
    * @return true somente quando o status é Ok.
@@ -225,7 +214,7 @@ struct GroebnerSolveResult {
   std::vector<std::vector<Replacement>> solutions;  // uma lista de ligações por solução, na ordem de `unknowns`
   bool proven_empty = false;  // somente base [1] (ideal unitário): vazio PROVADO sobre o fecho algébrico
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se o resultado de resolução de sistema de Groebner não sofreu recusa.
    * @return true somente quando failure é FailureKind::None.
@@ -293,7 +282,7 @@ SYMMATH_API bool monomials_coprime(const std::vector<long long>& a, const std::v
 struct GroebnerExpressionResult {
   GroebnerStatus status = GroebnerStatus::InternalError;
   Expression expression;  // valido somente quando ok()
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se o resultado de uma operação elementar de Groebner é válido.
    * @return true somente quando o status é Ok.
@@ -345,16 +334,10 @@ enum class GroebnerVerification {
   SPolynomialNonzero,
   BasisMismatch
 };
-/**
- * @details Devolve o nome estável do veredito de verificação de base de Groebner.
- * @param verdict Veredito cuja designação textual é solicitada.
- * @return Nome ASCII do veredito, nunca nulo.
- */
-SYMMATH_API const char* groebner_verification_name(GroebnerVerification verdict);
 
 struct GroebnerVerificationResult {
   GroebnerVerification verdict = GroebnerVerification::InvalidInput;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se o veredito de verificação de base de Groebner é de validade.
    * @return true somente quando o veredito é GroebnerVerification::Valid.

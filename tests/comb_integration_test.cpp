@@ -770,7 +770,7 @@ void suite_comb_c2_transcendental() {
     // cos(x)−x=0: a casa NÃO tem rota elementar em find_root (medição: NotSupported, sem reason).
     const Expression eq = make_add({cos(xv), make_mul({number(-1), xv})});
     const FindRootResult fr = find_root({eq}, {StartPoint{xv, rational(1, 2)}});
-    check(fr.point.empty() && fr.failure == FailureKind::NotSupported && fr.reason == nullptr,
+    check(fr.point.empty() && fr.failure == FailureKind::NotSupported && fr.reason == FailureDetail::None,
           "[TODO-COMB-02][CHARACTERIZATION] find_root(cos−x): NotSupported SEM reason literal — "
           "ausência honesta (nunca palpite) porém canal-motivo não preenchido neste caminho");
     const FindRootResult fb = find_root_bracketed(eq, xv, Rational(0), Rational(1));
@@ -817,8 +817,8 @@ void suite_comb_c2_cubico_cardano() {
     const Expression cardano = substitute(xv, rad.solutions.front());
     const double via_cardano = ev_at(cardano, 0.0);
     const RootsResult rr = n_roots(cubic, xv);
-    check(!rr.complete && rr.reason != nullptr &&
-              std::string(rr.reason) == "non_gaussian_root_pair",
+    check(!rr.complete && rr.reason != FailureDetail::None &&
+              rr.reason == FailureDetail::NonGaussianRootPair,
           "[CONTRACT] n_roots declara a causa tipada do par complexo FORA do reticulado (honestidade "
           "de completude) enquanto a raiz REAL segue publicada como testemunha");
     check(!rr.roots.empty(), "[CONTRACT] testemunha real presente");

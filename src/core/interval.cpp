@@ -43,19 +43,6 @@ IntervalResult refused_result(IntervalRefusal refusal) {
 
 }  // namespace
 
-const char* interval_refusal_name(IntervalRefusal refusal) {
-  switch (refusal) {
-    case IntervalRefusal::Accepted: return "aceito";
-    case IntervalRefusal::OrdemInvalida: return "ordem_invalida";
-    case IntervalRefusal::ZeroNoIntervalo: return "zero_no_intervalo";
-    case IntervalRefusal::RaizNaoPerfeita: return "raiz_nao_perfeita";
-    case IntervalRefusal::ExpoenteNegativo: return "expoente_negativo";
-    case IntervalRefusal::ExpoenteAcimaDoTeto: return "expoente_acima_do_teto";
-    case IntervalRefusal::InterseccaoVazia: return "interseccao_vazia";
-  }
-  return "?";
-}
-
 FailureKind interval_refusal_failure_kind(IntervalRefusal refusal) {
   switch (refusal) {
     case IntervalRefusal::Accepted: return FailureKind::None;

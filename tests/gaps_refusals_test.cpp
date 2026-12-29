@@ -33,13 +33,13 @@ void test_b1_constraints_refused() {
       n_minimize(make_pow(symbol("x"), number(2)), {symbol("x")},
                  {cond_geq(symbol("x"), number(2))});
   check(constrained.status == NumericStatus::Converged && constrained.failure == FailureKind::None &&
-            constrained.reason == nullptr && constrained.value.value == Rational(4) &&
+            constrained.reason == FailureDetail::None && constrained.value.value == Rational(4) &&
             constrained.point.size() == 1 && constrained.point.front().re.value == Rational(2),
         "[C-G01] n_minimize x² s.t. x>=2: fronteira x=2, valor 4");
   // Sem restrições o mesmo problema converge (o gap é a restrição, não o método).
   const OptimizationResult free_min = n_minimize(make_pow(symbol("x"), number(2)), {symbol("x")}, {});
   check(free_min.status == NumericStatus::Converged && free_min.failure == FailureKind::None &&
-            free_min.reason == nullptr,
+            free_min.reason == FailureDetail::None,
         "n_minimize irrestrito x²: converge (contraste com o gap)");
   // LP: sentidos de dimensão errada => InvalidArgument; irrestrito (min -x
   // s.t. x>=1) publica Unbounded com prova de status, não falha.
@@ -91,12 +91,12 @@ void test_b2_non_elementary_refused() {
 void test_b2_non_elementary_decision() {
   group("gap_b2_decisao_nao_elementar");
   const Expression x = symbol("x");
-  auto expect_proven = [&](const Expression& integrand, const char* reason, const char* label) {
+  auto expect_proven = [&](const Expression& integrand, FailureDetail reason, const char* label) {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     const IntegrationResult integrated = integrate(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              decision.proven_non_elementary() && decision.reason != nullptr &&
-              std::string(decision.reason) == reason &&
+              decision.proven_non_elementary() && decision.reason != FailureDetail::None &&
+              decision.reason == reason &&
               std::string(elementarity_verdict_name(decision.verdict)) == "proven-non-elementary",
           label);
     check(!integrated.resolved() && integrated.value.is_null() &&
@@ -110,19 +110,18 @@ void test_b2_non_elementary_decision() {
     const IntegralElementarityDecision decision =
         decide_integral_elementarity(fn1(FnKind::Exp, make_pow(x, number(2))), x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_exp_polynomial",
+              decision.reason == FailureDetail::NonElementaryExpPolynomial,
           "C-G02: int(exp(x^2),x) ProvenNonElementary (exp polinomial grau >= 2, apesar de Erfi)");
   }
-  expect_proven(fn1(FnKind::Exp, make_pow(x, number(3))), "non_elementary_exp_polynomial",
+  expect_proven(fn1(FnKind::Exp, make_pow(x, number(3))), FailureDetail::NonElementaryExpPolynomial,
                 "C-G02: int(exp(x^3),x) ProvenNonElementary");
-  expect_proven(fn1(FnKind::Sin, make_pow(x, number(2))), "non_elementary_trig_polynomial",
+  expect_proven(fn1(FnKind::Sin, make_pow(x, number(2))), FailureDetail::NonElementaryTrigPolynomial,
                 "C-G02: int(sin(x^2),x) ProvenNonElementary (Fresnel)");
-  expect_proven(fn1(FnKind::Cos, make_pow(x, number(2))), "non_elementary_trig_polynomial",
+  expect_proven(fn1(FnKind::Cos, make_pow(x, number(2))), FailureDetail::NonElementaryTrigPolynomial,
                 "C-G02: int(cos(x^2),x) ProvenNonElementary");
-  expect_proven(fn1(FnKind::Sin, fn1(FnKind::Exp, make_pow(x, number(2)))),
-                "non_elementary_trig_exp_polynomial",
+  expect_proven(fn1(FnKind::Sin, fn1(FnKind::Exp, make_pow(x, number(2)))), FailureDetail::NonElementaryTrigExpPolynomial,
                 "C-G02: int(sin(exp(x^2)),x) ProvenNonElementary");
-  expect_proven(fn1(FnKind::Erf, make_pow(x, number(2))), "non_elementary_erf_polynomial",
+  expect_proven(fn1(FnKind::Erf, make_pow(x, number(2))), FailureDetail::NonElementaryErfPolynomial,
                 "C-G02: int(erf(x^2),x) ProvenNonElementary (redução por partes a exp(-x^4))");
   // Solução do sistema de Liouville => forma elementar, não provado.
   check(decide_integral_elementarity(make_mul({x, fn1(FnKind::Exp, make_pow(x, number(2)))}), x)
@@ -138,18 +137,14 @@ void test_b2_non_elementary_decision() {
   // S=U/D): 1/x*exp(x^2) e x*exp(x^2)/x^2 (=1/x*exp(x^2)) sao
   // ProvenNonElementary; (2x^2-1)/x^2*exp(x^2) (primitiva exp(x^2)/x) e
   // (x-1)/x^2*exp(x) (primitiva exp(x)/x) tem forma elementar.
-  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(2)))}),
-                "non_elementary_exp_polynomial",
+  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(2)))}), FailureDetail::NonElementaryExpPolynomial,
                 "C-G02: int(exp(x^2)/x,x) ProvenNonElementary (coeficiente racional 1/x)");
-  expect_proven(make_mul({x, fn1(FnKind::Exp, make_pow(x, number(2))), make_pow(x, number(-2))}),
-                "non_elementary_exp_polynomial",
+  expect_proven(make_mul({x, fn1(FnKind::Exp, make_pow(x, number(2))), make_pow(x, number(-2))}), FailureDetail::NonElementaryExpPolynomial,
                 "C-G02: int(x*exp(x^2)/x^2,x) ProvenNonElementary (x/x^2 = 1/x)");
-  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Sin, make_pow(x, number(2)))}),
-                "non_elementary_trig_polynomial",
+  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Sin, make_pow(x, number(2)))}), FailureDetail::NonElementaryTrigPolynomial,
                 "C-G02: int(sin(x^2)/x,x) ProvenNonElementary (coeficiente racional 1/x)");
   expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(2))),
-                          fn1(FnKind::Sin, x)}),
-                "non_elementary_exp_trig_polynomial",
+                          fn1(FnKind::Sin, x)}), FailureDetail::NonElementaryExpTrigPolynomial,
                 "C-G02: int(exp(x^2)*sin(x)/x,x) ProvenNonElementary (produto racional)");
   check(decide_integral_elementarity(
                 make_mul({make_add({make_mul({number(2), make_pow(x, number(2))}), number(-1)}),
@@ -161,14 +156,11 @@ void test_b2_non_elementary_decision() {
         "C-G02: (2x^2-1)/x^2*exp(x^2) e (x-1)/x^2*exp(x) => HasElementaryForm (S=1/x)");
   // [C-G02 residual] Produto de dois fatores transcendentais
   // R*exp(P)*sin/cos(Q): sistema pareado S'+P'S-Q'T / Q'S+T'+P'T.
-  expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Sin, x)}),
-                "non_elementary_exp_trig_polynomial",
+  expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Sin, x)}), FailureDetail::NonElementaryExpTrigPolynomial,
                 "C-G02: int(exp(x^2)*sin(x),x) ProvenNonElementary (produto, deg P=2)");
-  expect_proven(make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Sin, make_pow(x, number(2)))}),
-                "non_elementary_exp_trig_polynomial",
+  expect_proven(make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Sin, make_pow(x, number(2)))}), FailureDetail::NonElementaryExpTrigPolynomial,
                 "C-G02: int(exp(x)*sin(x^2),x) ProvenNonElementary (produto, deg Q=2)");
-  expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Cos, x)}),
-                "non_elementary_exp_trig_polynomial",
+  expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Cos, x)}), FailureDetail::NonElementaryExpTrigPolynomial,
                 "C-G02: int(exp(x^2)*cos(x),x) ProvenNonElementary (produto cos)");
   check(decide_integral_elementarity(make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Sin, x)}), x)
                 .verdict == ElementarityVerdict::HasElementaryForm &&
@@ -184,11 +176,9 @@ void test_b2_non_elementary_decision() {
   // sem forma elementar => ProvenNonElementary. R=1/x tem Q=log (não
   // racional) => NotInClass (redução por partes sai da classe racional),
   // assim como erf(x)/x (deg P=1 e Q log).
-  expect_proven(make_mul({make_pow(x, number(-2)), fn1(FnKind::Erf, make_pow(x, number(2)))}),
-                "non_elementary_erf_polynomial",
+  expect_proven(make_mul({make_pow(x, number(-2)), fn1(FnKind::Erf, make_pow(x, number(2)))}), FailureDetail::NonElementaryErfPolynomial,
                 "C-G02: int(erf(x^2)/x^2,x) ProvenNonElementary (erf racional, Q=-1/x)");
-  expect_proven(make_mul({make_pow(x, number(-2)), fn1(FnKind::Erf, make_pow(x, number(3)))}),
-                "non_elementary_erf_polynomial",
+  expect_proven(make_mul({make_pow(x, number(-2)), fn1(FnKind::Erf, make_pow(x, number(3)))}), FailureDetail::NonElementaryErfPolynomial,
                 "C-G02: int(erf(x^3)/x^2,x) ProvenNonElementary (erf racional, deg P=3)");
   check(decide_integral_elementarity(
                 make_mul({make_pow(x, number(-1)), fn1(FnKind::Erf, make_pow(x, number(2)))}), x)
@@ -215,11 +205,9 @@ void test_b2_non_elementary_decision() {
                 .verdict == ElementarityVerdict::HasElementaryForm,
         "C-G02: (x^2-2)/x^3*exp(x) e (2x^2-1)/x^2*exp(x^2+1) => HasElementaryForm (S=U/D)");
   expect_proven(make_mul({make_mul({number(2), x}), make_pow(x, number(-2)),
-                          fn1(FnKind::Exp, make_pow(x, number(2)))}),
-                "non_elementary_exp_polynomial",
+                          fn1(FnKind::Exp, make_pow(x, number(2)))}), FailureDetail::NonElementaryExpPolynomial,
                 "C-G02: int(2x/x^2*exp(x^2),x) ProvenNonElementary (2/x, nao primitiva exp(x^2)/x)");
-  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(3)))}),
-                "non_elementary_exp_polynomial",
+  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(3)))}), FailureDetail::NonElementaryExpPolynomial,
                 "C-G02: int(exp(x^3)/x,x) ProvenNonElementary (coeficiente racional 1/x)");
   // Fora da classe estreita: nunca ProvenNonElementary por palpite.
   check(decide_integral_elementarity(fn1(FnKind::Sin, fn1(FnKind::Exp, x)), x).verdict ==
@@ -240,27 +228,26 @@ void test_b2_non_elementary_decision() {
 void test_b2_non_elementary_rational_p_and_multi() {
   group("gap_b2_decisao_racional_p_e_multi");
   const Expression x = symbol("x");
-  auto expect_proven = [&](const Expression& integrand, const char* reason, const char* label) {
+  auto expect_proven = [&](const Expression& integrand, FailureDetail reason, const char* label) {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              decision.reason != nullptr && std::string(decision.reason) == reason,
+              decision.reason != FailureDetail::None && decision.reason == reason,
           label);
   };
   const Expression exp_inv_x = fn1(FnKind::Exp, make_pow(x, number(-1)));
-  expect_proven(exp_inv_x, "non_elementary_exp_rational",
+  expect_proven(exp_inv_x, FailureDetail::NonElementaryExpRational,
                 "C-G02: int(exp(1/x),x) ProvenNonElementary (P racional)");
-  expect_proven(make_mul({x, exp_inv_x}), "non_elementary_exp_rational",
+  expect_proven(make_mul({x, exp_inv_x}), FailureDetail::NonElementaryExpRational,
                 "C-G02: int(x*exp(1/x),x) ProvenNonElementary (P racional)");
   const Expression exp_frac = fn1(
       FnKind::Exp,
       make_mul({make_pow(x, number(2)), make_pow(make_add({make_pow(x, number(2)), number(1)}),
                                                  number(-1))}));
-  expect_proven(exp_frac, "non_elementary_exp_rational",
+  expect_proven(exp_frac, FailureDetail::NonElementaryExpRational,
                 "C-G02: int(exp(x^2/(x^2+1)),x) ProvenNonElementary (P racional propria)");
-  expect_proven(fn1(FnKind::Exp, make_mul({number(-1), make_pow(x, number(-1))})),
-                "non_elementary_exp_rational",
+  expect_proven(fn1(FnKind::Exp, make_mul({number(-1), make_pow(x, number(-1))})), FailureDetail::NonElementaryExpRational,
                 "C-G02: int(exp(-1/x),x) ProvenNonElementary (P racional)");
-  expect_proven(make_mul({make_pow(x, number(-1)), exp_inv_x}), "non_elementary_exp_rational",
+  expect_proven(make_mul({make_pow(x, number(-1)), exp_inv_x}), FailureDetail::NonElementaryExpRational,
                 "C-G02: int(exp(1/x)/x,x) ProvenNonElementary (R e P racionais)");
   // S = x: d/dx[x*exp(-1/x)] = (1 + 1/x)*exp(-1/x) => forma elementar.
   check(decide_integral_elementarity(
@@ -281,11 +268,9 @@ void test_b2_non_elementary_rational_p_and_multi() {
                     .verdict == ElementarityVerdict::HasElementaryForm,
         "C-G02: sin(x)*cos(x) e exp(x)*sin(x)^2 => HasElementaryForm (pares)");
   expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Sin, x),
-                          fn1(FnKind::Cos, x)}),
-                "non_elementary_exp_trig_polynomial",
+                          fn1(FnKind::Cos, x)}), FailureDetail::NonElementaryExpTrigPolynomial,
                 "C-G02: int(exp(x^2)*sin(x)*cos(x),x) ProvenNonElementary (deg P=2)");
-  expect_proven(make_mul({fn1(FnKind::Sin, make_pow(x, number(2))), fn1(FnKind::Cos, x)}),
-                "non_elementary_trig_polynomial",
+  expect_proven(make_mul({fn1(FnKind::Sin, make_pow(x, number(2))), fn1(FnKind::Cos, x)}), FailureDetail::NonElementaryTrigPolynomial,
                 "C-G02: int(sin(x^2)*cos(x),x) ProvenNonElementary (sin(x^2+/-x))"
                 );
 }
@@ -399,7 +384,7 @@ void test_b2_log_general_tower_elliptic_cubic() {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     const IntegrationResult integrated = integrate(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_exp_exp_tower" &&
+              decision.reason == FailureDetail::NonElementaryExpExpTower &&
               !integrated.resolved() && integrated.value.is_null() &&
               integrated.status == IntegrationStatus::Unevaluated,
           label);
@@ -431,7 +416,7 @@ void test_b2_log_general_tower_elliptic_cubic() {
   auto expect_elliptic = [&](const Expression& integrand, const char* label) {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_elliptic_cubic",
+              decision.reason == FailureDetail::NonElementaryEllipticCubic,
           label);
   };
   expect_elliptic(make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(-1, 2)),
@@ -465,7 +450,7 @@ void test_b2_hyperelliptic_and_hermite_rational() {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     const IntegrationResult integrated = integrate(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_hyperelliptic" &&
+              decision.reason == FailureDetail::NonElementaryHyperelliptic &&
               !integrated.resolved() && integrated.value.is_null() &&
               integrated.status == IntegrationStatus::Unevaluated,
           label);
@@ -545,7 +530,7 @@ void test_b2_high_degree_hyperelliptic_log_tower_quadratic() {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     const IntegrationResult integrated = integrate(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_hyperelliptic_high_degree" &&
+              decision.reason == FailureDetail::NonElementaryHyperellipticHighDegree &&
               !integrated.resolved() && integrated.value.is_null() &&
               integrated.status == IntegrationStatus::Unevaluated,
           label);
@@ -576,7 +561,7 @@ void test_b2_high_degree_hyperelliptic_log_tower_quadratic() {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     const IntegrationResult integrated = integrate(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_log_log_tower" &&
+              decision.reason == FailureDetail::NonElementaryLogLogTower &&
               !integrated.resolved() && integrated.value.is_null() &&
               integrated.status == IntegrationStatus::Unevaluated,
           label);
@@ -622,7 +607,7 @@ void test_b2_hermite_sqrt_deg34_and_fractional_power() {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     const IntegrationResult integrated = integrate(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_hermite_sqrt" &&
+              decision.reason == FailureDetail::NonElementaryHermiteSqrt &&
               !integrated.resolved() && integrated.value.is_null() &&
               integrated.status == IntegrationStatus::Unevaluated,
           label);
@@ -643,8 +628,8 @@ void test_b2_hermite_sqrt_deg34_and_fractional_power() {
                     "C-G02 Hermite: int(x^2/sqrt(x^3+1),x) HasElementaryForm (resto nulo, U=2/3)");
   check(decide_integral_elementarity(make_pow(make_pow(cubic, rational(1, 2)), number(-1)), x)
                 .verdict == ElementarityVerdict::ProvenNonElementary &&
-            std::string(decide_integral_elementarity(make_pow(make_pow(cubic, rational(1, 2)), number(-1)), x).reason) ==
-                "non_elementary_elliptic_cubic",
+            decide_integral_elementarity(make_pow(make_pow(cubic, rational(1, 2)), number(-1)), x).reason ==
+                FailureDetail::NonElementaryEllipticCubic,
         "C-G02 Hermite: int(1/sqrt(x^3+1),x) via Pow(Pow(Q,1/2),-1) ProvenNonElementary (elíptica)");
   // (a) Grau 4: resto com a ou c não nulo => ProvenNonElementary;
   // resto nulo => HasElementaryForm; resto puro x com Q par =>
@@ -681,7 +666,7 @@ void test_b2_hermite_sqrt_deg34_and_fractional_power() {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
     const IntegrationResult integrated = integrate(integrand, x);
     check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
-              std::string(decision.reason) == "non_elementary_fractional_power" &&
+              decision.reason == FailureDetail::NonElementaryFractionalPower &&
               !integrated.resolved() && integrated.value.is_null() &&
               integrated.status == IntegrationStatus::Unevaluated,
           label);

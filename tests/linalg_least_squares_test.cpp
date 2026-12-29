@@ -38,7 +38,7 @@ void test_line_fit() {
   // A = [[1,0],[1,1],[1,2],[1,3]], y = [1,2,2,3] => x̂ = (9/10, 9/10) (corpus 388).
   const Matrix a = mat_of({{1, 0}, {1, 1}, {1, 2}, {1, 3}});
   const LeastSquaresResult r = least_squares(a, vec_of({1, 2, 2, 4}));
-  check(r.failure == FailureKind::None && r.reason == nullptr &&
+  check(r.failure == FailureKind::None && r.reason == FailureDetail::None &&
             r.coefficients.size() == 2 && r.residual.size() == 4,
         "least_squares reta: coeficientes e residual publicados sem falha");
   check(r.coefficients.size() == 2 && entry_is_rational(r.coefficients[0], 9, 10) &&
@@ -83,11 +83,11 @@ void test_refusals() {
   group("least_squares_recusas");
   const LeastSquaresResult mismatch = least_squares(mat_of({{1, 0}, {1, 1}}), vec_of({1, 2, 3}));
   check(mismatch.failed() && mismatch.failure == FailureKind::InvalidArgument &&
-            std::string(mismatch.reason) == "design_row_length_mismatch",
+            mismatch.reason == FailureDetail::DesignRowLengthMismatch,
         "least_squares linhas != len(y): design_row_length_mismatch");
   const LeastSquaresResult empty = least_squares(Matrix{}, Vector{});
   check(empty.failed() && empty.failure == FailureKind::InvalidArgument &&
-            std::string(empty.reason) == "empty_design",
+            empty.reason == FailureDetail::EmptyDesign,
         "least_squares design vazio: empty_design");
 }
 

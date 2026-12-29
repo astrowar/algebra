@@ -33,19 +33,6 @@
 
 namespace symmath {
 
-const char* recurrence_verdict_name(RecurrenceVerdict verdict) {
-  switch (verdict) {
-    case RecurrenceVerdict::Solved: return "solved";
-    case RecurrenceVerdict::InitialCountMismatch: return "initial_count_mismatch";
-    case RecurrenceVerdict::OrderUnsupported: return "order_unsupported";
-    case RecurrenceVerdict::CharacteristicRootsIncomplete: return "characteristic_roots_incomplete";
-    case RecurrenceVerdict::LinearSystemUndetermined: return "linear_system_undetermined";
-    case RecurrenceVerdict::NonRationalInitialValue: return "non_rational_initial_value";
-    case RecurrenceVerdict::ForcingUnsupported: return "forcing_unsupported";
-  }
-  return "?";
-}
-
 namespace {
 
 // Janela de verificação por substituição: quantos termos consecutivos a forma fechada deve
@@ -1232,15 +1219,6 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
                                        : (period ? ProofOrigin::ExhaustiveEnumeration
                                                  : ProofOrigin::Unverified);
   return result;
-}
-
-const char* diophantine_verdict_name(DiophantineVerdict verdict) {
-  switch (verdict) {
-    case DiophantineVerdict::Solved: return "solved";
-    case DiophantineVerdict::NoSolution: return "no_solution";
-    case DiophantineVerdict::Degenerate: return "degenerate";
-  }
-  return "?";
 }
 
 DiophantineSolution solve_diophantine_linear(const Integer& a, const Integer& b, const Integer& c) {

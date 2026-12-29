@@ -122,13 +122,13 @@ Expression differentiate(const Expression& expression, const Expression& variabl
  * @note Devolve o literal da failure_matrix para o primeiro Derivative indeterminável encontrado em
  * pré-ordem, ou std::nullopt quando a ausência não tem literal dedicado (domínio geral das regras).
  */
-std::optional<const char*> derivative_gap_reason(const Expression& expression,
+std::optional<FailureDetail> derivative_gap_reason(const Expression& expression,
                                                  const Expression& variable,
                                                  const Assumptions& assumptions) {
   if (expression.is_null()) return std::nullopt;
   if (is_derivative(expression)) {
     if (ast_arg_count(expression) != 2 || !is_list(ast_arg_at(expression, 1)))
-      return "derivative_chain_undetermined";
+      return FailureDetail::DerivativeChainUndetermined;
     const Expression orders_list = ast_arg_at(expression, 1);
     bool pair_form = false;
     const std::size_t orders_count = ast_arg_count(orders_list);
@@ -139,7 +139,7 @@ std::optional<const char*> derivative_gap_reason(const Expression& expression,
       if (ast_arg_count(element) == 2 && expr_equal(ast_arg_at(element, 0), variable))
         return std::nullopt;   // par casado: não é gap
     }
-    if (pair_form) return "derivative_chain_undetermined";   // par wrt outra variável
+    if (pair_form) return FailureDetail::DerivativeChainUndetermined;   // par wrt outra variável
     // forma só-de-ordens: gap salvo FunctionOf(raiz-da-cadeia, var) declarado + ordens inteiras.
     Expression root = expression;
     bool orders_ok = true;
@@ -153,8 +153,8 @@ std::optional<const char*> derivative_gap_reason(const Expression& expression,
       }
       root = ast_arg_at(root, 0);
     }
-    if (!orders_ok) return "derivative_chain_undetermined";
-    if (!assumptions.has_function_of(root, variable)) return "derivative_chain_undetermined";
+    if (!orders_ok) return FailureDetail::DerivativeChainUndetermined;
+    if (!assumptions.has_function_of(root, variable)) return FailureDetail::DerivativeChainUndetermined;
     return std::nullopt;   // cadeia declarada: este átomo FECHA; eventual null vem de outro lugar
   }
   const std::size_t arg_count = ast_arg_count(expression);
@@ -166,36 +166,31 @@ std::optional<const char*> derivative_gap_reason(const Expression& expression,
 }
 
 Expression differentiate_with_reason(const Expression& expression, const Expression& variable,
-                                     const Assumptions& assumptions, const char** reason) {
-  if (reason) *reason = nullptr;   // contrato: sem recusa dedicada o ponteiro sai limpo
+                                     const Assumptions& assumptions, FailureDetail* reason) {
+  if (reason) *reason = FailureDetail::None;   // contrato: sem recusa dedicada o ponteiro sai limpo
   const std::optional<Expression> result = diff_core(expression, variable, assumptions);
   if (!result && reason)
-    *reason = derivative_gap_reason(expression, variable, assumptions).value_or(nullptr);
+    *reason = derivative_gap_reason(expression, variable, assumptions).value_or(FailureDetail::None);
   return or_null(result);
 }
 
 // [ONDA-1/LIB item1] Nomes de diagnóstico do motivo tipado do bloqueio de componente (molde
 // hessian_certainty_name: ASCII estável, nunca literal da failure_matrix — OAD-103 intacta).
-const char* component_block_cause_name(ComponentBlockCause cause) {
-  switch (cause) {
-    case ComponentBlockCause::Unknown: return "unknown";
-    case ComponentBlockCause::OutsideDerivationRules: return "outside_derivation_rules";
-    case ComponentBlockCause::SignHypothesisUndeclared: return "sign_hypothesis_undeclared";
-  }
-  return "unknown";
-}
 
-// §6/E-02: tabela ÚNICA de literais das recusas tipadas de differentiate (antes: free-text
-// duplicado nos dois overloads Result). O Error carrega o literal via differentiate_refusal_name.
-const char* differentiate_refusal_name(DifferentiateRefusal refusal) {
+// §6/E-02: recusas tipadas de differentiate (antes: free-text duplicado nos dois
+// overloads Result). O Error carrega o FailureDetail correspondente — enum, nunca
+// string; a conversao para texto e da UI (differentiate_refusal_name REMOVIDA).
+FailureDetail differentiate_refusal_detail(DifferentiateRefusal refusal) {
   switch (refusal) {
-    case DifferentiateRefusal::OutsideRules: return "outside_derivation_rules";
-    case DifferentiateRefusal::FractionalOrder: return "fractional_order";
-    case DifferentiateRefusal::NegativeOrder: return "negative_order";
-    case DifferentiateRefusal::ChainUndetermined: return "derivative_chain_undetermined";
-    case DifferentiateRefusal::SignHypothesisUndeclared: return "sign_hypothesis_undeclared";
+    case DifferentiateRefusal::OutsideRules: return FailureDetail::DifferentiateOutsideRules;
+    case DifferentiateRefusal::FractionalOrder: return FailureDetail::DifferentiateFractionalOrder;
+    case DifferentiateRefusal::NegativeOrder: return FailureDetail::DifferentiateNegativeOrder;
+    case DifferentiateRefusal::ChainUndetermined:
+      return FailureDetail::DifferentiateChainUndetermined;
+    case DifferentiateRefusal::SignHypothesisUndeclared:
+      return FailureDetail::DifferentiateSignHypothesisUndeclared;
   }
-  return "outside_derivation_rules";
+  return FailureDetail::DifferentiateOutsideRules;
 }
 
 namespace {
@@ -212,7 +207,7 @@ DifferentiateRefusal classify_differentiation_failure(const Expression& expressi
   return DifferentiateRefusal::OutsideRules;
 }
 Error refusal_error(FailureKind kind, DifferentiateRefusal refusal) {
-  return Error{kind, differentiate_refusal_name(refusal)};
+  return Error{kind, differentiate_refusal_detail(refusal)};
 }
 }  // namespace
 
@@ -259,7 +254,7 @@ Result<Expression> derivative_of(const Expression& function_term, const std::vec
   for (const long long order : orders)
     if (order < 0)
       return Error{FailureKind::InvalidArgument,
-                   "derivative_of: ordem negativa nao significa integral neste projeto"};
+                   FailureDetail::DerivativeOfOrdemNegativaNaoSignificaIntegralNesteProjeto};
   return derivative_term(function_term, orders);
 }
 
@@ -342,13 +337,13 @@ Result<Expression> mixed_partial_of(const Expression& function_term, const std::
     const auto order = integral_order(entry.order);
     if (!order)
       return Error{FailureKind::NotSupported,
-                   "mixed_partial_of: ordem fracionária/simbólica/fora-do-intervalo"};
+                   FailureDetail::MixedPartialOfOrdemFracionariaSimbolicaForaDoIntervalo};
     if (*order < 0)
       return Error{FailureKind::InvalidArgument,
-                   "mixed_partial_of: ordem negativa — use integrate()"};
+                   FailureDetail::MixedPartialOfOrdemNegativaUseIntegrate};
     auto pair = mixed_pair(entry);
     if (!pair)
-      return Error{FailureKind::NotSupported, "mixed_partial_of: par (variável, ordem) ilegível"};
+      return Error{FailureKind::NotSupported, FailureDetail::MixedPartialOfParVariavelOrdemIlegivel};
     if (*order != 0) all_zero = false;
     pairs.push_back(*pair);
   }

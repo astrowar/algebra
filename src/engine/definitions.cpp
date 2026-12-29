@@ -223,15 +223,6 @@ RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& ta
 
 }  // namespace
 
-const char* evaluation_strategy_name(EvaluationStrategy strategy) {
-  switch (strategy) {
-    case EvaluationStrategy::Sequential: return "sequential";
-    case EvaluationStrategy::LeftmostOutermost: return "leftmost-outermost";
-    case EvaluationStrategy::LeftmostInnermost: return "leftmost-innermost";
-  }
-  return "?";
-}
-
 RewriteRule rule_immediate(RuleId id, Pattern left, const Expression& replacement) {
   RewriteRule rule;
   rule.id = id;

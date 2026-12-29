@@ -589,25 +589,6 @@ LpResult solve_parametric(const ParsedProgram& parsed, const BoundSet& bounds,
 
 }  // namespace
 
-const char* constraint_sense_name(ConstraintSense sense) {
-  switch (sense) {
-    case ConstraintSense::AtLeast: return "at-least";
-    case ConstraintSense::Equal: return "equal";
-    case ConstraintSense::AtMost: return "at-most";
-  }
-  return "?";
-}
-
-const char* lp_status_name(LpStatus status) {
-  switch (status) {
-    case LpStatus::Optimal: return "optimal";
-    case LpStatus::Infeasible: return "infeasible";
-    case LpStatus::Unbounded: return "unbounded";
-    case LpStatus::Unknown: return "unknown";
-  }
-  return "?";
-}
-
 LpResult linear_programming(const LinearProgram& program, const LinalgOptions&) {
   const long long n = static_cast<long long>(program.cost.size());
   if ((!program.constraints.empty() && program.constraints.cols() != n) ||

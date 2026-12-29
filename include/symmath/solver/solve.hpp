@@ -35,24 +35,10 @@ enum class SolveMode { Generic, Complete };
 
 enum class SolveDomain { Complex, Real, Integer };
 
-/**
- * @details Devolve o literal ASCII canônico de um domínio de resolução.
- * @param domain domínio a nomear
- * @return literal ASCII do domínio; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* solve_domain_name(SolveDomain domain);
-
 // O que a Wolfram sinaliza por mensagem vira dado tipado:
 //   BranchLimited  — valido apenas no ramo principal de uma funcao inversa;
 //   Generic        — vale no espaço genérico de parâmetros restrito pelas hipóteses.
 enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
-
-/**
- * @details Devolve o literal ASCII canônico de um status de solução.
- * @param status status a nomear
- * @return literal ASCII do status; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* solve_status_name(SolveStatus status);
 
 /* [SPRINT-0/RECUSAS-CRUAS] CAUSA nomeada append-only das recusas estruturadas do núcleo solve,
  * no mesmo molde tipado de IntegrationRefusal (calculus/integrate.hpp) e da norma da matriz
@@ -79,26 +65,12 @@ enum class SolveRefusal {
   ExpTrigNoClosedForm
 };
 
-/**
- * @details Devolve o literal ASCII canônico de uma causa de recusa do núcleo de resolução.
- * @param refusal causa de recusa a nomear
- * @return literal ASCII canônico da causa; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* solve_refusal_name(SolveRefusal refusal);
-
 // Cubics/Quartics do Wolfram: expressing raizes por radicais ou Keeping RootOf.
 enum class ClosedFormPolicy { Radicals, RootObjects, Auto };
 // Auto (roteador inteligente da API): tenta a forma fechada (Cardano/Ferrari)
 // e só cai para a enumeração formal rootof quando o fechado falha. É a
 // política do REPL — melhor resultado quando existe, completude garantida
 // quando não. Radicals/RootObjects seguem como políticas explícitas.
-
-/**
- * @details Devolve o literal ASCII canônico de uma política de forma fechada para raízes.
- * @param policy política a nomear
- * @return literal ASCII da política; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* closed_form_policy_name(ClosedFormPolicy policy);
 
 struct SolveOptions {
   // UNICO controle de alcance: Complete ⇒ conjunto completo com condições (comportamento de

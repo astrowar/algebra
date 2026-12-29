@@ -52,6 +52,8 @@
 
 namespace symmath {
 
+
+
 namespace {
 
 // ===== Descritor: DADO CONSTANTE por família (centenas de bytes, não kilobytes) =====
@@ -119,6 +121,8 @@ std::string_view airy_token(SpecialFunction kind) {
     default: return std::string_view();
   }
 }
+
+
 
 /**
  * @details Devolve o token do nó derivado (prime) de Airy da família dada, AiPrime ou BiPrime.
@@ -716,8 +720,6 @@ MatchProposal match_parametric(const LaurentMap& p_map, const LaurentMap& q_map)
 
 }  // namespace
 
-// ===== Superfície pública (adições EDO-008 em ode_exact.hpp) =====
-
 const char* special_function_name(SpecialFunction kind) {
   if (kind == SpecialFunction::ParabolicCylindrical) return "ParabolicCylindrical";
   // quântico-1d (ITEM-2a): nomes Airy fora da tabela de Bessel (ARIDADE 1, sem ordem).
@@ -727,6 +729,7 @@ const char* special_function_name(SpecialFunction kind) {
   static const char* names[] = {"none", "BesselJ", "BesselY", "ModifiedBesselI", "ModifiedBesselK"};
   return names[index + 1];
 }
+// ===== Superfície pública (adições EDO-008 em ode_exact.hpp) =====
 
 Expression special_function(SpecialFunction kind, const Expression& order,
                             const Expression& argument) {

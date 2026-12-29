@@ -18,6 +18,7 @@
 // O uso de double fica AQUI, fora do nucleo exato: o caminho aproximado do projeto vive em
 // solver/numeric.hpp e expressa incerteza em cotas racionais (BoundedValue), nao em float solto.
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 #include <cmath>
 // stdout puro (sem iostream/sstream/iomanip): mantém o exemplo leve no caminho de link
 // estático do ESP32 — medição em docs/size_ledger.md. %.4f reproduz exatamente

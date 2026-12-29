@@ -73,7 +73,7 @@ void test_nest_list_ultrapassa_com_recusa_nomeada() {
   CompositionOutcome out = nest_list_report(x, 15, doubling(), history);
   check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
         "[MEM-BUDGET R4(2)] ultrapassou 256 KB => FailureKind::ResourceLimit estruturado");
-  check(std::string(out.reason ? out.reason : "") == "nest_list_memory_budget_exceeded",
+  check(out.reason == FailureDetail::NestListMemoryBudgetExceeded,
         "[MEM-BUDGET R4(2)] motivo ASCII canonico 'nest_list_memory_budget_exceeded'");
   check(!out.converged, "[MEM-BUDGET R4(2)] recusa jamais se publica como convergencia/sucesso");
   // Derivacao M1 + sonda: a cobranca de est(9) ultrapassa 262.144 B pela primeira vez (k=8 fica
@@ -111,7 +111,7 @@ void test_config_global_reconfigura_canais() {
     CompositionOutcome out = fixed_point_report(symbol("x"), doubling());
     check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
           "[MEM-BUDGET R4(3)] config global apertada => recusa estruturada em fixed_point");
-    check(std::string(out.reason ? out.reason : "") == "fixed_point_memory_budget_exceeded",
+    check(out.reason == FailureDetail::FixedPointMemoryBudgetExceeded,
           "[MEM-BUDGET R4(2)] motivo nomeado por operação ('fixed_point_memory_budget_exceeded')");
     // Sonda GREEN: sob 64 KB a adoção recusa no passo i=8 (passa de 65.536 B pela primeira vez;
     // i=7 fica abaixo) — determinístico sob a representação pinada.
@@ -129,7 +129,7 @@ void test_config_global_reconfigura_canais() {
     CompositionOutcome out = fold_left_report(symbol("x"), elements, join);
     check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
           "[MEM-BUDGET R4(3)] fold_left respeita o orçamento global configurado");
-    check(std::string(out.reason ? out.reason : "") == "fold_left_memory_budget_exceeded",
+    check(out.reason == FailureDetail::FoldLeftMemoryBudgetExceeded,
           "[MEM-BUDGET R4(2)] motivo nomeado por operação ('fold_left_memory_budget_exceeded')");
     check(out.steps_used < static_cast<long long>(elements.size()),
           "[MEM-BUDGET] fold abortou antes de esgotar os elementos (nenhuma etapa parcial publicada)");
@@ -144,7 +144,7 @@ void test_config_global_reconfigura_canais() {
     CompositionOutcome out = nest_while_report(symbol("x"), always, doubling());
     check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
           "[MEM-BUDGET R4(3)] nest_while respeita o orçamento global configurado");
-    check(std::string(out.reason ? out.reason : "") == "nest_while_memory_budget_exceeded",
+    check(out.reason == FailureDetail::NestWhileMemoryBudgetExceeded,
           "[MEM-BUDGET R4(2)] motivo nomeado por operação ('nest_while_memory_budget_exceeded')");
     check(!out.converged && out.steps_used < 32,
           "[MEM-BUDGET] parou por orçamento, não por convergência demonstrada");

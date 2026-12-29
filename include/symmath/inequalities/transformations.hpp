@@ -4,6 +4,7 @@
 // Inversão de sentido é PROIBIDA sem condição de sinal estabelecida (SignAnalysis + hipóteses).
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/failure.hpp"
@@ -27,7 +28,7 @@ struct RuleOutcome {
    * declarada). nullptr quando a regra não depende de decisão de sinal. */
   const char* sign_basis = nullptr;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;         // causa NOMEADA em falha (matriz normativa)
+  FailureDetail reason = FailureDetail::None;         // causa NOMEADA em falha (matriz normativa)
   /**
    * @details Indica se o resultado de uma regra não é uma falha.
    * @return true quando `failure` não é falha.

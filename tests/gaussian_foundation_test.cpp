@@ -36,23 +36,21 @@ int symmath_suite_gaussian_foundation() {
     const FindRootResult result = find_root({quadratic}, {complex_start});
     check(result.failure == FailureKind::InvalidArgument,
           "find_root start complexo: failure == InvalidArgument (era: comportamento silencioso)");
-    check(result.reason != nullptr, "find_root start complexo: canal reason preenchido");
-    // Comparação segura: string_view(nullptr) é UB — no estado RED o motivo pode ser nulo.
-    const std::string reason_text = result.reason ? result.reason : "";
-    check(reason_text == "find_root_start_not_rational",
-          "motivo é o literal canônico da failure_matrix (append-only)");
+    check(result.reason != FailureDetail::None, "find_root start complexo: canal reason preenchido");
+    check(result.reason == FailureDetail::FindRootStartNotRational,
+          "motivo é o enum canônico da failure_matrix (append-only)");
     check(result.point.empty(), "recusa publica ZERO testemunhas (ausencia != palpite)");
     check(result.status == NumericStatus::GoalNotReached || result.status == NumericStatus::NotConverged,
           "status não alega convergência");
     // Controle: start RACIONAL permanece no caminho antigo (regressão do contrato pinado).
     StartPoint real_start{X(), number(2)};
     const FindRootResult real_ok = find_root({quadratic}, {real_start});
-    check(real_ok.reason == nullptr, "start racional: SEM motivo de recusa de entrada");
+    check(real_ok.reason == FailureDetail::None, "start racional: SEM motivo de recusa de entrada");
   }
 
   group("lote1_failure_matrix_literal_antes_de_src");
   {
-    const FailureMatrixEntry* hit = failure_matrix_lookup("find_root_start_not_rational");
+    const FailureMatrixEntry* hit = failure_matrix_lookup(FailureDetail::FindRootStartNotRational);
     check(hit != nullptr, "literal vive na MATRIZ normativa (regra [B1]: passa por la primeiro)");
     if (hit) {
       check(hit->family == FailureFamily::Numeric && hit->kind == FailureKind::InvalidArgument,
@@ -221,16 +219,15 @@ int symmath_suite_gaussian_foundation() {
     const RootsResult cubic_roots = n_roots(cubic, X());
     check(!cubic_roots.complete,
           "x^3+x+1: completude NÃO alegada (par fora do alcance do metodo)");
-    const std::string causa = cubic_roots.reason ? cubic_roots.reason : "";
-    check(causa == "non_gaussian_root_pair",
-          "x^3+x+1: causa tipada 'non_gaussian_root_pair' (literal da matriz normativa)");
-    const FailureMatrixEntry* hit = failure_matrix_lookup("non_gaussian_root_pair");
+    check(cubic_roots.reason == FailureDetail::NonGaussianRootPair,
+          "x^3+x+1: causa tipada NonGaussianRootPair (enum da matriz normativa)");
+    const FailureMatrixEntry* hit = failure_matrix_lookup(FailureDetail::NonGaussianRootPair);
     check(hit != nullptr && hit->family == FailureFamily::Numeric,
           "causa vive na MATRIZ normativa (append-only, norma [B1])");
 
     // Regressão do contrato pinado: raízes RACIONAIS de quadrática seguem idênticas (grade real).
     const RootsResult realo = n_roots(make_add(std::vector<Expression>{make_pow(X(), number(2)), number(-1)}), X());
-    check(realo.complete && realo.roots.size() == 2 && realo.reason == nullptr,
+    check(realo.complete && realo.roots.size() == 2 && realo.reason == FailureDetail::None,
           "x^2-1: caminho antigo intacto (sem reason, completude como antes)");
   }
 

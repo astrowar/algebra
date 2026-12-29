@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (dimensao/coordenada invalida = erro previsível)
 #include "symmath/core/failure.hpp"   // FailureKind — canal de recusa nomeada [BUG-07]
@@ -160,7 +161,7 @@ SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value);
 struct MatrixReadReport {
   std::optional<Matrix> matrix;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se o relatório de leitura carrega uma falha.
    * @return true quando failure é uma falha (is_failure).

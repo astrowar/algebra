@@ -63,33 +63,10 @@
 
 namespace symmath {
 
-const char* ode_method_name(OdeMethod method) {
-  switch (method) {
-    case OdeMethod::Auto: return "auto";
-    case OdeMethod::Adams: return "adams";
-    case OdeMethod::BDF: return "bdf";
-    case OdeMethod::ExplicitRungeKutta: return "explicit-runge-kutta";
-    case OdeMethod::ImplicitRungeKutta: return "implicit-runge-kutta";
-    case OdeMethod::Extrapolation: return "extrapolation";
-    case OdeMethod::AdaptiveRungeKutta: return "adaptive-runge-kutta";
-    case OdeMethod::RungeKuttaFehlberg45: return "runge-kutta-fehlberg-45";   // EDO-R-MULT (DEC-35)
-    case OdeMethod::Euler: return "euler";   // [L-ODE-NUM] ordem 1, um estágio
-    case OdeMethod::Heun: return "heun";     // [L-ODE-NUM] trapezoidal explícito, ordem 2
-    case OdeMethod::RK2: return "rk2";       // [L-ODE-NUM] ponto médio, ordem 2
-    case OdeMethod::RK3: return "rk3";       // [L-ODE-NUM] Kutta clássico de 3 estágios, ordem 3
-    case OdeMethod::BDF1: return "bdf1";      // [L-ODE-NUM/BDF1] Euler implícito, ordem 1
-    case OdeMethod::BDF2: return "bdf2";      // [L-ODE-NUM/BDF2] dois passos, ordem 2
-    case OdeMethod::BDF3: return "bdf3";      // [L-ODE-NUM/BDF3] três passos, ordem 3
-    case OdeMethod::Rosenbrock: return "rosenbrock";   // [L-ODE-NUM/Rosenbrock] dois estágios, ordem 2
-  }
-  return "?";
-}
-
 namespace {
 
 using num_detail::rational_of_double;
 using num_detail::sample_double;
-
 
 struct CoupledShape {
   std::vector<Expression> rhs;    // lado direito de cada y_i' (uma por componente)
@@ -356,6 +333,17 @@ struct WalkState {
   double witness = 0.0;
 };
 
+// [MEM] Gravação opcional da marcha: com `walk.interpolant` nulo a marcha é
+// SILENCIOSA — só propaga o estado (O(1)). Usado pelas trials de shooting,
+// que só precisam de y(b) para o resíduo; gravar a trajetória delas era
+// trabalho descartado que dominava o pico de heap do BVP.
+void record_node(WalkState& walk, const Rational& t, const std::vector<double>& state) {
+  if (walk.interpolant != nullptr) append_node(*walk.interpolant, t, state, walk.digits);
+}
+void record_slope(WalkState& walk, const std::vector<double>& slopes) {
+  if (walk.interpolant != nullptr) append_slope(*walk.interpolant, slopes, walk.digits);
+}
+
 // Declaração adiantada: o CORTE DE FRONTEIRA é o MESMO mecanismo já validado nas famílias
 // adaptativas (`dp_effective_step`, definido mais abaixo) — a rota legada RK4 passa a REUSÁ-LO em vez
 // de carregar uma cópia (BUG-SHC-029 / GAP-O).
@@ -399,8 +387,8 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right_slope, walk.digits);   // EDO-004: k4 é a reta no nó direito
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right_slope);   // EDO-004: k4 é a reta no nó direito
   walk.steps++;
   return Advance::Done;
 }
@@ -449,7 +437,7 @@ Approximation linear_interpolation(const Interpolant& solution, long long compon
  */
 bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange& range,
                   const OdeOptions& options, Interpolant& interpolant,
-                  const CoupledShape& shape) {
+                  const CoupledShape& shape, bool record = true) {
   const auto lo = range.lower.try_rational();
   const auto hi = range.upper.try_rational();
   if (!lo || !hi) return false;
@@ -468,12 +456,28 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   walk.state.clear();
   for (const Rational& value : initial.values) walk.state.push_back(double_of(value));
   walk.step_cap = options.max_steps > 0 ? options.max_steps : options.limits.max_evaluations / 4;
-  walk.interpolant = &interpolant;
+  // Marcha silenciosa: nenhum Interpolant — só o estado final interessa (trial de shooting).
+  walk.interpolant = record ? &interpolant : nullptr;
+  if (!record) return true;
+  // [MEM] Reserva pela contagem nominal de passos (faixa/passo inicial): elimina as
+  // reálocações por duplicação dos vetores de Approximation (entrada ~104 B; o pico do
+  // BVP era dominado por push_back). Estimativa por double é só um hint de capacidade —
+  // nunca afeta o resultado; teto absoluto evita reserva absurda em passos minúsculos.
+  const double span = double_of(detail::rat_abs(detail::rat_sub(walk.target, walk.current)));
+  const double mag = double_of(magnitude);
+  if (std::isfinite(span) && std::isfinite(mag) && mag > 0.0) {
+    const std::size_t reserve_count =
+        std::min(static_cast<std::size_t>(std::ceil(span / mag)) + 1, std::size_t{1} << 18);
+    interpolant.nodes.reserve(reserve_count);
+    for (auto& component_values : interpolant.values) component_values.reserve(reserve_count);
+  }
   append_node(interpolant, walk.current, walk.state, walk.digits);
   // EDO-004: âncorta a linha DENSE com a derivada da própria âncora (amostrada, sem novo método).
   const auto anchor_slope = sample_slopes(shape, walk.current, walk.state, digits);
   if (anchor_slope) {
     interpolant.derivs.resize(initial.values.size());
+    for (auto& component_derivs : interpolant.derivs)
+      component_derivs.reserve(interpolant.nodes.capacity());
     append_slope(interpolant, *anchor_slope, digits);
   }
   return true;
@@ -805,8 +809,8 @@ Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMe
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right_slope, walk.digits);
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right_slope);
   walk.steps++;
   return Advance::Done;
 }
@@ -1006,8 +1010,8 @@ bool advance_bdf1(WalkState& walk, const CoupledShape& shape, Bdf1Run& run) {
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right, walk.digits);
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right);
   walk.steps++;
   return true;
 }
@@ -1185,8 +1189,8 @@ bool advance_bdf2(WalkState& walk, const CoupledShape& shape, std::vector<double
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right, walk.digits);
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right);
   walk.steps++;
   return true;
 }
@@ -1382,8 +1386,8 @@ bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right, walk.digits);
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right);
   walk.steps++;
   return true;
 }
@@ -1409,8 +1413,8 @@ bool advance_rk4_startup(WalkState& walk, const CoupledShape& shape, long long& 
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right, walk.digits);
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right);
   walk.steps++;
   return true;
 }
@@ -1592,8 +1596,8 @@ bool advance_rosenbrock(WalkState& walk, const CoupledShape& shape, RosenbrockRu
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right, walk.digits);
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right);
   walk.steps++;
   return true;
 }
@@ -1842,8 +1846,8 @@ void dp_commit(WalkState& walk, const Rational& step, std::vector<double> next,
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, right_slope, walk.digits);   // EDO-004: estágio c=1 já amostrado
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, right_slope);   // EDO-004: estágio c=1 já amostrado
   walk.steps++;
 }
 
@@ -2096,8 +2100,8 @@ void adams_commit(WalkState& walk, const std::vector<double>& next, const std::v
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
-  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, slope, walk.digits);
+  record_node(walk, walk.current, walk.state);
+  record_slope(walk, slope);
   adams_remember(run, slope);
   walk.steps++;
 }
@@ -2328,9 +2332,10 @@ struct BvpTrial {
  */
 BvpTrial shoot_once(const CoupledShape& shape, const OdeRange& range, const Rational& lower,
                     const Rational& y_at_lower, double slope,
-                    const SecondOrderBvpOptions& options) {
+                    const SecondOrderBvpOptions& options, bool record = true) {
   BvpTrial trial;
-  trial.interpolant.values.resize(2);
+  // Trial silenciosa: só o estado final (y(b)) interessa — sem Interpolant.
+  if (record) trial.interpolant.values.resize(2);
   const long long digits = num_detail::effective_digits(options);
   const auto slope_rational = num_detail::rational_of_double(slope, digits);
   if (!slope_rational) return trial;
@@ -2338,7 +2343,7 @@ BvpTrial shoot_once(const CoupledShape& shape, const OdeRange& range, const Rati
   initial.anchor = lower;
   initial.values = {y_at_lower, *slope_rational};
   WalkState walk;
-  if (!prepare_walk(walk, initial, range, options, trial.interpolant, shape)) return trial;
+  if (!prepare_walk(walk, initial, range, options, trial.interpolant, shape, record)) return trial;
   while (walk.current != walk.target && walk.steps < walk.step_cap) {
     if (advance_once(walk, shape) == Advance::Stalled) return trial;
   }
@@ -2396,26 +2401,28 @@ OdeSolution run_second_order_bvp(const OdeSystem& system, const OdeRange& range,
     solution.evaluations = evaluations;
     return solution;
   };
-  const auto try_publish = [&](double slope) -> std::optional<OdeSolution> {
-    const BvpTrial final_trial =
-        shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, slope, options);
-    evaluations += final_trial.evaluations;
+  // Reuse the trial already computed for this slope (the caller has
+  // verified ok + tolerance): re-shooting it here duplicated a full
+  // integration on every successful BVP solve.
+  // [MEM] Consome o trial por move: copiar o Interpolant inteiro (vetores de
+  // Approximation) a cada publicação duplicava o pico do BVP.
+  const auto try_publish = [&](BvpTrial&& final_trial) -> std::optional<OdeSolution> {
     if (!final_trial.ok ||
         std::fabs(final_trial.y_at_upper - y_upper) > options.shooting_tolerance)
       return std::nullopt;
     OdeSolution published;
-    published.branches.push_back(final_trial.interpolant);
+    published.branches.push_back(std::move(final_trial.interpolant));
     published.status = NumericStatus::Converged;
     published.reached = shape->upper;
     published.steps = final_trial.steps;
     published.evaluations = evaluations;
     published.failure = FailureKind::None;
-    return published;
+    return std::move(published);
   };
   std::optional<double> g_lo, g_hi;
   for (const double endpoint : {bracket_lo, bracket_hi}) {
-    const BvpTrial trial =
-        shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, endpoint, options);
+    const BvpTrial trial = shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower,
+                                      endpoint, options, /*record=*/false);
     evaluations += trial.evaluations;
     if (!trial.ok) continue;   // ponta indefinida: bracket vira só guarda, não prova
     const double residual = trial.y_at_upper - y_upper;
@@ -2426,13 +2433,15 @@ OdeSolution run_second_order_bvp(const OdeSystem& system, const OdeRange& range,
   }
   double slope = options.initial_slope.value_or((lo + hi) / 2.0);
   for (long long iteration = 0; iteration < options.max_shooting_iterations; ++iteration) {
-    const BvpTrial trial =
+    BvpTrial trial =
         shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, slope, options);
     evaluations += trial.evaluations;
     if (!trial.ok) return non_converged();   // g(s) indefinido: não há raiz certificável aqui
     const double residual = trial.y_at_upper - y_upper;
     if (std::fabs(residual) <= options.shooting_tolerance) {
-      if (const auto published = try_publish(slope)) return *published;
+      // Sem `const`: std::move a partir de const invocaria o COPY ctor do
+      // OdeSolution (duplicando o Interpolant inteiro) em vez do move.
+      if (auto published = try_publish(std::move(trial))) return std::move(*published);
       return non_converged();
     }
     if (slope > lo && slope < hi) {   // estreita só com troca de sinal com uma ponta conhecida
@@ -2441,8 +2450,8 @@ OdeSolution run_second_order_bvp(const OdeSystem& system, const OdeRange& range,
     }
     double candidate = (lo + hi) / 2.0;   // bisseção: fallback por construção
     const double delta = options.shooting_derivative_step * std::max(1.0, std::fabs(slope));
-    const BvpTrial perturbed =
-        shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, slope + delta, options);
+    const BvpTrial perturbed = shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower,
+                                          slope + delta, options, /*record=*/false);
     evaluations += perturbed.evaluations;
     if (perturbed.ok) {
       const double derivative = ((perturbed.y_at_upper - y_upper) - residual) / delta;
@@ -2558,19 +2567,19 @@ Approximation hermite_segment(const Interpolant& solution, long long component,
 Result<Approximation> interpolate(const Interpolant& solution, long long component,
                                   const Rational& point) {
   if (solution.nodes.empty())
-    return Error{FailureKind::InvalidArgument, "interpolate: interpolante sem nós"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::InterpolateInterpolanteSemNos};
   if (component < 0 || static_cast<std::size_t>(component) >= solution.values.size())
-    return Error{FailureKind::InvalidArgument, "interpolate: componente fora do alcance"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::InterpolateComponenteForaDoAlcance};
   const Rational lower = solution.nodes.front() < solution.nodes.back() ? solution.nodes.front()
                                                                         : solution.nodes.back();
   const Rational upper = solution.nodes.front() < solution.nodes.back() ? solution.nodes.back()
                                                                         : solution.nodes.front();
   if (point < lower || point > upper)
     return Error{FailureKind::InvalidArgument,
-                 "interpolate: ponto fora do domínio dos nós (sem extrapolação silenciosa)"};
+                 FailureDetail::InterpolatePontoForaDoDominioDosNosSemExtrapolacaoSilenciosa};
   if (!monotone_nodes(solution.nodes))
     return Error{FailureKind::InvalidArgument,
-                 "interpolate: nós não-monotônicos (direção de marcha ambígua)"};
+                 FailureDetail::InterpolateNosNaoMonotonicosDirecaoDeMarchaAmbigua};
   if (dense_available(solution, component)) {
     const std::size_t index = bracket_index(solution.nodes, point);
     if (point != solution.nodes[index] && index + 1 < solution.nodes.size())

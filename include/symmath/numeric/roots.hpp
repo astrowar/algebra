@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/core/rational_value.hpp"
@@ -40,7 +41,7 @@ struct RootsResult {
   // gaussiano-racional ⇒ "non_gaussian_root_pair", literal canônico da failure_matrix).
   // nullptr quando não há causa a declarar (recursos esgotados carregam failure/status próprios;
   // completude provada não declara nada).
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 
   /**
    * @details Verifica se a varredura concluiu dentro do orçamento sem falha.
@@ -70,7 +71,7 @@ struct FindRootResult {
   // [Lote-0/§5.0 docs/analise_complex_como_valor] Canal de MOTIVO nomeado da recusa (precedente
   // FrontierReport): literal canônico da matriz normativa (core/failure_matrix.hpp, append-only)
   // ou nullptr quando não há recusa de entrada. APPEND-ONLY no fim do agregado.
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 
   /**
    * @details Verifica se a busca de raiz convergiu sem falha tipada.

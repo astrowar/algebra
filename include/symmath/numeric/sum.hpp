@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/numeric/value.hpp"
@@ -18,12 +19,6 @@
 namespace symmath {
 
 enum class SumMethod { Auto, Direct, EulerMaclaurin, WynnEpsilon, AlternatingSigns };
-
-/**
- * @details Devolve o nome diagnóstico do método de soma.
- * @return Nome ASCII do método, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* sum_method_name(SumMethod method);
 
 struct NSumOptions : NumericOptions {
   SumMethod method = SumMethod::Auto;   // o efetivo vem em NSumResult::method_used
@@ -40,7 +35,7 @@ struct NSumResult {
   FailureKind failure = FailureKind::NotSupported;
   // [C-G04] Motivo nomeado da recusa do método explícito (ex.: "em_derivative_unavailable",
   // "em_bound_uncertified"). nullptr = ausência sem motivo específico. Additive-only.
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 
   /**
    * @details Verifica se a soma convergiu sem falha tipada.

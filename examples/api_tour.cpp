@@ -23,6 +23,7 @@
 // rótulo declara estrutura/AST/motor/patterns/catálogo/hipóteses imprimem a forma CRUA de
 // propósito — cada uma rotula isso no próprio texto (condição 2 da regra).
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 
 // Saída por stdout puro (cstdio): SEM iostream/locale nem operator<< — é o que mantém o tour
 // dentro do orçamento de flash do perfil embarcado (medição em docs/size_ledger.md §exemplos).
@@ -675,7 +676,9 @@ void sec_numeric_valores() {
            ? "exato=" + yes_no(value_of(irracional).exact()) +
                  " confiavel=" + yes_no(value_of(irracional).trustworthy()) +
                  " cota=" + std::string(bound_kind_name(value_of(irracional).bound))
-           : std::string("AUSENCIA declarada: ") + error_of(irracional).reason) +
+           : std::string("AUSENCIA declarada: ") +
+                 std::string(failure_kind_name(error_of(irracional).kind)) + "/" +
+                 std::to_string(static_cast<int>(error_of(irracional).detail.code))) +
       " (sem politica double)");
   const Approximation racional = value_of(n_value(add({number(1), rational(1, 3)}), 16));
   say("  n_value 1+1/3   => " + rat(racional.value) + " exato=" + yes_no(racional.exact()) + " cota=" + std::string(bound_kind_name(racional.bound)));

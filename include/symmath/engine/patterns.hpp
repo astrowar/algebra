@@ -41,12 +41,7 @@ namespace symmath {
 enum class PatternKind { Any, OfType, Variable, Conditional, Alternative, OptionalPart, SequenceAny, Satisfying,
                          Headed, Literal, Named, Except, Sequence };
 
-/**
- * @details Devolve o nome textual de uma espécie de padrão.
- * @param kind Espécie cuja representação textual é pedida.
- * @return Nome ASCII da espécie ou ? para valor desconhecido.
- */
-SYMMATH_API const char* pattern_kind_name(PatternKind kind);  // diagnostico
+  // diagnostico
 
 struct Pattern;
 using PatternPtr = std::shared_ptr<const Pattern>;
@@ -213,12 +208,7 @@ SYMMATH_API bool pattern_equal(const Pattern& left, const Pattern& right);
 // comparacao INDETERMINADA, nao "diferente".
 enum class PatternEquality { Equal, Different, Indeterminate };
 
-/**
- * @details Devolve o nome textual de um resultado de comparação de padrões.
- * @param equality Resultado cuja representação textual é pedida.
- * @return Nome ASCII do resultado ou ? para valor desconhecido.
- */
-SYMMATH_API const char* pattern_equality_name(PatternEquality equality);   // diagnostico
+   // diagnostico
 /**
  * @details Compara dois padrões distinguindo igualdade, diferença e indeterminação por predicado anônimo.
  * @param left Primeiro padrão.

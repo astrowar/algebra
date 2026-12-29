@@ -36,11 +36,20 @@ constexpr std::size_t kRecombineBudget = 4096;
  * @return Cópia do nó com os argumentos substituídos.
  */
 Expression rebuild_with(const Expression& expr, const std::vector<Expression>& children) {
+  // [MEM] Atalho de identidade (mesmo de rebuild_node): filhos ponteiro-a-
+  // ponteiro iguais aos da fonte => devolver a fonte, sem alocar.
+  if (expr.node() != nullptr && expr.node()->arg_size() == children.size()) {
+    bool identical = true;
+    for (std::size_t i = 0; i < children.size(); ++i) {
+      if (children[i].node() != expr.node()->arg_at(i)) { identical = false; break; }
+    }
+    if (identical) return expr;
+  }
   Node copy = *expr.node();
-  copy.args.clear();
+  copy.arg_clear();
   copy.depth = 1;
   for (const Expression& child : children) {
-    copy.args.push_back(child.node());
+    copy.arg_push_back(child.node());
     if (child.node()->depth >= copy.depth) copy.depth = static_cast<std::uint16_t>(child.node()->depth + 1);
   }
   return Expression(symmath::IntrusivePtr<symmath::Node>::make(std::move(copy)));
@@ -1147,7 +1156,7 @@ void collect_trig_factors(std::vector<Expression>& parts, const ef::FactorResult
 struct TrigFactorResult {
   Expression value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -1160,13 +1169,13 @@ TrigFactorResult trig_factor_labeled(const Expression& expression) {
   out.value = expression;                                          // identidade fiel por padrão (D3)
   if (!has_trig_fn_surface(expression)) {                             // não-trig: domínio de factor()
     out.failure = FailureKind::InvalidArgument;
-    out.reason = "outside_trig_family";
+    out.reason = FailureDetail::OutsideTrigFamily;
     return out;
   }
   const auto normalized = ef::normalize(expression, Assumptions{});
   if (!normalized || canon_is_zero(normalized->poly)) {            // ausências honestas
     out.failure = FailureKind::InvalidArgument;
-    out.reason = "outside_polynomial_domain";
+    out.reason = FailureDetail::OutsidePolynomialDomain;
     return out;
   }
   const MonoKey common = monomial_content(normalized->poly);
@@ -1177,7 +1186,7 @@ TrigFactorResult trig_factor_labeled(const Expression& expression) {
   // Varredura interrompida POR ORÇAMENTO nunca se publica como fatoração completa (ALG-BUDGET-PARTIAL).
   if (!factored) {
     out.failure = FailureKind::ResourceLimit;
-    out.reason = "scan_interrupted_by_budget";
+    out.reason = FailureDetail::ScanInterruptedByBudget;
     return out;
   }
   std::vector<Expression> parts;
@@ -1205,9 +1214,9 @@ Expression trig_factor(const Expression& expression) {
  */
 FrontierReport trig_factor_report(const Expression& expression) {
   const TrigFactorResult result = trig_factor_labeled(expression);
-  if (result.reason != nullptr)
+  if (result.reason != FailureDetail::None)
     return FrontierReport{expression, result.failure, result.reason};
-  return FrontierReport{result.value, FailureKind::None, nullptr};
+  return FrontierReport{result.value, FailureKind::None, FailureDetail::None};
 }
 
 /**

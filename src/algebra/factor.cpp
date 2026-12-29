@@ -62,7 +62,7 @@ Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& a
 struct FactorCall {
   std::optional<Expression> value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 /**
@@ -78,18 +78,18 @@ struct FactorCall {
 FactorCall factor_polynomial(const Expression& expression, const Assumptions& assumptions) {
   const auto normalized = ef::normalize(expression, assumptions);
   if (!normalized) {  // fora do domínio: entrada é a resposta (precedente DES12-F/collect_report)
-    return FactorCall{std::nullopt, FailureKind::InvalidArgument, "outside_polynomial_domain"};
+    return FactorCall{std::nullopt, FailureKind::InvalidArgument, FailureDetail::OutsidePolynomialDomain};
   }
-  if (canon_is_zero(normalized->poly)) return FactorCall{number(0), FailureKind::None, nullptr};
+  if (canon_is_zero(normalized->poly)) return FactorCall{number(0), FailureKind::None, FailureDetail::None};
   CanonBudget budget{ef::kDefaultBudget};
   const ef::FactorOutcome outcome = ef::factorize_outcome(normalized->poly, budget);
   if (!outcome.complete) {
     // BudgetExhausted sem motivo nomeado (corte puro por canon_budget_spend) sintetiza
     // o literal canônico; parcial de domínio carrega seu motivo real (outcome.reason).
     return FactorCall{std::nullopt, outcome.failure,
-                      outcome.reason != nullptr ? outcome.reason : "scan_interrupted_by_budget"};
+                      outcome.reason != FailureDetail::None ? outcome.reason : FailureDetail::ScanInterruptedByBudget};
   }
-  return FactorCall{assemble_pieces(*outcome.result, normalized->atoms), FailureKind::None, nullptr};
+  return FactorCall{assemble_pieces(*outcome.result, normalized->atoms), FailureKind::None, FailureDetail::None};
 }
 
 /**
@@ -103,7 +103,7 @@ FrontierReport factor_report_impl(const Expression& expression, const Assumption
   const FactorCall call = factor_polynomial(expression, assumptions);
   if (is_failure(call.failure)) return FrontierReport{expression, call.failure, call.reason};
   // Completed scan: the assembled form (possibly an honest identity — class-L, failure None).
-  return FrontierReport{*call.value, FailureKind::None, nullptr};
+  return FrontierReport{*call.value, FailureKind::None, FailureDetail::None};
 }
 
 /**
@@ -288,20 +288,20 @@ Expression factor_terms(const Expression& expression, const Expression& variable
 FactorListReport factor_list_report(const Expression& expression) {
   const auto normalized = ef::normalize(expression, Assumptions{});
   if (!normalized) {   // fora do domínio polinomial (nulo, x^x, 1/x, ...)
-    return FactorListReport::refused(FailureKind::InvalidArgument, "outside_polynomial_domain");
+    return FactorListReport::refused(FailureKind::InvalidArgument, FailureDetail::OutsidePolynomialDomain);
   }
   if (canon_is_zero(normalized->poly)) {
     // [D-06] Decisão explícita: zero é RECUSA nomeada, não sucesso-vazio. A lista vazia não
     // representa 0 (o produto vazio vale 1); factor_list() preserva o vetor vazio via
     // delegação, mas o report distingue zero de polinômio não nulo fatorado.
-    return FactorListReport::refused(FailureKind::InvalidArgument, "zero_polynomial_has_no_factors");
+    return FactorListReport::refused(FailureKind::InvalidArgument, FailureDetail::ZeroPolynomialHasNoFactors);
   }
   CanonBudget budget{ef::kDefaultBudget};
   const ef::FactorOutcome outcome = ef::factorize_outcome(normalized->poly, budget);
   if (!outcome.result) {   // corte de orçamento (COR-02): nunca publicar parcial
     return FactorListReport::refused(
         FailureKind::BudgetExhausted,
-        outcome.reason != nullptr ? outcome.reason : "scan_interrupted_by_budget");
+        outcome.reason != FailureDetail::None ? outcome.reason : FailureDetail::ScanInterruptedByBudget);
   }
   std::vector<FactorEntry> entries;
   if (!(outcome.result->content == Rational(static_cast<long long>(1))))

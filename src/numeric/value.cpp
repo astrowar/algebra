@@ -14,41 +14,6 @@
 
 namespace symmath {
 
-const char* bound_kind_name(BoundKind kind) {
-  switch (kind) {
-    case BoundKind::Rigorous: return "rigorous";
-    case BoundKind::Estimated: return "estimated";
-    case BoundKind::Unknown: return "unknown";
-  }
-  return "?";
-}
-
-const char* numeric_status_name(NumericStatus status) {
-  switch (status) {
-    case NumericStatus::Converged: return "converged";
-    case NumericStatus::GoalNotReached: return "goal-not-reached";
-    case NumericStatus::EvaluationLimit: return "evaluation-limit";
-    case NumericStatus::RecursionLimit: return "recursion-limit";
-    case NumericStatus::NonIntegrableSingularity: return "non-integrable-singularity";
-    case NumericStatus::StepTooSmall: return "step-too-small";
-    case NumericStatus::Diverged: return "diverged";
-    case NumericStatus::NotConverged: return "not-converged";
-  }
-  return "?";
-}
-
-const char* numeric_warning_name(NumericWarning warning) {
-  switch (warning) {
-    case NumericWarning::InteriorSingularity: return "interior-singularity";
-    case NumericWarning::GoalAboveWorkingPrecision: return "goal-above-working-precision";
-    case NumericWarning::ConvergenceNotVerified: return "convergence-not-verified";
-    case NumericWarning::ExtrapolationUsed: return "extrapolation-used";
-    case NumericWarning::SlowConvergence: return "slow-convergence";
-    case NumericWarning::BoundaryDigitized: return "boundary-digitized";
-  }
-  return "?";
-}
-
 namespace {
 
 /**
@@ -77,27 +42,27 @@ std::optional<Rational> trusted_value(const Approximation& approximation) {
 Result<Approximation> n_value(const Expression& expression, long long digits,
                               const Assumptions&) {
   if (digits <= 0)
-    return Error{FailureKind::InvalidArgument, "n_value: dígitos deve ser positivo"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::NValueDigitosDeveSerPositivo};
   // Recusas nomeadas por espécie (NI-19): Apply/Piecewise têm canal próprio,
   // distinto da ausência genérica de trajetória exata.
   if (is_kind(expression.type(), FunctionalNodeType::Apply))
-    return Error{FailureKind::NotSupported, "n_value: ApplyNotSupported"};
+    return Error{FailureKind::NotSupported, FailureDetail::NValueApplyNotSupported};
   if (is_kind(expression.type(), StructuralNodeType::Piecewise))
-    return Error{FailureKind::NotSupported, "n_value: PiecewiseNotSupported"};
+    return Error{FailureKind::NotSupported, FailureDetail::NValuePiecewiseNotSupported};
   const auto exact = exact_real_trajectory(expression);
   // Canal de tracing (toggle de build): a trajetória exata vira passo auditável por valor.
   TRACE_STEP("numeric/exact_evaluation", expression,
              exact ? Expression(internal::trace_expression(*exact)) : Expression(),
              exact ? "trajetoria exata em Q (Rigorous)" : "ausencia honesta: fora da aritmetica exata");
   if (!exact)
-    return Error{FailureKind::NotSupported, "n_value: fora da aritmetica exata"};
+    return Error{FailureKind::NotSupported, FailureDetail::NValueForaDaAritmeticaExata};
   return Approximation{*exact, Rational(0), BoundKind::Rigorous};
 }
 
 Result<ComplexApproximation> n_value_complex(const Expression& expression, long long digits,
                                      const Assumptions&) {
   if (digits <= 0)
-    return Error{FailureKind::InvalidArgument, "n_value_complex: dígitos deve ser positivo"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::NValueComplexDigitosDeveSerPositivo};
   // Caminho REAL primeiro: idêntico ao n_value (goldens bit-a-bit para trajetórias em Q).
   const auto real = exact_real_trajectory(expression);
   if (real)
@@ -114,7 +79,7 @@ Result<ComplexApproximation> n_value_complex(const Expression& expression, long 
              gauss ? "trajetoria exata em Q(i) (Rigorous erro 0)"
                    : "ausencia honesta: fora da aritmetica exata em Q(i)");
   if (!gauss)
-    return Error{FailureKind::NotSupported, "n_value_complex: fora da aritmetica exata em Q(i)"};
+    return Error{FailureKind::NotSupported, FailureDetail::NValueComplexForaDaAritmeticaExataEmQI};
   return ComplexApproximation{Approximation{gauss->real_part(), Rational(0), BoundKind::Rigorous},
                               Approximation{gauss->imaginary_part(), Rational(0), BoundKind::Rigorous}};
 }

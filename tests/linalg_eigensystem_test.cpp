@@ -157,8 +157,7 @@ void test_recusals() {
         "matriz 0x0: recusa nomeada NotSupported (sem pares vazios fingidos)");
   const auto cp = characteristic_polynomial(mat_of({{1, 2, 3}, {4, 5, 6}}), symbol("x"));
   check(!ok(cp) && error_of(cp).kind == FailureKind::InvalidArgument &&
-            std::string(error_of(cp).reason) ==
-                "characteristic_polynomial: exige matriz quadrada",
+            error_of(cp).detail == FailureDetail::CharacteristicPolynomialExigeMatrizQuadrada,
         "charpoly não-quadrada: Error nomeado");
   const auto cp_null_var = characteristic_polynomial(mat_of({{1, 2}, {3, 4}}), Expression{});
   check(!ok(cp_null_var) && error_of(cp_null_var).kind == FailureKind::InvalidArgument,
@@ -195,17 +194,17 @@ void test_diagonalize() {
   // Shear: autovalor 1 duplo, dim E1 = 1 => nao diagonalizavel (GT WL).
   const DiagonalizationReport shear = diagonalize(mat_of({{1, 1}, {0, 1}}));
   check(shear.decided && !shear.diagonalizable && shear.failure == FailureKind::None &&
-            std::string(shear.reason) == "not_diagonalizable" && shear.p.empty() && shear.d.empty(),
+            shear.reason == FailureDetail::NotDiagonalizable && shear.p.empty() && shear.d.empty(),
         "diagonalize shear: false decidido (dim E1=1 < mult. alg. 2)");
   // Rotacao: autovalores ±i, real-only => false com recusa nomeada.
   const DiagonalizationReport rot = diagonalize(mat_of({{0, -1}, {1, 0}}));
   check(rot.decided && !rot.diagonalizable &&
-            std::string(rot.reason) == "diagonalize_real_only",
+            rot.reason == FailureDetail::DiagonalizeRealOnly,
         "diagonalize rotacao: real-only (autovalores ±i)");
   // Nao-quadrada: failure do eigensystem propaga, decidido=false (nao e prova).
   const DiagonalizationReport ns = diagonalize(mat_of({{1, 2, 3}, {4, 5, 6}}));
   check(!ns.decided && !ns.diagonalizable && ns.failed() &&
-            std::string(ns.reason) == "eigensystem_failed",
+            ns.reason == FailureDetail::EigensystemFailed,
         "diagonalize nao-quadrada: decidido=false com failure propagado");
 }
 

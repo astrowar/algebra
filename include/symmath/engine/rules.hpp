@@ -179,12 +179,7 @@ enum class StopReason {
                  // alignado com limit_exceeded_name(LimitExceeded::MemoryBudget) = "memory-budget"
 };
 
-/**
- * @details Devolve o nome textual de um motivo de parada do motor de regras.
- * @param reason Motivo cuja representação textual é pedida.
- * @return Nome ASCII do motivo ou ? para valor desconhecido.
- */
-SYMMATH_API const char* stop_reason_name(StopReason reason);  // diagnostico
+  // diagnostico
 
 struct TransformResult {
   Expression expression;         // forma final observada

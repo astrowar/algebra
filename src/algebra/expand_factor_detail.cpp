@@ -97,8 +97,8 @@ Rational rr(long long value) { return Rational(value); }
  * @param reason Motivo nomeado a registrar.
  * @return Nenhum valor; primeiro motivo vence.
  */
-void mark_abort(const char** slot, const char* reason) {
-  if (slot != nullptr && *slot == nullptr) *slot = reason;
+void mark_abort(FailureDetail* slot, FailureDetail reason) {
+  if (slot != nullptr && *slot == FailureDetail::None) *slot = reason;
 }
 
 /**
@@ -329,7 +329,7 @@ struct DivisorCursor {
  * @param reason Motivo nomeado da interrupção.
  * @return Nenhum valor; marca truncamento e registra o motivo.
  */
-void fail_scan(bool* truncated, const char** abort, const char* reason) {
+void fail_scan(bool* truncated, FailureDetail* abort, FailureDetail reason) {
   if (truncated != nullptr) *truncated = true;
   mark_abort(abort, reason);
 }
@@ -363,12 +363,12 @@ enum class RootScanVerdict { Found, NotFound, Interrupted };
 RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, DivisorCursor& pc,
                               DivisorCursor& qc, CanonBudget& budget, ScanWorkAccount& work,
                               std::pair<long long, long long>* pq, bool* truncated,
-                              const char** abort) {
+                              FailureDetail* abort) {
   for (;;) {
     const auto p = pc.next();
     if (!p) {
       if (pc.failed) {
-        fail_scan(truncated, abort, "divisor_enumeration_over_budget");
+        fail_scan(truncated, abort, FailureDetail::DivisorEnumerationOverBudget);
         return RootScanVerdict::Interrupted;
       }
       return RootScanVerdict::NotFound;
@@ -380,7 +380,7 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
         // `truncated` (via fail_scan) like every other budget interruption — the
         // typed channel (factorize_outcome) then reports BudgetExhausted instead
         // of misclassifying a cap cut as a domain-limit partial.
-        fail_scan(truncated, abort, "root_candidate_cap_exceeded");
+        fail_scan(truncated, abort, FailureDetail::RootCandidateCapExceeded);
         return RootScanVerdict::Interrupted;
       }
       if (!canon_budget_spend(budget, 1)) {
@@ -392,7 +392,7 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
       // [SHC-231] Cross-stage ceiling: each tested candidate spends its current polynomial degree;
       // exceeding the declared total yields the SAME honest channels as every sibling cut.
       if (!scan_work_spend(work, trimmed.size())) {
-        fail_scan(truncated, abort, "total_scan_work_over_budget");
+        fail_scan(truncated, abort, FailureDetail::TotalScanWorkOverBudget);
         return RootScanVerdict::Interrupted;
       }
       const auto root_opt = canon_rat_div(rr(static_cast<long long>(sign) * *p), rr(*q));
@@ -404,7 +404,7 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
       }
     }
     if (qc.failed) {
-      fail_scan(truncated, abort, "divisor_enumeration_over_budget");
+      fail_scan(truncated, abort, FailureDetail::DivisorEnumerationOverBudget);
       return RootScanVerdict::Interrupted;
     }
   }
@@ -423,7 +423,7 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
  */
 bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget,
                         ScanWorkAccount& work, std::pair<long long, long long>* pq,
-                        bool* truncated = nullptr, const char** abort = nullptr) {
+                        bool* truncated = nullptr, FailureDetail* abort = nullptr) {
   std::vector<Rational> trimmed = coeffs;
   strip_trailing_zeros(&trimmed);
   if (trimmed.empty()) return false;
@@ -433,7 +433,7 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
   const Integer a0 = trimmed.front().numerator();
   const Integer an = trimmed.back().numerator();
   if (!a0.fits_long_long() || !an.fits_long_long()) {
-    mark_abort(abort, "coefficient_outside_long_long");   // [SHC-195] named wall class
+    mark_abort(abort, FailureDetail::CoefficientOutsideLongLong);   // [SHC-195] named wall class
     return false;
   }
   DivisorCursor pc;   // p-stream over |constant term|
@@ -587,10 +587,10 @@ CanonPoly linear_piece(AtomId atom, long long q, long long p) {
  */
 void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
                        ScanWorkAccount& work, std::vector<FactorPiece>* pieces, bool* truncated,
-                       const char** abort = nullptr) {
+                       FailureDetail* abort = nullptr) {
   const auto coeffs_opt = to_dense(poly, atom);
   if (!coeffs_opt) {
-    mark_abort(abort, "degree_ceiling_exceeded");   // [SHC-195] named degree-wall class
+    mark_abort(abort, FailureDetail::DegreeCeilingExceeded);   // [SHC-195] named degree-wall class
     pieces->push_back({poly, 1});
     return;
   }
@@ -638,7 +638,7 @@ void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
  */
 void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount& work,
                     std::vector<FactorPiece>* pieces,
-                    int depth, bool* truncated, const char** abort = nullptr) {
+                    int depth, bool* truncated, FailureDetail* abort = nullptr) {
   if (canon_is_zero(poly)) return;
   const std::vector<std::pair<AtomId, long long>> atoms = distinct_atoms(poly);
   if (atoms.size() == 1) {
@@ -785,7 +785,7 @@ FactorOutcome factorize_outcome(const CanonPoly& poly, CanonBudget& budget) {
   }
   std::vector<FactorPiece> pieces;
   bool truncated = false;
-  const char* abort = nullptr;
+  FailureDetail abort = FailureDetail::None;
   ScanWorkAccount work;   // [SHC-231] one account per whole factorization scan, all stages
   recurse_factor(primitive, budget, work, &pieces, 0, &truncated, &abort);
   FactorOutcome outcome;
@@ -802,7 +802,7 @@ FactorOutcome factorize_outcome(const CanonPoly& poly, CanonBudget& budget) {
   }
   result.pieces = merge_multiplicities(pieces);
   outcome.result = result;
-  if (abort != nullptr) {
+  if (abort != FailureDetail::None) {
     // Limite de domínio (coefficient_outside_long_long / degree_ceiling_exceeded): a forma
     // remanescente foi publicada como irredutível, mas a busca não é completa — parcial
     // nomeada (Incomplete), nunca sucesso disfarçado.
@@ -828,7 +828,7 @@ FactorOutcome factorize_outcome(const CanonPoly& poly, CanonBudget& budget) {
  * nullptr em corte de orçamento).
  */
 std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
-                                      const char** abort_reason) {
+                                      FailureDetail* abort_reason) {
   const FactorOutcome outcome = factorize_outcome(poly, budget);
   if (outcome.refusal == FactorRefusal::NotApplicable) return std::nullopt;
   if (abort_reason != nullptr) *abort_reason = outcome.reason;

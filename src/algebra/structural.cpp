@@ -40,7 +40,7 @@ Result<Expression> span_part(const std::vector<Expression>& parts, const Index& 
   const long long size = static_cast<long long>(parts.size());
   if (index.start > index.stop) return list({});
   if (index.start < 1 || index.stop > size)
-    return Error{FailureKind::InvalidArgument, "part: span fora de alcance"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::PartSpanForaDeAlcance};
   return list(std::vector<Expression>(parts.begin() + index.start - 1,
                                       parts.begin() + index.stop));
 }
@@ -57,20 +57,20 @@ Result<Expression> select_part(const Expression& expression, const Index& index)
   switch (index.kind) {
     case IndexKind::Position:
       if (index.start < 1 || index.start > size)
-        return Error{FailureKind::InvalidArgument, "part: posicao fora de alcance"};
+        return Error{FailureKind::InvalidArgument, FailureDetail::PartPosicaoForaDeAlcance};
       return parts[static_cast<std::size_t>(index.start - 1)];
     case IndexKind::FromEnd:
       if (index.start < 1 || index.start > size)
-        return Error{FailureKind::InvalidArgument, "part: posicao a partir do fim fora de alcance"};
+        return Error{FailureKind::InvalidArgument, FailureDetail::PartPosicaoAPartirDoFimForaDeAlcance};
       return parts[static_cast<std::size_t>(size - index.start)];
     case IndexKind::All:
       if (parts.empty())
-        return Error{FailureKind::NotSupported, "part All: raiz atomica sem partes"};
+        return Error{FailureKind::NotSupported, FailureDetail::PartAllRaizAtomicaSemPartes};
       return list(parts);
     case IndexKind::Span:
       return span_part(parts, index);
   }
-  return Error{FailureKind::NotSupported, "part: especie de indice desconhecida"};
+  return Error{FailureKind::NotSupported, FailureDetail::PartEspecieDeIndiceDesconhecida};
 }
 
 /**

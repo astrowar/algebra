@@ -56,7 +56,7 @@ bool well_formed_order(const DiffVar& entry) {
 struct DiffComponentOutcome {
   Expression value;
   FailureKind kind = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ComponentBlockCause cause = ComponentBlockCause::Unknown;
 };
 
@@ -72,23 +72,23 @@ DiffComponentOutcome diff_component(const Expression& expression, const DiffVar&
     // [item3] recusa nomeada da ORDEM antes de qualquer derivação (ordem negativa deixava
     // lançar domain_error; fracionária/simbólica sumia em ausência silenciosa — ambos medidos).
     return DiffComponentOutcome{Expression(), FailureKind::InvalidArgument,
-                                "diff_order_not_positive_int", ComponentBlockCause::Unknown};
+                                FailureDetail::DiffOrderNotPositiveInt, ComponentBlockCause::Unknown};
   }
   const auto diff = differentiate(expression, {entry});
   if (ok(diff) && !value_of(diff).is_null())
-    return DiffComponentOutcome{value_of(diff), FailureKind::None, nullptr,
+    return DiffComponentOutcome{value_of(diff), FailureKind::None, FailureDetail::None,
                                 ComponentBlockCause::Unknown};
-  const char* specific = nullptr;
+  FailureDetail specific = FailureDetail::None;
   // Segunda passada diagnostica: só roda quando a primeira devolve ausência (custo zero
   // no caminho feliz — contrato C1, sem estado global).
   (void)differentiate_with_reason(expression, entry.variable, Assumptions{}, &specific);
-  if (specific)
+  if (specific != FailureDetail::None)
     return DiffComponentOutcome{Expression(), FailureKind::InvalidArgument, specific,
                                 ComponentBlockCause::Unknown};
   // Canal tipado: ausência nomeada por kind, sem literal. [item1] motivo TIPADO estrutural
   // (floor/gamma ⇒ OutsideDerivationRules; |u| sem hipótese ⇒ SignHypothesisUndeclared) —
   // diagnostico append-only; o par family×kind NÃO muda.
-  return DiffComponentOutcome{Expression(), FailureKind::NotSupported, nullptr,
+  return DiffComponentOutcome{Expression(), FailureKind::NotSupported, FailureDetail::None,
                               classify_component_block(expression, entry.variable)};
 }
 
@@ -109,7 +109,7 @@ struct HessianOutcome {
   std::optional<Matrix> matrix;   // presente quando completo
   std::optional<std::size_t> blocked;
   FailureKind kind = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ComponentBlockCause cause = ComponentBlockCause::Unknown;
 };
 
@@ -137,7 +137,7 @@ HessianOutcome hessian_entries(const Expression& f, const std::vector<DiffVar>& 
     rows[i] = row;
   }
   return HessianOutcome{value_of(Matrix::from_rows(rows)), std::nullopt, FailureKind::None,
-                        nullptr, ComponentBlockCause::Unknown};
+                        FailureDetail::None, ComponentBlockCause::Unknown};
 }
 
 /**
@@ -156,14 +156,6 @@ bool leading_minor_rational(const Matrix& m, long long k, Rational& minor) {
 
 }  // namespace
 
-const char* hessian_certainty_name(HessianCertainty certainty) {
-  switch (certainty) {
-    case HessianCertainty::VerifiedSymmetric: return "verified_symmetric";
-    case HessianCertainty::ReportedUnverified: return "reported_unverified";
-  }
-  return "?";
-}
-
 // Implementacoes compartilhadas pelas DUAS portas publicas (initializer_list e vector) de cada
 // operacao: um unico corpo, sem segunda verdade semantica.
 namespace {
@@ -178,14 +170,14 @@ GradientResult gradient_impl(const Expression& f, const std::vector<DiffVar>& va
   GradientResult result;
   if (vars.size() == 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "vector_ops_empty_vars";
+    result.reason = FailureDetail::VectorOpsEmptyVars;
     return result;
   }
   if (f.is_null() || is_list(f)) {
     // gradiente é de ESCALAR: List/nulo recebido aqui é confusão de chamada
     // (grad([x,y],[x]) do plano de testes N1.5) — recusa nomeada, nunca resultado mudo.
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "vector_field_not_a_list";
+    result.reason = FailureDetail::VectorFieldNotAList;
     return result;
   }
   const auto entries = normalized_vars(vars);
@@ -213,7 +205,7 @@ JacobianResult jacobian_impl(const Expression& field_or_list, const std::vector<
   JacobianResult result;
   if (vars.size() == 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "vector_ops_empty_vars";
+    result.reason = FailureDetail::VectorOpsEmptyVars;
     return result;
   }
   const bool was_list = is_list(field_or_list);
@@ -221,7 +213,7 @@ JacobianResult jacobian_impl(const Expression& field_or_list, const std::vector<
   const auto fields = field_elements(field_or_list);
   if (fields.empty()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "vector_field_not_a_list";
+    result.reason = FailureDetail::VectorFieldNotAList;
     return result;
   }
   const auto entries = normalized_vars(vars);
@@ -255,7 +247,7 @@ HessianResult hessian_impl(const Expression& f, const std::vector<DiffVar>& vars
   HessianResult result;
   if (vars.size() == 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "vector_ops_empty_vars";
+    result.reason = FailureDetail::VectorOpsEmptyVars;
     return result;
   }
   const auto hessian = hessian_entries(f, vars);
@@ -285,7 +277,7 @@ HessianResult hessian_impl(const Expression& f, const std::vector<DiffVar>& vars
     result.certainty = HessianCertainty::VerifiedSymmetric;
   } else {
     result.certainty = HessianCertainty::ReportedUnverified;
-    result.reason = "hessian_symmetry_unchecked";   // marcador estrutural, failure=None
+    result.reason = FailureDetail::HessianSymmetryUnchecked;   // marcador estrutural, failure=None
   }
   return result;
 }
@@ -300,18 +292,18 @@ VectorFieldOutcome divergence_impl(const Expression& field, const std::vector<Di
   VectorFieldOutcome outcome;
   if (vars.size() == 0) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "vector_ops_empty_vars";
+    outcome.reason = FailureDetail::VectorOpsEmptyVars;
     return outcome;
   }
   if (!is_list(field)) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "vector_field_not_a_list";
+    outcome.reason = FailureDetail::VectorFieldNotAList;
     return outcome;
   }
   const auto entries = normalized_vars(vars);
   if (ast_arg_count(field) != entries.size()) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "vector_field_length_mismatch";
+    outcome.reason = FailureDetail::VectorFieldLengthMismatch;
     return outcome;
   }
   Expression total;
@@ -339,23 +331,23 @@ VectorFieldOutcome curl_impl(const Expression& field, const std::vector<DiffVar>
   VectorFieldOutcome outcome;
   if (vars.size() == 0) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "vector_ops_empty_vars";
+    outcome.reason = FailureDetail::VectorOpsEmptyVars;
     return outcome;
   }
   const auto entries = normalized_vars(vars);
   if (entries.size() != 3) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "curl_needs_3_vars";
+    outcome.reason = FailureDetail::CurlNeeds3Vars;
     return outcome;
   }
   if (!is_list(field)) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "vector_field_not_a_list";
+    outcome.reason = FailureDetail::VectorFieldNotAList;
     return outcome;
   }
   if (ast_arg_count(field) != 3) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "vector_field_not_a_list";
+    outcome.reason = FailureDetail::VectorFieldNotAList;
     return outcome;
   }
   // curl F = (∂ᵧF_z−∂_zFᵧ, ∂_zFₓ−∂ₓF_z, ∂ₓFᵧ−∂ᵧFₓ): para o par (a,b), componente =
@@ -392,18 +384,6 @@ Expression scalar_curl_2d(const Expression& p, const Expression& q,
   return make_add({dq_dx, make_mul({number(-1), dp_dy})});
 }
 
-const char* critical_point_class_name(CriticalPointClass klass) {
-  switch (klass) {
-    case CriticalPointClass::StrictMin: return "strict_min";
-    case CriticalPointClass::StrictMax: return "strict_max";
-    case CriticalPointClass::Saddle: return "saddle";
-    case CriticalPointClass::Degenerate: return "degenerate";
-    case CriticalPointClass::NotACriticalPoint: return "not_a_critical_point";
-    case CriticalPointClass::Unverified: return "unverified";
-  }
-  return "?";
-}
-
 namespace {
 
 /**
@@ -419,12 +399,12 @@ CriticalPointReport classify_critical_point_impl(const Expression& f, const Vect
   const auto entries = normalized_vars(vars);
   if (entries.empty()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "classify_critical_point: vars vazias";
+    report.reason = FailureDetail::ClassifyCriticalPointVarsVazias;
     return report;
   }
   if (point.size() != entries.size()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "classify_critical_point: dimensao do ponto != numero de variaveis";
+    report.reason = FailureDetail::ClassifyCriticalPointDimensaoDoPontoNumeroDeVariaveis;
     return report;
   }
   // Substituicao SIMULTÂNEA (finding F8): x->px e y->py de uma vez, sem reação em corrente.
@@ -567,23 +547,11 @@ CriticalPointReport classify_critical_point(const Expression& f, const Vector& p
   return classify_critical_point_impl(f, point, vars);
 }
 
-const char* definiteness_name(Definiteness kind) {
-  switch (kind) {
-    case Definiteness::PositiveDefinite: return "positive_definite";
-    case Definiteness::NegativeDefinite: return "negative_definite";
-    case Definiteness::PositiveSemidefinite: return "positive_semidefinite";
-    case Definiteness::NegativeSemidefinite: return "negative_semidefinite";
-    case Definiteness::Indefinite: return "indefinite";
-    case Definiteness::Undecided: return "undecided";
-  }
-  return "?";
-}
-
 QuadraticFormReport classify_quadratic_form(const Matrix& a) {
   QuadraticFormReport report;
   if (a.rows() != a.cols() || a.rows() == 0) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "quadratic_form_not_square";
+    report.reason = FailureDetail::QuadraticFormNotSquare;
     return report;
   }
   const long long n = a.rows();
@@ -591,7 +559,7 @@ QuadraticFormReport classify_quadratic_form(const Matrix& a) {
     for (long long j = i + 1; j <= n; ++j)
       if (!equivalent(value_of(a.at(i, j)), value_of(a.at(j, i)))) {
         report.failure = FailureKind::InvalidArgument;
-        report.reason = "quadratic_form_non_symmetric_input";
+        report.reason = FailureDetail::QuadraticFormNonSymmetricInput;
         return report;
       }
   // Menores-líderes: reutiliza leading_minor_rational (block + determinant Bareiss).
@@ -599,7 +567,7 @@ QuadraticFormReport classify_quadratic_form(const Matrix& a) {
   for (long long k = 1; k <= n; ++k) {
     Rational minor;
     if (!leading_minor_rational(a, k, minor)) {
-      report.reason = "quadratic_form_minor_undecided";
+      report.reason = FailureDetail::QuadraticFormMinorUndecided;
       return report;   // Undecided: menor não racional, sem palpite
     }
     leading.push_back(minor);
@@ -637,10 +605,10 @@ QuadraticFormReport classify_quadratic_form(const Matrix& a) {
       sub_rows.push_back(std::move(line));
     }
     const auto sub = Matrix::from_rows(sub_rows);
-    if (!ok(sub)) { report.reason = "quadratic_form_minor_undecided"; return report; }
+    if (!ok(sub)) { report.reason = FailureDetail::QuadraticFormMinorUndecided; return report; }
     const DetResult det = determinant(value_of(sub));
     if (det.failure != FailureKind::None || det.value.is_null() || !det.value.try_rational()) {
-      report.reason = "quadratic_form_minor_undecided";
+      report.reason = FailureDetail::QuadraticFormMinorUndecided;
       return report;
     }
     const Rational value = *det.value.try_rational();
@@ -702,18 +670,18 @@ static ChangeOfVariables2dResult change_of_variables_2d_impl(
   ChangeOfVariables2dResult result;
   if (vars.size() != 2) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "change_of_variables_needs_two_vars";
+    result.reason = FailureDetail::ChangeOfVariablesNeedsTwoVars;
     return result;
   }
   if (!is_list(substitution) || ast_arg_count(substitution) != 2) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "change_of_variables_needs_two_components";
+    result.reason = FailureDetail::ChangeOfVariablesNeedsTwoComponents;
     return result;
   }
   for (const DiffVar& entry : vars) {
     if (!is_first_order_var(entry)) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "change_of_variables_needs_first_order_vars";
+      result.reason = FailureDetail::ChangeOfVariablesNeedsFirstOrderVars;
       return result;
     }
   }
@@ -739,7 +707,7 @@ static ChangeOfVariables2dResult change_of_variables_2d_impl(
   if (equivalent(expand(signed_det), number(0))) {
     result.det_is_zero = true;
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "change_of_variables_singular_jacobian";  // Phi degenerada: recusada, nao |det|=0 silencioso
+    result.reason = FailureDetail::ChangeOfVariablesSingularJacobian;  // Phi degenerada: recusada, nao |det|=0 silencioso
     return result;
   }
   if (const auto rat = signed_det.try_rational()) {
@@ -770,13 +738,13 @@ LineIntegralResult line_integral(const Expression& field, const Expression& curv
   if (x.is_null() || y.is_null() || parameter.is_null() || lower.is_null() ||
       upper.is_null() || expr_equal(x, y)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "line_integral_variable_null";
+    result.reason = FailureDetail::LineIntegralVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 2 || !is_list(curve) ||
       ast_arg_count(curve) != 2) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "line_integral_needs_two_components";
+    result.reason = FailureDetail::LineIntegralNeedsTwoComponents;
     return result;
   }
   const Expression curve_x = ast_arg_at(curve, 0);
@@ -812,17 +780,17 @@ GreenTheoremResult green_theorem_2d(const Expression& field, const Expression& x
   GreenTheoremResult result;
   if (x.is_null() || y.is_null() || parameter.is_null() || expr_equal(x, y)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "line_integral_variable_null";
+    result.reason = FailureDetail::LineIntegralVariableNull;
     return result;
   }
   if (x0.is_null() || x1.is_null() || y0.is_null() || y1.is_null()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "green_theorem_bound_null";
+    result.reason = FailureDetail::GreenTheoremBoundNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 2) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "line_integral_needs_two_components";
+    result.reason = FailureDetail::LineIntegralNeedsTwoComponents;
     return result;
   }
   const Expression curl = scalar_curl_2d(ast_arg_at(field, 0), ast_arg_at(field, 1), x, y);
@@ -875,18 +843,18 @@ StokesTheoremDiskResult stokes_theorem_disk(const Expression& field, const Expre
       expr_equal(y, parameter) || expr_equal(r_var, theta_var) ||
       expr_equal(r_var, parameter) || expr_equal(theta_var, parameter)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "line_integral_variable_null";
+    result.reason = FailureDetail::LineIntegralVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 2) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "line_integral_needs_two_components";
+    result.reason = FailureDetail::LineIntegralNeedsTwoComponents;
     return result;
   }
   const auto radius_value = radius.try_rational();
   if (!radius_value || radius_value->sign() <= 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_disk_radius_not_positive";
+    result.reason = FailureDetail::StokesTheoremDiskRadiusNotPositive;
     return result;
   }
   const Expression curl = scalar_curl_2d(ast_arg_at(field, 0), ast_arg_at(field, 1), x, y);
@@ -955,18 +923,18 @@ GaussTheoremCubeResult gauss_theorem_cube(const Expression& field, const Express
   if (x.is_null() || y.is_null() || z.is_null() || expr_equal(x, y) || expr_equal(x, z) ||
       expr_equal(y, z)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_cube_variable_null";
+    result.reason = FailureDetail::GaussTheoremCubeVariableNull;
     return result;
   }
   if (x0.is_null() || x1.is_null() || y0.is_null() || y1.is_null() || z0.is_null() ||
       z1.is_null()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_cube_bound_null";
+    result.reason = FailureDetail::GaussTheoremCubeBoundNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_cube_needs_three_components";
+    result.reason = FailureDetail::GaussTheoremCubeNeedsThreeComponents;
     return result;
   }
   const VectorFieldOutcome div = divergence(field, {diff_var(x), diff_var(y), diff_var(z)});
@@ -1148,15 +1116,6 @@ bool proven_zero_n(const Expression& expr, const std::vector<Expression>& vars,
 
 }  // namespace
 
-const char* lagrange_extremum_kind_name(LagrangeExtremumKind kind) {
-  switch (kind) {
-    case LagrangeExtremumKind::LocalMaximum: return "local_maximum";
-    case LagrangeExtremumKind::LocalMinimum: return "local_minimum";
-    case LagrangeExtremumKind::StationaryOnly: return "stationary_only";
-  }
-  return "?";
-}
-
 LagrangeMultiplierResult lagrange_multiplier(const Expression& objective,
                                              const Expression& constraint,
                                              const Expression& constraint_value,
@@ -1165,13 +1124,13 @@ LagrangeMultiplierResult lagrange_multiplier(const Expression& objective,
   if (objective.is_null() || constraint.is_null() || constraint_value.is_null() ||
       x.is_null() || y.is_null() || expr_equal(x, y)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_needs_two_vars";
+    result.reason = FailureDetail::LagrangeMultiplierNeedsTwoVars;
     return result;
   }
   const auto target = constraint_value.try_rational();
   if (!target) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_constraint_value_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierConstraintValueNotRational;
     return result;
   }
   const GradientResult grad_f = gradient(objective, {diff_var(x), diff_var(y)});
@@ -1302,13 +1261,13 @@ LagrangeMultiplierNResult lagrange_multiplier_n(
   }
   if (objective.is_null() || constraint.is_null() || constraint_value.is_null() || !distinct) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_n_needs_vars";
+    result.reason = FailureDetail::LagrangeMultiplierNNeedsVars;
     return result;
   }
   const auto target = constraint_value.try_rational();
   if (!target) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_n_constraint_value_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierNConstraintValueNotRational;
     return result;
   }
   std::vector<DiffVar> dv;
@@ -1751,13 +1710,13 @@ LagrangeMultiplierQuadResult lagrange_multiplier_quad(
   if (objective.is_null() || constraint.is_null() || constraint_value.is_null() ||
       x.is_null() || y.is_null() || expr_equal(x, y)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_quad_needs_two_vars";
+    result.reason = FailureDetail::LagrangeMultiplierQuadNeedsTwoVars;
     return result;
   }
   const auto target = constraint_value.try_rational();
   if (!target) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_quad_constraint_value_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierQuadConstraintValueNotRational;
     return result;
   }
   const GradientResult grad_f = gradient(objective, {diff_var(x), diff_var(y)});
@@ -2156,13 +2115,13 @@ LagrangeMultiplierCubicResult lagrange_multiplier_cubic(
   if (objective.is_null() || constraint.is_null() || constraint_value.is_null() ||
       x.is_null() || y.is_null() || expr_equal(x, y)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_cubic_needs_two_vars";
+    result.reason = FailureDetail::LagrangeMultiplierCubicNeedsTwoVars;
     return result;
   }
   const auto target = constraint_value.try_rational();
   if (!target) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_cubic_constraint_value_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierCubicConstraintValueNotRational;
     return result;
   }
   const GradientResult grad_f = gradient(objective, {diff_var(x), diff_var(y)});
@@ -2409,13 +2368,13 @@ LagrangeMultiplierMultiResult lagrange_multiplier_multi(
     if (constraints[i].is_null() || constraint_values[i].is_null()) distinct = false;
   if (objective.is_null() || !distinct) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_multi_needs_constraints";
+    result.reason = FailureDetail::LagrangeMultiplierMultiNeedsConstraints;
     return result;
   }
   for (const Expression& cv : constraint_values)
     if (!cv.try_rational()) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "lagrange_multiplier_multi_constraint_value_not_rational";
+      result.reason = FailureDetail::LagrangeMultiplierMultiConstraintValueNotRational;
       return result;
     }
   std::vector<DiffVar> dv;
@@ -2552,13 +2511,13 @@ LagrangeInequalityResult lagrange_kkt_inequality(
   }
   if (objective.is_null() || constraint.is_null() || constraint_value.is_null() || !distinct) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_kkt_inequality_needs_vars";
+    result.reason = FailureDetail::LagrangeKktInequalityNeedsVars;
     return result;
   }
   const auto target = constraint_value.try_rational();
   if (!target) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_kkt_inequality_constraint_value_not_rational";
+    result.reason = FailureDetail::LagrangeKktInequalityConstraintValueNotRational;
     return result;
   }
   std::vector<DiffVar> dv;
@@ -2732,7 +2691,7 @@ LagrangeInequalitiesResult lagrange_kkt_inequalities(
   }
   if (!vars_ok) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_kkt_inequalities_needs_vars";
+    result.reason = FailureDetail::LagrangeKktInequalitiesNeedsVars;
     return result;
   }
   bool constraints_ok = constraints.size() >= 2 && constraints.size() == constraint_values.size();
@@ -2740,13 +2699,13 @@ LagrangeInequalitiesResult lagrange_kkt_inequalities(
     if (constraints[i].is_null() || constraint_values[i].is_null()) constraints_ok = false;
   if (objective.is_null() || !constraints_ok) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_kkt_inequalities_needs_constraints";
+    result.reason = FailureDetail::LagrangeKktInequalitiesNeedsConstraints;
     return result;
   }
   for (const Expression& cv : constraint_values) {
     if (!cv.try_rational()) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "lagrange_kkt_inequalities_constraint_value_not_rational";
+      result.reason = FailureDetail::LagrangeKktInequalitiesConstraintValueNotRational;
       return result;
     }
   }
@@ -2960,18 +2919,18 @@ GaussTheoremSphereResult gauss_theorem_sphere(const Expression& field, const Exp
       expr_equal(r_var, phi_var) || expr_equal(r_var, theta_var) ||
       expr_equal(phi_var, theta_var)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_sphere_variable_null";
+    result.reason = FailureDetail::GaussTheoremSphereVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_sphere_needs_three_components";
+    result.reason = FailureDetail::GaussTheoremSphereNeedsThreeComponents;
     return result;
   }
   const auto radius_value = radius.try_rational();
   if (!radius_value || radius_value->sign() <= 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_sphere_radius_not_positive";
+    result.reason = FailureDetail::GaussTheoremSphereRadiusNotPositive;
     return result;
   }
   const VectorFieldOutcome div = divergence(field, {diff_var(x), diff_var(y), diff_var(z)});
@@ -3092,19 +3051,19 @@ GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field, con
       expr_equal(z, r_var) || expr_equal(z, phi_var) || expr_equal(z, theta_var) ||
       expr_equal(r_var, phi_var) || expr_equal(r_var, theta_var) || expr_equal(phi_var, theta_var)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_ellipsoid_variable_null";
+    result.reason = FailureDetail::GaussTheoremEllipsoidVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_ellipsoid_needs_three_components";
+    result.reason = FailureDetail::GaussTheoremEllipsoidNeedsThreeComponents;
     return result;
   }
   for (const Expression& semi_axis : {a, b, c}) {
     const auto value = semi_axis.try_rational();
     if (!value || value->sign() <= 0) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "gauss_theorem_ellipsoid_radius_not_positive";
+      result.reason = FailureDetail::GaussTheoremEllipsoidRadiusNotPositive;
       return result;
     }
   }
@@ -3229,18 +3188,18 @@ GaussTheoremEllipsoidOffsetResult gauss_theorem_ellipsoid_offset(
       expr_equal(z, phi_var) || expr_equal(z, theta_var) || expr_equal(r_var, phi_var) ||
       expr_equal(r_var, theta_var) || expr_equal(phi_var, theta_var)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_ellipsoid_offset_variable_null";
+    result.reason = FailureDetail::GaussTheoremEllipsoidOffsetVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_ellipsoid_offset_needs_three_components";
+    result.reason = FailureDetail::GaussTheoremEllipsoidOffsetNeedsThreeComponents;
     return result;
   }
   for (const Expression& center : {cx, cy, cz}) {
     if (!center.try_rational()) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "gauss_theorem_ellipsoid_offset_center_not_rational";
+      result.reason = FailureDetail::GaussTheoremEllipsoidOffsetCenterNotRational;
       return result;
     }
   }
@@ -3248,7 +3207,7 @@ GaussTheoremEllipsoidOffsetResult gauss_theorem_ellipsoid_offset(
     const auto value = semi_axis.try_rational();
     if (!value || value->sign() <= 0) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "gauss_theorem_ellipsoid_offset_radius_not_positive";
+      result.reason = FailureDetail::GaussTheoremEllipsoidOffsetRadiusNotPositive;
       return result;
     }
   }
@@ -3371,18 +3330,18 @@ GaussTheoremParaboloidResult gauss_theorem_paraboloid(const Expression& field,
       expr_equal(x, theta_var) || expr_equal(y, r_var) || expr_equal(y, theta_var) ||
       expr_equal(z, r_var) || expr_equal(z, theta_var) || expr_equal(r_var, theta_var)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_paraboloid_variable_null";
+    result.reason = FailureDetail::GaussTheoremParaboloidVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_paraboloid_needs_three_components";
+    result.reason = FailureDetail::GaussTheoremParaboloidNeedsThreeComponents;
     return result;
   }
   const auto radius_value = radius.try_rational();
   if (!radius_value || radius_value->sign() <= 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gauss_theorem_paraboloid_radius_not_positive";
+    result.reason = FailureDetail::GaussTheoremParaboloidRadiusNotPositive;
     return result;
   }
   const VectorFieldOutcome div = divergence(field, {diff_var(x), diff_var(y), diff_var(z)});
@@ -3569,12 +3528,12 @@ StokesTheoremTriangleResult stokes_theorem_triangle(const Expression& field,
       expr_equal(x, z) || expr_equal(y, z) || expr_equal(x, parameter) ||
       expr_equal(y, parameter) || expr_equal(z, parameter)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_triangle_variable_null";
+    result.reason = FailureDetail::StokesTheoremTriangleVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_triangle_needs_three_components";
+    result.reason = FailureDetail::StokesTheoremTriangleNeedsThreeComponents;
     return result;
   }
   const VectorFieldOutcome curl_out =
@@ -3631,18 +3590,18 @@ StokesTheoremHemisphereResult stokes_theorem_hemisphere(const Expression& field,
       expr_equal(phi_var, theta_var) || expr_equal(phi_var, parameter) ||
       expr_equal(theta_var, parameter)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_hemisphere_variable_null";
+    result.reason = FailureDetail::StokesTheoremHemisphereVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_hemisphere_needs_three_components";
+    result.reason = FailureDetail::StokesTheoremHemisphereNeedsThreeComponents;
     return result;
   }
   const auto radius_value = radius.try_rational();
   if (!radius_value || radius_value->sign() <= 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_hemisphere_radius_not_positive";
+    result.reason = FailureDetail::StokesTheoremHemisphereRadiusNotPositive;
     return result;
   }
   const VectorFieldOutcome curl_out = curl(field, {diff_var(x), diff_var(y), diff_var(z)});
@@ -3727,17 +3686,17 @@ StokesTheoremGraphResult stokes_theorem_graph(const Expression& field, const Exp
       expr_equal(y, z) || expr_equal(x, parameter) || expr_equal(y, parameter) ||
       expr_equal(z, parameter)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_graph_variable_null";
+    result.reason = FailureDetail::StokesTheoremGraphVariableNull;
     return result;
   }
   if (x0.is_null() || x1.is_null() || y0.is_null() || y1.is_null()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_graph_bound_null";
+    result.reason = FailureDetail::StokesTheoremGraphBoundNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_graph_needs_three_components";
+    result.reason = FailureDetail::StokesTheoremGraphNeedsThreeComponents;
     return result;
   }
   const VectorFieldOutcome curl_out = curl(field, {diff_var(x), diff_var(y), diff_var(z)});
@@ -3833,18 +3792,18 @@ StokesTheoremParaboloidResult stokes_theorem_paraboloid(const Expression& field,
       expr_equal(r_var, theta_var) || expr_equal(r_var, parameter) ||
       expr_equal(theta_var, parameter)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_paraboloid_variable_null";
+    result.reason = FailureDetail::StokesTheoremParaboloidVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_paraboloid_needs_three_components";
+    result.reason = FailureDetail::StokesTheoremParaboloidNeedsThreeComponents;
     return result;
   }
   const auto radius_value = radius.try_rational();
   if (!radius_value || radius_value->sign() <= 0) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "stokes_theorem_paraboloid_radius_not_positive";
+    result.reason = FailureDetail::StokesTheoremParaboloidRadiusNotPositive;
     return result;
   }
   const VectorFieldOutcome curl_out = curl(field, {diff_var(x), diff_var(y), diff_var(z)});
@@ -3982,7 +3941,7 @@ LagrangeNewtonResult lagrange_multiplier_newton(
       x.is_null() || y.is_null() || expr_equal(x, y) || initial_point.size() != 2 ||
       initial_multiplier.is_null()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_needs_two_vars";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonNeedsTwoVars;
     return result;
   }
   const auto target = constraint_value.try_rational();
@@ -3991,13 +3950,13 @@ LagrangeNewtonResult lagrange_multiplier_newton(
   const auto y0 = initial_point[1].try_rational();
   if (!target) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_constraint_value_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonConstraintValueNotRational;
     return result;
   }
   if (!lam0 || !x0 || !y0 || !rational_to_double(*target) || !rational_to_double(*lam0) ||
       !rational_to_double(*x0) || !rational_to_double(*y0)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_initial_point_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonInitialPointNotRational;
     return result;
   }
   const GradientResult grad_f = gradient(objective, {diff_var(x), diff_var(y)});
@@ -4162,7 +4121,7 @@ LagrangeNewtonNResult lagrange_multiplier_newton_n(
       vars.size() < 2 || !distinct || initial_point.size() != vars.size() ||
       initial_multiplier.is_null()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_n_needs_vars";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonNNeedsVars;
     return result;
   }
   const auto target = constraint_value.try_rational();
@@ -4177,14 +4136,14 @@ LagrangeNewtonNResult lagrange_multiplier_newton_n(
   }
   if (!target) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_n_constraint_value_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonNConstraintValueNotRational;
     return result;
   }
   const auto target_double = rational_to_double(*target);
   const auto lam_double = lam0 ? rational_to_double(*lam0) : std::nullopt;
   if (!point_rational || !target_double || !lam_double) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_n_initial_point_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonNInitialPointNotRational;
     return result;
   }
   std::vector<DiffVar> dv;
@@ -4323,7 +4282,7 @@ LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
     if (constraints[i].is_null() || constraint_values[i].is_null()) structural = false;
   if (objective.is_null() || !structural) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_multi_needs_vars";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonMultiNeedsVars;
     return result;
   }
   std::vector<double> targets;
@@ -4332,7 +4291,7 @@ LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
     const auto as_double = value ? rational_to_double(*value) : std::nullopt;
     if (!as_double) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "lagrange_multiplier_newton_multi_constraint_value_not_rational";
+      result.reason = FailureDetail::LagrangeMultiplierNewtonMultiConstraintValueNotRational;
       return result;
     }
     targets.push_back(*as_double);
@@ -4352,7 +4311,7 @@ LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
   }
   if (!initial_ok) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "lagrange_multiplier_newton_multi_initial_point_not_rational";
+    result.reason = FailureDetail::LagrangeMultiplierNewtonMultiInitialPointNotRational;
     return result;
   }
   std::vector<DiffVar> dv;
@@ -4534,7 +4493,7 @@ ChangeOfVariablesIntegralResult integrate_iterated_with_change_of_variables(
   ChangeOfVariablesIntegralResult result;
   const auto reject_variable = [&]() {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "integrate_iterated_with_change_of_variables_variable_null";
+    result.reason = FailureDetail::IntegrateIteratedWithChangeOfVariablesVariableNull;
     return result;
   };
   if (integrand.is_null() || x.is_null() || y.is_null() || u.is_null() || v.is_null() ||
@@ -4543,7 +4502,7 @@ ChangeOfVariablesIntegralResult integrate_iterated_with_change_of_variables(
     return reject_variable();
   if (original_ranges.size() != 2u || new_ranges.size() != 2u) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "integrate_iterated_with_change_of_variables_needs_two_ranges";
+    result.reason = FailureDetail::IntegrateIteratedWithChangeOfVariablesNeedsTwoRanges;
     return result;
   }
   const auto ranges_cover = [](const std::vector<IteratedRange>& ranges, const Expression& a,
@@ -4570,7 +4529,7 @@ ChangeOfVariablesIntegralResult integrate_iterated_with_change_of_variables(
   }
   if (!is_list(substitution) || ast_arg_count(substitution) != 2) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "change_of_variables_needs_two_components";
+    result.reason = FailureDetail::ChangeOfVariablesNeedsTwoComponents;
     return result;
   }
   const std::vector<Replacement> replacements{

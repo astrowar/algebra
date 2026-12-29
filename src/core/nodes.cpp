@@ -15,21 +15,12 @@
 
 namespace symmath {
 
-const char* hold_kind_name(HoldKind kind) {
-  switch (kind) {
-    case HoldKind::None: return "none";
-    case HoldKind::All: return "all";
-    case HoldKind::First: return "first";
-    case HoldKind::Rest: return "rest";
-  }
-  return "?";
-}
 Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
   auto node = new_node(identity_of(EvaluationNodeType::Hold));
   // O modo de seguranca e guardado como literal tipado: nenhum texto participa.
   auto mode = new_node(identity_of(NumericNodeType::Rational));
   mode->numeric_value_ref() = NumericValue(static_cast<long long>(kind));   // [F6] tag tipada como literal exato
-  { const Expression mode_expr(adopt(std::move(mode))); node->args.push_back(mode_expr.node()); note_child_depth(node, mode_expr); }
+  { const Expression mode_expr(adopt(std::move(mode))); node->arg_push_back(mode_expr.node()); note_child_depth(node, mode_expr); }
   for (const auto& argument : arguments) push_operand(node, argument, "hold");
   return Expression(adopt(std::move(node)));
 }
@@ -82,7 +73,7 @@ Expression derivative_term(const Expression& function_term,
   for (const long long order : orders) elements.push_back(number(order));
   auto node = new_node(identity_of(CalculusNodeType::Derivative));
   push_operand(node, function_term, "derivative_term");
-  { const Expression list_expr = list(elements); node->args.push_back(list_expr.node()); note_child_depth(node, list_expr); }
+  { const Expression list_expr = list(elements); node->arg_push_back(list_expr.node()); note_child_depth(node, list_expr); }
   return Expression(adopt(std::move(node)));
 }
 
@@ -187,7 +178,7 @@ Expression piecewise(const std::vector<Expression>& condition_value_pairs,
   if (condition_value_pairs.size() % 2 != 0)
     reject("piecewise: exige pares completos (condição, valor)");
   for (const auto& element : condition_value_pairs) push_operand(node, element, "piecewise");
-  if (!otherwise.is_null()) { node->args.push_back(otherwise.node()); note_child_depth(node, otherwise); }
+  if (!otherwise.is_null()) { node->arg_push_back(otherwise.node()); note_child_depth(node, otherwise); }
   return Expression(adopt(std::move(node)));
 }
 
@@ -363,14 +354,14 @@ ValidityResult validate_formula(const Expression& formula, std::size_t assignmen
   ValidityResult result;
   if (formula.is_null()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "empty_formula";
+    result.reason = FailureDetail::EmptyFormula;
     return result;
   }
   std::vector<Expression> atoms;
   if (!collect_logic_atoms(formula, atoms)) {
     result.variables_used = static_cast<long long>(atoms.size());
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "not_propositional";
+    result.reason = FailureDetail::NotPropositional;
     return result;
   }
   result.variables_used = static_cast<long long>(atoms.size());
@@ -390,7 +381,7 @@ ValidityResult validate_formula(const Expression& formula, std::size_t assignmen
   }
   if (!within_budget) {
     result.failure = FailureKind::ResourceLimit;
-    result.reason = "assignment_budget_exceeded";
+    result.reason = FailureDetail::AssignmentBudgetExceeded;
     return result;
   }
   const unsigned long long assignments = checked_total;
@@ -461,7 +452,7 @@ Expression series_term(const Expression& expression, const Expression& variable,
   push_operand(node, expression, "series");
   push_operand(node, variable, "series");
   push_operand(node, expansion_point, "series");
-  { const Expression order_expr = number(order); node->args.push_back(order_expr.node()); note_child_depth(node, order_expr); }
+  { const Expression order_expr = number(order); node->arg_push_back(order_expr.node()); note_child_depth(node, order_expr); }
   return Expression(adopt(std::move(node)));
 }
 
@@ -478,7 +469,7 @@ bool is_matrix_node(const Expression& expression) {
 Expression root_of(const Expression& polynomial, long long index) {
   auto node = new_node(identity_of(AlgebraicNodeType::RootOf));
   push_operand(node, polynomial, "root_of");
-  { const Expression index_expr = number(index); node->args.push_back(index_expr.node()); note_child_depth(node, index_expr); }
+  { const Expression index_expr = number(index); node->arg_push_back(index_expr.node()); note_child_depth(node, index_expr); }
   return Expression(adopt(std::move(node)));
 }
 

@@ -90,7 +90,7 @@ FindRootResult absent_root(FailureKind failure, NumericStatus status, long long 
  * @return FindRootResult vazio com status, falha, avaliações e reason canônico.
  */
 FindRootResult absent_named(FailureKind failure, NumericStatus status, long long evaluations,
-                            const char* reason) {
+                            FailureDetail reason) {
   FindRootResult result = absent_root(failure, status, evaluations);
   result.reason = reason;
   return result;
@@ -804,7 +804,7 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
         return result;
       }
       RootsResult refusal;
-      refusal.reason = "non_gaussian_root_pair";   // discriminante fora do teto de trabalho
+      refusal.reason = FailureDetail::NonGaussianRootPair;   // discriminante fora do teto de trabalho
       return refusal;
     }
     return RootsResult{};                           // não polinomial/univariado: ausência
@@ -846,7 +846,7 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
   // restou massa — o par remanescente está fora do alcance do método (não-gaussiano-racional).
   // Ausência ≠ palpite: agora a ausência diz POR QUE.
   if (!result.complete && !scanned.stopped && result.failure == FailureKind::None)
-    result.reason = "non_gaussian_root_pair";
+    result.reason = FailureDetail::NonGaussianRootPair;
   return result;
 }
 
@@ -1023,7 +1023,7 @@ FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
     const auto rational_start = used_starts[i].start.try_rational();
     if (!rational_start)
       return absent_named(FailureKind::InvalidArgument, NumericStatus::GoalNotReached,
-                          result.evaluations, "find_root_start_not_rational");
+                          result.evaluations, FailureDetail::FindRootStartNotRational);
     const ComponentNewton run =
         newton_component(funcs[i], used_starts[i].variable, *rational_start, tol, budget);
     if (run.stalled)
@@ -1055,7 +1055,7 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
     // intervalo é fato do problema, não entrada inválida (InvalidArgument
     // é reservado a bordas não racionais / lower >= upper).
     return absent_named(FailureKind::NotSupported, NumericStatus::GoalNotReached, 2,
-                        "no_sign_change_in_bracket");
+                        FailureDetail::NoSignChangeInBracket);
   long long budget = options.limits.max_evaluations;
   const BracketWitness witness =
       bisect(function, variable, lower, upper, *flo, num_detail::decimal_unit(num_detail::effective_digits(options)), budget,

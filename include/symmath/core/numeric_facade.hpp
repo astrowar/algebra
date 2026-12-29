@@ -22,13 +22,6 @@ enum class NumericKind {
   MachineReal   // double nativo; TODO resultado derivado dele é APROXIMADO por construção
 };
 
-/**
- * @details Retorna o nome diagnóstico de um NumericKind.
- * @param kind Espécie consultada.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* numeric_kind_name(NumericKind kind);
-
 /* Armazenamento UNIFICADO por std::variant (arbitragem do dono: "use resources do C++"):
  * exatamente UM domínio por valor — Rational cobre Integer e Rational exatos (den==1 é a forma
  * normalizada de inteiro), double cobre o mundo aproximado. Sem campos paralelos, sem ciclo de
@@ -111,7 +104,6 @@ class NumericValue {
  private:
   std::variant<Rational, double> storage_ = Rational{};   // Rational{0} == zero exato
 };
-
 
 /**
  * @details Soma dois valores promovendo para o mundo aproximado quando necessário.
@@ -209,12 +201,6 @@ enum class NumericOrigin {
   ArbitraryApproximation = 2
 };
 
-/**
- * @details Retorna o nome canônico de uma NumericOrigin.
- * @param origin Origem consultada.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* numeric_origin_name(NumericOrigin origin);
 /**
  * @details Deriva a origem do domínio armazenado do valor.
  * @param value Valor examinado.

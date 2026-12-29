@@ -445,7 +445,7 @@ void test_validate_formula_lvalidate() {
   const Expression q = cond_less(Y(), N(0));
   // Tautologia: (p ∨ ¬p) -> true, via cond_implies; também p ∨ ¬p puro.
   const ValidityResult taut = validate_formula(cond_implies(cond_or({p, cond_not(p)}), boolean_literal(true)));
-  check(taut.failure == FailureKind::None && taut.reason == nullptr && taut.tautology && !taut.falsifiable &&
+  check(taut.failure == FailureKind::None && taut.reason == FailureDetail::None && taut.tautology && !taut.falsifiable &&
             taut.satisfiable && !taut.contradiction,
         "L-VALIDATE: (p or not p) -> true é tautologia decidida");
   check(taut.assignments_checked == 2 && taut.variables_used == 1 && taut.counterexample.empty() &&
@@ -481,22 +481,22 @@ void test_validate_formula_lvalidate() {
   // Orçamento: 2 átomos (4 atribuições) com budget 3 recusa nomeada, sem alegar veredito.
   const ValidityResult over = validate_formula(cond_and({p, q}), 3);
   check(over.failed() && over.failure == FailureKind::ResourceLimit &&
-            std::string(over.reason) == "assignment_budget_exceeded" && over.assignments_checked == 0 &&
+            over.reason == FailureDetail::AssignmentBudgetExceeded && over.assignments_checked == 0 &&
             !over.tautology && !over.falsifiable && over.origin == ProofOrigin::Unverified &&
             over.variables_used == 2,
         "L-VALIDATE: budget 3 < 2^2 recusa assignment_budget_exceeded");
   const ValidityResult over0 = validate_formula(p, 0);
-  check(over0.failed() && std::string(over0.reason) == "assignment_budget_exceeded",
+  check(over0.failed() && over0.reason == FailureDetail::AssignmentBudgetExceeded,
         "L-VALIDATE: budget 0 recusa qualquer fórmula");
   // Não-proposicional: símbolo solto, aritmética e nó fora do fragmento.
   const ValidityResult nonprop = validate_formula(cond_and({p, X()}));
   check(nonprop.failed() && nonprop.failure == FailureKind::InvalidArgument &&
-            std::string(nonprop.reason) == "not_propositional" && nonprop.origin == ProofOrigin::Unverified,
+            nonprop.reason == FailureDetail::NotPropositional && nonprop.origin == ProofOrigin::Unverified,
         "L-VALIDATE: cond_and com símbolo solto recusa not_propositional");
-  check(std::string(validate_formula(add({X(), N(1)})).reason) == "not_propositional",
+  check(validate_formula(add({X(), N(1)})).reason == FailureDetail::NotPropositional,
         "L-VALIDATE: Add não é fórmula proposicional");
   const ValidityResult empty = validate_formula(Expression());
-  check(empty.failed() && std::string(empty.reason) == "empty_formula",
+  check(empty.failed() && empty.reason == FailureDetail::EmptyFormula,
         "L-VALIDATE: fórmula nula recusa empty_formula");
   // cond_implies é exatamente ¬a ∨ b, sem nó novo.
   check(cond_implies(p, q) == cond_or({cond_not(p), q}),

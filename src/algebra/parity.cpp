@@ -72,15 +72,6 @@ std::optional<std::pair<Expression, Expression>> decompose_fraction(
  * @param parity Tipo de paridade.
  * @return Nome ASCII do tipo de paridade.
  */
-const char* parity_name(Parity parity) {
-  switch (parity) {
-    case Parity::Even: return "even";
-    case Parity::Odd: return "odd";
-    case Parity::Neither: return "neither";
-    case Parity::Unknown: return "unknown";
-  }
-  return "unknown";
-}
 
 /**
  * @details Classifica a paridade de uma função em uma variável provando a identidade.
@@ -92,7 +83,7 @@ ParityReport parity(const Expression& f, const Expression& variable) {
   ParityReport report;
   if (f.is_null() || variable.is_null()) {
     report.failure = FailureKind::InvalidArgument;
-    report.reason = "parity_null_operand";
+    report.reason = FailureDetail::ParityNullOperand;
     return report;
   }
   // Normalização dos DOIS lados pelo mesmo molde determinístico: expand achata ((-x)^n);
@@ -103,7 +94,7 @@ ParityReport parity(const Expression& f, const Expression& variable) {
   const auto frac_b = decompose_fraction(at_neg_x);
   if (!frac_a || !frac_b) {
     report.kind = Parity::Unknown;
-    report.reason = "parity_form_outside_rational_domain";
+    report.reason = FailureDetail::ParityFormOutsideRationalDomain;
     return report;
   }
   const Expression n_a = frac_a->first, d_a = frac_a->second;
@@ -124,7 +115,7 @@ ParityReport parity(const Expression& f, const Expression& variable) {
   }
   // Sem prova em nenhum sentido: UNKNOWN nomeado. Neither permanece reservado (ver header).
   report.kind = Parity::Unknown;
-  report.reason = "parity_not_proved";
+  report.reason = FailureDetail::ParityNotProved;
   return report;
 }
 

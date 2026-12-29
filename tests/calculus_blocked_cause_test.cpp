@@ -33,8 +33,8 @@ namespace {
 Expression X() { return symbol("x"); }
 Expression Y() { return symbol("y"); }
 
-bool lit_eq(const char* reason, const char* expected) {
-  return reason != nullptr && std::string(reason) == expected;
+bool lit_eq(FailureDetail reason, FailureDetail expected) {
+  return reason == expected;
 }
 
 static int symmath_suite_calculus_blocked_cause() {
@@ -46,7 +46,7 @@ static int symmath_suite_calculus_blocked_cause() {
   std::size_t violated = 0;
   for_each_failure_matrix_entry([&violated](const FailureMatrixEntry& entry) {
     if (entry.family == FailureFamily::Calculus && entry.kind == FailureKind::NotSupported &&
-        entry.reason != nullptr)
+        entry.reason != FailureDetail::None)
       ++violated;
   });
   check(violated == 0, "[OAD-103] Calculus×NotSupported permanece CANAL TIPADO com zero literais");
@@ -59,7 +59,7 @@ static int symmath_suite_calculus_blocked_cause() {
   check(r.blocked_at.value_or(99) == 0, "grad(|x·y|) sem hipótese bloqueia no índice 0 (contrato vigente)");
   check(r.failure == FailureKind::NotSupported,
         "ausência geral das regras continua NotSupported — kind do par normatizado INTACTO");
-  check(r.reason == nullptr,
+  check(r.reason == FailureDetail::None,
         "reason segue nullptr: OAD-103 — o motivo NÃO nasceu literal novo na norma");
   check(r.block_cause == ComponentBlockCause::SignHypothesisUndeclared,
         "motivo tipado append-only: |u| sem nonzero/positive declarado ⇒ SignHypothesisUndeclared");
@@ -71,7 +71,7 @@ static int symmath_suite_calculus_blocked_cause() {
             j.block_cause == ComponentBlockCause::SignHypothesisUndeclared,
         "jacobian propaga SignHypothesisUndeclared pelo canal tipado");
   VectorFieldOutcome d = divergence(list({make_fn(FnKind::Abs, {x}), y}), xy);
-  check(d.failure == FailureKind::NotSupported && d.reason == nullptr &&
+  check(d.failure == FailureKind::NotSupported && d.reason == FailureDetail::None &&
             d.block_cause == ComponentBlockCause::SignHypothesisUndeclared,
         "divergence propaga o mesmo motivo tipado sem literal novo");
   });
@@ -82,7 +82,7 @@ static int symmath_suite_calculus_blocked_cause() {
   // floor: família sem forma derivada no catálogo ([CAT-B] DerivShape::None)
   GradientResult g = gradient(make_fn(FnKind::Floor, {x}), xy);
   check(g.block_cause == ComponentBlockCause::OutsideDerivationRules &&
-            g.failure == FailureKind::NotSupported && g.reason == nullptr,
+            g.failure == FailureKind::NotSupported && g.reason == FailureDetail::None,
         "grad(floor) ⇒ OutsideDerivationRules no canal tipado (kind-only intacto)");
   JacobianResult j = jacobian(list({make_fn(FnKind::Floor, {x}), y}), xy);
   check(j.blocked_row.value_or(99) == 0 &&
@@ -108,7 +108,7 @@ static int symmath_suite_calculus_blocked_cause() {
   for (const DiffVar& bad : bad_orders) {
     GradientResult g = gradient(make_pow(x, number(2)), {bad});
     check(!g.complete() && g.failure == FailureKind::InvalidArgument &&
-              lit_eq(g.reason, "diff_order_not_positive_int"),
+              lit_eq(g.reason, FailureDetail::DiffOrderNotPositiveInt),
           "DiffVar de ordem inválida ⇒ recusa NOMEADA diff_order_not_positive_int (grad)");
     const FailureMatrixEntry* entry = failure_matrix_lookup(g.reason);
     check(entry != nullptr && entry->family == FailureFamily::Calculus &&
@@ -116,11 +116,11 @@ static int symmath_suite_calculus_blocked_cause() {
           "literal observado está na norma com o MESMO kind (paridade runtime↔norma)");
     JacobianResult j = jacobian(make_pow(x, number(2)), {bad});
     check(j.failure == FailureKind::InvalidArgument &&
-              lit_eq(j.reason, "diff_order_not_positive_int"),
+              lit_eq(j.reason, FailureDetail::DiffOrderNotPositiveInt),
           "mesma recusa pela porta jacobian (corpo compartilhado único)");
     HessianResult h = hessian(make_pow(x, number(2)), {bad});
     check(h.failure == FailureKind::InvalidArgument &&
-              lit_eq(h.reason, "diff_order_not_positive_int"),
+              lit_eq(h.reason, FailureDetail::DiffOrderNotPositiveInt),
           "mesma recusa pela porta hessian");
   }
   // ORDEM ZERO PERMANECE IDENTIDADE LEGÍTIMA (∂⁰f = f — contrato do differentiate escalar)
@@ -143,7 +143,7 @@ static int symmath_suite_calculus_blocked_cause() {
   Expression dy = rebuild(identity_of(CalculusNodeType::Derivative), {y, list({number(1)})});
   GradientResult d = gradient(make_mul({dy, x}), xy);
   check(d.failure == FailureKind::InvalidArgument &&
-            lit_eq(d.reason, "derivative_chain_undetermined") &&
+            lit_eq(d.reason, FailureDetail::DerivativeChainUndetermined) &&
             d.block_cause == ComponentBlockCause::Unknown,
         "canal derivative_chain_undetermined INTACTO; causa estrutural fica Unknown (sem sobreposição)");
   // determinismo C1: mesma chamada ⇒ mesma saída

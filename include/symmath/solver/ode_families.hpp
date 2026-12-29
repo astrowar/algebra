@@ -107,25 +107,6 @@ enum class OdeSupportStatus {
 };
 
 /**
- * @details Devolve o literal ASCII canônico de um método de solução simbólica de EDO.
- * @param method método a nomear
- * @return literal ASCII do método; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* ode_solution_method_name(OdeSolutionMethod method);
-/**
- * @details Devolve o literal ASCII canônico de um tipo de problema de EDO.
- * @param type tipo de problema a nomear
- * @return literal ASCII do tipo; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* ode_problem_type_name(OdeProblemType type);
-/**
- * @details Devolve o literal ASCII canônico de um status de suporte de família de EDO.
- * @param status status de suporte a nomear
- * @return literal ASCII do status; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* ode_support_status_name(OdeSupportStatus status);
-
-/**
  * @details Reporta a capacidade declarada de uma família de EDO, medida contra o estado real das rotas publicadas e não derivada do reconhecimento da forma.
  * @param family família a consultar
  * @return status de suporte declarado para a família.
@@ -147,14 +128,6 @@ SYMMATH_API OdeSupportStatus ode_support_status(const OdeSpec& spec,
  * @return família equivalente, ou Unspecified quando a classe não tem contraparte nessa superfície.
  */
 SYMMATH_API OdeFamily ode_family_of_class(OdeClass kind);
-
-
-/**
- * @details Devolve o nome ASCII estável de uma família de EDO para diagnóstico e log, com literal próprio para a ausência de detecção automática.
- * @param family família a nomear
- * @return literal ASCII da família; Unspecified não dispara detecção automática.
- */
-SYMMATH_API const char* ode_family_name(OdeFamily family);
 
 // ===== OAF-001 — EQUACAO EXATA M(x,y)·dx + N(x,y)·dy = 0 ==============================
 // A condicao de exatidao ∂M/∂y = ∂N/∂x e PROVADA antes de qualquer publicacao (residuo identico a

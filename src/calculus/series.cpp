@@ -832,7 +832,7 @@ MaybeResult<Expression> integrate_monomial(const MonoTerm& term, const Expressio
   // Três desfechos: valor (engaged), termo some (nullopt: coeff zero / divisão não-exata)
   // ou erro (exponente -1: polo simples ∫du/u = log, fora da família).
   if (term.exponent == -1)
-    return Error{FailureKind::NotSupported, "integrate_monomial: polo simples fora da família"};
+    return Error{FailureKind::NotSupported, FailureDetail::IntegrateMonomialPoloSimplesForaDaFamilia};
   const long long next = term.exponent + 1;
   const auto coeff = canon_rat_div(Rational{1}, Rational(next));
   if (!coeff) return std::nullopt;
@@ -877,7 +877,7 @@ Expression normal_series(const SeriesData& data) {
 Result<Expression> truncate_to_order(const Expression& expression, const Expression& variable,
                             long long order) {
   if (order < 0)
-    return Error{FailureKind::InvalidArgument, "truncate_to_order: ordem negativa é entrada inválida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::TruncateToOrderOrdemNegativaEEntradaInvalida};
   const SeriesData expanded = series(expression, variable, order, number(0));
   if (!expanded.expression.is_null()) return expanded.expression;
   CanonBudget budget{kCanonBudget};
@@ -915,7 +915,7 @@ Result<Expression> compose_series(const Expression& outer_series, const Expressi
 
 Result<Expression> big_o(const Expression& term, long long order) {
   if (order < 0)
-    return Error{FailureKind::InvalidArgument, "big_o: ordem negativa é entrada inválida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::BigOOrdemNegativaEEntradaInvalida};
   return make_fn(FnKind::BigO, {make_pow(term, number(order))});
 }
 
@@ -1052,12 +1052,12 @@ SeriesData antiderivative_series(const Expression& expression, const Expression&
 
 Result<Expression> series_coefficient(const SeriesData& data, long long k) {
   if (k < 0)
-    return Error{FailureKind::InvalidArgument, "series_coefficient: índice negativo é entrada inválida"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::SeriesCoefficientIndiceNegativoEEntradaInvalida};
   if (data.expression.is_null())
-    return Error{FailureKind::NotSupported, "series_coefficient: série inexistente (ausência)"};
+    return Error{FailureKind::NotSupported, FailureDetail::SeriesCoefficientSerieInexistenteAusencia};
   const auto value = coefficient(normal_series(data), data.variable, k);
   if (!value)
-    return Error{FailureKind::NotSupported, "series_coefficient: coeficiente ausente"};
+    return Error{FailureKind::NotSupported, FailureDetail::SeriesCoefficientCoeficienteAusente};
   return *value;
 }
 

@@ -115,9 +115,9 @@ bool aligned_lengths(const std::initializer_list<Expression>& operands) {
  * @return true quando todos são listas de comprimentos alinhados.
  * @note Os motivos são map_thread_operand_not_a_list e map_thread_lists_length_mismatch.
  */
-std::optional<const char*> map_thread_classify(const std::initializer_list<Expression>& operands) {
-  if (!all_lists(operands)) return "map_thread_operand_not_a_list";
-  if (!aligned_lengths(operands)) return "map_thread_lists_length_mismatch";
+std::optional<FailureDetail> map_thread_classify(const std::initializer_list<Expression>& operands) {
+  if (!all_lists(operands)) return FailureDetail::MapThreadOperandNotAList;
+  if (!aligned_lengths(operands)) return FailureDetail::MapThreadListsLengthMismatch;
   return std::nullopt;   // nullopt = operandos classificáveis
 }
 
@@ -144,24 +144,24 @@ CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunc
       outcome.converged = true;
       break;
     case internal::IterateStatus::Cycle:
-      outcome.reason = "fixed_point_structural_cycle";  // failure permanece None (ver cabeçalho)
+      outcome.reason = FailureDetail::FixedPointStructuralCycle;  // failure permanece None (ver cabeçalho)
       break;
     case internal::IterateStatus::NullStep:
       outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "fixed_point_functor_returns_absence";
+      outcome.reason = FailureDetail::FixedPointFunctorReturnsAbsence;
       break;
     case internal::IterateStatus::NodeCeiling:
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "fixed_point_node_ceiling_exceeded";
+      outcome.reason = FailureDetail::FixedPointNodeCeilingExceeded;
       break;
     case internal::IterateStatus::PreStepBudget:
     case internal::IterateStatus::AdoptionMemory:
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "fixed_point_memory_budget_exceeded";
+      outcome.reason = FailureDetail::FixedPointMemoryBudgetExceeded;
       break;
     case internal::IterateStatus::IterationCeiling:
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "fixed_point_iteration_ceiling_exceeded";
+      outcome.reason = FailureDetail::FixedPointIterationCeilingExceeded;
       break;
   }
   return outcome;
@@ -185,7 +185,7 @@ CompositionOutcome nest_while_core(const Expression& expression, const Expressio
   for (; step < limits.iterations && keep_going(current); ++step) {
     if (over_memory_estimate(current, limits.memory_budget_bytes)) {  // ANTES do predicado e do functor alocarem
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "nest_while_memory_budget_exceeded";
+      outcome.reason = FailureDetail::NestWhileMemoryBudgetExceeded;
       return outcome;
     }
     current = function(current);
@@ -193,7 +193,7 @@ CompositionOutcome nest_while_core(const Expression& expression, const Expressio
     outcome.steps_used = step + 1;
     if (over_memory_estimate(current, limits.memory_budget_bytes)) {  // cobranca na adocao do passo
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "nest_while_memory_budget_exceeded";
+      outcome.reason = FailureDetail::NestWhileMemoryBudgetExceeded;
       return outcome;
     }
   }
@@ -202,7 +202,7 @@ CompositionOutcome nest_while_core(const Expression& expression, const Expressio
     return outcome;
   }
   outcome.failure = FailureKind::ResourceLimit;
-  outcome.reason = "nest_while_predicate_holds_at_iteration_limit";
+  outcome.reason = FailureDetail::NestWhilePredicateHoldsAtIterationLimit;
   return outcome;
 }
 
@@ -237,7 +237,7 @@ CompositionOutcome compose_core(const Expression& expression,
   outcome.expression = expression;
   if (steps.size() == 0) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "compose_empty_step_list";
+    outcome.reason = FailureDetail::ComposeEmptyStepList;
     return outcome;
   }
   Expression current = expression;
@@ -245,13 +245,13 @@ CompositionOutcome compose_core(const Expression& expression,
   for (const ExprFunction& step : steps) {
     if (!step) {
       outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "compose_null_functor";
+      outcome.reason = FailureDetail::ComposeNullFunctor;
       break;
     }
     Expression next = step(current);
     if (next.is_null()) {
       outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "compose_step_returns_absence";
+      outcome.reason = FailureDetail::ComposeStepReturnsAbsence;
       break;
     }
     current = next;
@@ -280,37 +280,37 @@ CompositionOutcome nest_list_core(const Expression& expression, long long times,
   history.assign(1, expression);  // minimo coerente {e}; recusas antes do loop nao avaliam nada
   if (times < 0) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "nest_list_negative_times";
+    outcome.reason = FailureDetail::NestListNegativeTimes;
     return outcome;
   }
   if (times > limits.iterations) {
     outcome.failure = FailureKind::ResourceLimit;
-    outcome.reason = "nest_list_iteration_ceiling_exceeded";
+    outcome.reason = FailureDetail::NestListIterationCeilingExceeded;
     return outcome;
   }
   if (!function) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "nest_list_null_functor";
+    outcome.reason = FailureDetail::NestListNullFunctor;
     return outcome;
   }
   for (long long step = 0; step < times; ++step) {
     if (over_memory_estimate(history.back(), limits.memory_budget_bytes)) {  // ANTES de alocar dentro do functor
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "nest_list_memory_budget_exceeded";
+      outcome.reason = FailureDetail::NestListMemoryBudgetExceeded;
       return outcome;
     }
     Expression next = function(history.back());
     if (next.is_null()) {
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "nest_list_functor_returns_absence";
+      outcome.reason = FailureDetail::NestListFunctorReturnsAbsence;
       return outcome;  // history nunca recebe a ausencia: so etapas validas executadas
     }
     if (over_memory_estimate(next, limits.memory_budget_bytes)) {  // cobranca antes de history crescer
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "nest_list_memory_budget_exceeded";
+      outcome.reason = FailureDetail::NestListMemoryBudgetExceeded;
       return outcome;  // history nunca recebe a forma acima do orcamento
     }
     history.push_back(next);
@@ -344,7 +344,7 @@ CompositionOutcome apply_term_report(const Expression& function_term,
   outcome.steps_used = run.rounds_used;
   if (!run.converged) {
     outcome.failure = FailureKind::ResourceLimit;
-    outcome.reason = "beta reduction reached the internal round ceiling (kBetaRounds)";
+    outcome.reason = FailureDetail::BetaReductionReachedTheInternalRoundCeilingKBetaRounds;
   } else {
     outcome.failure = FailureKind::None;
   }
@@ -443,17 +443,17 @@ CompositionOutcome fold_left_core(const Expression& initial,
   outcome.expression = initial;
   if (initial.is_null()) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "fold_left_null_initial";
+    outcome.reason = FailureDetail::FoldLeftNullInitial;
     return outcome;
   }
   if (!operation) {
     outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "fold_left_null_operation";
+    outcome.reason = FailureDetail::FoldLeftNullOperation;
     return outcome;
   }
   if (elements.size() > static_cast<std::size_t>(limits.iterations)) {
     outcome.failure = FailureKind::ResourceLimit;
-    outcome.reason = "fold_left_iteration_ceiling_exceeded";
+    outcome.reason = FailureDetail::FoldLeftIterationCeilingExceeded;
     return outcome;
   }
   Expression accumulator = initial;
@@ -462,26 +462,26 @@ CompositionOutcome fold_left_core(const Expression& initial,
     if (element.is_null()) {
       outcome.steps_used = applied;
       outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "fold_left_null_element";
+      outcome.reason = FailureDetail::FoldLeftNullElement;
       return outcome;
     }
     if (over_memory_estimate(accumulator, limits.memory_budget_bytes)) {  // ANTES de alocar dentro da operacao
       outcome.steps_used = applied;
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "fold_left_memory_budget_exceeded";
+      outcome.reason = FailureDetail::FoldLeftMemoryBudgetExceeded;
       return outcome;
     }
     Expression next = operation(accumulator, element);
     if (next.is_null()) {
       outcome.steps_used = applied;
       outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "fold_left_operation_returns_absence";
+      outcome.reason = FailureDetail::FoldLeftOperationReturnsAbsence;
       return outcome;
     }
     if (over_memory_estimate(next, limits.memory_budget_bytes)) {  // cobranca antes de adotar o acumulado
       outcome.steps_used = applied;
       outcome.failure = FailureKind::ResourceLimit;
-      outcome.reason = "fold_left_memory_budget_exceeded";
+      outcome.reason = FailureDetail::FoldLeftMemoryBudgetExceeded;
       return outcome;
     }
     accumulator = next;
@@ -528,11 +528,11 @@ bool try_select_subexpressions(const Expression& expression, ExpressionPredicate
                                std::vector<Expression>& matches, FrontierReport& report) {
   matches.clear();
   if (expression.is_null()) {
-    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "select_null_expression"};
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::SelectNullExpression};
     return false;
   }
   collect_matching(expression, predicate, matches);
-  report = FrontierReport{expression, FailureKind::None, nullptr};  // vazio legitimo = classe-L
+  report = FrontierReport{expression, FailureKind::None, FailureDetail::None};  // vazio legitimo = classe-L
   return true;
 }
 
@@ -549,11 +549,11 @@ bool try_select_subexpressions(const Expression& expression, const Pattern& patt
                                std::vector<Expression>& matches, FrontierReport& report) {
   matches.clear();
   if (expression.is_null()) {
-    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "select_null_expression"};
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::SelectNullExpression};
     return false;
   }
   collect_pattern_matches(expression, pattern, matches);
-  report = FrontierReport{expression, FailureKind::None, nullptr};  // vazio legitimo = classe-L
+  report = FrontierReport{expression, FailureKind::None, FailureDetail::None};  // vazio legitimo = classe-L
   return true;
 }
 
@@ -575,7 +575,7 @@ bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expr
   std::size_t length = 0;
   for (const Expression& operand : operand_lists) { length = list_size(operand); break; }
   Expression zipped = zip_positions(function, operand_lists, length);
-  report = FrontierReport{zipped, FailureKind::None, nullptr};
+  report = FrontierReport{zipped, FailureKind::None, FailureDetail::None};
   results = zipped.args();
   return true;
 }
@@ -598,15 +598,15 @@ namespace {
  * @note Função vazia, alvo não-List e elemento ausente têm motivos distintos.
  */
 bool map_list_core(const ExprFunction& fn, const Expression& seq,
-                   std::vector<Expression>& results, const char*& refusal) {
-  if (!fn) { refusal = "map_list_null_functor"; return false; }
-  if (!is_list(seq)) { refusal = "map_list_operand_not_a_list"; return false; }
+                   std::vector<Expression>& results, FailureDetail& refusal) {
+  if (!fn) { refusal = FailureDetail::MapListNullFunctor; return false; }
+  if (!is_list(seq)) { refusal = FailureDetail::MapListOperandNotAList; return false; }
   results.clear();
   for (std::size_t i = 0; i < ast_arg_count(seq); ++i) {
     const Expression element = ast_arg_at(seq, i);
     const Expression applied = fn(element);
     if (applied.is_null()) {
-      refusal = "map_list_element_returns_absence";
+      refusal = FailureDetail::MapListElementReturnsAbsence;
       results.clear();
       return false;
     }
@@ -627,12 +627,12 @@ std::optional<Expression> map_list(ExprFunction fn, const Expression& seq) {
 bool try_map_list(ExprFunction fn, const Expression& seq,
                   std::vector<Expression>& results, FrontierReport& report) {
   results.clear();
-  const char* refusal = nullptr;
+  FailureDetail refusal = FailureDetail::None;
   if (!map_list_core(std::move(fn), seq, results, refusal)) {
     report = FrontierReport{Expression(), FailureKind::InvalidArgument, refusal};
     return false;
   }
-  report = FrontierReport{list(results), FailureKind::None, nullptr};
+  report = FrontierReport{list(results), FailureKind::None, FailureDetail::None};
   return true;
 }
 
@@ -656,17 +656,17 @@ std::optional<Expression> apply_fn(const Expression& function_term, const Expres
 bool try_apply_fn(const Expression& function_term, const Expression& args,
                   FrontierReport& report) {
   if (function_term.is_null()) {
-    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "apply_fn_null_term"};
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::ApplyFnNullTerm};
     return false;
   }
   if (!is_list(args)) {
     report = FrontierReport{Expression(), FailureKind::InvalidArgument,
-                            "apply_fn_target_not_a_list"};
+                            FailureDetail::ApplyFnTargetNotAList};
     return false;
   }
   // Forma estrutural IDÊNTICA à de apply_to_args (troca de cabeca sobre os argumentos da
   // lista; nada reduzido nesta etapa — D10). Sem segunda verdade: o core do node é reusado.
-  report = FrontierReport{apply_to_args(function_term, args), FailureKind::None, nullptr};
+  report = FrontierReport{apply_to_args(function_term, args), FailureKind::None, FailureDetail::None};
   return true;
 }
 

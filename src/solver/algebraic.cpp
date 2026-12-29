@@ -104,16 +104,6 @@ std::vector<Integer> normalize_integer_poly(std::vector<Integer> poly) {
 
 }  // namespace
 
-const char* algebraic_refusal_name(AlgebraicRefusal refusal) {
-  switch (refusal) {
-    case AlgebraicRefusal::Accepted: return "aceito";
-    case AlgebraicRefusal::NaoRadicalPuro: return "nao_radical_puro";
-    case AlgebraicRefusal::BaseNaoPositiva: return "base_nao_positiva";
-    case AlgebraicRefusal::ExpoenteInvalido: return "expoente_invalido";
-  }
-  return "?";
-}
-
 std::optional<Expression> AlgebraicNumber::to_expression() const {
   if (polynomial_.size() < 2) return std::nullopt;
   const long long exponent = static_cast<long long>(polynomial_.size()) - 1;
@@ -179,15 +169,6 @@ AlgebraicFromExpression algebraic_from_expression(const Expression& expression) 
 
 bool algebraic_numbers_equal(const AlgebraicNumber& left, const AlgebraicNumber& right) {
   return left.equals(right);
-}
-
-const char* algebraic_order_name(AlgebraicOrder order) {
-  switch (order) {
-    case AlgebraicOrder::Less: return "less";
-    case AlgebraicOrder::Equal: return "equal";
-    case AlgebraicOrder::Greater: return "greater";
-  }
-  return "?";
 }
 
 void AlgebraicNumber::refine_by_sign(const std::vector<Integer>& poly) {

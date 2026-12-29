@@ -13,6 +13,7 @@
 #pragma once
 #include "symmath/core/api.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/trap.hpp"  // reject() nos helpers de pré-condição
 
 #include <variant>
@@ -21,7 +22,9 @@ namespace symmath {
 
 struct Error {
   FailureKind kind = FailureKind::InvalidArgument;  // causa tipada da recusa
-  const char* reason = nullptr;                     // literal estático nomeando a recusa
+  // Motivo fino como ENUM (failure_detail.hpp): a conversao para texto e da UI.
+  // Nenhum literal de erro vive na lib — o valor aqui e' a fonte unica do motivo.
+  FailureDetail detail = FailureDetail::None;
 };
 
 // Retorno inteligente: valor OU erro, discriminado pelo tipo. Convenção da casa

@@ -57,19 +57,13 @@
 #include <string>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/failure.hpp"
 
 namespace symmath {
 
-/// Família DONA do motivo: espelha as pastas públicas de `include/symmath/`.
-/// Ordem estável (append-only, ver bloco de topo): não renumerar.
-enum class FailureFamily { Numeric, Algebra, Solver, Calculus, Linalg, Engine,
-                           // [DESIG-FASE1] espelho da pasta pública include/symmath/inequalities/
-                           // (append-only no fim: renumerar migraria consumidores dos literais).
-                           Inequalities,
-                           // Sentinela append-only: contagem de familias reais (valores 0..6
-                           // estaveis). Nao eh uma familia; failure_family_name(Count) == "?".
-                           Count };
+// FailureFamily vive em failure_enums.hpp (header folha) — FailureDetail o
+// carrega estruturalmente; a matriz apenas o referencia.
 
 /// Uma linha da matriz: quem emite, com qual FailureKind, com qual literal canônico.
 struct FailureMatrixEntry {
@@ -77,130 +71,131 @@ struct FailureMatrixEntry {
   FailureKind kind = FailureKind::None;
   /// Literal canônico do canal `reason` (ASCII snake_case). `nullptr` => a família usa canal
   /// TIPADO (enum + `*_name()`), ou seja: NÃO existe literal a normatizar ali.
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /// Faces públicas que publicam este motivo (separadas por ", "). Texto de diagnostico,
   /// não é chave de comparação — a chave normativa é (`family`, `reason`).
   const char* producer = nullptr;
 };
 
 /// TABULA FIEL AO CÓDIGO (varredura de src/** na data da missão; ver regra 6 do bloco de topo).
-inline constexpr FailureMatrixEntry kFailureMatrix[] = {
+// inline (nao constexpr): as FailureDetail sao `static const` inline — tabela de
+// runtime; `for_each_failure_matrix_entry` itera em runtime, nao em template.
+inline const FailureMatrixEntry kFailureMatrix[] = {
     // --- algebra/factor_report (ef::factorize -> abort classes SHC-195/SHC-196) -------------
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "outside_polynomial_domain",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::OutsidePolynomialDomain,
      "factor_report, collect_report, polynomial_gcd_report, trig_factor_report, "
      "rational_reduce_report (cotas da onda 1 são domínio declarado)"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "scan_interrupted_by_budget",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::ScanInterruptedByBudget,
      "factor_report, trig_factor_report, rational_reduce_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "divisor_enumeration_over_budget",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::DivisorEnumerationOverBudget,
      "factor_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "root_candidate_cap_exceeded",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::RootCandidateCapExceeded,
      "factor_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "total_scan_work_over_budget",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::TotalScanWorkOverBudget,
      "factor_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "coefficient_outside_long_long",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::CoefficientOutsideLongLong,
      "factor_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "degree_ceiling_exceeded",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::DegreeCeilingExceeded,
      "factor_report"},
 
     // --- algebra/collect_report (CollectResult::hard_failure, COR-02) -----------------------
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "non_atomic_variable", "collect_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "collect_render_failed",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::NonAtomicVariable, "collect_report"},
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::CollectRenderFailed,
      "collect_report"},
 
     // --- algebra/apart_report|together_report|cancel_report (DES-12 §2.1 via Tagged) --------
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "not_rationalizable",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::NotRationalizable,
      "apart_report, together_report, cancel_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "no_unique_symbol", "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "variable_absent_from_denominator",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::NoUniqueSymbol, "apart_report"},
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::VariableAbsentFromDenominator,
      "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "numerator_not_univariate",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::NumeratorNotUnivariate,
      "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "denominator_base_not_matched",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::DenominatorBaseNotMatched,
      "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "pole_shape_unsupported",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::PoleShapeUnsupported,
      "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "poles_not_distinct", "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "degree_out_of_range", "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "poly_division_failed", "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "partial_fractions_failed",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::PolesNotDistinct, "apart_report"},
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::DegreeOutOfRange, "apart_report"},
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::PolyDivisionFailed, "apart_report"},
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::PartialFractionsFailed,
      "apart_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "rebuild_failed",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::RebuildFailed,
      "together_report, cancel_report, rational_reduce_report (certificado de igualdade)"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "reduce_failed", "cancel_report"},
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::ReduceFailed, "cancel_report"},
 
     // --- algebra/simplify_report|full_simplify_report (COR-02 truncamento) ------------------
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "null_expression",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::NullExpression,
      "simplify_report, full_simplify_report, expand_report, expand_all_report, "
      "rational_reduce_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "parity_conflict_even_odd",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::ParityConflictEvenOdd,
      "simplify_report, full_simplify_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "candidate_search_truncated",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::CandidateSearchTruncated,
      "simplify_report, full_simplify_report"},
 
     // --- algebra/polynomial_gcd_report ([B4]: ausência hoje muda passa a NOMEAR o sitio) ----------
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "gcd_no_shared_atom",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::GcdNoSharedAtom,
      "polynomial_gcd_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "gcd_euclid_over_budget",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::GcdEuclidOverBudget,
      "polynomial_gcd_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "gcd_parametric_split_failed",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::GcdParametricSplitFailed,
      "polynomial_gcd_report"},
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "gcd_render_failed",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::GcdRenderFailed,
      "polynomial_gcd_report"},
-    {FailureFamily::Algebra, FailureKind::ResourceLimit, "gcd_parametric_render_failed",
+    {FailureFamily::Algebra, FailureKind::ResourceLimit, FailureDetail::GcdParametricRenderFailed,
      "polynomial_gcd_report"},
-    {FailureFamily::Algebra, FailureKind::NotSupported, "gcd_unit_not_published",
+    {FailureFamily::Algebra, FailureKind::NotSupported, FailureDetail::GcdUnitNotPublished,
      "polynomial_gcd_report"},
 
     // --- algebra/trig_factor_report ([B4]: familia trig tem UMA recusa real nomeavel) --------------
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "outside_trig_family",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::OutsideTrigFamily,
      "trig_factor_report"},
 
     // --- engine: rotas iterativas (CompositionOutcome::reason, BUG-11/BUG-11b) --------------
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "fixed_point_functor_returns_absence",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::FixedPointFunctorReturnsAbsence,
      "fixed_point_report"},
     // Ciclo estrutural: `converged=false` publica a parada, mas a casa manteve `failure=None`
     // (não é invalidade nem orçamento) — linha registrada COMO O CÓDIGO FAZ hoje.
-    {FailureFamily::Engine, FailureKind::None, "fixed_point_structural_cycle",
+    {FailureFamily::Engine, FailureKind::None, FailureDetail::FixedPointStructuralCycle,
      "fixed_point_report"},
-    {FailureFamily::Engine, FailureKind::ResourceLimit, "fixed_point_node_ceiling_exceeded",
+    {FailureFamily::Engine, FailureKind::ResourceLimit, FailureDetail::FixedPointNodeCeilingExceeded,
      "fixed_point_report"},
-    {FailureFamily::Engine, FailureKind::ResourceLimit, "fixed_point_iteration_ceiling_exceeded",
+    {FailureFamily::Engine, FailureKind::ResourceLimit, FailureDetail::FixedPointIterationCeilingExceeded,
      "fixed_point_report"},
-    {FailureFamily::Engine, FailureKind::ResourceLimit,
-     "nest_while_predicate_holds_at_iteration_limit", "nest_while_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "compose_empty_step_list",
+    {FailureFamily::Engine, FailureKind::ResourceLimit, FailureDetail::NestWhilePredicateHoldsAtIterationLimit, "nest_while_report"},
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::ComposeEmptyStepList,
      "compose_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "compose_null_functor", "compose_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "compose_step_returns_absence",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::ComposeNullFunctor, "compose_report"},
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::ComposeStepReturnsAbsence,
      "compose_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "nest_list_negative_times",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::NestListNegativeTimes,
      "nest_list_report"},
-    {FailureFamily::Engine, FailureKind::ResourceLimit, "nest_list_iteration_ceiling_exceeded",
+    {FailureFamily::Engine, FailureKind::ResourceLimit, FailureDetail::NestListIterationCeilingExceeded,
      "nest_list_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "nest_list_null_functor",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::NestListNullFunctor,
      "nest_list_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "nest_list_functor_returns_absence",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::NestListFunctorReturnsAbsence,
      "nest_list_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "fold_left_null_initial",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::FoldLeftNullInitial,
      "fold_left_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "fold_left_null_operation",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::FoldLeftNullOperation,
      "fold_left_report"},
-    {FailureFamily::Engine, FailureKind::ResourceLimit, "fold_left_iteration_ceiling_exceeded",
+    {FailureFamily::Engine, FailureKind::ResourceLimit, FailureDetail::FoldLeftIterationCeilingExceeded,
      "fold_left_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "fold_left_null_element",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::FoldLeftNullElement,
      "fold_left_report"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "fold_left_operation_returns_absence",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::FoldLeftOperationReturnsAbsence,
      "fold_left_report"},
 
     // --- engine: faces try_* (validacao-sem-trap; FrontierReport opcional) ------------------
     // [DEC-FUT-03] "select_null_expression" atende AS DUAS faces de select (predicado tipado E
     // padrao estrutural): `Pattern` é tipo-valor sem estado nulo, logo NAO nasceu um motivo
     // "pattern nulo" — reuso deliberado do literal canonico, nao alias redundante (ver MIGRATION.md).
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "select_null_expression",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::SelectNullExpression,
      "try_select_subexpressions"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_thread_operand_not_a_list",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::MapThreadOperandNotAList,
      "try_map_thread"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_thread_lists_length_mismatch",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::MapThreadListsLengthMismatch,
      "try_map_thread"},
 
     // --- engine: Map por ELEMENTOS de List + Apply troca-de-cabeca (missao map/apply) ---------
@@ -209,85 +204,85 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // nunca se disfarca de sucesso (ausencia ≠ palpite). "map_term_operand_not_a_list" NÃO foi
     // criado: map_term delega ao mesmo literal do mapa puro (precedente DEC-FUT-03: sem alias
     // redundante no vocabulário publicado).
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_list_null_functor",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::MapListNullFunctor,
      "try_map_list"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_list_operand_not_a_list",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::MapListOperandNotAList,
      "try_map_list, map_term"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_list_element_returns_absence",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::MapListElementReturnsAbsence,
      "try_map_list, map_term"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "map_term_null_function_term",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::MapTermNullFunctionTerm,
      "map_term"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "apply_fn_null_term",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::ApplyFnNullTerm,
      "try_apply_fn"},
-    {FailureFamily::Engine, FailureKind::InvalidArgument, "apply_fn_target_not_a_list",
+    {FailureFamily::Engine, FailureKind::InvalidArgument, FailureDetail::ApplyFnTargetNotAList,
      "try_apply_fn"},
 
     // --- linalg: leitura LEGADA de List-aninhada sem tag ([BUG-07] sub-item 1) --------------
-    {FailureFamily::Linalg, FailureKind::InvalidArgument, "matrix_tag_payload_malformed",
+    {FailureFamily::Linalg, FailureKind::InvalidArgument, FailureDetail::MatrixTagPayloadMalformed,
      "try_matrix_report"},
-    {FailureFamily::Linalg, FailureKind::InvalidArgument, "list_without_matrix_origin_tag",
+    {FailureFamily::Linalg, FailureKind::InvalidArgument, FailureDetail::ListWithoutMatrixOriginTag,
      "try_matrix_report"},
-    {FailureFamily::Linalg, FailureKind::InvalidArgument, "expression_not_a_list",
+    {FailureFamily::Linalg, FailureKind::InvalidArgument, FailureDetail::ExpressionNotAList,
      "try_matrix_report"},
 
     // --- numeric/ode_advanced: gates de ENTRADA bem-formada ---------------------------------
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "empty_event_list",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::EmptyEventList,
      "locate_ode_events"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "null_condition", "locate_ode_events"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "direction_out_of_range",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::NullCondition, "locate_ode_events"},
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::DirectionOutOfRange,
      "locate_ode_events"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "system_without_unknowns",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::SystemWithoutUnknowns,
      "locate_ode_events, bvp_shooting, stiffness_diagnosis, ode_jacobian"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "system_without_variable",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::SystemWithoutVariable,
      "locate_ode_events, bvp_shooting, stiffness_diagnosis, ode_jacobian"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "non_rational_interval_bounds",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::NonRationalIntervalBounds,
      "locate_ode_events, bvp_shooting, stiffness_diagnosis"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "missing_boundary_conditions",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::MissingBoundaryConditions,
      "bvp_shooting"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "component_out_of_range",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::ComponentOutOfRange,
      "bvp_shooting"},
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "null_boundary_value", "bvp_shooting"},
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::NullBoundaryValue, "bvp_shooting"},
 
     // --- numeric/ode_advanced: capacidade ausente, nomeada (NotProven, E-02/E-05) -----------
     // Motivos tipados como OdeAdvancedRefusal (ode_advanced_refusal_name); kind NotProven
     // desde a migração E-05 — capacidade ausente não é NotSupported nem InvalidArgument.
-    {FailureFamily::Numeric, FailureKind::NotProven, "no_event_detection_hook",
+    {FailureFamily::Numeric, FailureKind::NotProven, FailureDetail::NoEventDetectionHook,
      "locate_ode_events"},
-    {FailureFamily::Numeric, FailureKind::NotProven, "bvp_backend_not_implemented",
+    {FailureFamily::Numeric, FailureKind::NotProven, FailureDetail::BvpBackendNotImplemented,
      "bvp_shooting"},
-    {FailureFamily::Numeric, FailureKind::NotProven, "stiffness_measure_not_implemented",
+    {FailureFamily::Numeric, FailureKind::NotProven, FailureDetail::StiffnessMeasureNotImplemented,
      "stiffness_diagnosis"},
-    {FailureFamily::Numeric, FailureKind::NotProven, "state_back_substitution_not_implemented",
+    {FailureFamily::Numeric, FailureKind::NotProven, FailureDetail::StateBackSubstitutionNotImplemented,
      "ode_jacobian"},
 
     // --- solver: CANAL TIPADO, sem literal (regra 4). Linhas de norma, nao de motivo. -------
-    {FailureFamily::Solver, FailureKind::None, nullptr,
+    {FailureFamily::Solver, FailureKind::None, FailureDetail::None,
      "solve/solve_values_report: SolutionSet::failure + SolveProvenance::conditions"},
-    {FailureFamily::Solver, FailureKind::InvalidArgument, nullptr,
+    {FailureFamily::Solver, FailureKind::InvalidArgument, FailureDetail::None,
      "solve/solve_values_report: ProjectionStatus + FailureKind (sem literal); causa nomeada por "
      "SolveRefusal::solve_refusal_name() [SPRINT-0]"},
-    {FailureFamily::Solver, FailureKind::NotSupported, nullptr,
+    {FailureFamily::Solver, FailureKind::NotSupported, FailureDetail::None,
      "solve/solve_values_report: ProjectionStatus::NotSupported + SolveStatus; causa nomeada por "
      "SolveRefusal (relation_not_an_equation / nonlinear_system_out_of_slice / "
      "exp_trig_no_closed_form) [SPRINT-0]"},
-    {FailureFamily::Solver, FailureKind::ResourceLimit, nullptr,
+    {FailureFamily::Solver, FailureKind::ResourceLimit, FailureDetail::None,
      "solve/solve_values_report: teto de busca reportado por FailureKind"},
 
     // --- calculus: CANAL TIPADO, sem literal (enums + *_status_name) ------------------------
-    {FailureFamily::Calculus, FailureKind::None, nullptr,
+    {FailureFamily::Calculus, FailureKind::None, FailureDetail::None,
      "integrate/limit/series/vector_ops: IntegrationStatus/LimitStatus/SeriesSumStatus + *_name(); "
      "IntegrationRefusal tipado incl. iter_range_inverted em faixas iteradas [SPRINT-0]; "
      "vector_ops: HessianCertainty/CriticalPointClass + hessian_certainty_name()/"
      "critical_point_class_name()"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, nullptr,
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::None,
      "differentiate: DerivativeVector::blocked_at + FailureKind; integrate: ranges vazios"},
-    {FailureFamily::Calculus, FailureKind::NotSupported, nullptr,
+    {FailureFamily::Calculus, FailureKind::NotSupported, FailureDetail::None,
      "integrate: Unevaluated honesto; series: RefusedDivergent/RefusedOutOfFamily; integrate: named "
      "refusal on pole placement, budget exhaustion, PV beyond rational-Q coverage "
      "[SHC-248][DEC-FUT-01][OAD-103][OAD-104]; vector_ops: componente de gradiente/jacobiana/"
      "hessiana/divergence/curl fora das regras formais de derivacao bloqueia o canal por kind "
      "(contrato DerivativeVectorResult) sem literal novo — pin OAD-103 mantido"},
-    {FailureFamily::Calculus, FailureKind::ResourceLimit, nullptr,
+    {FailureFamily::Calculus, FailureKind::ResourceLimit, FailureDetail::None,
      "series/truncate_to_order: corte por ordem orcada reportado por FailureKind"},
     // --- calculus/[DIFF-OP] ausência nomeada do átomo Derivative (canal ADITIVO -------------
     // differentiate_with_reason: átomos Derivative cuja dependência é indeterminável não viram
@@ -297,7 +292,7 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // informação que a operação exige (dependência declarada) — fora-do-domínio, não capacidade
     // faltante; a trava [OAD-103] (calculus/NotSupported permanece canal tipado com zero
     // literais) PERMANECE INTACTA — esta linha não toca aquele par family×kind.
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "derivative_chain_undetermined",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::DerivativeChainUndetermined,
      "differentiate_with_reason, gates REPL (differentiate_absent enriquecido na ponte ui)"},
     // [C-G02] decide_integral_elementarity NÃO entra aqui: seus motivos
     // (non_elementary_*, not_in_non_elementary_class) são diagnósticos de
@@ -305,121 +300,118 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // como canal tipado com zero literais.
 
     // --- inequalities: verificação por instanciação + regras (§13/spec do dono) ------------
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "relation_expected",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::RelationExpected,
      "verify_relation, verify_constraint"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "binding_incomplete",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::BindingIncomplete,
      "verify_relation, verify_constraint"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "ordering_not_decidable",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::OrderingNotDecidable,
      "verify_relation, verify_constraint"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "strict_sign_not_proved",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::StrictSignNotProved,
      "decide_strict_inequality"},
     // --- inequalities camada 2 (L-INEQ): partição por pontos críticos ---
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "interval_layer_non_rational",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::IntervalLayerNonRational,
      "decide_strict_inequality_by_intervals"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "interval_layer_non_univariate",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::IntervalLayerNonUnivariate,
      "decide_strict_inequality_by_intervals"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported,
-     "interval_layer_critical_points_incomplete", "decide_strict_inequality_by_intervals"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "interval_layer_critical_root_not_verified",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::IntervalLayerCriticalPointsIncomplete, "decide_strict_inequality_by_intervals"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::IntervalLayerCriticalRootNotVerified,
      "decide_strict_inequality_by_intervals"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "interval_layer_isolation_incomplete",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::IntervalLayerIsolationIncomplete,
      "decide_strict_inequality_by_intervals"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "interval_layer_sample_not_decidable",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::IntervalLayerSampleNotDecidable,
      "decide_strict_inequality_by_intervals"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "non_strict_sign_not_proved",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::NonStrictSignNotProved,
      "decide_non_strict_inequality"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "non_strict_interval_critical_not_classified",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::NonStrictIntervalCriticalNotClassified,
      "decide_non_strict_inequality_by_intervals"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_no_trig_term",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticeNoTrigTerm,
      "decide_strict_inequality_by_pi_lattice"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_non_univariate",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticeNonUnivariate,
      "decide_strict_inequality_by_pi_lattice"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_unsupported_function",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticeUnsupportedFunction,
      "decide_strict_inequality_by_pi_lattice"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_argument_not_affine",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticeArgumentNotAffine,
      "decide_strict_inequality_by_pi_lattice"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_term_not_supported",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticeTermNotSupported,
      "decide_strict_inequality_by_pi_lattice"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_period_too_large",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticePeriodTooLarge,
      "decide_strict_inequality_by_pi_lattice"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_cell_not_decided",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticeCellNotDecided,
      "decide_strict_inequality_by_pi_lattice"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_poly_argument_not_polynomial",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticePolyArgumentNotPolynomial,
      "decide_strict_inequality_by_pi_lattice_poly"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_poly_mixed_arguments",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticePolyMixedArguments,
      "decide_strict_inequality_by_pi_lattice_poly"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_poly_partition_incomplete",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticePolyPartitionIncomplete,
      "decide_strict_inequality_by_pi_lattice_poly"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported,
-     "trig_lattice_poly_mixed_partition_incomplete",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticePolyMixedPartitionIncomplete,
      "decide_strict_inequality_by_pi_lattice_poly_mixed"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported,
-     "trig_lattice_poly_mixed_too_many_arguments",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::TrigLatticePolyMixedTooManyArguments,
      "decide_strict_inequality_by_pi_lattice_poly_mixed"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "multi_inequality_non_strict_atom",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::MultiInequalityNonStrictAtom,
      "decide_strict_inequality_system"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "multi_inequality_atom_not_proved",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::MultiInequalityAtomNotProved,
      "decide_strict_inequality_system"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "comparison_within_machine_tolerance",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::ComparisonWithinMachineTolerance,
      "verify_relation, verify_constraint"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "constraint_invalid",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid,
      "transitive_chain, add_both_sides, multiply_both_sides, divide_both_sides, "
      "combine_additive, combine_multiplicative"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "middle_term_mismatch",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::MiddleTermMismatch,
      "transitive_chain"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "chain_direction_conflict",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::ChainDirectionConflict,
      "transitive_chain"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "addend_absent", "add_both_sides"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "multiplier_absent",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::AddendAbsent, "add_both_sides"},
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::MultiplierAbsent,
      "multiply_both_sides"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "zero_multiplier_collapse",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::ZeroMultiplierCollapse,
      "multiply_both_sides"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "multiplier_sign_unknown",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::MultiplierSignUnknown,
      "multiply_both_sides, normalize_linear"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "divisor_absent",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::DivisorAbsent,
      "divide_both_sides"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "zero_divisor",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::ZeroDivisor,
      "divide_both_sides"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "divisor_sign_unknown",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::DivisorSignUnknown,
      "divide_both_sides"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "orientation_mismatch",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::OrientationMismatch,
      "combine_additive, combine_multiplicative"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "sign_premise_missing",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::SignPremiseMissing,
      "combine_multiplicative"},
 
     // --- inequalities fase 2: normalização afim, potenciação/recíproco, valor absoluto --------
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "variable_not_present",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::VariableNotPresent,
      "normalize_linear"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "non_affine_in_variable",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::NonAffineInVariable,
      "normalize_linear"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "coefficient_vanishes",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::CoefficientVanishes,
      "normalize_linear"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "exponent_not_odd",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::ExponentNotOdd,
      "power_odd_exponent"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "exponent_not_even_positive",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::ExponentNotEvenPositive,
      "power_even_exponent"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "power_even_requires_nonnegative",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::PowerEvenRequiresNonnegative,
      "power_even_exponent"},
-    {FailureFamily::Inequalities, FailureKind::NotSupported, "reciprocal_sign_premise_missing",
+    {FailureFamily::Inequalities, FailureKind::NotSupported, FailureDetail::ReciprocalSignPremiseMissing,
      "reciprocal_transform"},
-    {FailureFamily::Inequalities, FailureKind::InvalidArgument, "abs_pattern_expected",
+    {FailureFamily::Inequalities, FailureKind::InvalidArgument, FailureDetail::AbsPatternExpected,
      "absolute_value_expansion"},
 
     // --- numeric/roots: Lote 0 do plano §5.0 (docs/analise_complex_como_valor; lotes 0–2 autorizados) -
     // find_root com StartPoint NÃO-racional: a im NÃO pode ser descartada em silêncio (comportamento
     // medido antes desta linha); a recusa é nomeada até o Newton em Q(i) existir (Lote P2b).
-    {FailureFamily::Numeric, FailureKind::InvalidArgument, "find_root_start_not_rational",
+    {FailureFamily::Numeric, FailureKind::InvalidArgument, FailureDetail::FindRootStartNotRational,
      "find_root"},
     // find_root_bracketed sem troca de sinal nas bordas: o intervalo é válido
     // e f tem o mesmo sinal nas pontas — ausência de raiz bracketada é fato
     // do problema (antes: InvalidArgument, que dizia "entrada inválida").
-    {FailureFamily::Numeric, FailureKind::NotSupported, "no_sign_change_in_bracket",
+    {FailureFamily::Numeric, FailureKind::NotSupported, FailureDetail::NoSignChangeInBracket,
      "find_root_bracketed"},
 
     // --- numeric/roots: Lote 2 (P1-b) do plano §5.0 — causa tipada da incompletude de n_roots -
     // Varreduras completaram dentro do orçamento mas restou massa: o par conjugado remanescente
     // tem partes fora do reticulado Q(i) (não-gaussiano-racional); a ausência diz POR QUÊ.
-    {FailureFamily::Numeric, FailureKind::NotSupported, "non_gaussian_root_pair",
+    {FailureFamily::Numeric, FailureKind::NotSupported, FailureDetail::NonGaussianRootPair,
      "n_roots"},
 
     // --- calculus/vector_ops: SPRINT-1 N1/N2/N10 (docs/design/api_propostas_calculo.md) --------
@@ -432,14 +424,14 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     //     Calculus/NotSupported PERMANECE INTACTA: ausencia de componente segue canal tipado);
     //   * None + 'hessian_symmetry_unchecked': marcador estrutural de ReportedUnverified —
     //     parada legitima nao é erro (precedente fixed_point_structural_cycle).
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "vector_field_not_a_list",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::VectorFieldNotAList,
      "gradient, jacobian, divergence, curl"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "vector_ops_empty_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::VectorOpsEmptyVars,
      "gradient, jacobian, hessian, divergence, curl"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "curl_needs_3_vars", "curl"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "vector_field_length_mismatch",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::CurlNeeds3Vars, "curl"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::VectorFieldLengthMismatch,
      "divergence"},
-    {FailureFamily::Calculus, FailureKind::None, "hessian_symmetry_unchecked", "hessian"},
+    {FailureFamily::Calculus, FailureKind::None, FailureDetail::HessianSymmetryUnchecked, "hessian"},
     // [ONDA-1/LIB item3] ordem do DiffVar fora do domínio das portas multivariadas: negativa/
     // fracionária/simbólica/nula/fora-do-intervalo (zero permanece identidade legítima ∂⁰f=f).
     // Antes: negative LANÇAVA domain_error e fracionária sumia em ausência silenciosa (medido
@@ -448,7 +440,7 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // OAD-103 INTACTA: par Calculus×NotSupported continua com zero literais; o motivo tipado
     // estrutural de componentes bloqueados (ComponentBlockCause + *_name) viaja por enum de
     // diagnóstico, nunca por linha desta tabela.
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "diff_order_not_positive_int",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::DiffOrderNotPositiveInt,
      "gradient/jacobian/hessian/divergence/curl (DiffVar.order); gate REPL diff (borda ui)"},
 
     // --- algebra/[D-06] factor_list_report + SquareFreeResult::reason (append-only no fim) ----
@@ -458,164 +450,164 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // logo e recusa nomeada em vez de sucesso-vazio. SquareFreeResult preserva failure =
     // NotSupported em TODAS as recusas (pins existentes); os literais abaixo, todos
     // NotSupported, distinguem o sitio de cada early-return de square_free_decomposition.
-    {FailureFamily::Algebra, FailureKind::InvalidArgument, "zero_polynomial_has_no_factors",
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, FailureDetail::ZeroPolynomialHasNoFactors,
      "factor_list_report"},
-    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_non_atomic_variable",
+    {FailureFamily::Algebra, FailureKind::NotSupported, FailureDetail::SquareFreeNonAtomicVariable,
      "square_free_decomposition"},
-    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_outside_polynomial_domain",
+    {FailureFamily::Algebra, FailureKind::NotSupported, FailureDetail::SquareFreeOutsidePolynomialDomain,
      "square_free_decomposition"},
-    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_degree_below_one",
+    {FailureFamily::Algebra, FailureKind::NotSupported, FailureDetail::SquareFreeDegreeBelowOne,
      "square_free_decomposition"},
-    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_deflation_failed",
+    {FailureFamily::Algebra, FailureKind::NotSupported, FailureDetail::SquareFreeDeflationFailed,
      "square_free_decomposition"},
-    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_render_failed",
+    {FailureFamily::Algebra, FailureKind::NotSupported, FailureDetail::SquareFreeRenderFailed,
      "square_free_decomposition"},
-    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_scalar_quotient_failed",
+    {FailureFamily::Algebra, FailureKind::NotSupported, FailureDetail::SquareFreeScalarQuotientFailed,
      "square_free_decomposition"},
 
     // --- calculus/vector_ops: L-COV fatia contida (N9a |det J| 2-var, integral de linha, Green 2D) ---
     // Append-only no fim da tabela: InvalidArgument = entrada estrutural fora do dominio
     // (substituicao/curva/campo com aridade != 2, vars != 2, ordem != 1, variavel/limite nulo);
     // singular = det J PROVADO zero (Phi degenerada, recusada nomeada, nunca |det|=0 silencioso).
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_needs_two_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::ChangeOfVariablesNeedsTwoComponents,
      "change_of_variables_2d"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_needs_two_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::ChangeOfVariablesNeedsTwoVars,
      "change_of_variables_2d"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_needs_first_order_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::ChangeOfVariablesNeedsFirstOrderVars,
      "change_of_variables_2d"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_singular_jacobian",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::ChangeOfVariablesSingularJacobian,
      "change_of_variables_2d"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "line_integral_needs_two_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LineIntegralNeedsTwoComponents,
      "line_integral, green_theorem_2d"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "line_integral_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LineIntegralVariableNull,
      "line_integral"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "green_theorem_bound_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GreenTheoremBoundNull,
      "green_theorem_2d"},
     // --- calculus/vector_ops: L-COV residual (Stokes no disco, Gauss no cubo, Lagrange) ---
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_disk_radius_not_positive",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremDiskRadiusNotPositive,
      "stokes_theorem_disk"},
     // Recusas NotSupported destas faces (jacobiano polar inesperado; gradiente/restricao
     // fora da fatia afim/quadratica; sistema nao-unico; verificacao falha) seguem o
     // canal TIPADO Calculus (reason=nullptr) — OAD-103: zero literais em NotSupported.
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_cube_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremCubeVariableNull,
      "gauss_theorem_cube"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_cube_bound_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremCubeBoundNull,
      "gauss_theorem_cube"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_cube_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremCubeNeedsThreeComponents,
      "gauss_theorem_cube"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_needs_two_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNeedsTwoVars,
      "lagrange_multiplier"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierConstraintValueNotRational,
      "lagrange_multiplier"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_n_needs_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNNeedsVars,
      "lagrange_multiplier_n"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_n_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNConstraintValueNotRational,
      "lagrange_multiplier_n"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_quad_needs_two_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierQuadNeedsTwoVars,
      "lagrange_multiplier_quad"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_quad_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierQuadConstraintValueNotRational,
      "lagrange_multiplier_quad"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_cubic_needs_two_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierCubicNeedsTwoVars,
      "lagrange_multiplier_cubic"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_cubic_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierCubicConstraintValueNotRational,
      "lagrange_multiplier_cubic"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_multi_needs_constraints",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierMultiNeedsConstraints,
      "lagrange_multiplier_multi"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_multi_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierMultiConstraintValueNotRational,
      "lagrange_multiplier_multi"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequality_needs_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeKktInequalityNeedsVars,
      "lagrange_kkt_inequality"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequality_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeKktInequalityConstraintValueNotRational,
      "lagrange_kkt_inequality"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequalities_needs_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeKktInequalitiesNeedsVars,
      "lagrange_kkt_inequalities"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequalities_needs_constraints",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeKktInequalitiesNeedsConstraints,
      "lagrange_kkt_inequalities"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequalities_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeKktInequalitiesConstraintValueNotRational,
      "lagrange_kkt_inequalities"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_graph_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremGraphVariableNull,
      "stokes_theorem_graph"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_graph_bound_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremGraphBoundNull,
      "stokes_theorem_graph"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_graph_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremGraphNeedsThreeComponents,
      "stokes_theorem_graph"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_ellipsoid_offset_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremEllipsoidOffsetVariableNull,
      "gauss_theorem_ellipsoid_offset"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_ellipsoid_offset_center_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremEllipsoidOffsetCenterNotRational,
      "gauss_theorem_ellipsoid_offset"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_ellipsoid_offset_radius_not_positive",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremEllipsoidOffsetRadiusNotPositive,
      "gauss_theorem_ellipsoid_offset"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_ellipsoid_offset_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremEllipsoidOffsetNeedsThreeComponents,
      "gauss_theorem_ellipsoid_offset"},
     // --- calculus/vector_ops: L-COV residual (Gauss na esfera, Stokes no triangulo, Newton) ---
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_sphere_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremSphereVariableNull,
      "gauss_theorem_sphere"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_sphere_radius_not_positive",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremSphereRadiusNotPositive,
      "gauss_theorem_sphere"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_sphere_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremSphereNeedsThreeComponents,
      "gauss_theorem_sphere"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_triangle_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremTriangleVariableNull,
      "stokes_theorem_triangle"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_triangle_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremTriangleNeedsThreeComponents,
      "stokes_theorem_triangle"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_needs_two_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonNeedsTwoVars,
      "lagrange_multiplier_newton"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonConstraintValueNotRational,
      "lagrange_multiplier_newton"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_initial_point_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonInitialPointNotRational,
      "lagrange_multiplier_newton"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_ellipsoid_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremEllipsoidVariableNull,
      "gauss_theorem_ellipsoid"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_ellipsoid_radius_not_positive",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremEllipsoidRadiusNotPositive,
      "gauss_theorem_ellipsoid"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_ellipsoid_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremEllipsoidNeedsThreeComponents,
      "gauss_theorem_ellipsoid"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_hemisphere_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremHemisphereVariableNull,
      "stokes_theorem_hemisphere"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_hemisphere_radius_not_positive",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremHemisphereRadiusNotPositive,
      "stokes_theorem_hemisphere"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_hemisphere_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremHemisphereNeedsThreeComponents,
      "stokes_theorem_hemisphere"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_n_needs_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonNNeedsVars,
      "lagrange_multiplier_newton_n"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_n_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonNConstraintValueNotRational,
      "lagrange_multiplier_newton_n"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_n_initial_point_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonNInitialPointNotRational,
      "lagrange_multiplier_newton_n"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_multi_needs_vars",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonMultiNeedsVars,
      "lagrange_multiplier_newton_multi"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_multi_constraint_value_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonMultiConstraintValueNotRational,
      "lagrange_multiplier_newton_multi"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_multi_initial_point_not_rational",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::LagrangeMultiplierNewtonMultiInitialPointNotRational,
      "lagrange_multiplier_newton_multi"},
     // --- calculus/vector_ops: L-COV residual (integrate_iterated_with_change_of_variables) ---
     // InvalidArgument = variaveis nulas/repetidas ou faixas que nao sao exatamente
     // as 2 variaveis de cada sistema de coordenadas; |det J| nao decidido / integracao
     // nao fechada seguem o canal TIPADO NotSupported (reason=nullptr, OAD-103).
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "integrate_iterated_with_change_of_variables_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::IntegrateIteratedWithChangeOfVariablesVariableNull,
      "integrate_iterated_with_change_of_variables"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "integrate_iterated_with_change_of_variables_needs_two_ranges",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::IntegrateIteratedWithChangeOfVariablesNeedsTwoRanges,
      "integrate_iterated_with_change_of_variables"},
     // --- calculus/vector_ops: L-COV residual (Gauss num paraboloides) ---
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_paraboloid_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremParaboloidVariableNull,
      "gauss_theorem_paraboloid"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_paraboloid_radius_not_positive",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremParaboloidRadiusNotPositive,
      "gauss_theorem_paraboloid"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_paraboloid_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::GaussTheoremParaboloidNeedsThreeComponents,
      "gauss_theorem_paraboloid"},
     // --- calculus/vector_ops: L-COV residual (Stokes num paraboloides) ---
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_paraboloid_variable_null",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremParaboloidVariableNull,
      "stokes_theorem_paraboloid"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_paraboloid_radius_not_positive",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremParaboloidRadiusNotPositive,
      "stokes_theorem_paraboloid"},
-    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_paraboloid_needs_three_components",
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, FailureDetail::StokesTheoremParaboloidNeedsThreeComponents,
      "stokes_theorem_paraboloid"},
     // --- numeric/optimize: [C-G01] veredito KKT TIPADO, sem literal (append-only no fim) -----
     // KktVerdict (Unique/NonUnique/Inconsistent) + kkt_verdict_name() viajam em
     // OptimizationResult::kkt com status Converged — não é recusa via `reason`, logo
     // reason == nullptr, como solver/calculus (regra 4 do topo). NonUnique/Inconsistent
     // publicam o ponto com determined/multiplicadores disciplinados em KktCertificate.
-    {FailureFamily::Numeric, FailureKind::None, nullptr,
+    {FailureFamily::Numeric, FailureKind::None, FailureDetail::None,
      "find_minimum, n_minimize: KktVerdict (Unique/NonUnique/Inconsistent) + "
      "kkt_verdict_name() — canal tipado do certificado KKT, sem literal em reason"},
 };
@@ -632,7 +624,7 @@ SYMMATH_API const char* failure_family_name(FailureFamily family);
  * @param reason Literal procurado.
  * @return Entrada correspondente; nullptr quando não está na norma.
  */
-SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(const char* reason);
+SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(FailureDetail reason);
 
 /**
  * @details Busca tipada por (familia, FailureKind) - a chave que os produtores
@@ -649,17 +641,18 @@ SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(FailureFamily family
  * @details Busca tipada exata por (familia, FailureKind, literal canonico).
  * @param family Familia dona do motivo.
  * @param kind Especie de falha.
- * @param reason Literal canonico procurado (nullptr casa apenas linhas de canal tipado).
+ * @param reason Motivo procurado (FailureDetail::None casa apenas linhas de canal tipado).
  * @return Entrada com os tres campos exatos; nullptr quando nao esta na norma.
  */
 SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(FailureFamily family, FailureKind kind,
-                                                             const char* reason);
+                                                             FailureDetail reason);
 
 /**
- * @details Formata a matriz inteira como texto humano, uma linha por entrada.
+ * @details Formata a matriz inteira como texto humano (dump de diagnóstico).
+ * @note Vive em `symmath_localize` (include/symmath/localize/names.hpp): formatar
+ * FailureDetail como texto é conversão enum->texto, fora do núcleo (DEC-35).
  * @return Texto com cabeçalho e linhas por entrada.
  */
-SYMMATH_API std::string failure_matrix_as_text();
 
 /**
  * @details Itera somente leitura sobre a matriz chamando o callback por entrada.

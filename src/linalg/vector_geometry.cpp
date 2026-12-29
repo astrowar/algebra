@@ -335,7 +335,7 @@ bool require_square_dim(const Vector& a, const Vector& b) {
 Result<Vector> cross(const Vector& a, const Vector& b) {
   if (a.size() != 3u || b.size() != 3u) {
     return Error{FailureKind::InvalidArgument,
-                 "cross: exige exatamente 3 entradas em cada vetor"};
+                 FailureDetail::CrossExigeExatamente3EntradasEmCadaVetor};
   }
   // (a2*b3 - a3*b2, a3*b1 - a1*b3, a1*b2 - a2*b1) — ordem determinística fixa, fold Q-exato.
   Vector value;
@@ -348,7 +348,7 @@ Result<Vector> cross(const Vector& a, const Vector& b) {
 
 Result<Expression> norm_sq(const Vector& v) {
   if (v.empty())
-    return Error{FailureKind::InvalidArgument, "norm_sq: exige ao menos uma coordenada"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::NormSqExigeAoMenosUmaCoordenada};
   return folded_dot(v, v);
 }
 
@@ -370,7 +370,7 @@ AngleCosResult angle_cos(const Vector& a, const Vector& b) {
   AngleCosResult result;
   if (!require_square_dim(a, b)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "angle_cos_dimension_mismatch";
+    result.reason = FailureDetail::AngleCosDimensionMismatch;
     return result;
   }
   // Norma zero PROVADA impede o cosseno: recusa nomeada, jamais divisão muda. Símbolos seguem
@@ -379,7 +379,7 @@ AngleCosResult angle_cos(const Vector& a, const Vector& b) {
   const ZeroKind zb = default_zero_test(value_of(norm_sq(b)));
   if (za == ZeroKind::Zero || zb == ZeroKind::Zero) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "angle_cos_zero_norm";
+    result.reason = FailureDetail::AngleCosZeroNorm;
     return result;
   }
   result.cos_theta =
@@ -391,14 +391,14 @@ ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgO
   ProjectionResult result;
   if (!require_square_dim(v, axis)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "project_onto_dimension_mismatch";
+    result.reason = FailureDetail::ProjectOntoDimensionMismatch;
     return result;
   }
   const Expression pivot = value_of(norm_sq(axis));   // e·e — o divisor cuja decisão é CONTRATO, não palpite
   const ZeroKind pz = options.zero_test(pivot);
   if (pz == ZeroKind::Zero) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "project_onto_zero_axis";
+    result.reason = FailureDetail::ProjectOntoZeroAxis;
     return result;
   }
   const Expression coefficient = fold_quotient(folded_dot(v, axis), pivot);
@@ -418,7 +418,7 @@ ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgO
 Result<Vector> vector_add(const Vector& a, const Vector& b) {
   if (!require_square_dim(a, b))
     return Error{FailureKind::InvalidArgument,
-                 "vector geometry: vetores precisam ter a mesma dimensao positiva"};
+                 FailureDetail::VectorGeometryVetoresPrecisamTerAMesmaDimensaoPositiva};
   Vector value;
   value.reserve(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) {
@@ -430,7 +430,7 @@ Result<Vector> vector_add(const Vector& a, const Vector& b) {
 Result<Vector> vector_sub(const Vector& a, const Vector& b) {
   if (!require_square_dim(a, b))
     return Error{FailureKind::InvalidArgument,
-                 "vector geometry: vetores precisam ter a mesma dimensao positiva"};
+                 FailureDetail::VectorGeometryVetoresPrecisamTerAMesmaDimensaoPositiva};
   Vector value;
   value.reserve(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) {
@@ -443,13 +443,13 @@ GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOpti
   GramSchmidtResult result;
   if (vecs.empty()) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gs_empty_input";
+    result.reason = FailureDetail::GsEmptyInput;
     return result;
   }
   const std::size_t dim = vecs.front().size();
   if (dim == 0 || std::any_of(vecs.begin(), vecs.end(), [&](const Vector& v) { return v.size() != dim; })) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = "gs_dimension_mismatch";
+    result.reason = FailureDetail::GsDimensionMismatch;
     return result;
   }
   // Ortogonalizar SEM normalizar: resíduos ficam em aritmética racional exata
@@ -462,7 +462,7 @@ GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOpti
       const Expression denom = folded_dot(q, q);
       if (options.zero_test(denom) == ZeroKind::Zero) {
         result.failure = FailureKind::InvalidArgument;
-        result.reason = "gs_input_linearly_dependent";
+        result.reason = FailureDetail::GsInputLinearlyDependent;
         return result;
       }
       const Expression coeff = fold_quotient(folded_dot(w, q), denom);
@@ -470,14 +470,14 @@ GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOpti
         w[i] = combine_sub(w[i], fold_product(coeff, q[i]));
     }
     const auto sq = norm_sq(w);
-    if (!ok(sq)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+    if (!ok(sq)) { result.failure = FailureKind::InvalidArgument; result.reason = FailureDetail::GsDimensionMismatch; return result; }
     const auto folded_sq = rational_tree_value(value_of(sq));
     if (options.zero_test(value_of(sq)) == ZeroKind::Zero ||
         (folded_sq && folded_sq->is_zero())) {
       // Resíduo zero PROVADO (inclusive com radicais dobrados, ex.: (1,2),(2,4)):
       // dependência linear — nunca normalizar vetor nulo.
       result.failure = FailureKind::InvalidArgument;
-      result.reason = "gs_input_linearly_dependent";
+      result.reason = FailureDetail::GsInputLinearlyDependent;
       return result;
     }
     orthogonal.push_back(std::move(w));
@@ -485,7 +485,7 @@ GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOpti
   std::vector<Vector> columns;
   for (const Vector& w : orthogonal) {
     const auto sq = norm_sq(w);
-    if (!ok(sq)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+    if (!ok(sq)) { result.failure = FailureKind::InvalidArgument; result.reason = FailureDetail::GsDimensionMismatch; return result; }
     Vector q;
     if (const auto folded = rational_tree_value(value_of(sq))) {
       // 1/√(p/q) decomposto em bases INTEIRAS √q/√p (pow(p,-1/2)·pow(q,1/2)):
@@ -496,7 +496,7 @@ GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOpti
         q.push_back(fold_product(fold_product(component, root_den), root_num));
     } else {
       const auto n = norm(w);
-      if (!ok(n)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+      if (!ok(n)) { result.failure = FailureKind::InvalidArgument; result.reason = FailureDetail::GsDimensionMismatch; return result; }
       for (const Expression& component : w) q.push_back(fold_quotient(component, value_of(n)));
     }
     columns.push_back(std::move(q));
@@ -508,10 +508,10 @@ GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOpti
     return Matrix::from_rows(rows);
   };
   const auto q = columns_to_matrix(columns);
-  if (!ok(q)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+  if (!ok(q)) { result.failure = FailureKind::InvalidArgument; result.reason = FailureDetail::GsDimensionMismatch; return result; }
   result.q = value_of(q);
   const auto original = columns_to_matrix(vecs);
-  if (!ok(original)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+  if (!ok(original)) { result.failure = FailureKind::InvalidArgument; result.reason = FailureDetail::GsDimensionMismatch; return result; }
   result.original = value_of(original);
   const auto r = matmul(result.q.transpose(), result.original);
   if (ok(r)) result.r = value_of(r);

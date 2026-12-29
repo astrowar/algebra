@@ -109,13 +109,6 @@ enum class NodeCategory { Atom, Algebraic, Function, Structure, Wrapper };
  */
 SYMMATH_API NodeCategory node_category(NodeIdentity identity);
 
-/**
- * @details Retorna o nome diagnóstico de um NodeCategory.
- * @param category Categoria consultada.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* node_category_name(NodeCategory category);
-
 // Funcoes elementares conhecidas pelo nucleo (identidade, nao implementacao).
 // BigO existe para o termo residual de series: O(x)^k e parte da arvore tipada,
 // nunca uma string solta. As demais cobrem o que Limit/Derivative/Integrate usam nos
@@ -243,6 +236,26 @@ struct Node;
  * sincronização nesta classe. Sem weak_ptr: a superfície pública nunca usou (validado).
  * Destruição rc→0 chama ~Node(), que já drena os filhos ITERATIVAMENTE (QV2, ver expression.cpp)
  * antes de liberar a base — cascata profunda permanece acotada pelo teto CORE-DEPTH de construção. */
+// [HEAP-BUDGET] Orçamento de heap para blocos de nó (IntrusivePtr::make é o ÚNICO
+// ponto de alocação de Node). SYMMATH_NODE_HEAP_BUDGET_BYTES (CMake:
+// -DSYMMATH_HEAP_BUDGET_KB=N) = 0 (padrão) desliga; > 0 faz make() recusar via
+// reject_overflow ANTES de alocar quando o teto seria estourado — fail-closed,
+// mesmo canal do teto de profundidade. Contador thread_local (contrato
+// single-thread 902a475): bytes vivos de blocos, debitados em release() ao zerar.
+#ifndef SYMMATH_NODE_HEAP_BUDGET_BYTES
+#define SYMMATH_NODE_HEAP_BUDGET_BYTES 0
+#endif
+inline std::size_t& node_heap_live_bytes() {
+  thread_local std::size_t live = 0;
+  return live;
+}
+inline void node_heap_charge(std::size_t bytes) noexcept {
+  node_heap_live_bytes() += bytes;
+}
+inline void node_heap_discharge(std::size_t bytes) noexcept {
+  node_heap_live_bytes() -= bytes;
+}
+
 template <class T>
 class IntrusivePtr {
  public:
@@ -347,7 +360,13 @@ class IntrusivePtr {
    */
   template <class... Args>
   static IntrusivePtr make(Args&&... args) {
+    static_assert(static_cast<std::uint64_t>(sizeof(T)) <= kRefCountLimitBytes,
+                  "contador u32 cobre allocations até 4 GiB (contrato embarcado)");
+    if (SYMMATH_NODE_HEAP_BUDGET_BYTES > 0 &&
+        node_heap_live_bytes() + kAllocationBytes > SYMMATH_NODE_HEAP_BUDGET_BYTES)
+      reject_overflow("construcao recusada: orcamento de heap de nos estourado");
     char* base = static_cast<char*>(::operator new(kAllocationBytes));
+    node_heap_charge(kAllocationBytes);  // só após o new ter sucesso (bad_alloc não infla)
     header_at(base)->count = 1;
     T* obj = ::new (static_cast<void*>(base + kHeaderPad)) T(std::forward<Args>(args)...);
     return IntrusivePtr(obj);   // ctor privado: posse transferida, sem incremento
@@ -365,8 +384,10 @@ class IntrusivePtr {
   // std::size_t{1}<<32 nao e expressao constante valida (GCC recusa no static_assert).
   static constexpr std::uint64_t kRefCountLimitBytes =
       (std::uint64_t{1} << 32) - sizeof(RefHeader);
-  static_assert(static_cast<std::uint64_t>(sizeof(T)) <= kRefCountLimitBytes,
-                "contador u32 cobre allocations até 4 GiB (contrato embarcado)");
+  // NOTE: o static_assert de sizeof(T) vive em make() (instanciado só
+  // quando chamado, com T completo) — avaliá-lo aqui instanciava
+  // IntrusivePtr<T> antes de Node ser completo (NodeArgs guarda NodePtr
+  // por valor).
 
   /**
    * @details Retorna o cabeçalho de contagem na base da alocação.
@@ -396,6 +417,7 @@ class IntrusivePtr {
     --header.count;                       // decrementação simples: SEM átomos/locks (902a475)
     if (header.count == 0) {
       const_cast<std::remove_const_t<T>*>(ptr_)->~T();   // ~Node drena filhos iterativos (QV2) antes do free
+      node_heap_discharge(kAllocationBytes);
       ::operator delete(reinterpret_cast<char*>(const_cast<std::remove_const_t<T>*>(ptr_)) - kHeaderPad);
     }
     ptr_ = nullptr;
@@ -464,12 +486,36 @@ struct FnPayload {
   Identifier identity;   // preenchido só quando a função é definida pelo usuário
 };
 
+// Operand storage for Node: up to 2 children inline (Pow, Fn, binary
+// ops -- the overwhelming majority), heap buffer only for wider nodes
+// (Add/Mul/List). Eliminates one heap allocation per internal node;
+// peak heap in calculus was dominated by these arrays. Exactly 24 B:
+// count/capacity live in Node's padding after `depth` (see Node) and
+// the accessors are Node methods (arg_size/arg_at/arg_push_back/...),
+// keeping sizeof(Node) at the contracted 88 B.
+// Defined out-of-line (expression.cpp, after Node is complete): the
+// IntrusivePtr members need a complete Node type.
+struct NodeArgsStorage {
+  NodeArgsStorage() = default;
+  ~NodeArgsStorage();
+  NodeArgsStorage(const NodeArgsStorage& other, std::uint16_t count);
+  NodeArgsStorage(NodeArgsStorage&& other) noexcept;
+  NodeArgsStorage& operator=(const NodeArgsStorage&) = delete;
+  NodeArgsStorage& operator=(NodeArgsStorage&&) = delete;
+  NodePtr inline_[2];
+  NodePtr* heap_ = nullptr;
+};
+
 struct Node {
   NodeIdentity type = identity_of(NumericNodeType::Rational);
   /* [PERF] Altura da subárvore (folha = 1), mantida em push_operand: fica no
    * padding após `type` (alinhamento 8 da união) — sizeof(Node) segue 88 B.
-   * operand_at_depth_ceiling vira leitura O(1) em vez de DFS por inserção. */
+   * operand_at_depth_ceiling vira leitura O(1) em vez de DFS por inserção.
+   * arg_count_ ocupa o resto desse padding (2 B): número de operandos.
+   * A capacidade do buffer heap é derivada (arg_reserve aloca sempre
+   * next_pow2(n) >= 4, ver arg_capacity()) — nenhum campo extra. */
   std::uint16_t depth = 1;
+  std::uint16_t arg_count_ = 0;
   union {
     /* [F6/NODE-VALUE] Medido antes: Rational e double coabitavam como alternativas SEPARADAS da
      * união — dois formatos para "um número". Agora UM campo: NumericValue (variant interno),
@@ -483,7 +529,31 @@ struct Node {
     RelationKind relation;          // Logic::Relation | Logic::LogicalOp (And/Or/Not)
     bool boolean_value;             // Logic::Boolean
   };
-  std::vector<NodePtr> args;       // operandos; Pow usa exatamente 2
+  NodeArgsStorage args;            // operandos (inline até 2; Pow usa exatamente 2)
+
+  // Operand accessors over `args` + arg_count_ (see above).
+  static constexpr std::size_t kArgInlineCapacity = 2;
+  std::size_t arg_size() const noexcept { return arg_count_; }
+  bool arg_empty() const noexcept { return arg_count_ == 0; }
+  NodePtr* arg_data() noexcept { return args.heap_ != nullptr ? args.heap_ : args.inline_; }
+  const NodePtr* arg_data() const noexcept { return args.heap_ != nullptr ? args.heap_ : args.inline_; }
+  NodePtr& arg_at(std::size_t i) noexcept { return arg_data()[i]; }
+  const NodePtr& arg_at(std::size_t i) const noexcept { return arg_data()[i]; }
+  NodePtr* arg_begin() noexcept { return arg_data(); }
+  const NodePtr* arg_begin() const noexcept { return arg_data(); }
+  NodePtr* arg_end() noexcept { return arg_data() + arg_count_; }
+  const NodePtr* arg_end() const noexcept { return arg_data() + arg_count_; }
+  std::size_t arg_capacity() const noexcept {
+    if (args.heap_ == nullptr) return kArgInlineCapacity;
+    std::size_t cap = 4;
+    while (cap < arg_count_) cap *= 2;
+    return cap;
+  }
+  void arg_clear() noexcept { arg_count_ = 0; }
+  void arg_pop_back() noexcept { --arg_count_; }
+  NodePtr& arg_back() noexcept { return arg_data()[arg_count_ - 1]; }
+  void arg_reserve(std::size_t n);
+  void arg_push_back(NodePtr value);
 
   /**
    * @details Constrói um nó do tipo pedido, construindo só o membro ativo do payload.
@@ -834,13 +904,6 @@ SYMMATH_API Expression apply_function(const Expression& function_term,
 
 // Avaliacao sob seguranca (ideia de HoldAll/HoldFirst/HoldRest e Unevaluated).
 enum class HoldKind { None, All, First, Rest };
-
-/**
- * @details Retorna o nome diagnóstico de um HoldKind.
- * @param kind Espécie consultada.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* hold_kind_name(HoldKind kind);
 
 /**
  * @details Cria um nó Hold com o modo de segurança indicado.

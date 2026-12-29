@@ -5,6 +5,7 @@
 
 #include "internal/sqrt_detail.hpp"  // [L-EXACT-SQRT] dono único da matemática (detail::exact_sqrt)
 
+#include <numeric>
 #include <ostream>
 
 namespace symmath {
@@ -56,6 +57,27 @@ Rational::Rational(const Integer& numerator, const Integer& denominator) {
     return;
   }
 
+  // [PERF] Both operands fit in long long: normalize with uint64 gcd
+  // instead of the big-int Euclid loop (divmod per step). Covers the
+  // dominant small-coefficient cases; larger magnitudes fall through.
+  if (numerator.fits_long_long() && denominator.fits_long_long()) {
+    const auto magnitude_of = [](long long v) -> unsigned long long {
+      return v < 0 ? static_cast<unsigned long long>(-(v + 1)) + 1ull
+                   : static_cast<unsigned long long>(v);
+    };
+    unsigned long long n_mag = magnitude_of(numerator.to_long_long());
+    unsigned long long d_mag = magnitude_of(denominator.to_long_long());
+    const unsigned long long g = std::gcd(n_mag, d_mag);
+    n_mag /= g;
+    d_mag /= g;
+    Integer num = Integer::from_unsigned(n_mag);
+    if (numerator.is_negative() != denominator.is_negative() && n_mag != 0ull)
+      num = -num;
+    numerator_ = num;
+    denominator_ = Integer::from_unsigned(d_mag);
+    return;
+  }
+
   // Sinal vive no numerador: -3/2 e 3/-2 são o MESMO número e precisam ser iguais.
   Integer normalized = denominator.is_negative() ? -numerator : numerator;
   Integer magnitude_d = denominator.abs();
@@ -80,14 +102,6 @@ Integer igcd(const Integer& a, const Integer& b) { return gcd(a, b); }
 
 // [L-EXACT-SQRT] Face pública: delega à implementação única interna. A classificação
 // da recusa usa só o sinal (negativo) — existência é decidida por detail::exact_sqrt.
-const char* exact_sqrt_refusal_name(ExactSqrtRefusal refusal) {
-  switch (refusal) {
-    case ExactSqrtRefusal::None: return "none";
-    case ExactSqrtRefusal::NegativeRadicand: return "negative_radicand";
-    case ExactSqrtRefusal::NotPerfectSquare: return "not_perfect_square";
-  }
-  return "?";
-}
 
 ExactSqrtResult exact_sqrt_report(const Rational& value) {
   ExactSqrtResult result;
@@ -118,8 +132,6 @@ std::ostream& operator<<(std::ostream& os, const Rational& value) {
 }
 
 #endif  // SYMMATH_NO_IO
-
-
 
 // --- métodos extraídos do header (declarações ficam no .hpp) ---
 

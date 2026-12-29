@@ -40,12 +40,7 @@ namespace symmath {
 
 enum class TransformationScope { Automatic, Extended };
 
-/**
- * @details Devolve o nome estável do escopo de transformações de simplificação.
- * @param scope Escopo cuja designação textual é solicitada.
- * @return Nome ASCII do escopo, nunca nulo.
- */
-SYMMATH_API const char* transformation_scope_name(TransformationScope scope);  // diagnostico
+  // diagnostico
 
 // [ROM-PAS-2] Callback sem std::function na superficie publica: uma funcao livre + contexto
 // opaco. O poder expressivo e o MESMO de um lambda com captura (o capturador passa o proprio

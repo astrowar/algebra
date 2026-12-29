@@ -6,6 +6,7 @@
 #pragma once
 
 #include <symmath/symmath.hpp>
+#include "localize_util.hpp"  // enum -> const char* (modulo symmath_localize)
 
 #include <iostream>
 #include <string>

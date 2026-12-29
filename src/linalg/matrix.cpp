@@ -82,7 +82,7 @@ Result<Matrix> Matrix::from_rows(const std::vector<Vector>& rows) {
   for (const auto& row : rows) {
     if (static_cast<long long>(row.size()) != matrix.cols_)
       return Error{FailureKind::InvalidArgument,
-                   "Matrix::from_rows: linhas com comprimentos diferentes nao formam matriz"};
+                   FailureDetail::MatrixFromRowsLinhasComComprimentosDiferentesNaoFormamMatriz};
   }
   matrix.data_ = rows;
   return matrix;
@@ -114,13 +114,13 @@ Result<Matrix> Matrix::from_function(long long rows, long long cols,
                                      const std::function<Expression(long long, long long)>& build) {
   if (!require_dimensions(rows, cols) || !build)
     return Error{FailureKind::InvalidArgument,
-                 "Matrix::from_function: dimensoes positivas e funcao de construcao exigidas"};
+                 FailureDetail::MatrixFromFunctionDimensoesPositivasEFuncaoDeConstrucaoExigidas};
   return build_function(rows, cols, build);
 }
 
 Result<Matrix> Matrix::identity(long long size) {
   if (!require_dimensions(size, size))
-    return Error{FailureKind::InvalidArgument, "Matrix::identity: tamanho positivo exigido"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::MatrixIdentityTamanhoPositivoExigido};
   return build_function(size, size, [](long long row, long long column) {
     return row == column ? number(1) : number(0);
   });
@@ -141,7 +141,7 @@ Matrix Matrix::diagonal(const Vector& entries) {
 Result<Expression> Matrix::at(long long row, long long column) const {
   if (row < 1 || column < 1 || row > rows_ || column > cols_)
     return Error{FailureKind::InvalidArgument,
-                 "Matrix::at: coordenada fora do alcance (indice e base 1)"};
+                 FailureDetail::MatrixAtCoordenadaForaDoAlcanceIndiceEBase1};
   return entry_or_null(data_, row, column);
 }
 
@@ -155,7 +155,7 @@ Result<Matrix> Matrix::with_entry(long long row, long long column,
                                   const Expression& value) const {
   if (row < 1 || column < 1 || row > rows_ || column > cols_)
     return Error{FailureKind::InvalidArgument,
-                 "Matrix::with_entry: coordenada fora do alcance (indice e base 1)"};
+                 FailureDetail::MatrixWithEntryCoordenadaForaDoAlcanceIndiceEBase1};
   Matrix copy = *this;
   copy.data_[static_cast<std::size_t>(row - 1)][static_cast<std::size_t>(column - 1)] = value;
   return copy;
@@ -187,10 +187,10 @@ Result<Matrix> Matrix::block(const Index& rows, const Index& columns) const {
   const auto selected_columns = resolve(columns, cols_);
   for (const auto row : selected_rows)
     if (row < 1 || row > rows_)
-      return Error{FailureKind::InvalidArgument, "Matrix::block: linha fora do alcance"};
+      return Error{FailureKind::InvalidArgument, FailureDetail::MatrixBlockLinhaForaDoAlcance};
   for (const auto column : selected_columns)
     if (column < 1 || column > cols_)
-      return Error{FailureKind::InvalidArgument, "Matrix::block: coluna fora do alcance"};
+      return Error{FailureKind::InvalidArgument, FailureDetail::MatrixBlockColunaForaDoAlcance};
 
   std::vector<Vector> block_data;
   for (const auto row : selected_rows) {
@@ -273,9 +273,9 @@ MatrixReadReport try_matrix_report(const Expression& value) {
     return report;
   }
   report.failure = FailureKind::InvalidArgument;
-  if (is_matrix_node(value)) report.reason = "matrix_tag_payload_malformed";
-  else if (is_list(value)) report.reason = "list_without_matrix_origin_tag";
-  else report.reason = "expression_not_a_list";
+  if (is_matrix_node(value)) report.reason = FailureDetail::MatrixTagPayloadMalformed;
+  else if (is_list(value)) report.reason = FailureDetail::ListWithoutMatrixOriginTag;
+  else report.reason = FailureDetail::ExpressionNotAList;
   return report;
 }
 
@@ -286,7 +286,7 @@ std::optional<Matrix> try_matrix(const Expression& value) {
 Result<Matrix> matmul(const Matrix& left, const Matrix& right) {
   if (left.cols() != right.rows())
     return Error{FailureKind::InvalidArgument,
-                 "matmul: colunas do lado esquerdo precisam igualar linhas do lado direito"};
+                 FailureDetail::MatmulColunasDoLadoEsquerdoPrecisamIgualarLinhasDoLadoDireito};
   return build_function(left.rows(), right.cols(), [&](long long row, long long column) {
     Expression accumulator;
     for (long long k = 1; k <= left.cols(); ++k) {
@@ -303,7 +303,7 @@ Result<Matrix> matmul(const Matrix& left, const Matrix& right) {
 Result<Vector> matvec(const Matrix& matrix, const Vector& vector) {
   if (static_cast<long long>(vector.size()) != matrix.cols())
     return Error{FailureKind::InvalidArgument,
-                 "matvec: tamanho do vetor precisa igualar o numero de colunas"};
+                 FailureDetail::MatvecTamanhoDoVetorPrecisaIgualarONumeroDeColunas};
   Vector result;
   result.reserve(vector.size());
   for (long long row = 1; row <= matrix.rows(); ++row) {
@@ -321,7 +321,7 @@ Result<Vector> matvec(const Matrix& matrix, const Vector& vector) {
 Result<Expression> dot(const Vector& left, const Vector& right) {
   if (left.size() != right.size())
     return Error{FailureKind::InvalidArgument,
-                 "dot: vetores de tamanhos diferentes nao tem produto interno definido"};
+                 FailureDetail::DotVetoresDeTamanhosDiferentesNaoTemProdutoInternoDefinido};
   Expression accumulator;
   for (std::size_t index = 0; index < left.size(); ++index) {
     const Expression term = left[index] * right[index];
@@ -332,7 +332,7 @@ Result<Expression> dot(const Vector& left, const Vector& right) {
 
 Result<Expression> trace(const Matrix& matrix) {
   if (matrix.rows() != matrix.cols())
-    return Error{FailureKind::InvalidArgument, "trace: so matrices quadradas tem traco"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::TraceSoMatricesQuadradasTemTraco};
   Expression accumulator;
   for (long long index = 1; index <= matrix.rows(); ++index) {
     const Expression term = entry_or_null(matrix.rows_data(), index, index);
@@ -343,18 +343,18 @@ Result<Expression> trace(const Matrix& matrix) {
 
 Result<Matrix> matrix_power(const Matrix& matrix, long long exponent) {
   if (matrix.rows() != matrix.cols())
-    return Error{FailureKind::InvalidArgument, "matrix_power: exige matriz quadrada"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::MatrixPowerExigeMatrizQuadrada};
   if (exponent == 0) return value_of(Matrix::identity(matrix.rows()));
   Matrix base = matrix;
   long long magnitude = exponent;
   if (exponent < 0) {
     if (exponent == std::numeric_limits<long long>::min())
       return Error{FailureKind::InvalidArgument,
-                   "matrix_power: -exponent estoura o intervalo de long long"};
+                   FailureDetail::MatrixPowerExponentEstouraOIntervaloDeLongLong};
     const InverseResult inverted = inverse(matrix);
     if (inverted.status != MatrixStatus::Invertible)
       return Error{FailureKind::InvalidArgument,
-                   "matrix_power: expoente negativo exige matriz invertivel"};
+                   FailureDetail::MatrixPowerExpoenteNegativoExigeMatrizInvertivel};
     if (exponent == -1) return inverted.value;   // A^-1 direto: forma racional limpa, sem AST
     base = inverted.value;
     magnitude = -exponent;   // A^-n = (A^-1)^n com expoente POSITIVO no laço
@@ -425,14 +425,14 @@ Matrix map_pair(const Matrix& left, const Matrix& right,
 Result<Matrix> matrix_add(const Matrix& left, const Matrix& right) {
   if (!require_same_shape(left, right))
     return Error{FailureKind::InvalidArgument,
-                 "matrix_add: exige dimensoes identicas (nao ha broadcast implicito)"};
+                 FailureDetail::MatrixAddExigeDimensoesIdenticasNaoHaBroadcastImplicito};
   return map_pair(left, right, [](const Expression& a, const Expression& b) { return fold_sum(a, b); });
 }
 
 Result<Matrix> matrix_sub(const Matrix& left, const Matrix& right) {
   if (!require_same_shape(left, right))
     return Error{FailureKind::InvalidArgument,
-                 "matrix_sub: exige dimensoes identicas (nao ha broadcast implicito)"};
+                 FailureDetail::MatrixSubExigeDimensoesIdenticasNaoHaBroadcastImplicito};
   return map_pair(left, right, [](const Expression& a, const Expression& b) {
     return fold_sum(a, negate_entry(b));
   });
@@ -440,7 +440,7 @@ Result<Matrix> matrix_sub(const Matrix& left, const Matrix& right) {
 
 Result<Matrix> matrix_scale(const Expression& scalar, const Matrix& matrix) {
   if (scalar.is_null())
-    return Error{FailureKind::InvalidArgument, "matrix_scale: escalar ausente nao multiplica matriz"};
+    return Error{FailureKind::InvalidArgument, FailureDetail::MatrixScaleEscalarAusenteNaoMultiplicaMatriz};
   if (matrix.empty()) return Matrix{};
   return build_function(matrix.rows(), matrix.cols(), [&](long long row, long long column) {
     return fold_product(scalar, entry_or_null(matrix.rows_data(), row, column));
@@ -459,7 +459,7 @@ Result<Matrix> commutator(const Matrix& left, const Matrix& right) {
   if (left.rows() != left.cols() || right.rows() != right.cols() ||
       left.rows() != right.rows())
     return Error{FailureKind::InvalidArgument,
-                 "commutator: exige os dois lados quadrados de mesma ordem"};
+                 FailureDetail::CommutatorExigeOsDoisLadosQuadradosDeMesmaOrdem};
   const auto lr = matmul(left, right);
   if (!ok(lr)) return error_of(lr);
   const auto rl = matmul(right, left);

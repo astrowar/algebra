@@ -18,28 +18,19 @@
 
 namespace symmath {
 
-const char* ode_advanced_face_name(OdeAdvancedFace face) {
-  switch (face) {
-    case OdeAdvancedFace::Events: return "events";
-    case OdeAdvancedFace::BoundaryValue: return "boundary-value";
-    case OdeAdvancedFace::StiffnessDiagnosis: return "stiffness-diagnosis";
-    case OdeAdvancedFace::AutomaticJacobian: return "automatic-jacobian";
-  }
-  return "unknown-face";   // enum fora de faixa: diagnostico honesto, nunca UB por string nula
-}
-
-const char* ode_advanced_absence_reason(OdeAdvancedFace face) {
+OdeAdvancedRefusal ode_advanced_absence_reason(OdeAdvancedFace face) {
   switch (face) {
     // Eventos: falta o gancho de root-finding entre nós aceitos pelo integrador (EDO-002b).
-    case OdeAdvancedFace::Events: return "no_event_detection_hook";
+    case OdeAdvancedFace::Events: return OdeAdvancedRefusal::EventDetectionNotImplemented;
     // Contorno: o laço externo (shooting/diferenças finitas/colocação) não tem corpo (SOLV-F4b).
-    case OdeAdvancedFace::BoundaryValue: return "bvp_backend_not_implemented";
+    case OdeAdvancedFace::BoundaryValue: return OdeAdvancedRefusal::BvpBackendNotImplemented;
     // Rigidez: medir exige espectro/jacobiana, capacity HOLD-declarada (EDO-005 + ROAD-012).
-    case OdeAdvancedFace::StiffnessDiagnosis: return "stiffness_measure_not_implemented";
+    case OdeAdvancedFace::StiffnessDiagnosis:
+      return OdeAdvancedRefusal::StiffnessMeasureNotImplemented;
     // Jacobiana: falta a conversão custom_function("y_j",{x}) -> símbolo livre testada (ROAD-012).
-    case OdeAdvancedFace::AutomaticJacobian: return "state_back_substitution_not_implemented";
+    case OdeAdvancedFace::AutomaticJacobian: return OdeAdvancedRefusal::JacobianNotImplemented;
   }
-  return "unknown_face";
+  return OdeAdvancedRefusal::BvpBackendNotImplemented;
 }
 
 bool ode_advanced_available(OdeAdvancedFace face) {
@@ -106,11 +97,37 @@ namespace {
  * `ode_advanced_refusal_failure_kind`, `reason` é o diagnóstico derivado e `refusal` carrega
  * o valor tipado. Os quatro outcomes compartilham os três campos (mesma forma).
  */
+// Motivo de ausência como enum: a conversao para texto e da UI.
+FailureDetail ode_advanced_refusal_detail(OdeAdvancedRefusal refusal) {
+  switch (refusal) {
+    case OdeAdvancedRefusal::EventDetectionNotImplemented:
+      return FailureDetail::NoEventDetectionHook;
+    case OdeAdvancedRefusal::BvpBackendNotImplemented:
+      return FailureDetail::BvpBackendNotImplemented;
+    case OdeAdvancedRefusal::StiffnessMeasureNotImplemented:
+      return FailureDetail::StiffnessMeasureNotImplemented;
+    case OdeAdvancedRefusal::JacobianNotImplemented:
+      return FailureDetail::StateBackSubstitutionNotImplemented;
+    case OdeAdvancedRefusal::EmptyEventList: return FailureDetail::EmptyEventList;
+    case OdeAdvancedRefusal::NullCondition: return FailureDetail::NullCondition;
+    case OdeAdvancedRefusal::DirectionOutOfRange: return FailureDetail::DirectionOutOfRange;
+    case OdeAdvancedRefusal::NonRationalIntervalBounds:
+      return FailureDetail::NonRationalIntervalBounds;
+    case OdeAdvancedRefusal::MissingBoundaryConditions:
+      return FailureDetail::MissingBoundaryConditions;
+    case OdeAdvancedRefusal::ComponentOutOfRange: return FailureDetail::ComponentOutOfRange;
+    case OdeAdvancedRefusal::NullBoundaryValue: return FailureDetail::NullBoundaryValue;
+    case OdeAdvancedRefusal::SystemWithoutUnknowns: return FailureDetail::SystemWithoutUnknowns;
+    case OdeAdvancedRefusal::SystemWithoutVariable: return FailureDetail::SystemWithoutVariable;
+    default: return FailureDetail::None;
+  }
+}
+
 template <typename Outcome>
 void set_refusal(Outcome& outcome, OdeAdvancedRefusal refusal) {
   outcome.failure = ode_advanced_refusal_failure_kind(refusal);
   outcome.refusal = refusal;
-  outcome.reason = ode_advanced_refusal_name(refusal);
+  outcome.reason = ode_advanced_refusal_detail(refusal);
 }
 
 /**

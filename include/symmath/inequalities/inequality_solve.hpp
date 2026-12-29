@@ -29,6 +29,7 @@
 // distinto de "não decidiu": isso é recusa nomeada.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <vector>
 
@@ -44,7 +45,7 @@ struct InequalityReductionResult {
   std::vector<Expression> pieces;  // união disjuntiva: átomo/conjunção por trecho
   bool empty_proven = false;       // relação FALSA em toda a reta: conjunto vazio PROVADO
   FailureKind failure = FailureKind::None;  // None ⇒ sucesso (pieces/empty_proven valem)
-  const char* reason = nullptr;             // literal de recusa quando failure != None
+  FailureDetail reason = FailureDetail::None;             // literal de recusa quando failure != None
 
   /**
    * @details Indica se a redução concluiu sem recusa.

@@ -26,9 +26,9 @@ namespace {
 
 Expression S() { return make_fn(FnKind::Sin, {X()}); }
 
-// Literal observado precisa estar na tabula normativa ([B1]): um motivo fora da norma é drift.
-void check_normed(const char* face, const char* reason, FailureKind expected) {
-  check(reason != nullptr, std::string(face) + ": recusa carrega motivo nomeado");
+// Motivo observado (FailureDetail) precisa estar na tabula normativa ([B1]): um motivo fora da norma é drift.
+void check_normed(const char* face, FailureDetail reason, FailureKind expected) {
+  check(reason != FailureDetail::None, std::string(face) + ": recusa carrega motivo nomeado");
   const FailureMatrixEntry* entry = failure_matrix_lookup(reason);
   check(entry != nullptr, std::string(face) + ": motivo normatizado em core/failure_matrix.hpp");
   if (entry == nullptr) return;
@@ -40,7 +40,7 @@ void test_expand_report_paridade_e_recusa() {
   // M1: (x+1)(x-1) = x^2 - 1 por identidade notável; a forma canônica esperada é `add(pow(x,2),-1)` (grau decrescente).
   const Expression product = mul({add({X(), N(1)}), add({X(), N(-1)})});
   const FrontierReport report = expand_report(product);
-  check(!report.failed() && report.reason == nullptr,
+  check(!report.failed() && report.reason == FailureDetail::None,
         "[B4] expansao de produto polinomial é sucesso legitimo (classe-L nao se aplica: houve trabalho)");
   check(report.expression == expand(product), "[B4] paridade: .expression == expand(expr) exatamente");
   check_dump(report.expression, "add(pow(x,2),-1)", "[B4] forma expandida conferida à mão (M1/D4)");
@@ -92,7 +92,7 @@ void test_polynomial_gcd_report_recusas() {
 
   // Sucesso: gcd(x^2-1, x-1) = x-1 por Euclides à mão ((x^2-1) = (x-1)(x+1), resto 0 em x-1).
   const FrontierReport success = polynomial_gcd_report((pow(X(), N(2)) - N(1)), (X() - N(1)));
-  check(!success.failed() && success.reason == nullptr, "[B4] gcd nao-trivial é sucesso (sem motivo)");
+  check(!success.failed() && success.reason == FailureDetail::None, "[B4] gcd nao-trivial é sucesso (sem motivo)");
   check(success.expression == polynomial_gcd((pow(X(), N(2)) - N(1)), (X() - N(1))),
         "[B4] paridade: .expression == polynomial_gcd(a,b) exatamente");
   check_dump(success.expression, "add(x,-1)", "[B4] gcd(x^2-1,x-1) = x-1 (M1)");
@@ -110,7 +110,7 @@ void test_trig_factor_report_recusas() {
 
   // Classe-L legítima: sen(x) já está em forma fatorada; nada a montar => SUCESSO com identidade.
   const FrontierReport identity = trig_factor_report(S());
-  check(!identity.failed() && identity.reason == nullptr,
+  check(!identity.failed() && identity.reason == FailureDetail::None,
         "[B4] trig_factor(sin(x)): identidade legítima NÃO é erro (norma A1: classe-L fica em None)");
   check(identity.expression == S() && identity.expression == trig_factor(S()),
         "[B4] paridade: mesma forma que a face pura");
@@ -137,7 +137,7 @@ void test_pattern_select_recusa_e_classe_l() {
   check(!ok, "[DEC-FUT-03] try(expr nulo, padrao) marca recusa");
   check(report.failed() && report.failure == FailureKind::InvalidArgument,
         "[DEC-FUT-03] recusa e InvalidArgument estruturada (nao ausencia silenciosa)");
-  check(report.reason != nullptr && std::string(report.reason) == "select_null_expression",
+  check(report.reason != FailureDetail::None && report.reason == FailureDetail::SelectNullExpression,
         "[DEC-FUT-03] face de padrao REUSOTA o motivo canonico 'select_null_expression' (sem literal novo)");
   check(matches.empty(), "[DEC-FUT-03] sob recusa, matches fica limpo");
   check_normed("try_select_subexpressions(nulo,padrao)", report.reason, FailureKind::InvalidArgument);
@@ -155,7 +155,7 @@ void test_pattern_select_recusa_e_classe_l() {
   const bool succeeded = try_select_subexpressions(polynomial, of_type(identity_of(FunctionalNodeType::Fn)), matches, legitimo);
   check(succeeded && !legitimo.failed(),
         "[DEC-FUT-03] vazio legitimo e SUCESSO tipado (report.failure None, reason nullptr)");
-  check(legitimo.failure == FailureKind::None && legitimo.reason == nullptr,
+  check(legitimo.failure == FailureKind::None && legitimo.reason == FailureDetail::None,
         "[DEC-FUT-03] classe-L nao inventa motivo (norma A1/MIGRATION.md)");
 }
 

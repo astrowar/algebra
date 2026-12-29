@@ -236,25 +236,25 @@ void test_expand_modulus_c_f22() {
              "[C-F22] (1/2)x mod 3 == 2x (denominador invertível)");
   // Report em sucesso: failure None e forma idêntica à face pura.
   const FrontierReport ok = expand_report(pow(add({X(), Y()}), 3), Modulus{3});
-  check(!ok.failed() && ok.reason == nullptr && ok.expression == expand(pow(add({X(), Y()}), 3), Modulus{3}),
+  check(!ok.failed() && ok.reason == FailureDetail::None && ok.expression == expand(pow(add({X(), Y()}), 3), Modulus{3}),
         "[C-F22] expand_report mod 3 sucesso: None + forma da face pura");
   // p composto: recusa nomeada no report; face pura devolve a entrada inalterada.
   const Expression composite_input = pow(add({X(), Y()}), 3);
   const FrontierReport composite = expand_report(composite_input, Modulus{4});
   check(composite.failed() && composite.failure == FailureKind::InvalidArgument &&
-            composite.reason != nullptr && std::string(composite.reason) == "modulus_not_prime" &&
+            composite.reason != FailureDetail::None && composite.reason == FailureDetail::ModulusNotPrime &&
             composite.expression == composite_input,
         "[C-F22] Modulus{4} recusa nomeada modulus_not_prime (report ecoa a entrada)");
   check(expand(composite_input, Modulus{4}) == composite_input,
         "[C-F22] Modulus{4} na face pura devolve a entrada inalterada (sem redução silenciosa)");
-  check(expand_report(composite_input, Modulus{9}).reason != nullptr &&
-            std::string(expand_report(composite_input, Modulus{9}).reason) == "modulus_not_prime",
+  check(expand_report(composite_input, Modulus{9}).reason != FailureDetail::None &&
+            expand_report(composite_input, Modulus{9}).reason == FailureDetail::ModulusNotPrime,
         "[C-F22] Modulus{9} (composto) recusa modulus_not_prime");
   // p <= 1: recusa nomeada modulus_le_one (inclui 0, 1 e negativos).
   for (const long long bad_p : {1LL, 0LL, -3LL}) {
     const FrontierReport refused = expand_report(composite_input, Modulus{bad_p});
     check(refused.failed() && refused.failure == FailureKind::InvalidArgument &&
-              refused.reason != nullptr && std::string(refused.reason) == "modulus_le_one",
+              refused.reason != FailureDetail::None && refused.reason == FailureDetail::ModulusLeOne,
           "[C-F22] Modulus{" + std::to_string(bad_p) + "} recusa nomeada modulus_le_one");
     check(expand(composite_input, Modulus{bad_p}) == composite_input,
           "[C-F22] Modulus{" + std::to_string(bad_p) + "} na face pura devolve a entrada");
@@ -263,15 +263,15 @@ void test_expand_modulus_c_f22() {
   const Expression half_x = mul({rational(1, 2), X()});
   const FrontierReport no_inverse = expand_report(half_x, Modulus{2});
   check(no_inverse.failed() && no_inverse.failure == FailureKind::InvalidArgument &&
-            no_inverse.reason != nullptr &&
-            std::string(no_inverse.reason) == "modulus_denominator_not_invertible",
+            no_inverse.reason != FailureDetail::None &&
+            no_inverse.reason == FailureDetail::ModulusDenominatorNotInvertible,
         "[C-F22] (1/2)x mod 2 recusa modulus_denominator_not_invertible");
   check(expand(half_x, Modulus{2}) == half_x,
         "[C-F22] (1/2)x mod 2 na face pura devolve a entrada inalterada");
   // Entrada nula: recusa nomeada null_expression.
   const FrontierReport null_report = expand_report(Expression(), Modulus{3});
   check(null_report.failed() && null_report.failure == FailureKind::InvalidArgument &&
-            null_report.reason != nullptr && std::string(null_report.reason) == "null_expression",
+            null_report.reason != FailureDetail::None && null_report.reason == FailureDetail::NullExpression,
         "[C-F22] expand_report(nulo, Modulus{3}) recusa null_expression");
 }
 
@@ -420,7 +420,7 @@ void test_factor_list_report_d06() {
     entries_agree = ok.entries[i].exponent == pure[i].exponent &&
                     expr_equal(ok.entries[i].base, pure[i].base);
   check(entries_agree, "D-06: factor_list_report entradas == factor_list entradas (elemento a elemento)");
-  check(ok.failure == FailureKind::None && ok.reason == nullptr,
+  check(ok.failure == FailureKind::None && ok.reason == FailureDetail::None,
         "D-06: sucesso de factor_list_report é failure None + reason nullptr");
   check(has_entry(ok.entries, sub(X(), N(2)), 1) && has_entry(ok.entries, sub(X(), N(3)), 1),
         "D-06: report de x^2-5x+6 carrega (x-2) e (x-3)");
@@ -432,15 +432,15 @@ void test_factor_list_report_d06() {
   };
   const Expression sine = make_fn(fn_kind_of("sin"), {X()});
   const FactorListReport sine_report = factor_list_report(sine);
-  check(sine_report.failure == FailureKind::None && sine_report.reason == nullptr &&
+  check(sine_report.failure == FailureKind::None && sine_report.reason == FailureDetail::None &&
             sine_report.entries.size() == 1 && sine_report.entries[0].exponent == 1 &&
             equivalent(sine_report.entries[0].base, sine),
         "D-06: sin(x) é átomo canônico — sucesso com um único fator (não recusa de normalização)");
   for (const auto& [label, input] : refusals) {
     const FactorListReport refused = factor_list_report(input);
     check(refused.entries.empty() && refused.failure == FailureKind::InvalidArgument &&
-              refused.reason != nullptr &&
-              std::string(refused.reason) == "outside_polynomial_domain",
+              refused.reason != FailureDetail::None &&
+              refused.reason == FailureDetail::OutsidePolynomialDomain,
           std::string("D-06: factor_list_report recusa ") + label +
               " com InvalidArgument outside_polynomial_domain e entradas vazias");
     check(factor_list(input).empty(),
@@ -448,8 +448,8 @@ void test_factor_list_report_d06() {
   }
   const FactorListReport zero = factor_list_report(number(0));
   check(zero.entries.empty() && zero.failure == FailureKind::InvalidArgument &&
-            zero.reason != nullptr &&
-            std::string(zero.reason) == "zero_polynomial_has_no_factors",
+            zero.reason != FailureDetail::None &&
+            zero.reason == FailureDetail::ZeroPolynomialHasNoFactors,
         "D-06: zero é recusa nomeada zero_polynomial_has_no_factors (não sucesso-vazio)");
   check(factor_list(number(0)).empty(), "D-06: factor_list(0) preserva vetor vazio");
 }
@@ -461,30 +461,30 @@ void test_factor_list_report_d06() {
 // motivo real como Incomplete com as entradas preservadas (factor_list delega bit-a-bit).
 void test_factor_list_report_typed_failure_t20() {
   const FactorListReport dflt;
-  check(dflt.failure == FailureKind::None && dflt.reason == nullptr && dflt.entries.empty(),
+  check(dflt.failure == FailureKind::None && dflt.reason == FailureDetail::None && dflt.entries.empty(),
         "T-20: default-constructed FactorListReport é estado de sucesso (None), nunca NotSupported");
   const FactorListReport made_ok =
       FactorListReport::ok({{sub(X(), N(2)), 1}});
-  check(made_ok.failure == FailureKind::None && made_ok.reason == nullptr &&
+  check(made_ok.failure == FailureKind::None && made_ok.reason == FailureDetail::None &&
             made_ok.entries.size() == 1 && made_ok.entries[0].exponent == 1,
         "T-20: fábrica ok() produz sucesso com entradas");
   const FactorListReport made_refused =
-      FactorListReport::refused(FailureKind::InvalidArgument, "zero_polynomial_has_no_factors");
+      FactorListReport::refused(FailureKind::InvalidArgument, FailureDetail::ZeroPolynomialHasNoFactors);
   check(made_refused.entries.empty() && made_refused.failure == FailureKind::InvalidArgument &&
-            made_refused.reason != nullptr &&
-            std::string(made_refused.reason) == "zero_polynomial_has_no_factors",
+            made_refused.reason != FailureDetail::None &&
+            made_refused.reason == FailureDetail::ZeroPolynomialHasNoFactors,
         "T-20: fábrica refused() produz recusa total sem entradas");
   const FactorListReport made_incomplete =
-      FactorListReport::incomplete({{pow(X(), number(600)), 1}}, "degree_ceiling_exceeded");
+      FactorListReport::incomplete({{pow(X(), number(600)), 1}}, FailureDetail::DegreeCeilingExceeded);
   check(!made_incomplete.entries.empty() && made_incomplete.failure == FailureKind::Incomplete &&
-            made_incomplete.reason != nullptr &&
-            std::string(made_incomplete.reason) == "degree_ceiling_exceeded",
+            made_incomplete.reason != FailureDetail::None &&
+            made_incomplete.reason == FailureDetail::DegreeCeilingExceeded,
         "T-20: fábrica incomplete() preserva entradas com failure Incomplete + motivo real");
   // Grau acima do teto via API pública: factorize_outcome => DomainLimit/Incomplete.
   const Expression degree_case = pow(X(), number(600)) - number(1);
   const FactorListReport report = factor_list_report(degree_case);
-  check(report.failure == FailureKind::Incomplete && report.reason != nullptr &&
-            std::string(report.reason) == "degree_ceiling_exceeded",
+  check(report.failure == FailureKind::Incomplete && report.reason != FailureDetail::None &&
+            report.reason == FailureDetail::DegreeCeilingExceeded,
         "T-20: factor_list_report(x^600-1) é Incomplete + degree_ceiling_exceeded (motivo real)");
   const std::vector<FactorEntry> pure = factor_list(degree_case);
   check(report.entries.size() == pure.size() && !report.entries.empty(),
@@ -551,9 +551,12 @@ void check_budget_golden_multifactor8() {
     source = mul({source, add({mul({N(q), X()}), N(-three_pow(i))})});
   }
   check_factor_roundtrip(source, "ALG-BUDGET adversarial: ∏(2^ix−3^i) round-trip");
+  // factor_list is deterministic: compute once, reuse for all eight checks
+  // (previously re-factored the degree-8 polynomial on every iteration).
+  const std::vector<FactorEntry> entries = factor_list(source);
   bool all_eight = true;
   for (long long i = 1; i <= 8; ++i)
-    if (!has_entry(factor_list(source), add({mul({N(1LL << i), X()}), N(-three_pow(i))}), 1))
+    if (!has_entry(entries, add({mul({N(1LL << i), X()}), N(-three_pow(i))}), 1))
       all_eight = false;
   check(all_eight, "ALG-BUDGET: os 8 fatores lineares esperados estão todos na lista");
 }
@@ -575,14 +578,14 @@ void check_budget_golden_multiplicity_heavy() {
 // corte de orçamento/teto => BudgetExhausted; parcial de domínio (grau/coeficiente)
 // => Incomplete (resultado remanescente publicado, completude não estabelecida).
 // O catch-all legado ResourceLimit não é mais usado por factor_report.
-void check_factor_report_abort_class(const Expression& input, const char* expected_reason,
+void check_factor_report_abort_class(const Expression& input, FailureDetail expected_reason,
                                      const std::string& label, FailureKind expected_kind) {
   const FrontierReport report = factor_report(input);
   check(report.failed() && report.failure == expected_kind,
         label + ": [CONTRACT] failure=" + std::string(failure_kind_name(expected_kind)) +
             " on scan interruption");
-  check(report.reason != nullptr && std::string(report.reason) == expected_reason,
-        label + ": [CONTRACT] named reason == " + expected_reason);
+  check(report.reason == expected_reason,
+        label + ": [CONTRACT] named reason == " + std::to_string(expected_reason.code));
   // Precedência D14: sob recusa só failure/reason significam — .expression ecoa a entrada recebida.
   check(expr_equal(report.expression, input),
         label + ": [CONTRACT] expression field echoes the received input (D14)");
@@ -596,10 +599,10 @@ void check_factor_report_abort_class(const Expression& input, const char* expect
 void check_coefficient_wall_pins() {
   const Expression w_a09 =
       add({mul({number(Integer::from_decimal("10240000000000000000")), pow(X(), 2)}), N(-9)});
-  check_factor_report_abort_class(w_a09, "coefficient_outside_long_long", "SHC-195 W-A09",
+  check_factor_report_abort_class(w_a09, FailureDetail::CoefficientOutsideLongLong, "SHC-195 W-A09",
                                   FailureKind::Incomplete);
   const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
-  check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11",
+  check_factor_report_abort_class(w_a11, FailureDetail::CoefficientOutsideLongLong, "SHC-195 W-A11",
                                   FailureKind::Incomplete);
 }
 
@@ -609,7 +612,7 @@ void check_w_a13_completion_shc195() {
   const Expression w_a13 =
       add({pow(X(), 2), mul({N(963761198399), X()}), N(-963761198400)});
   const FrontierReport report = factor_report(w_a13);
-  check(!report.failed() && report.reason == nullptr,
+  check(!report.failed() && report.reason == FailureDetail::None,
         "SHC-195 W-A13 [CONTRACT] lazy enumeration completes the scan (root behind former cap)");
   check(expr_equal(expand(sub(report.expression, w_a13)), number(0)),
         "SHC-195 W-A13 [CONTRACT] completed result reconstructs the input exactly");
@@ -620,13 +623,13 @@ void check_w_a13_completion_shc195() {
 // teto fecha pela parede to_dense.
 void check_cap_and_ceiling_classes_shc195_196() {
   const Expression cap_case = mul({number(1440), pow(X(), 2)}) + X() - number(720720);
-  check_factor_report_abort_class(cap_case, "root_candidate_cap_exceeded", "SHC-195 cap-craft",
+  check_factor_report_abort_class(cap_case, FailureDetail::RootCandidateCapExceeded, "SHC-195 cap-craft",
                                   FailureKind::BudgetExhausted);
   const Expression spin_case =
       mul({number(1000000000000000000LL), pow(X(), 2)}) - number(9);
-  check_factor_report_abort_class(spin_case, "divisor_enumeration_over_budget",
+  check_factor_report_abort_class(spin_case, FailureDetail::DivisorEnumerationOverBudget,
                                   "SHC-196 enumeration-ceiling", FailureKind::BudgetExhausted);
-  check_factor_report_abort_class(pow(X(), number(600)) - number(1), "degree_ceiling_exceeded",
+  check_factor_report_abort_class(pow(X(), number(600)) - number(1), FailureDetail::DegreeCeilingExceeded,
                                   "SHC-195 degree_above_ceiling", FailureKind::Incomplete);
 }
 
@@ -638,7 +641,7 @@ void check_channel_agreement_pins() {
   check(!success.failed() && expr_equal(success.expression, factor(control)),
         "SHC-195 [CONTRACT] ordinary factorization: report agrees with the pure API byte-wise");
   const FrontierReport irreducible = factor_report(pow(X(), 2) + number(1));
-  check(!irreducible.failed() && irreducible.reason == nullptr,
+  check(!irreducible.failed() && irreducible.reason == FailureDetail::None,
         "SHC-195 [CONTRACT] full scan of x^2+1: honest identity carries failure=None");
 }
 
@@ -785,23 +788,23 @@ void test_square_free_content_e_recusas_road010() {
 // os sítios. Sucesso: failure None + reason nullptr + resolved() verdadeiro.
 void test_square_free_reason_d06() {
   const SquareFreeResult ok = square_free_decomposition(sub(pow(X(), 2), number(1)), X());
-  check(ok.failure == FailureKind::None && ok.reason == nullptr && ok.resolved(),
+  check(ok.failure == FailureKind::None && ok.reason == FailureDetail::None && ok.resolved(),
         "D-06: square_free sucesso é failure None + reason nullptr + resolved()");
   const SquareFreeResult ruim = square_free_decomposition(sin(X()), X());
   check(ruim.parts.empty() && ruim.failure == FailureKind::NotSupported && !ruim.resolved() &&
-            ruim.reason != nullptr &&
-            std::string(ruim.reason) == "square_free_outside_polynomial_domain",
+            ruim.reason != FailureDetail::None &&
+            ruim.reason == FailureDetail::SquareFreeOutsidePolynomialDomain,
         "D-06: sin(x) recusa com reason square_free_outside_polynomial_domain");
   const SquareFreeResult constante = square_free_decomposition(number(7), X());
   check(constante.parts.empty() && constante.failure == FailureKind::NotSupported &&
-            constante.reason != nullptr &&
-            std::string(constante.reason) == "square_free_degree_below_one",
+            constante.reason != FailureDetail::None &&
+            constante.reason == FailureDetail::SquareFreeDegreeBelowOne,
         "D-06: constante recusa com reason square_free_degree_below_one (grau < 1)");
   const SquareFreeResult nao_atomica =
       square_free_decomposition(X(), add({X(), number(1)}));
   check(nao_atomica.parts.empty() && nao_atomica.failure == FailureKind::NotSupported &&
-            nao_atomica.reason != nullptr &&
-            std::string(nao_atomica.reason) == "square_free_non_atomic_variable",
+            nao_atomica.reason != FailureDetail::None &&
+            nao_atomica.reason == FailureDetail::SquareFreeNonAtomicVariable,
         "D-06: variável não atômica recusa com reason square_free_non_atomic_variable");
 }
 
@@ -894,8 +897,8 @@ void shc231_cross_stage_work_ceiling_contract() {
   group("shc231_cross_stage_ceiling");
   // n=14 calibrado por medição: alcança a recusa em ~6 s, enquanto n=12 completa legitimamente.
   const FrontierReport heavy = factor_report(shc231_linear_product(14)[0]);
-  check(heavy.failure == FailureKind::BudgetExhausted && heavy.reason != nullptr &&
-            std::string(heavy.reason) == "total_scan_work_over_budget",
+  check(heavy.failure == FailureKind::BudgetExhausted && heavy.reason != FailureDetail::None &&
+            heavy.reason == FailureDetail::TotalScanWorkOverBudget,
         "[CONTRACT] SHC-231: a coefficient-heavy multi-stage product is stopped by the cross-stage "
         "account with the NAMED reason instead of running unbounded across stages");
   const Expression completed = factor(pow(X(), 2) - number(1));

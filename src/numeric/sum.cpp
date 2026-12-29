@@ -37,17 +37,6 @@
 
 namespace symmath {
 
-const char* sum_method_name(SumMethod method) {
-  switch (method) {
-    case SumMethod::Auto: return "auto";
-    case SumMethod::Direct: return "direct";
-    case SumMethod::EulerMaclaurin: return "euler-maclaurin";
-    case SumMethod::WynnEpsilon: return "wynn-epsilon";
-    case SumMethod::AlternatingSigns: return "alternating-signs";
-  }
-  return "?";
-}
-
 namespace {
 
 using num_detail::eval_exact;
@@ -380,7 +369,7 @@ NSumResult ratio_publication(const std::vector<Rational>& terms,
 // monotonicidade das correções é MEDIDA, não provada — mesmo nível de
 // honestidade das demais rotas aceleradas deste arquivo.
 
-NSumResult em_refusal(const char* reason) {
+NSumResult em_refusal(FailureDetail reason) {
   NSumResult result;
   result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
   result.reason = reason;  // failure NotSupported / status NotConverged por padrão
@@ -397,18 +386,18 @@ std::optional<double> sample_at(const Expression& expression, const Expression& 
 NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
                                const Rational& first, const Rational& step,
                                const NSumOptions& options) {
-  if (step != Rational(1)) return em_refusal("em_step_unsupported");
-  if (!first.is_integer() || first < Rational(0)) return em_refusal("em_bound_uncertified");
-  if (options.explicit_terms < 4) return em_refusal("em_bound_uncertified");
+  if (step != Rational(1)) return em_refusal(FailureDetail::EmStepUnsupported);
+  if (!first.is_integer() || first < Rational(0)) return em_refusal(FailureDetail::EmBoundUncertified);
+  if (options.explicit_terms < 4) return em_refusal(FailureDetail::EmBoundUncertified);
   const Rational n = canon_rat_add(first, Rational(options.explicit_terms));
   const auto n_double = rational_to_double(n);
-  if (!n_double) return em_refusal("em_bound_uncertified");
+  if (!n_double) return em_refusal(FailureDetail::EmBoundUncertified);
   // Soma parcial em double (k = first .. N-1).
   double partial = 0.0;
   double sum_abs = 0.0;
   for (Rational k = first; k < n; k = canon_rat_add(k, Rational(1))) {
     const auto value = sample_at(term, index, k);
-    if (!value) return em_refusal("em_term_not_evaluable");
+    if (!value) return em_refusal(FailureDetail::EmTermNotEvaluable);
     partial += *value;
     sum_abs += std::fabs(*value);
   }
@@ -417,18 +406,18 @@ NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
   Expression current = term;
   for (int order = 1; order <= 7; ++order) {
     const Expression derived = differentiate(current, index);
-    if (derived.is_null()) return em_refusal("em_derivative_unavailable");
+    if (derived.is_null()) return em_refusal(FailureDetail::EmDerivativeUnavailable);
     derivatives.push_back(derived);
     current = derived;
   }
   std::vector<double> derivative_values;
   for (const Expression& derived : derivatives) {
     const auto value = sample_at(derived, index, n);
-    if (!value) return em_refusal("em_derivative_unavailable");
+    if (!value) return em_refusal(FailureDetail::EmDerivativeUnavailable);
     derivative_values.push_back(*value);
   }
   const auto fn_at_n = sample_at(term, index, n);
-  if (!fn_at_n) return em_refusal("em_term_not_evaluable");
+  if (!fn_at_n) return em_refusal(FailureDetail::EmTermNotEvaluable);
   // Integral da cauda ∫_N^∞ f = F(∞) - F(N), F primitiva verificada por integrate().
   IntegrateOptions integrate_options;
   integrate_options.constants = ConstantPolicy::None;  // primitiva sem +C: amostrável
@@ -436,15 +425,15 @@ NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
   if (!primitive.resolved() || primitive.status == IntegrationStatus::Unevaluated ||
       primitive.status == IntegrationStatus::Divergent ||
       primitive.status == IntegrationStatus::Unresolved)
-    return em_refusal("em_antiderivative_unavailable");
+    return em_refusal(FailureDetail::EmAntiderivativeUnavailable);
   const Expression& antiderivative = primitive.value;
   std::vector<double> f_values;
   double x = *n_double;
   for (int doubling = 0; doubling < 8; ++doubling) {
     const auto point = rational_of_double(x, 15);
-    if (!point) return em_refusal("em_antiderivative_unavailable");
+    if (!point) return em_refusal(FailureDetail::EmAntiderivativeUnavailable);
     const auto value = sample_at(antiderivative, index, *point);
-    if (!value) return em_refusal("em_antiderivative_unavailable");
+    if (!value) return em_refusal(FailureDetail::EmAntiderivativeUnavailable);
     f_values.push_back(*value);
     // Cauda da primitiva já desprezível (ex.: (1/2)^k desborda para 0 em
     // double): parar antes de diferenças nulas degenerarem a razão.
@@ -463,18 +452,18 @@ NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
     if (diffs[i] * diffs[i - 1] <= 0.0 || !(std::fabs(diffs[i]) < std::fabs(diffs[i - 1])))
       diffs_monotone = false;
   if (!diffs_monotone || diffs.empty() || diffs.back() == 0.0)
-    return em_refusal("em_bound_uncertified");
+    return em_refusal(FailureDetail::EmBoundUncertified);
   double remaining = 0.0;
   double tail_bound = 2.0 * std::fabs(diffs.back());  // cauda truncada: resíduo <= última diferença
   if (!(std::fabs(diffs.back()) <= 1e-13 * std::max(1.0, std::fabs(f_values.front())))) {
-    if (diffs.size() < 2) return em_refusal("em_bound_uncertified");
+    if (diffs.size() < 2) return em_refusal(FailureDetail::EmBoundUncertified);
     const double ratio = std::fabs(diffs.back()) / std::fabs(diffs[diffs.size() - 2]);
-    if (!(ratio < 0.95)) return em_refusal("em_bound_uncertified");
+    if (!(ratio < 0.95)) return em_refusal(FailureDetail::EmBoundUncertified);
     remaining = diffs.back() * ratio / (1.0 - ratio);
     tail_bound = 2.0 * std::fabs(diffs.back()) * ratio / (1.0 - ratio);
   }
   const double tail_integral = (f_values.back() + remaining) - f_values.front();
-  if (!std::isfinite(tail_integral)) return em_refusal("em_bound_uncertified");
+  if (!std::isfinite(tail_integral)) return em_refusal(FailureDetail::EmBoundUncertified);
   // Correções de Bernoulli m=1..4 (m=4 é o primeiro omitido, para a cota).
   constexpr double kBernoulli[4] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30};
   std::vector<double> corrections;
@@ -485,16 +474,16 @@ NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
   }
   for (std::size_t i = 1; i < corrections.size(); ++i)
     if (!(std::fabs(corrections[i]) < std::fabs(corrections[i - 1])))
-      return em_refusal("em_bound_uncertified");
+      return em_refusal(FailureDetail::EmBoundUncertified);
   const double center = partial + tail_integral + 0.5 * *fn_at_n -
                         (corrections[0] + corrections[1] + corrections[2]);
   const double rounding =
       static_cast<double>(options.explicit_terms) * std::pow(2.0, -53) * sum_abs;
   const double radius = 2.0 * std::fabs(corrections[3]) + tail_bound + rounding;
-  if (!std::isfinite(center) || !(radius > 0.0)) return em_refusal("em_bound_uncertified");
+  if (!std::isfinite(center) || !(radius > 0.0)) return em_refusal(FailureDetail::EmBoundUncertified);
   const auto center_rational = rational_of_double(center, 15);
   const auto radius_rational = rational_of_double(radius, 15);
-  if (!center_rational || !radius_rational) return em_refusal("em_bound_uncertified");
+  if (!center_rational || !radius_rational) return em_refusal(FailureDetail::EmBoundUncertified);
   return estimated_result(SumMethod::EulerMaclaurin, *center_rational, *radius_rational,
                           options.verify_convergence);
 }

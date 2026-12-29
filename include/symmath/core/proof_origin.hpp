@@ -40,11 +40,4 @@ enum class ProofOrigin : unsigned char {
   UserAssumed                  ///< hipótese DECLARADA pelo chamador (Conditions); nunca prova.
 };
 
-/**
- * @details Retorna o literal canônico ASCII da origem de validação.
- * @param origin Origem consultada.
- * @return Literal snake_case; "?" para valor fora do enum.
- */
-SYMMATH_API const char* proof_origin_name(ProofOrigin origin);
-
 }  // namespace symmath

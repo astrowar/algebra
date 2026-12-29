@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/engine/limits.hpp"
@@ -18,12 +19,6 @@
 namespace symmath {
 
 enum class ZeroKind { Zero, NonZero, Unknown };
-
-/**
- * @details Devolve o nome textual de um tipo de zero.
- * @return Literal ASCII do tipo, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* zero_kind_name(ZeroKind kind);
 
 /**
  * @details Classifica uma expressão quanto a ser zero.
@@ -42,12 +37,6 @@ struct LinalgOptions {
 // Dois eixos independentes, em vez da tabela mista da Wolfram (sub/sobredeterminado X consistente/
 // inconsistente X não singular).
 enum class Consistency { Consistent, Inconsistent, Unknown };
-
-/**
- * @details Devolve o nome textual de uma consistência.
- * @return Literal ASCII da consistência, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* consistency_name(Consistency consistency);
 
 struct LinearSolution {
   Vector particular;                  // vazio se Inconsistent
@@ -77,12 +66,6 @@ struct LinearSolution {
 // Append-only: novos valores só no fim. Singular é prova (coluna inteira
 // zero após pivoteamento), não argumento inválido.
 enum class FactorizationStatus { Factored, Singular, Undecided };
-
-/**
- * @details Devolve o nome textual de um status de fatoração LU.
- * @return Literal ASCII do status, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* factorization_status_name(FactorizationStatus status);
 
 struct LUFactors {
   Matrix lower;
@@ -170,7 +153,7 @@ struct LeastSquaresResult {
   LinearSolution normal;          // AᵀA x = Aᵀy COMPLETO: rank/null_space/conditions
   Vector residual;                // y − A·coefficients (certificado ⟂ col-space via dot)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se o resultado de mínimos quadrados carrega uma falha nomeada.
    * @return true quando failure difere de FailureKind::None.
@@ -227,12 +210,6 @@ SYMMATH_API LinearSystem coefficient_arrays(const std::vector<Expression>& equat
                                             const std::vector<Expression>& unknowns);
 
 enum class MatrixStatus { Invertible, ConditionallyInvertible, Singular, Unknown };
-
-/**
- * @details Devolve o nome textual de um status de matriz.
- * @return Literal ASCII do status, ou "?" para valor desconhecido.
- */
-SYMMATH_API const char* matrix_status_name(MatrixStatus status);
 
 struct InverseResult {
   Matrix value;

@@ -15,6 +15,7 @@
 // limites simbólicos são aceitos (sup = símbolo n, sup = ∞ via positive_infinity()).
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <vector>
 
@@ -487,12 +488,7 @@ SYMMATH_API ConvergenceOutcome convergence_analysis(const Expression& term, cons
                                                     const Expression& lower = number(1),
                                                     const Expression& upper = positive_infinity(),
                                                     const Assumptions& hypotheses = {});
-/**
- * @details Devolve o literal diagnóstico estável do veredito de convergência indicado.
- * @param verdict veredito a nomear
- * @return Literal em snake_case (ex.: "converges_absolutely"); valor fora do enum cai em "?".
- */
-SYMMATH_API const char* convergence_verdict_name(ConvergenceVerdict verdict);
+
 /**
  * @details Devolve o literal diagnóstico estável do teste de convergência indicado.
  * @param test test a nomear
@@ -537,7 +533,7 @@ struct GosperOutcome {
   Expression ratio;  // resolvido: R(k) racional em `index`, com value == R(k) * term
   bool verified = false;  // resolvido: diferenca verificada por aritmetica racional exata
   FailureKind failure = FailureKind::NotSupported;
-  const char* reason = "gosper_no_telescoping_certificate";
+  FailureDetail reason = FailureDetail::GosperNoTelescopingCertificate;
 
   SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
 };
@@ -554,7 +550,7 @@ SYMMATH_API GosperOutcome gosper(const Expression& term, const Expression& index
 struct GuessOutcome {
   Expression value;  // sempre nula nesta fatia
   FailureKind failure = FailureKind::NotSupported;
-  const char* reason = "guess_outside_slice";
+  FailureDetail reason = FailureDetail::GuessOutsideSlice;
 
   SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
 };
@@ -574,7 +570,7 @@ SYMMATH_API GuessOutcome guess(const Expression& term, const Expression& index);
 struct BinomialResult {
   Integer value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando o cálculo do coeficiente binomial gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
@@ -582,7 +578,7 @@ struct BinomialResult {
 struct FactorialResult {
   Integer value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando o cálculo do fatorial gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
@@ -590,7 +586,7 @@ struct FactorialResult {
 struct MultinomialResult {
   Integer value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando o cálculo do coeficiente multinomial gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
@@ -642,7 +638,7 @@ SYMMATH_API MultinomialResult multinomial_coefficient(const std::vector<long lon
 struct PowModResult {
   Integer value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando a potência modular gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
@@ -667,7 +663,7 @@ struct PrimalityReport {
   PrimalityWitness witness = PrimalityWitness::None;
   Integer certifier;  // divisor próprio achado, ou maior divisor testado (primo)
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando o teste de primalidade gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
@@ -700,7 +696,7 @@ struct ModularInverseResult {
   Integer inverse;
   Integer gcd_value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando o cálculo do inverso modular gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
@@ -721,7 +717,7 @@ SYMMATH_API ModularInverseResult modular_inverse(long long a, long long n);
 struct EulerPhiResult {
   Integer value;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando o cálculo de phi(n) gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
@@ -744,7 +740,7 @@ struct CrtResult {
   Integer uniqueness_modulus;  // produto (coprimos) ou mmc (geral)
   std::size_t congruences_satisfied = 0;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   ProofOrigin origin = ProofOrigin::Unverified;
   /// True quando a resolução do sistema de congruências gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }

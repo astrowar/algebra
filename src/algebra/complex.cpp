@@ -755,11 +755,11 @@ Expression complex_expand(const Expression& expression, const Assumptions& assum
  */
 FrontierReport complex_expand_report(const Expression& expression) {
   if (expression.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression", false};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression, false};
   const Expression expanded = complex_expand(expression);
   if (expanded.is_null())
-    return FrontierReport{Expression(), FailureKind::BudgetExhausted, "budget_exhausted", false};
-  return FrontierReport{expanded, FailureKind::None, nullptr, false};
+    return FrontierReport{Expression(), FailureKind::BudgetExhausted, FailureDetail::BudgetExhausted, false};
+  return FrontierReport{expanded, FailureKind::None, FailureDetail::None, false};
 }
 
 /**
@@ -773,11 +773,11 @@ FrontierReport complex_expand_report(const Expression& expression) {
 FrontierReport complex_expand_report(const Expression& expression,
                                      const Assumptions& assumptions) {
   if (expression.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression", true};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression, true};
   const Expression expanded = complex_expand(expression, assumptions);
   if (expanded.is_null())
-    return FrontierReport{Expression(), FailureKind::BudgetExhausted, "budget_exhausted", true};
-  return FrontierReport{expanded, FailureKind::None, nullptr, true};
+    return FrontierReport{Expression(), FailureKind::BudgetExhausted, FailureDetail::BudgetExhausted, true};
+  return FrontierReport{expanded, FailureKind::None, FailureDetail::None, true};
 }
 
 /**
@@ -819,10 +819,10 @@ std::optional<Expression> complex_conjugate(const Expression& value) {
  */
 FrontierReport complex_conjugate_report(const Expression& value) {
   if (value.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
   const auto result = complex_conjugate(value);
-  if (!result) return FrontierReport{value, FailureKind::NotSupported, nullptr};
-  return FrontierReport{*result, FailureKind::None, nullptr};
+  if (!result) return FrontierReport{value, FailureKind::NotSupported, FailureDetail::None};
+  return FrontierReport{*result, FailureKind::None, FailureDetail::None};
 }
 
 /**
@@ -856,10 +856,10 @@ std::optional<Expression> complex_abs(const Expression& value) {
  */
 FrontierReport complex_abs_report(const Expression& value) {
   if (value.is_null())
-    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
   const auto result = complex_abs(value);
-  if (!result) return FrontierReport{value, FailureKind::NotSupported, nullptr};
-  return FrontierReport{*result, FailureKind::None, nullptr};
+  if (!result) return FrontierReport{value, FailureKind::NotSupported, FailureDetail::None};
+  return FrontierReport{*result, FailureKind::None, FailureDetail::None};
 }
 
 }  // namespace symmath

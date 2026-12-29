@@ -175,13 +175,6 @@ enum class ExactSqrtRefusal {
   NotPerfectSquare   // valor não-negativo sem raiz racional (ex.: 2)
 };
 
-/**
- * @details Retorna o nome diagnóstico de um ExactSqrtRefusal.
- * @param refusal Motivo consultado.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* exact_sqrt_refusal_name(ExactSqrtRefusal refusal);
-
 struct ExactSqrtResult {
   std::optional<Rational> root;  // presente exatamente quando refusal == None
   ExactSqrtRefusal refusal = ExactSqrtRefusal::NotPerfectSquare;

@@ -207,7 +207,7 @@ Rational linear_root(const LinearForm& form);   // raiz -intercept/slope (form j
 // a API pura ignora `reason`, o report o carrega.
 struct Tagged {
   Expression expr;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
 };
 
 }  // namespace algebra_detail

@@ -91,13 +91,6 @@ enum class RecurrenceVerdict {
                               ///  polinômio puro também em ordem 3)
 };
 
-/**
- * @details Devolve o literal ASCII canônico do veredito de uma recorrência linear.
- * @param verdict veredito a nomear
- * @return literal ASCII do veredito; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* recurrence_verdict_name(RecurrenceVerdict verdict);
-
 struct RecurrenceSolutionResult {
   RecurrenceVerdict verdict = RecurrenceVerdict::OrderUnsupported;
   FailureKind failure = FailureKind::None;
@@ -128,13 +121,6 @@ enum class DiophantineVerdict {
   NoSolution,   ///< gcd(a,b) não divide c: sem solução inteira
   Degenerate,   ///< a=b=0 e c=0: toda par inteira é solução (sem passo único)
 };
-
-/**
- * @details Devolve o literal ASCII canônico do veredito diofantino.
- * @param verdict veredito a nomear
- * @return literal ASCII do veredito; "?" para valor fora da tabela.
- */
-SYMMATH_API const char* diophantine_verdict_name(DiophantineVerdict verdict);
 
 struct DiophantineSolution {
   DiophantineVerdict verdict = DiophantineVerdict::NoSolution;

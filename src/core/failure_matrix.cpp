@@ -18,25 +18,6 @@ static_assert(sizeof(kFamilyNames) / sizeof(kFamilyNames[0]) ==
                   static_cast<std::size_t>(FailureFamily::Count),
               "kFamilyNames deve ter uma entrada por familia real (FailureFamily::Count)");
 
-/**
- * @details Formata uma entrada da matriz como uma linha de texto.
- * @param entry Entrada formatada.
- * @return Linha familia, especie, motivo e produtor.
- * @note Acumula em std::string (sem buffer fixo): produtores longos nao sao
- * truncados silenciosamente, como acontecia no buffer de 256 bytes anterior.
- */
-std::string line_of(const FailureMatrixEntry& entry) {
-  std::string line;
-  line += failure_family_name(entry.family);
-  line += " | ";
-  line += failure_kind_name(entry.kind);
-  line += " | ";
-  line += entry.reason != nullptr ? entry.reason : "(canal tipado)";
-  line += " | ";
-  line += entry.producer != nullptr ? entry.producer : "";
-  return line;
-}
-
 }  // namespace
 
 const char* failure_family_name(FailureFamily family) {
@@ -45,10 +26,10 @@ const char* failure_family_name(FailureFamily family) {
   return kFamilyNames[index];
 }
 
-const FailureMatrixEntry* failure_matrix_lookup(const char* reason) {
-  if (reason == nullptr) return nullptr;
+const FailureMatrixEntry* failure_matrix_lookup(FailureDetail reason) {
+  if (reason == FailureDetail::None) return nullptr;
   for (const FailureMatrixEntry& entry : kFailureMatrix)
-    if (entry.reason != nullptr && std::string(entry.reason) == reason) return &entry;
+    if (entry.reason == reason) return &entry;
   return nullptr;
 }
 
@@ -59,23 +40,10 @@ const FailureMatrixEntry* failure_matrix_lookup(FailureFamily family, FailureKin
 }
 
 const FailureMatrixEntry* failure_matrix_lookup(FailureFamily family, FailureKind kind,
-                                                const char* reason) {
-  for (const FailureMatrixEntry& entry : kFailureMatrix) {
-    if (entry.family != family || entry.kind != kind) continue;
-    if (entry.reason == reason) return &entry;  // nullptr == nullptr: canal tipado
-    if (entry.reason != nullptr && reason != nullptr && std::string(entry.reason) == reason)
-      return &entry;
-  }
+                                                FailureDetail reason) {
+  for (const FailureMatrixEntry& entry : kFailureMatrix)
+    if (entry.family == family && entry.kind == kind && entry.reason == reason) return &entry;
   return nullptr;
-}
-
-std::string failure_matrix_as_text() {
-  std::string out("family | kind | reason | producer\n");
-  for_each_failure_matrix_entry([&out](const FailureMatrixEntry& entry) {
-    out += line_of(entry);
-    out += '\n';
-  });
-  return out;
 }
 
 }  // namespace symmath

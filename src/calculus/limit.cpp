@@ -142,27 +142,6 @@ LimitVectorResult invalid_container() {
 
 }  // namespace
 
-const char* direction_kind_name(DirectionKind kind) {
-  switch (kind) {
-    case DirectionKind::TwoSided: return "two-sided";
-    case DirectionKind::FromAbove: return "from-above";
-    case DirectionKind::FromBelow: return "from-below";
-    case DirectionKind::Complex: return "complex";
-    case DirectionKind::Angle: return "angle";
-  }
-  return "?";
-}
-
-const char* limit_status_name(LimitStatus status) {
-  switch (status) {
-    case LimitStatus::Exists: return "exists";
-    case LimitStatus::DoesNotExist: return "does-not-exist";
-    case LimitStatus::Bounded: return "bounded";
-    case LimitStatus::Unknown: return "unknown";
-  }
-  return "?";
-}
-
 namespace {
 /**
  * @details [SHC-233] Local named guard mirroring the integrate/series family: counts two logarithm nodes whose constant argument folds to a negative rational (outside the real domain).
@@ -278,7 +257,6 @@ LimitVectorResult limit_vector(const Expression& vector_expression, const LimitP
   }
   return result;
 }
-
 
 // [ROM-PAS-6] Out-of-line definitions of the public result special members declared in
 // include/symmath/calculus/limit.hpp and include/symmath/solver/solve.hpp.

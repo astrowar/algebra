@@ -68,7 +68,6 @@
 #include "symmath/core/equivalence.hpp"     // equivalent (verificacao por integral em laplace_transform)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/format.hpp"
-#include <cstdio>
 #include "symmath/calculus/limit.hpp"
 #include "symmath/core/trap.hpp"
 #include "symmath/numeric/transcendent.hpp"   // [A3] numv_eval: sinal rigoroso de coeficientes
@@ -171,8 +170,6 @@ bool integrand_continuous_em_todo_R(const Expression& expr) {
   return false;  // qualquer outra forma: AUSÊNCIA structural — nunca Continuidade por palpite
 }
 
-
-
 /**
  * @details Monta um resultado de integração ausente com status Unevaluated, carregando falha estruturada e causa tipada da recusa.
  * @param kind falha estrutural.
@@ -201,8 +198,6 @@ IntegrationResult publish_conditions(IntegrationResult result) {
   if (!simplified.unsatisfiable) result.conditions = simplified.conditions;
   return result;
 }
-
-
 
 /**
  * @details Inverso exato de racional; recusa alto quando o denominador é zero (improvável aqui: slopes afins já chegam não-nulos, mas ausência honesta custa nada).
@@ -991,7 +986,6 @@ std::optional<Expression> row_log_difference(const Expression& e, const Expressi
              "pelo oráculo (provador de radicais). Sem declaração de sinal a linha não sai.");
   return primitive;
 }
-
 
 /* [EXEC-fusao-row §14.3-passo-1] Dispatcher da linha atan PÓS-FUSÃO: as pernas NUMÉRICA
  * (row_atan_numeric, discriminante positivo racional) e GERAL irredutível (row_atan_general,
@@ -2995,7 +2989,6 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
 // exatamente x); argumento afim permanece ausência honesta. GT Wolfram:
 // Integrate[Sech[x],x]=2*ArcTan[Tanh[x/2]] (=2·arctan(eˣ) até constante).
 
-
 /**
  * @details Mesma regra de soundness da fusão canônica: funde SOMENTE com expoente EXTERNO inteiro (não cruza cortes de ramo do log principal).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
@@ -3702,23 +3695,6 @@ const char* integration_refusal_name(IntegrationRefusal cause) {
     case IntegrationRefusal::DuplicateRangeVariable: return "duplicate_range_variable";
   }
   return "unclassified_definite_refusal"; /* fora de faixa: nome honesto, nunca string nula */
-}
-
-const char* constant_policy_name(ConstantPolicy policy) {
-  switch (policy) {
-    case ConstantPolicy::NamedConstant: return "named-constant";   // GeneratedParameters -> C
-    case ConstantPolicy::IndexedConstants: return "indexed";       // GeneratedParameters -> C[i]
-    case ConstantPolicy::None: return "none";                      // GeneratedParameters -> None
-  }
-  return "?";
-}
-
-const char* antiderivative_domain_name(AntiderivativeDomain domain) {
-  switch (domain) {
-    case AntiderivativeDomain::Complex: return "complex";
-    case AntiderivativeDomain::Real: return "real";
-  }
-  return "?";
 }
 
 const char* integration_status_name(IntegrationStatus status) {
@@ -8944,7 +8920,6 @@ bool octodecic_single_face_attempt(const Expression& expression, const Expressio
                                    // still non-constant (see above)
 }
 
-
 // [L-DEC-FUT-05 enneadecic] Attempt (recognition only) for a SINGLE
 // catalog face of odd order <= cap with an enneadecic (degree-19)
 // argument
@@ -9022,8 +8997,6 @@ bool enneadecic_single_face_attempt(const Expression& expression, const Expressi
                                    // a*y^19 + ... with Jacobian 19a*y^18 + ...
                                    // still non-constant (see above)
 }
-
-
 
 // [L-DEC-FUT-05 icosaedic] Attempt (recognition only) for a SINGLE
 // catalog face of odd order <= cap with an icosaedic (degree-20)
@@ -9103,9 +9076,6 @@ bool icosaedic_single_face_attempt(const Expression& expression, const Expressio
                                    // a*y^20 + ... with Jacobian 20a*y^19 + ...
                                    // still non-constant (see above)
 }
-
-
-
 
 // [L-DEC-FUT-05 unicosaedic] Attempt (recognition only) for a
 // SINGLE catalog face of odd order <= cap with a unicosaedic
@@ -9188,10 +9158,6 @@ bool unicosaedic_single_face_attempt(const Expression& expression, const Express
                                    // still non-constant (see above)
 }
 
-
-
-
-
 // [L-DEC-FUT-05 vicosaedic] Attempt (recognition only) for a
 // SINGLE catalog face of odd order <= cap with a vicosaedic
 // (degree-22) argument
@@ -9272,11 +9238,6 @@ bool vicosaedic_single_face_attempt(const Expression& expression, const Expressi
                                    // a*y^22 + ... with Jacobian 22a*y^21 + ...
                                    // still non-constant (see above)
 }
-
-
-
-
-
 
 // [L-DEC-FUT-05 unvicosaedic] Attempt (recognition only) for a
 // SINGLE catalog face of odd order <= cap with an unvicosaedic
@@ -9361,12 +9322,6 @@ bool unvicosaedic_single_face_attempt(const Expression& expression, const Expres
                                    // still non-constant (see above)
 }
 
-
-
-
-
-
-
 // [L-DEC-FUT-05 tetravicosaedic] Attempt (recognition only) for a
 // SINGLE catalog face of odd order <= cap with a tetravicosaedic
 // (degree-24) argument
@@ -9449,13 +9404,6 @@ bool tetravicosaedic_single_face_attempt(const Expression& expression, const Exp
                                    // a*y^24 + ... with Jacobian 24a*y^23 + ...
                                    // still non-constant (see above)
 }
-
-
-
-
-
-
-
 
 // [L-DEC-FUT-05 pentavigesimal] Attempt (recognition only) for a
 // SINGLE catalog face of odd order <= cap with a pentavigesimal
@@ -9540,14 +9488,6 @@ bool pentavigesimal_single_face_attempt(const Expression& expression, const Expr
                                    // a*y^25 + ... with Jacobian 25a*y^24 + ...
                                    // still non-constant (see above)
 }
-
-
-
-
-
-
-
-
 
 // [L-DEC-FUT-05 quartic] Attempt (recognition only) for a SINGLE catalog
 // face of odd order <= cap with an even quartic argument
@@ -10833,7 +10773,6 @@ std::optional<IntegrationResult> improper_lower_limit(const Expression& expressi
   return outcome;
 }
 
-
 // --- [SHC-248] Exact real-root placement verdicts for POLYNOMIAL bases of negative power nodes ----
 // The CAL-001 scan sees RATIONAL roots only, so algebraic irrational poles (x^2-2, x^2-5, x^4-4) went
 // unproven and DEF-EVAL published Closed 0 over DIVERGENT integrals (measured twins T01/T02/T03, map
@@ -11955,6 +11894,15 @@ IntegrationResult integrate_definite_impl(const Expression& expression, const It
   if (const auto split = abs_split_definite(expression, range.variable, lo, hi,
                                             run.assumptions, run.opts))
     return *split;
+  if (algebraic_inconclusive) {
+    // Pole placement could not be decided exactly (or the walk budget
+    // was exhausted): no publication is possible either way -- a found
+    // primitive would be refused by the check below, and a missing one
+    // is Unevaluated regardless. Skip the (expensive) primitive search
+    // and the oracle verification entirely; the named refusal is the
+    // only reachable outcome. Soundness: fail closed, as before.
+    return missing(FailureKind::NotSupported, IntegrationRefusal::PolePlacementInconclusive);
+  }
   /* [QUAD-PARAM/2a] A face definida buscava a primitiva SEM as hipóteses nem as opções do chamador
    * (default IntegRun{}), o que deixava invisíveis todas as linhas gated em domínio/hipótese — medido:
    * intg(1/(x*x+a),x,1,2) recusava mesmo com 'assume a > 0' já resolvendo a face indefinida. Passar o
@@ -12348,16 +12296,6 @@ IntegrationResult integrate_iterated(const Expression& expression,
 // integrate_definite completo (primitiva verificada pelo oraculo + F(b)-F(a)); sem
 // primitiva verificada o estagio devolve valor nulo e a recusa aqui e nomeada POR ESTAGIO,
 // em vez de propagar um generico NotSupported sem dizer qual integral falhou.
-const char* rectangle_integration_refusal_name(RectangleIntegrationRefusal refusal) {
-  switch (refusal) {
-    case RectangleIntegrationRefusal::None: return "none";
-    case RectangleIntegrationRefusal::InvalidInput: return "rectangle_invalid_input";
-    case RectangleIntegrationRefusal::BoundDependsOnVariable: return "rectangle_bound_mentions_variable";
-    case RectangleIntegrationRefusal::InnerIntegralFailed: return "rectangle_inner_integral_failed";
-    case RectangleIntegrationRefusal::OuterIntegralFailed: return "rectangle_outer_integral_failed";
-  }
-  return "unclassified_rectangle_refusal";
-}
 
 IntegrateOverRectangleResult integrate_over_rectangle(
     const Expression& expression,
@@ -12677,22 +12615,6 @@ bool laplace_verified_by_integral(const Expression& f, const Expression& var,
 }
 
 }  // namespace
-
-const char* laplace_refusal_name(LaplaceRefusal refusal) {
-  switch (refusal) {
-    case LaplaceRefusal::None: return "none";
-    case LaplaceRefusal::InvalidInput: return "laplace_invalid_input";
-    case LaplaceRefusal::OutOfTable: return "laplace_out_of_table";
-    case LaplaceRefusal::ExpArgumentNotLinear: return "laplace_exp_argument_not_linear";
-    case LaplaceRefusal::TrigArgumentNotLinear: return "laplace_trig_argument_not_linear";
-    case LaplaceRefusal::TrigPhaseUnsupported: return "laplace_trig_phase_unsupported";
-    case LaplaceRefusal::NegativePower: return "laplace_negative_power";
-    case LaplaceRefusal::NonIntegerPower: return "laplace_non_integer_power";
-    case LaplaceRefusal::PowerTooLarge: return "laplace_power_too_large";
-    case LaplaceRefusal::DifferentiateFailed: return "laplace_differentiate_failed";
-  }
-  return "unclassified_laplace_refusal";
-}
 
 LaplaceResult laplace_transform(const Expression& expression, const Expression& variable,
                                 const Expression& transform_variable,
@@ -14203,27 +14125,17 @@ NeDecision ne_try_rational_hermite(const Expression& expression, const Expressio
 
 }  // namespace
 
-const char* elementarity_verdict_name(ElementarityVerdict verdict) {
-  switch (verdict) {
-    case ElementarityVerdict::Undecided: return "undecided";
-    case ElementarityVerdict::NotInClass: return "not-in-class";
-    case ElementarityVerdict::ProvenNonElementary: return "proven-non-elementary";
-    case ElementarityVerdict::HasElementaryForm: return "has-elementary-form";
-  }
-  return "undecided";
-}
-
 IntegralElementarityDecision decide_integral_elementarity(const Expression& expression,
                                                           const Expression& variable) {
   IntegralElementarityDecision decision;
   auto not_in_class = [&]() {
     decision.verdict = ElementarityVerdict::NotInClass;
-    decision.reason = "not_in_non_elementary_class";
+    decision.reason = FailureDetail::NotInNonElementaryClass;
     return decision;
   };
   auto incomplete = [&]() {
     decision.verdict = ElementarityVerdict::Undecided;
-    decision.reason = "non_elementary_decision_incomplete";
+    decision.reason = FailureDetail::NonElementaryDecisionIncomplete;
     return decision;
   };
   if (expression.is_null() || variable.is_null() ||
@@ -14257,14 +14169,14 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   }
   if (ne_try_elliptic_cubic(expression, variable)) {
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
-    decision.reason = "non_elementary_elliptic_cubic";
+    decision.reason = FailureDetail::NonElementaryEllipticCubic;
     return decision;
   }
   // [C-G02 hiperelíptica] 1/sqrt(Q) livre de quadrados de grau 4 ou 5
   // (gênero 1 ou 2): mesmo diferencial holomorfo dx/y, motivo distinto.
   if (ne_try_hyperelliptic_45(expression, variable)) {
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
-    decision.reason = "non_elementary_hyperelliptic";
+    decision.reason = FailureDetail::NonElementaryHyperelliptic;
     return decision;
   }
   // [C-G02 hiperelíptica grau >= 6] 1/sqrt(Q) livre de quadrados,
@@ -14272,7 +14184,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   // => >= 3): mesmo diferencial holomorfo dx/y, motivo distinto.
   if (ne_try_hyperelliptic_high_degree(expression, variable)) {
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
-    decision.reason = "non_elementary_hyperelliptic_high_degree";
+    decision.reason = FailureDetail::NonElementaryHyperellipticHighDegree;
     return decision;
   }
   // [C-G02 Hermite em extensão] R/sqrt(Q) com Q livre de quadrados de
@@ -14286,7 +14198,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       return decision;
     case NeHermiteSqrtResult::ProvenNonElementary:
       decision.verdict = ElementarityVerdict::ProvenNonElementary;
-      decision.reason = "non_elementary_hermite_sqrt";
+      decision.reason = FailureDetail::NonElementaryHermiteSqrt;
       return decision;
     case NeHermiteSqrtResult::Incomplete: return incomplete();
     case NeHermiteSqrtResult::NoMatch: break;
@@ -14295,14 +14207,14 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   // quadrados, deg >= 3, coeficiente constante (gênero >= 1).
   if (ne_try_fractional_power(expression, variable)) {
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
-    decision.reason = "non_elementary_fractional_power";
+    decision.reason = FailureDetail::NonElementaryFractionalPower;
     return decision;
   }
   // [C-G02 torre logarítmica] log(log(x)) com coeficiente constante:
   // redução por partes a li(x) (não-elementar por Liouville).
   if (ne_try_log_log_tower(expression, variable)) {
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
-    decision.reason = "non_elementary_log_log_tower";
+    decision.reason = FailureDetail::NonElementaryLogLogTower;
     return decision;
   }
   // [C-G02 Hermite] Racional puro A/D com denominador não constante:
@@ -14398,7 +14310,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       }
       bool any_proven = false;
       bool any_undecided = false;
-      const char* proven_reason = nullptr;
+      FailureDetail proven_reason = FailureDetail::None;
       for (const NeTrigSummand& summand : summands) {
         const NePoly* exp_ptr = has_exp ? &exp_sum : nullptr;
         const NeTrigFactor* trig_ptr =
@@ -14410,9 +14322,9 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
             if (ne_trig_term_proven_threshold(exp_ptr, trig_ptr)) {
               any_proven = true;
               proven_reason = (exp_ptr != nullptr && trig_ptr != nullptr)
-                                  ? "non_elementary_exp_trig_polynomial"
-                                  : (exp_ptr != nullptr ? "non_elementary_exp_polynomial"
-                                                        : "non_elementary_trig_polynomial");
+                                  ? FailureDetail::NonElementaryExpTrigPolynomial
+                                  : (exp_ptr != nullptr ? FailureDetail::NonElementaryExpPolynomial
+                                                        : FailureDetail::NonElementaryTrigPolynomial);
             } else {
               any_undecided = true;
             }
@@ -14457,7 +14369,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       case NeSolve::Inconsistent:
         if (std::max(ne_degree(p), ne_degree(q)) >= 2) {
           decision.verdict = ElementarityVerdict::ProvenNonElementary;
-          decision.reason = "non_elementary_exp_trig_polynomial";
+          decision.reason = FailureDetail::NonElementaryExpTrigPolynomial;
           return decision;
         }
         return incomplete();
@@ -14478,7 +14390,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
         case NeSolve::Inconsistent:
           if (ne_degree(p) >= 2) {
             decision.verdict = ElementarityVerdict::ProvenNonElementary;
-            decision.reason = "non_elementary_exp_polynomial";
+            decision.reason = FailureDetail::NonElementaryExpPolynomial;
             return decision;
           }
           return incomplete();
@@ -14489,7 +14401,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
     // Liouville, só com coeficiente constante racional.
     if (has_rest_poly && ne_degree(rest) == 0 && ne_is_exp_tower_argument(argument, variable)) {
       decision.verdict = ElementarityVerdict::ProvenNonElementary;
-      decision.reason = "non_elementary_exp_exp_tower";
+      decision.reason = FailureDetail::NonElementaryExpExpTower;
       return decision;
     }
     // P racional nao polinomial: ne_solve_exp_rational_p (ansatz S=U/D
@@ -14505,7 +14417,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
         return decision;
       case NeSolve::Inconsistent:
         decision.verdict = ElementarityVerdict::ProvenNonElementary;
-        decision.reason = "non_elementary_exp_rational";
+        decision.reason = FailureDetail::NonElementaryExpRational;
         return decision;
       case NeSolve::Undecided: return incomplete();
     }
@@ -14518,7 +14430,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       if (!ne_poly_of(ast_arg_at(argument, 0), variable, &inner)) return not_in_class();
       if (has_rest_poly && ne_degree(rest) == 0 && ne_degree(inner) >= 2) {
         decision.verdict = ElementarityVerdict::ProvenNonElementary;
-        decision.reason = "non_elementary_trig_exp_polynomial";
+        decision.reason = FailureDetail::NonElementaryTrigExpPolynomial;
         return decision;
       }
       return not_in_class();
@@ -14533,7 +14445,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       case NeSolve::Inconsistent:
         if (ne_degree(p) >= 2) {
           decision.verdict = ElementarityVerdict::ProvenNonElementary;
-          decision.reason = "non_elementary_trig_polynomial";
+          decision.reason = FailureDetail::NonElementaryTrigPolynomial;
           return decision;
         }
         return incomplete();
@@ -14573,7 +14485,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
         return incomplete();
       case NeSolve::Inconsistent:
         decision.verdict = ElementarityVerdict::ProvenNonElementary;
-        decision.reason = "non_elementary_erf_polynomial";
+        decision.reason = FailureDetail::NonElementaryErfPolynomial;
         return decision;
       case NeSolve::Undecided: return incomplete();
     }
@@ -14596,7 +14508,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       return decision;
     case NeSolve::Inconsistent:
       decision.verdict = ElementarityVerdict::ProvenNonElementary;
-      decision.reason = "non_elementary_erf_polynomial";
+      decision.reason = FailureDetail::NonElementaryErfPolynomial;
       return decision;
     case NeSolve::Undecided: return incomplete();
   }
@@ -14619,9 +14531,5 @@ IntegrationResult& IntegrationResult::operator=(const IntegrationResult&) = defa
 IntegrationResult& IntegrationResult::operator=(IntegrationResult&&) noexcept = default;
 
 // --- função inline extraída do header (declaração fica no .hpp) ---
-const char* definite_refusal_name(IntegrationRefusal cause) {
-  return integration_refusal_name(cause);
-}
-
 
 }  // namespace symmath

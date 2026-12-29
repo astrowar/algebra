@@ -15,6 +15,7 @@
 // projeção legada sobre ela (só o `.value`) — comportamento inalterado.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 
@@ -53,13 +54,6 @@ enum class DeserializationRefusal {
 };
 
 /**
- * @details Retorna o nome diagnóstico de um DeserializationRefusal.
- * @param refusal Motivo consultado.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* deserialization_refusal_name(DeserializationRefusal refusal);
-
-/**
  * @details Mapeia um DeserializationRefusal para o FailureKind canônico.
  * @param refusal Motivo consultado.
  * @return FailureKind correspondente: None -> None; DepthBudget ->
@@ -87,7 +81,7 @@ struct DeserializeResult {
   std::optional<Expression> value;
   DeserializationRefusal refusal = DeserializationRefusal::None;
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   DeserializeBudget budget;  // orçamento efetivo (após resolver 0 / min())
   /**
    * @details Testa se a decodificação foi aceita.

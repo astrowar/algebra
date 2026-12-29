@@ -10,6 +10,7 @@
 //     (DES12-F / norma A1 de core/failure.hpp), aditivo puro — nada acima mudou de assinatura.
 #pragma once
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 
 #include <string>
 #include <vector>
@@ -208,7 +209,7 @@ struct SquareFreeResult {
   // [D-06] Motivo nomeado da recusa quando failure != None (literal da failure_matrix,
   // prefixo "square_free_*"); nullptr em sucesso (failure == None). APPEND-ONLY no fim do
   // agregado, antes de resolved(): não muda resolved() nem parts/content.
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   /**
    * @details Indica se a decomposição square-free foi resolvida com partes não vazias.
    * @return true somente quando não há falha e parts não é vazio.

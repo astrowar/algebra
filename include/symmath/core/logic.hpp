@@ -22,6 +22,7 @@
 #pragma once
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 #include "symmath/core/proof_origin.hpp"
@@ -52,7 +53,7 @@ struct ValidityResult {
   long long assignments_checked = 0;  ///< atribuições enumeradas (0 em recusa)
   long long variables_used = 0;       ///< átomos `Relation` distintos
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;       ///< literal nomeado de recusa, ou nullptr
+  FailureDetail reason = FailureDetail::None;       ///< literal nomeado de recusa, ou nullptr
   ProofOrigin origin = ProofOrigin::Unverified;
 
   /**

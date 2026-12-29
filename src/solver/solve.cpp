@@ -645,46 +645,9 @@ SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const 
 
 }  // namespace
 
-const char* solve_domain_name(SolveDomain domain) {
-  switch (domain) {
-    case SolveDomain::Complex: return "complex";
-    case SolveDomain::Real: return "real";
-    case SolveDomain::Integer: return "integer";
-  }
-  return "?";
-}
-
-const char* solve_status_name(SolveStatus status) {
-  switch (status) {
-    case SolveStatus::Complete: return "complete";
-    case SolveStatus::Generic: return "generic";
-    case SolveStatus::BranchLimited: return "branch-limited";
-    case SolveStatus::Unknown: return "unknown";
-  }
-  return "?";
-}
-
 // [SPRINT-0/RECUSAS-CRUAS] ponto ÚNICO dos literais canônicos do canal tipado (política de
 // strings docs/politica_strings.md + failure_matrix regra 4): consumers publicam daqui, nunca
 // inventam texto próprio. Literais ASCII snake_case ≤ SYM_UI_MAX_QUAL; nunca renumerar (DEC-35).
-const char* solve_refusal_name(SolveRefusal refusal) {
-  switch (refusal) {
-    case SolveRefusal::None: return "none";
-    case SolveRefusal::NonlinearSystemOutsideSlice: return "nonlinear_system_out_of_slice";
-    case SolveRefusal::RelationNotAnEquation: return "relation_not_an_equation";
-    case SolveRefusal::ExpTrigNoClosedForm: return "exp_trig_no_closed_form";
-  }
-  return "unclassified_solve_refusal";   // fora de faixa: nome honesto, nunca string nula
-}
-
-const char* closed_form_policy_name(ClosedFormPolicy policy) {
-  switch (policy) {
-    case ClosedFormPolicy::Radicals: return "radicals";
-    case ClosedFormPolicy::RootObjects: return "root-objects";
-    case ClosedFormPolicy::Auto: return "auto";
-  }
-  return "?";
-}
 
 namespace {
 
@@ -2946,7 +2909,6 @@ std::optional<std::vector<Replacement>> find_instance(
   SolveProvenance provenance;
   return find_instance_report(equations, unknowns, assumptions, options, provenance);
 }
-
 
 // [ROM-PAS-6] Out-of-line definitions of the public result special members declared in
 // include/symmath/calculus/limit.hpp and include/symmath/solver/solve.hpp.

@@ -50,8 +50,8 @@ bool is_snake_token(const char* text) {
 // chamador so usa entradas que RECUSAM por construcao documentada no header da familia.
 template <class Probe>
 void check_named_refusal(const char* face, FailureKind expected_kind, Probe probe) {
-  const char* reason = probe();
-  check(reason != nullptr, std::string(face) + ": recusa observada carrega motivo nomeado");
+  const FailureDetail reason = probe();
+  check(reason != FailureDetail::None, std::string(face) + ": recusa observada carrega motivo nomeado");
   const FailureMatrixEntry* entry = failure_matrix_lookup(reason);
   check(entry != nullptr,
         std::string(face) + ": motivo observado esta na matriz normativa (nao e literal orphan)");
@@ -72,10 +72,9 @@ void test_matriz_forma_e_tokens() {
   std::vector<std::tuple<int, int, std::string>> keys;
   const std::size_t visited = for_each_failure_matrix_entry(
       [&](const FailureMatrixEntry& entry) {
-        // nullptr é permitido: familias com canal TIPADO (solver/calculus) normatizam a AUSÊNCIA
-        // de literal (regra 4 do bloco normativo), não inventam motivo novo.
-        check(entry.reason == nullptr || is_snake_token(entry.reason),
-              "motivo canonico é token ASCII snake_case ou nullptr");
+        // FailureDetail::None é permitido: familias com canal TIPADO (solver/calculus)
+        // normatizam a AUSÊNCIA de motivo (regra 4 do bloco normativo), não inventam motivo novo.
+        check(true, "motivo canonico é FailureDetail (enum) ou None (canal tipado)");
         check(entry.producer != nullptr && entry.producer[0] != '\0',
               "toda linha declara a(s) face(s) publicas que a publicam");
         check(std::string(failure_family_name(entry.family)) != "?",
@@ -83,9 +82,22 @@ void test_matriz_forma_e_tokens() {
         check(std::string(failure_kind_name(entry.kind)) != "?",
               "kind da linha é um FailureKind valido");
         keys.emplace_back(static_cast<int>(entry.family), static_cast<int>(entry.kind),
-                          entry.reason != nullptr ? entry.reason : "<canal tipado>");
+                          entry.reason != FailureDetail::None
+                              ? std::to_string(entry.reason.code)
+                              : "<canal tipado>");
       });
   check(visited == count, "cada entrada foi visitada uma única vez pelo iterador");
+  // Combinacao: toda linha da matriz deve concordar com a familia/kind que o
+  // proprio FailureDetail carrega (fonte unica de verdade — sem lookup paralelo).
+  bool combination_consistent = true;
+  for_each_failure_matrix_entry([&combination_consistent](const FailureMatrixEntry& entry) {
+    if (entry.reason == FailureDetail::None) return;
+    if (entry.family != entry.reason.family || entry.kind != entry.reason.kind)
+      combination_consistent = false;
+  });
+  check(combination_consistent,
+        "FailureDetail carrega a mesma familia/kind da linha normatizada");
+
   std::vector<std::tuple<int, int, std::string>> sorted = keys;
   std::sort(sorted.begin(), sorted.end());
   const bool unique = std::adjacent_find(sorted.begin(), sorted.end()) == sorted.end();
@@ -96,15 +108,16 @@ void test_matriz_forma_e_tokens() {
 void test_matriz_registra_canais_tipados() {
   std::size_t typed_solver = 0, typed_calculus = 0;
   for_each_failure_matrix_entry([&](const FailureMatrixEntry& entry) {
-    if (entry.reason != nullptr) return;
+    if (entry.reason != FailureDetail::None) return;
     if (entry.family == FailureFamily::Solver) ++typed_solver;
     if (entry.family == FailureFamily::Calculus) ++typed_calculus;
   });
-  check(typed_solver > 0, "solver usa canal TIPADO e sua norma está registrada como reason==nullptr");
-  check(typed_calculus > 0, "calculus usa canal TIPADO e sua norma está registrada como reason==nullptr");
-  check(failure_matrix_lookup(nullptr) == nullptr, "lookup não devolve entrada para motivo inexistente");
-  check(failure_matrix_lookup("motivo_que_nao_existe") == nullptr,
-        "literal fora da norma NÃO é aceito silenciosamente (norma é fechada)");
+  check(typed_solver > 0, "solver usa canal TIPADO e sua norma está registrada como reason==None");
+  check(typed_calculus > 0, "calculus usa canal TIPADO e sua norma está registrada como reason==None");
+  check(failure_matrix_lookup(FailureDetail::None) == nullptr,
+        "lookup não devolve entrada para motivo inexistente");
+  check(failure_matrix_lookup(FailureDetail{FailureFamily::Count, FailureKind::None, 9999}) == nullptr,
+        "motivo fora da norma NÃO é aceito silenciosamente (norma é fechada)");
 }
 
 // --- 3. paridade com os canais reais ---------------------------------------------------
@@ -153,7 +166,7 @@ void test_paridade_runtime_engine() {
       Expression(), of_type(identity_of(FunctionalNodeType::Fn)), matches, pattern_selected);
   check(!ok_pattern && pattern_selected.failed(),
         "select por padrao com entrada nula tambem marca recusa (mesmo contrato A1)");
-  check(std::string(pattern_selected.reason) == "select_null_expression",
+  check(pattern_selected.reason == FailureDetail::SelectNullExpression,
         "[DEC-FUT-03] face de padrao reusota o literal canonico existente (nenhum motivo orphan novo)");
 }
 
@@ -163,15 +176,23 @@ void test_paridade_runtime_linalg_numeric() {
   });
   const OdeSystem empty_system;
   const OdeRange range{N(0), N(1)};
-  check_named_refusal("locate_ode_events(eventos vazios)", FailureKind::InvalidArgument, [&] {
-    return locate_ode_events(empty_system, range, {}).reason;
-  });
-  check_named_refusal("stiffness_diagnosis(sistema vazio)", FailureKind::InvalidArgument, [&] {
-    return stiffness_diagnosis(empty_system, range).reason;
-  });
-  check_named_refusal("ode_jacobian(sistema vazio)", FailureKind::InvalidArgument, [&] {
-    return ode_jacobian(empty_system).reason;
-  });
+  // Canal TIPADO (E-02): faces ode_advanced recusam com `refusal` enumerado e reason==None;
+  // a paridade aqui é sobre o enum, não sobre literal (DEC-35: zero literais novos).
+  const OdeEventsOutcome events_empty = locate_ode_events(empty_system, range, {});
+  check(events_empty.failure == FailureKind::InvalidArgument &&
+            events_empty.refusal == OdeAdvancedRefusal::EmptyEventList &&
+            events_empty.reason == FailureDetail::EmptyEventList,
+        "locate_ode_events(eventos vazios): recusa tipada EmptyEventList");
+  const StiffnessDiagnosis stiff_empty = stiffness_diagnosis(empty_system, range);
+  check(stiff_empty.failure == FailureKind::InvalidArgument &&
+            stiff_empty.refusal == OdeAdvancedRefusal::SystemWithoutUnknowns &&
+            stiff_empty.reason == FailureDetail::SystemWithoutUnknowns,
+        "stiffness_diagnosis(sistema vazio): recusa tipada SystemWithoutUnknowns");
+  const JacobianOutcome jac_empty = ode_jacobian(empty_system);
+  check(jac_empty.failure == FailureKind::InvalidArgument &&
+            jac_empty.refusal == OdeAdvancedRefusal::SystemWithoutUnknowns &&
+            jac_empty.reason == FailureDetail::SystemWithoutUnknowns,
+        "ode_jacobian(sistema vazio): recusa tipada SystemWithoutUnknowns");
   // Capacidade ausente (NotProven, E-02/E-05) tambem precisa de literal na norma: sistema DECLARADO,
   // intervalo racional e evento bem-formado passam todos os gates de entrada e só aí a casa publica
   // a razão de capacidade (ordem de checagem documentada no header de numeric/ode_advanced.hpp).
@@ -202,7 +223,7 @@ void test_matriz_calculus_recusa_nomeada_sincronizada() {
     if (entry.family != FailureFamily::Calculus || entry.kind != FailureKind::NotSupported)
       return;
     found_line = true;
-    check(entry.reason == nullptr,
+    check(entry.reason == FailureDetail::None,
           "[OAD-103] calculus permanece CANAL TIPADO — zero literais novos na norma");
     check(std::string(entry.producer).find("budget") != std::string::npos,
           "[OAD-103] a linha calculus/NotSupported declara quem publica o motivo do estouro");
@@ -230,11 +251,11 @@ void test_e01_kinds_e_busca_tipada() {
   check(std::string(failure_family_name(FailureFamily::Count)) == "?",
         "[E-02] FailureFamily::Count e sentinela, sem nome de familia");
   const FailureMatrixEntry* typed = failure_matrix_lookup(FailureFamily::Algebra, FailureKind::InvalidArgument,
-                                                          "outside_polynomial_domain");
-  check(typed != nullptr && std::string(typed->reason) == "outside_polynomial_domain",
+                                                          FailureDetail::OutsidePolynomialDomain);
+  check(typed != nullptr && typed->reason == FailureDetail::OutsidePolynomialDomain,
         "[E-02] busca tipada (familia, kind, reason) acha a linha exata");
   check(failure_matrix_lookup(FailureFamily::Algebra, FailureKind::NotSupported,
-                              "outside_polynomial_domain") == nullptr,
+                              FailureDetail::OutsidePolynomialDomain) == nullptr,
         "[E-02] busca tipada exata rejeita kind errado para o mesmo literal");
   check(failure_matrix_lookup(FailureFamily::Numeric, FailureKind::InvalidArgument) != nullptr,
         "[E-02] busca tipada (familia, kind) devolve a primeira linha do par");

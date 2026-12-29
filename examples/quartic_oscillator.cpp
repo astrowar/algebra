@@ -11,6 +11,7 @@
 //
 //   cmake --build build --target quartic_oscillator && ./build/quartic_oscillator.exe
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 
 #include <algorithm>
 #include <cmath>

@@ -192,7 +192,7 @@ struct Ctx {
   std::vector<Identifier> var_ids;
   std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
   GroebnerStatus error = GroebnerStatus::Ok;
-  const char* reason = nullptr;
+  FailureDetail reason = FailureDetail::None;
   GroebnerStats stats;
 
   /**
@@ -201,7 +201,7 @@ struct Ctx {
    * @param why Motivo nomeado do erro.
    * @return Sempre false, para encadeamento de recusa.
    */
-  bool fail(GroebnerStatus status, const char* why) {
+  bool fail(GroebnerStatus status, FailureDetail why) {
     if (error == GroebnerStatus::Ok) {
       error = status;
       reason = why;
@@ -218,7 +218,7 @@ struct Ctx {
         std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
                                                               start)
             .count();
-    return elapsed <= limits.timeout_ms || fail(GroebnerStatus::ResourceLimit, "timeout");
+    return elapsed <= limits.timeout_ms || fail(GroebnerStatus::ResourceLimit, FailureDetail::Timeout);
   }
   /**
    * @details Atualiza a telemetria de um polinômio e aplica os tetos de grau, termos e bits.
@@ -235,12 +235,12 @@ struct Ctx {
       if (t.coeff.bits() > stats.max_coefficient_bits_seen)
         stats.max_coefficient_bits_seen = t.coeff.bits();
       if (limits.max_degree >= 0 && degree > limits.max_degree)
-        return fail(GroebnerStatus::ResourceLimit, "max_degree");
+        return fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxDegree);
       if (limits.max_coefficient_bits >= 0 && t.coeff.bits() > limits.max_coefficient_bits)
-        return fail(GroebnerStatus::ResourceLimit, "max_coefficient_bits");
+        return fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxCoefficientBits);
     }
     if (limits.max_total_terms >= 0 && static_cast<long long>(poly.size()) > limits.max_total_terms)
-      return fail(GroebnerStatus::ResourceLimit, "max_total_terms");
+      return fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxTotalTerms);
     return true;
   }
 };
@@ -361,7 +361,7 @@ std::optional<Poly> mul_term(Ctx& ctx, const Poly& poly, const Coeff& coeff, con
   for (const Term& t : poly) {
     ExpVec next;
     if (!exp_add_checked(t.exp, shift, next))
-      return ctx.fail(GroebnerStatus::Overflow, "exponent_overflow"), std::nullopt;
+      return ctx.fail(GroebnerStatus::Overflow, FailureDetail::ExponentOverflow), std::nullopt;
     out.push_back({coeff_mul(coeff, t.coeff), next});
   }
   if (!ctx.check_poly(out)) return std::nullopt;
@@ -431,7 +431,7 @@ std::optional<Poly> normal_form(Ctx& ctx, const Poly& input, const std::vector<P
     ++ctx.stats.reduction_steps;
     if (ctx.limits.max_reduction_steps >= 0 &&
         ctx.stats.reduction_steps > ctx.limits.max_reduction_steps)
-      return ctx.fail(GroebnerStatus::ResourceLimit, "max_reduction_steps"), std::nullopt;
+      return ctx.fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxReductionSteps), std::nullopt;
     bool reduced = false;
     for (const Poly& g : divisors) {
       if (g.empty()) continue;
@@ -493,10 +493,10 @@ bool is_nonzero_constant(const Poly& poly) {
 std::optional<Coeff> coeff_from_rational(Ctx& ctx, const Rational& value) {
   if (ctx.domain.kind == GroebnerDomainKind::GF) {
     if (!value.is_integer())
-      return ctx.fail(GroebnerStatus::InvalidInput, "coefficient_not_in_field"), std::nullopt;
+      return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::CoefficientNotInField), std::nullopt;
     const IntegerDivision div = value.numerator().divmod(Integer{ctx.domain.prime});
     if (!div.remainder.fits_long_long())
-      return ctx.fail(GroebnerStatus::Overflow, "coefficient_overflow"), std::nullopt;
+      return ctx.fail(GroebnerStatus::Overflow, FailureDetail::CoefficientOverflow), std::nullopt;
     return Coeff::gf_value(div.remainder.to_long_long(), ctx.domain.prime);
   }
   return Coeff::qq(value);
@@ -522,16 +522,16 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth);
 std::optional<Poly> parse_pow(Ctx& ctx, const Expression& base_expr, const Expression& exp_expr,
                               int depth) {
   if (exp_expr.is_null() || exp_expr.type() != identity_of(NumericNodeType::Rational))
-    return ctx.fail(GroebnerStatus::InvalidInput, "exponent_not_integer"), std::nullopt;
+    return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::ExponentNotInteger), std::nullopt;
   const Rational exponent = exp_expr.rational_value();
   if (!exponent.is_integer() || exponent.is_negative())
-    return ctx.fail(GroebnerStatus::InvalidInput, "exponent_not_nonnegative_integer"),
+    return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::ExponentNotNonnegativeInteger),
            std::nullopt;
   if (!exponent.numerator().fits_long_long())
-    return ctx.fail(GroebnerStatus::Overflow, "exponent_overflow"), std::nullopt;
+    return ctx.fail(GroebnerStatus::Overflow, FailureDetail::ExponentOverflow), std::nullopt;
   const long long n = exponent.numerator().to_long_long();
   if (n > 100000)
-    return ctx.fail(GroebnerStatus::Overflow, "exponent_too_large"), std::nullopt;
+    return ctx.fail(GroebnerStatus::Overflow, FailureDetail::ExponentTooLarge), std::nullopt;
   auto base = parse_poly(ctx, base_expr, depth + 1);  // base validada mesmo com expoente 0
   if (!base) return std::nullopt;
   if (n == 0) {
@@ -573,9 +573,9 @@ std::optional<Poly> parse_pow(Ctx& ctx, const Expression& base_expr, const Expre
  */
 std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
   if (expr.is_null())
-    return ctx.fail(GroebnerStatus::InvalidInput, "null_expression"), std::nullopt;
+    return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::NullExpression), std::nullopt;
   if (depth > 256)
-    return ctx.fail(GroebnerStatus::ResourceLimit, "parse_depth"), std::nullopt;
+    return ctx.fail(GroebnerStatus::ResourceLimit, FailureDetail::ParseDepth), std::nullopt;
   
     
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
@@ -592,7 +592,7 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
           return out;
         }
         case NumericNodeType::Approximate:
-          return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
+          return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::NonPolynomialExpression), std::nullopt;
         case NumericNodeType::Complex:
         case NumericNodeType::Extended:
         case NumericNodeType::SpecialFunction:  // reservado
@@ -613,10 +613,10 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
               return Poly{{coeff, exp}};
             }
           }
-          return ctx.fail(GroebnerStatus::InvalidInput, "undeclared_variable"), std::nullopt;
+          return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::UndeclaredVariable), std::nullopt;
         }
         case AtomicNodeType::Constant:
-          return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
+          return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::NonPolynomialExpression), std::nullopt;
         case AtomicNodeType::Count: break;
       }
       break;
@@ -650,7 +650,7 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
         }
         case AlgebraicNodeType::Pow: {
           if (ast_arg_count(expr) != 2)
-            return ctx.fail(GroebnerStatus::InvalidInput, "malformed_pow"), std::nullopt;
+            return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::MalformedPow), std::nullopt;
           return parse_pow(ctx, ast_arg_at(expr, 0), ast_arg_at(expr, 1), depth);
         }
         case AlgebraicNodeType::RootOf:
@@ -708,7 +708,7 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
     case NodeFamily::Quantum:  // família inteira reservada
     case NodeFamily::Count: break;
   }
-  return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
+  return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::NonPolynomialExpression), std::nullopt;
 }
 
 /**
@@ -720,7 +720,7 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
 std::optional<Poly> parse_generator(Ctx& ctx, const Expression& generator) {
   if (!generator.is_null() && relation_kind_of(generator) == RelationKind::Equal) {
     if (ast_arg_count(generator) != 2)
-      return ctx.fail(GroebnerStatus::InvalidInput, "malformed_equation"), std::nullopt;
+      return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::MalformedEquation), std::nullopt;
     auto lhs = parse_poly(ctx, ast_arg_at(generator, 0), 0);
     if (!lhs) return std::nullopt;
     auto rhs = parse_poly(ctx, ast_arg_at(generator, 1), 0);
@@ -792,7 +792,7 @@ bool append_basis(Ctx& ctx, std::vector<Poly>& basis, Poly poly) {
     if (poly_equal(existing, *monic)) return true;  // duplicata exata: sem novo par
   if (ctx.limits.max_basis_elements >= 0 &&
       static_cast<long long>(basis.size()) >= ctx.limits.max_basis_elements)
-    return ctx.fail(GroebnerStatus::ResourceLimit, "max_basis_elements");
+    return ctx.fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxBasisElements);
   basis.push_back(std::move(*monic));
   return true;
 }
@@ -800,7 +800,7 @@ bool append_basis(Ctx& ctx, std::vector<Poly>& basis, Poly poly) {
 // Devolve {status, basis} em polys internos; status != Ok => basis vazia.
 struct BasisOutcome {
   GroebnerStatus status = GroebnerStatus::InternalError;
-  const char* reason_ = nullptr;
+  FailureDetail reason_ = FailureDetail::None;
   std::vector<Poly> basis;
 };
 
@@ -850,7 +850,7 @@ BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
       ++ctx.stats.pairs_processed;
       if (ctx.limits.max_pairs_processed >= 0 &&
           ctx.stats.pairs_processed > ctx.limits.max_pairs_processed) {
-        ctx.fail(GroebnerStatus::ResourceLimit, "max_pairs_processed");
+        ctx.fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxPairsProcessed);
         outcome.status = ctx.error;
         return outcome;
       }
@@ -923,7 +923,7 @@ BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
     auto reduced = normal_form(ctx, minimal[i], others);
     if (!reduced || reduced->empty()) {
       outcome.status = GroebnerStatus::InternalError;
-      outcome.reason_ = "reduced_basis_empty";
+      outcome.reason_ = FailureDetail::ReducedBasisEmpty;
       return outcome;
     }
     auto m = monic_poly(ctx, *reduced);
@@ -948,10 +948,10 @@ BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
  * @param reason Destino do motivo nomeado.
  * @return true para QQ ou GF(p) com p primo; false com InvalidInput "non_prime_modulus" caso contrário.
  */
-std::optional<const char*> validate_domain(const GroebnerDomain& domain) {
+std::optional<FailureDetail> validate_domain(const GroebnerDomain& domain) {
   if (domain.kind == GroebnerDomainKind::GF &&
       (domain.prime <= 1 || !groebner_is_prime(domain.prime)))
-    return "non_prime_modulus";
+    return FailureDetail::NonPrimeModulus;
   return std::nullopt;   // nullopt = domínio válido
 }
 
@@ -965,10 +965,10 @@ bool validate_symbol_vars(const std::vector<Expression>& vars, Ctx& ctx) {
   ctx.vars = vars;
   for (const Expression& v : vars) {
     if (v.is_null() || v.type() != identity_of(AtomicNodeType::Symbol))
-      return ctx.fail(GroebnerStatus::InvalidInput, "variable_not_symbol"), false;
+      return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::VariableNotSymbol), false;
     const Identifier id = v.symbol_identity();
     for (const Identifier& seen : ctx.var_ids)
-      if (id == seen) return ctx.fail(GroebnerStatus::InvalidInput, "duplicate_variable"), false;
+      if (id == seen) return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::DuplicateVariable), false;
     ctx.var_ids.push_back(id);
   }
   return true;
@@ -1003,7 +1003,7 @@ GroebnerResult run_with_parsed(Ctx& ctx, const std::vector<Poly>& inputs) {
   result.stats = ctx.stats;
   if (outcome.status != GroebnerStatus::Ok) {
     result.status = outcome.status;
-    result.reason = ctx.reason != nullptr ? ctx.reason : outcome.reason_;
+    result.reason = ctx.reason != FailureDetail::None ? ctx.reason : outcome.reason_;
     return result;
   }
   for (const Poly& g : outcome.basis) result.basis.push_back(render_poly(ctx, g));
@@ -1018,14 +1018,6 @@ GroebnerResult run_with_parsed(Ctx& ctx, const std::vector<Poly>& inputs) {
  * @param order Ordem monomial.
  * @return Nome ASCII da ordem, ou "unknown".
  */
-const char* groebner_order_name(GroebnerOrder order) {
-  switch (order) {
-    case GroebnerOrder::Lex: return "lex";
-    case GroebnerOrder::Grlex: return "grlex";
-    case GroebnerOrder::Grevlex: return "grevlex";
-  }
-  return "unknown";
-}
 
 /**
  * @details Constrói o domínio de coeficientes sobre os racionais.
@@ -1064,18 +1056,6 @@ bool groebner_is_prime(long long value) {
  * @param status Status cuja designação é solicitada.
  * @return Nome ASCII do status, ou "unknown".
  */
-const char* groebner_status_name(GroebnerStatus status) {
-  switch (status) {
-    case GroebnerStatus::Ok: return "ok";
-    case GroebnerStatus::InvalidInput: return "invalid_input";
-    case GroebnerStatus::Unsupported: return "unsupported";
-    case GroebnerStatus::ResourceLimit: return "resource_limit";
-    case GroebnerStatus::Overflow: return "overflow";
-    case GroebnerStatus::Cancelled: return "cancelled";
-    case GroebnerStatus::InternalError: return "internal_error";
-  }
-  return "unknown";
-}
 
 /**
  * @details Computa a base reduzida de Groebner de um conjunto de geradores.
@@ -1252,7 +1232,7 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
     if (!found) {
       GroebnerResult result;
       result.status = GroebnerStatus::InvalidInput;
-      result.reason = "eliminated_variable_not_declared";
+      result.reason = FailureDetail::EliminatedVariableNotDeclared;
       return result;
     }
     reordered.push_back(e);
@@ -1463,7 +1443,7 @@ GroebnerExpressionResult groebner_s_polynomial(const Expression& p, const Expres
   }
   if (parsed_p->empty() || parsed_q->empty()) {
     result.status = GroebnerStatus::InvalidInput;
-    result.reason = "zero_polynomial_in_s_polynomial";
+    result.reason = FailureDetail::ZeroPolynomialInSPolynomial;
     return result;
   }
   auto s = s_polynomial(ctx, *parsed_p, *parsed_q);
@@ -1482,22 +1462,6 @@ GroebnerExpressionResult groebner_s_polynomial(const Expression& p, const Expres
  * @param verdict Veredito cuja designação é solicitada.
  * @return Nome ASCII do veredito, ou "unknown".
  */
-const char* groebner_verification_name(GroebnerVerification verdict) {
-  switch (verdict) {
-    case GroebnerVerification::Valid: return "valid";
-    case GroebnerVerification::InvalidInput: return "invalid_input";
-    case GroebnerVerification::ResourceLimit: return "resource_limit";
-    case GroebnerVerification::Overflow: return "overflow";
-    case GroebnerVerification::Unsupported: return "unsupported";
-    case GroebnerVerification::ZeroPolynomial: return "zero_polynomial";
-    case GroebnerVerification::NotMonic: return "not_monic";
-    case GroebnerVerification::NotReduced: return "not_reduced";
-    case GroebnerVerification::GeneratorNotInIdeal: return "generator_not_in_ideal";
-    case GroebnerVerification::SPolynomialNonzero: return "s_polynomial_nonzero";
-    case GroebnerVerification::BasisMismatch: return "basis_mismatch";
-  }
-  return "unknown";
-}
 
 /**
  * @details Verifica independentemente se um candidato é a base reduzida de Groebner dos geradores.
@@ -1547,7 +1511,7 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
     }
     if (parsed->empty()) {
       result.verdict = GroebnerVerification::ZeroPolynomial;
-      result.reason = "candidate_contains_zero";
+      result.reason = FailureDetail::CandidateContainsZero;
       return result;
     }
     candidate_polys.push_back(*parsed);
@@ -1556,7 +1520,7 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
     if (!coeff_equal(g.front().coeff, Coeff::qq(Rational{1})) &&
         !(g.front().coeff.gf && g.front().coeff.mod == 1)) {
       result.verdict = GroebnerVerification::NotMonic;
-      result.reason = "candidate_not_monic";
+      result.reason = FailureDetail::CandidateNotMonic;
       return result;
     }
   }
@@ -1566,7 +1530,7 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
       for (const Term& t : candidate_polys[i])
         if (exp_divides(candidate_polys[j].front().exp, t.exp)) {
           result.verdict = GroebnerVerification::NotReduced;
-          result.reason = "term_divisible_by_other_leading";
+          result.reason = FailureDetail::TermDivisibleByOtherLeading;
           return result;
         }
     }
@@ -1579,7 +1543,7 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
     }
     if (!remainder->empty()) {
       result.verdict = GroebnerVerification::GeneratorNotInIdeal;
-      result.reason = "generator_remainder_nonzero";
+      result.reason = FailureDetail::GeneratorRemainderNonzero;
       return result;
     }
   }
@@ -1599,7 +1563,7 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
       }
       if (!remainder->empty()) {
         result.verdict = GroebnerVerification::SPolynomialNonzero;
-        result.reason = "s_polynomial_remainder_nonzero";
+        result.reason = FailureDetail::SPolynomialRemainderNonzero;
         return result;
       }
     }
@@ -1610,18 +1574,18 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
     result.verdict = expected.status == GroebnerStatus::ResourceLimit
                          ? GroebnerVerification::ResourceLimit
                          : GroebnerVerification::InvalidInput;
-    result.reason = ctx.reason != nullptr ? ctx.reason : expected.reason_;
+    result.reason = ctx.reason != FailureDetail::None ? ctx.reason : expected.reason_;
     return result;
   }
   if (expected.basis.size() != candidate_polys.size()) {
     result.verdict = GroebnerVerification::BasisMismatch;
-    result.reason = "basis_size_mismatch";
+    result.reason = FailureDetail::BasisSizeMismatch;
     return result;
   }
   for (std::size_t i = 0; i < expected.basis.size(); ++i)
     if (!poly_equal(expected.basis[i], candidate_polys[i])) {
       result.verdict = GroebnerVerification::BasisMismatch;
-      result.reason = "basis_poly_mismatch";
+      result.reason = FailureDetail::BasisPolyMismatch;
       return result;
     }
   result.verdict = GroebnerVerification::Valid;
@@ -1694,7 +1658,7 @@ int min_symbol_position(const Expression& expr, const std::vector<Expression>& u
 bool extract_level(int idx, const std::vector<Replacement>& partial,
                    const std::vector<Expression>& basis,
                    const std::vector<Expression>& unknowns,
-                   std::vector<std::vector<Replacement>>* out, const char** refusal) {
+                   std::vector<std::vector<Replacement>>* out, FailureDetail* refusal) {
   if (idx < 0) {
     std::vector<Replacement> ordered;
     for (const Expression& var : unknowns)
@@ -1716,24 +1680,24 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
     }
     if (min_symbol_position(substituted, unknowns) < idx) continue;  /* menciona variavel anterior */
     if (max_symbol_position(substituted, unknowns) > idx) {
-      *refusal = "groebner_not_zero_dimensional";
+      *refusal = FailureDetail::GroebnerNotZeroDimensional;
       return false;
     }
     if (!mentions_symbol(substituted, var)) {
-      *refusal = "groebner_not_zero_dimensional";
+      *refusal = FailureDetail::GroebnerNotZeroDimensional;
       return false;
     }
     univariates.push_back(substituted);
   }
   if (univariates.empty()) {
-    *refusal = "groebner_not_zero_dimensional";
+    *refusal = FailureDetail::GroebnerNotZeroDimensional;
     return false;
   }
   Expression gcd_poly = univariates.front();
   for (std::size_t k = 1; k < univariates.size(); ++k) {
     gcd_poly = polynomial_gcd(gcd_poly, univariates[k]);
     if (gcd_poly.is_null()) {
-      *refusal = "groebner_univariate_unsolved";
+      *refusal = FailureDetail::GroebnerUnivariateUnsolved;
       return false;
     }
   }
@@ -1744,13 +1708,13 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
   SolutionSet roots;
   roots = solve_one({cond_equal(gcd_poly, number(0))}, var, Assumptions(), SolveOptions());
   if (roots.failure != FailureKind::None || (roots.solutions.empty() && !roots.proven_empty())) {
-    *refusal = "groebner_univariate_unsolved";
+    *refusal = FailureDetail::GroebnerUnivariateUnsolved;
     return false;
   }
   for (const auto& assignment : roots.solutions) {
     if (assignment.size() != 1u ||
         assignment.front().from.symbol_identity() != var.symbol_identity()) {
-      *refusal = "groebner_univariate_unsolved";
+      *refusal = FailureDetail::GroebnerUnivariateUnsolved;
       return false;
     }
     std::vector<Replacement> next = partial;
@@ -1801,13 +1765,13 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
     switch (groebner_result.status) {
       case GroebnerStatus::ResourceLimit:
         result.failure = FailureKind::ResourceLimit;
-        result.reason = "groebner_resource_limit";
+        result.reason = FailureDetail::GroebnerResourceLimit;
         break;
       case GroebnerStatus::Overflow:
         // FailureKind nao tem canal Overflow: ResourceLimit e a categoria de limite
         // computacional; o literal preserva a distincao exata do fallback historico.
         result.failure = FailureKind::ResourceLimit;
-        result.reason = "groebner_overflow";
+        result.reason = FailureDetail::GroebnerOverflow;
         break;
       case GroebnerStatus::InvalidInput:
         result.failure = FailureKind::InvalidArgument;
@@ -1835,18 +1799,18 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
     }
   }
   std::vector<std::vector<Replacement>> solutions;
-  const char* extract_refusal = nullptr;
+  FailureDetail extract_refusal = FailureDetail::None;
   if (!extract_level(static_cast<int>(unknowns.size()) - 1, {}, groebner_result.basis, unknowns,
                      &solutions, &extract_refusal)) {
     result.failure = FailureKind::NotSupported;
-    result.reason = extract_refusal != nullptr ? extract_refusal : "groebner_not_zero_dimensional";
+    result.reason = extract_refusal != FailureDetail::None ? extract_refusal : FailureDetail::GroebnerNotZeroDimensional;
     return result;
   }
   if (solutions.empty()) {
     // DECISAO PRESERVADA (ver header): sucesso sem solucao de extract_level nao e prova
     // de vazio — ramos mortos sao indistinguiveis de extracao inconclusiva aqui.
     result.failure = FailureKind::NotSupported;
-    result.reason = "groebner_not_zero_dimensional";
+    result.reason = FailureDetail::GroebnerNotZeroDimensional;
     return result;
   }
   // Publicacao limpa: os valores crus de solve_one (ex.: mul(-1, add(...))) passam por

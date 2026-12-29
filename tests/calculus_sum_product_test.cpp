@@ -554,11 +554,11 @@ static int symmath_suite_calculus_sum_product() {
           "L-MOD: binomial_coefficient(3,5) == 0 (Lemma 7.32, valor não recusa)");
     check(binomial_coefficient(0, 0).value == Integer(1), "L-MOD: binomial_coefficient(0,0) == 1");
     check(binomial_coefficient(-1, 2).failed() &&
-              std::string(binomial_coefficient(-1, 2).reason) == "binomial_negative_argument",
+              binomial_coefficient(-1, 2).reason == FailureDetail::BinomialNegativeArgument,
           "L-MOD: binomial_coefficient(-1,2) recusa nomeada binomial_negative_argument");
     check(factorial(0).value == Integer(1) && factorial(11).value == Integer(39916800),
           "L-MOD: factorial(0) == 1 e factorial(11) == 39916800");
-    check(factorial(-2).failed() && std::string(factorial(-2).reason) == "factorial_negative",
+    check(factorial(-2).failed() && factorial(-2).reason == FailureDetail::FactorialNegative,
           "L-MOD: factorial(-2) recusa nomeada factorial_negative");
     check(!multinomial_coefficient(4, {1, 2, 1}).failed() &&
               multinomial_coefficient(4, {1, 2, 1}).value == Integer(12),
@@ -567,8 +567,7 @@ static int symmath_suite_calculus_sum_product() {
     check(multinomial_coefficient(mississippi).value == Integer(34650),
           "L-MOD: multinomial(1,4,4,2) == 34650 (MISSISSIPPI)");
     check(multinomial_coefficient(11, {1, 4, 4, 3}).failed() &&
-              std::string(multinomial_coefficient(11, {1, 4, 4, 3}).reason) ==
-                  "multinomial_sum_mismatch",
+              multinomial_coefficient(11, {1, 4, 4, 3}).reason == FailureDetail::MultinomialSumMismatch,
           "L-MOD: multinomial com soma != n recusa multinomial_sum_mismatch");
     // Potência e inverso modulares.
     check(mod_pow(2, 10, 1000).value == Integer(24), "L-MOD: mod_pow(2,10,1000) == 24");
@@ -576,10 +575,9 @@ static int symmath_suite_calculus_sum_product() {
     check(mod_pow(2, 10, 7).value == Integer(2) && mod_pow(2, 3, 7).value == Integer(1),
           "L-MOD: mod_pow não reduz o expoente mod phi (2^10 mod 7 == 2)");
     check(mod_pow(2, -1, 7).failed() &&
-              std::string(mod_pow(2, -1, 7).reason) == "negative_exponent_needs_inverse",
+              mod_pow(2, -1, 7).reason == FailureDetail::NegativeExponentNeedsInverse,
           "L-MOD: mod_pow com expoente negativo recusa nomeada");
-    check(mod_pow(2, 3, 0).failed() && std::string(mod_pow(2, 3, 0).reason) ==
-                                            "mod_pow_nonpositive_modulus",
+    check(mod_pow(2, 3, 0).failed() && mod_pow(2, 3, 0).reason == FailureDetail::ModPowNonpositiveModulus,
           "L-MOD: mod_pow com modulus 0 recusa nomeada");
     check(modular_inverse(3, 7).inverse == Integer(5) &&
               modular_inverse(3, 7).gcd_value == Integer(1),
@@ -587,7 +585,7 @@ static int symmath_suite_calculus_sum_product() {
     check(modular_inverse(17, 3120).inverse == Integer(2753),
           "L-MOD: modular_inverse(17,3120) == 2753 (RSA toy)");
     check(modular_inverse(2, 6).failed() &&
-              std::string(modular_inverse(2, 6).reason) == "not_coprime" &&
+              modular_inverse(2, 6).reason == FailureDetail::NotCoprime &&
               modular_inverse(2, 6).gcd_value == Integer(2),
           "L-MOD: modular_inverse(2,6) recusa not_coprime com gcd 2");
     // Totiente e primalidade.
@@ -596,7 +594,7 @@ static int symmath_suite_calculus_sum_product() {
               euler_phi(4).value == Integer(2) && euler_phi(1).value == Integer(1),
           "L-MOD: euler_phi(15)==8, phi(100)==40, phi(4)==2, phi(1)==1");
     check(euler_phi(3233).value == Integer(3120), "L-MOD: euler_phi(3233) == 3120 (RSA toy)");
-    check(euler_phi(0).failed() && std::string(euler_phi(0).reason) == "euler_phi_nonpositive",
+    check(euler_phi(0).failed() && euler_phi(0).reason == FailureDetail::EulerPhiNonpositive,
           "L-MOD: euler_phi(0) recusa nomeada");
     check(primeQ(17).is_prime && primeQ(17).witness == PrimalityWitness::TrialDivisionBound &&
               !primeQ(17).failed(),
@@ -610,7 +608,7 @@ static int symmath_suite_calculus_sum_product() {
           "L-MOD: primeQ(3233) == false com fator 53");
     check(is_prime(17) && !is_prime(15) && !is_prime(1) && is_prime(2),
           "L-MOD: is_prime conveniência (17, 2 verdadeiros; 15, 1 falsos)");
-    check(primeQ(-3).failed() && std::string(primeQ(-3).reason) == "primeq_negative",
+    check(primeQ(-3).failed() && primeQ(-3).reason == FailureDetail::PrimeqNegative,
           "L-MOD: primeQ(-3) recusa nomeada primeq_negative");
     // Resto chinês: coprimos e não-coprimos.
     const std::vector<long long> crt_residues{2, 3};
@@ -629,13 +627,12 @@ static int symmath_suite_calculus_sum_product() {
     const std::vector<long long> insoluble_residues{1, 2};
     const std::vector<long long> insoluble_moduli{4, 6};
     const CrtResult insoluble = chinese_remainder(insoluble_residues, insoluble_moduli);
-    check(insoluble.failed() && std::string(insoluble.reason) == "crt_insoluble",
+    check(insoluble.failed() && insoluble.reason == FailureDetail::CrtInsoluble,
           "L-MOD: CRT insolúvel {1 mod 4, 2 mod 6} recusa crt_insoluble");
     const std::vector<long long> zero_residues{1};
     const std::vector<long long> zero_moduli{0};
     check(chinese_remainder(zero_residues, zero_moduli).failed() &&
-              std::string(chinese_remainder(zero_residues, zero_moduli).reason) ==
-                  "crt_nonpositive_modulus",
+              chinese_remainder(zero_residues, zero_moduli).reason == FailureDetail::CrtNonpositiveModulus,
           "L-MOD: CRT com modulus 0 recusa nomeada");
     // Cadeia RSA ponta-a-ponta (Ex 9.31).
     check(mod_pow(65, 17, 3233).value == Integer(2790) &&
@@ -861,16 +858,16 @@ static int symmath_suite_calculus_sum_product() {
     const auto nonterminating =
         hyperexpand(hypergeometric_2f1(rational(1, 2), rational(1, 2), rational(3, 2), X()));
     check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
-              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+              error_of(nonterminating).detail == FailureDetail::HyperexpandSeriesNotTerminating,
           "[C-F20 hyperexpand] 2F1(1/2,1/2;3/2;x) recusa 'hyperexpand_series_not_terminating'");
     // c polo (0 e inteiro negativo dentro do alcance).
     check(!ok(hyperexpand(hypergeometric_2f1(number(-1), number(1), number(0), X()))) &&
-              std::string(error_of(hyperexpand(hypergeometric_2f1(number(-1), number(1), number(0), X()))).reason) ==
-                  "hyperexpand_c_pole",
+              error_of(hyperexpand(hypergeometric_2f1(number(-1), number(1), number(0), X()))).detail ==
+                  FailureDetail::HyperexpandCPole,
           "[C-F20 hyperexpand] c=0 recusa 'hyperexpand_c_pole'");
     check(!ok(hyperexpand(hypergeometric_2f1(number(-2), number(1), number(-1), X()))) &&
-              std::string(error_of(hyperexpand(hypergeometric_2f1(number(-2), number(1), number(-1), X()))).reason) ==
-                  "hyperexpand_c_pole",
+              error_of(hyperexpand(hypergeometric_2f1(number(-2), number(1), number(-1), X()))).detail ==
+                  FailureDetail::HyperexpandCPole,
           "[C-F20 hyperexpand] c=-1 recusa 'hyperexpand_c_pole'");
     // Parâmetro simbólico, grau acima do teto, entrada fora do nó.
     check(!ok(hyperexpand(hypergeometric_2f1(A(), number(1), number(2), X()))) &&
@@ -926,7 +923,7 @@ static int symmath_suite_calculus_sum_product() {
     const GosperOutcome harmonic_sq = gosper(pow(K(), number(-2)), K());
     check(!harmonic_sq.resolved() && harmonic_sq.value.is_null() &&
               harmonic_sq.failure == FailureKind::NotSupported &&
-              std::string(harmonic_sq.reason) == "gosper_no_telescoping_certificate",
+              harmonic_sq.reason == FailureDetail::GosperNoTelescopingCertificate,
           "gosper(1/k^2): sem certificado -> gosper_no_telescoping_certificate");
     // Extras: k*(1/2)^k e (1/2)^k telescopam; 1/(k+1) nao tem certificado.
     const GosperOutcome half_poly = gosper(make_mul({K(), pow(rational(1, 2), K())}), K());
@@ -938,23 +935,23 @@ static int symmath_suite_calculus_sum_product() {
                   std::optional<Rational>(Rational(-1, 2)),
           "gosper((1/2)^k): resolvido, S(2) = -1/2");
     const GosperOutcome recip = gosper(pow(make_add({K(), number(1)}), number(-1)), K());
-    check(!recip.resolved() && std::string(recip.reason) == "gosper_no_telescoping_certificate",
+    check(!recip.resolved() && recip.reason == FailureDetail::GosperNoTelescopingCertificate,
           "gosper(1/(k+1)): sem certificado -> gosper_no_telescoping_certificate");
     // Termo fora do dominio racional de coeficientes em Q.
     const GosperOutcome trig = gosper(sin(K()), K());
     check(!trig.resolved() && trig.value.is_null() &&
-              std::string(trig.reason) == "gosper_not_hypergeometric",
+              trig.reason == FailureDetail::GosperNotHypergeometric,
           "gosper(sin(k)): fora do dominio -> gosper_not_hypergeometric");
     check(gosper(Expression(), K()).failure == FailureKind::InvalidArgument &&
-              std::string(gosper(Expression(), K()).reason) == "gosper_null_operand",
+              gosper(Expression(), K()).reason == FailureDetail::GosperNullOperand,
           "gosper com termo nulo => InvalidArgument gosper_null_operand");
     check(gosper(K(), number(1)).failure == FailureKind::InvalidArgument &&
-              std::string(gosper(K(), number(1)).reason) == "gosper_non_symbol_index",
+              gosper(K(), number(1)).reason == FailureDetail::GosperNonSymbolIndex,
           "gosper com indice nao-simbolo => InvalidArgument");
     // Guess segue como recusa nomeada (fora de escopo deste lote).
     const GuessOutcome gu = guess(pow(number(2), K()), K());
     check(!gu.resolved() && gu.value.is_null() && gu.failure == FailureKind::NotSupported &&
-              std::string(gu.reason) == "guess_outside_slice",
+              gu.reason == FailureDetail::GuessOutsideSlice,
           "guess: recusa nomeada guess_outside_slice, sem valor");
   });
   scenario("hyperexpand_kummer_c_f20", [] {
@@ -1040,7 +1037,7 @@ static int symmath_suite_calculus_sum_product() {
     // Nem a original nem a transformada terminam: c-a, c-b > 0.
     const auto neither = hyperexpand(hypergeometric_2f1(number(1), number(1), number(2), X()));
     check(!ok(neither) && error_of(neither).kind == FailureKind::NotSupported &&
-              std::string(error_of(neither).reason) == "hyperexpand_series_not_terminating" &&
+              error_of(neither).detail == FailureDetail::HyperexpandSeriesNotTerminating &&
               !ok(hyperexpand(hypergeometric_2f1(rational(1, 2), rational(1, 3), number(2), X()))) &&
               error_of(hyperexpand(hypergeometric_2f1(rational(1, 2), rational(1, 3), number(2), X())))
                       .kind == FailureKind::NotSupported,
@@ -1050,11 +1047,11 @@ static int symmath_suite_calculus_sum_product() {
     check(!ok(hyperexpand(hypergeometric_2f1(number(66), number(66), number(1), X()))) &&
               error_of(hyperexpand(hypergeometric_2f1(number(66), number(66), number(1), X()))).kind ==
                   FailureKind::ResourceLimit &&
-              std::string(error_of(hyperexpand(hypergeometric_2f1(number(66), number(66), number(1), X())))
-                              .reason) == "hyperexpand_degree_over_budget" &&
+              error_of(hyperexpand(hypergeometric_2f1(number(66), number(66), number(1), X()))).detail ==
+                  FailureDetail::HyperexpandDegreeOverBudget &&
               !ok(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(2)))) &&
-              std::string(error_of(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(2))))
-                              .reason) == "hyperexpand_series_not_terminating" &&
+              error_of(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(2)))).detail ==
+                  FailureDetail::HyperexpandSeriesNotTerminating &&
               !ok(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(1)))),
           "[C-F20 Kummer] grau transformado >64 => ResourceLimit; z racional |z|>=1 recusa nomeada");
   });
@@ -1145,23 +1142,21 @@ static int symmath_suite_calculus_sum_product() {
     const auto nonterminating =
         hyperexpand_3f2(rational(1, 2), rational(1, 2), rational(1, 2), number(2), number(3), X());
     check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
-              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+              error_of(nonterminating).detail == FailureDetail::HyperexpandSeriesNotTerminating,
           "[C-F20 hyperexpand 3F2] 3F2(1/2,1/2,1/2;2,3;x) recusa 'hyperexpand_series_not_terminating'");
     check(!ok(hyperexpand_3f2(number(-65), number(1), number(1), number(2), number(3), X())) &&
               error_of(hyperexpand_3f2(number(-65), number(1), number(1), number(2), number(3), X()))
                       .kind == FailureKind::ResourceLimit &&
-              std::string(error_of(hyperexpand_3f2(number(-65), number(1), number(1), number(2),
-                                                    number(3), X()))
-                              .reason) == "hyperexpand_degree_over_budget",
+              error_of(hyperexpand_3f2(number(-65), number(1), number(1), number(2), number(3),
+                                        X())).detail ==
+                  FailureDetail::HyperexpandDegreeOverBudget,
           "[C-F20 hyperexpand 3F2] grau 65 => ResourceLimit 'hyperexpand_degree_over_budget'");
     check(!ok(hyperexpand_3f2(number(-1), number(1), number(1), number(0), number(3), X())) &&
-              std::string(error_of(hyperexpand_3f2(number(-1), number(1), number(1), number(0),
-                                                    number(3), X()))
-                              .reason) == "hyperexpand_c_pole" &&
+              error_of(hyperexpand_3f2(number(-1), number(1), number(1), number(0), number(3),
+                                        X())).detail == FailureDetail::HyperexpandCPole &&
               !ok(hyperexpand_3f2(number(-1), number(1), number(1), number(2), number(-1), X())) &&
-              std::string(error_of(hyperexpand_3f2(number(-1), number(1), number(1), number(2),
-                                                    number(-1), X()))
-                              .reason) == "hyperexpand_c_pole",
+              error_of(hyperexpand_3f2(number(-1), number(1), number(1), number(2), number(-1),
+                                        X())).detail == FailureDetail::HyperexpandCPole,
           "[C-F20 hyperexpand 3F2] b1=0 / b2=-1 recusam 'hyperexpand_c_pole'");
     check(!ok(hyperexpand_3f2(A(), number(1), number(1), number(2), number(3), X())) &&
               error_of(hyperexpand_3f2(A(), number(1), number(1), number(2), number(3), X()))
@@ -1281,32 +1276,28 @@ static int symmath_suite_calculus_sum_product() {
     const auto nonterminating = hyperexpand_4f3(rational(1, 2), rational(1, 2), rational(1, 2),
                                                 rational(1, 2), number(2), number(3), number(4), X());
     check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
-              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+              error_of(nonterminating).detail == FailureDetail::HyperexpandSeriesNotTerminating,
           "[C-F20 hyperexpand 4F3] 4F3(1/2,1/2,1/2,1/2;2,3,4;x) recusa 'hyperexpand_series_not_terminating'");
     check(!ok(hyperexpand_4f3(number(1), number(1), number(1), number(-65), number(2), number(3),
                               number(4), X())) &&
               error_of(hyperexpand_4f3(number(1), number(1), number(1), number(-65), number(2),
                                        number(3), number(4), X()))
                       .kind == FailureKind::ResourceLimit &&
-              std::string(error_of(hyperexpand_4f3(number(1), number(1), number(1), number(-65),
-                                                    number(2), number(3), number(4), X()))
-                              .reason) == "hyperexpand_degree_over_budget",
+              error_of(hyperexpand_4f3(number(1), number(1), number(1), number(-65),
+                                                    number(2), number(3), number(4), X())).detail == FailureDetail::HyperexpandDegreeOverBudget,
           "[C-F20 hyperexpand 4F3] grau 65 => ResourceLimit 'hyperexpand_degree_over_budget'");
     check(!ok(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(0), number(3),
                               number(4), X())) &&
-              std::string(error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
-                                                   number(0), number(3), number(4), X()))
-                              .reason) == "hyperexpand_c_pole" &&
+              error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
+                                                   number(0), number(3), number(4), X())).detail == FailureDetail::HyperexpandCPole &&
               !ok(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(2),
                                   number(-1), number(4), X())) &&
-              std::string(error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
-                                                   number(2), number(-1), number(4), X()))
-                              .reason) == "hyperexpand_c_pole" &&
+              error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
+                                                   number(2), number(-1), number(4), X())).detail == FailureDetail::HyperexpandCPole &&
               !ok(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(2),
                                   number(3), number(-2), X())) &&
-              std::string(error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
-                                                   number(2), number(3), number(-2), X()))
-                              .reason) == "hyperexpand_c_pole",
+              error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
+                                                   number(2), number(3), number(-2), X())).detail == FailureDetail::HyperexpandCPole,
           "[C-F20 hyperexpand 4F3] b1=0 / b2=-1 / b3=-2 recusam 'hyperexpand_c_pole'");
     check(!ok(hyperexpand_4f3(number(1), A(), number(1), number(1), number(2), number(3),
                               number(4), X())) &&
@@ -1438,42 +1429,37 @@ static int symmath_suite_calculus_sum_product() {
                                                 rational(1, 2), rational(1, 2), number(2), number(3),
                                                 number(4), number(5), X());
     check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
-              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+              error_of(nonterminating).detail == FailureDetail::HyperexpandSeriesNotTerminating,
           "[C-F20 hyperexpand 5F4] 5F4(1/2,1/2,1/2,1/2,1/2;2,3,4,5;x) recusa 'hyperexpand_series_not_terminating'");
     check(!ok(hyperexpand_5f4(number(1), number(1), number(1), number(1), number(-65), number(2),
                               number(3), number(4), number(5), X())) &&
               error_of(hyperexpand_5f4(number(1), number(1), number(1), number(1), number(-65),
                                        number(2), number(3), number(4), number(5), X()))
                       .kind == FailureKind::ResourceLimit &&
-              std::string(error_of(hyperexpand_5f4(number(1), number(1), number(1), number(1),
+              error_of(hyperexpand_5f4(number(1), number(1), number(1), number(1),
                                                     number(-65), number(2), number(3), number(4),
-                                                    number(5), X()))
-                              .reason) == "hyperexpand_degree_over_budget",
+                                                    number(5), X())).detail == FailureDetail::HyperexpandDegreeOverBudget,
           "[C-F20 hyperexpand 5F4] grau 65 => ResourceLimit 'hyperexpand_degree_over_budget'");
     check(!ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(0),
                               number(3), number(4), number(5), X())) &&
-              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+              error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
                                                     number(1), number(0), number(3), number(4),
-                                                    number(5), X()))
-                              .reason) == "hyperexpand_c_pole" &&
+                                                    number(5), X())).detail == FailureDetail::HyperexpandCPole &&
               !ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(2),
                                   number(-1), number(4), number(5), X())) &&
-              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+              error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
                                                     number(1), number(2), number(-1), number(4),
-                                                    number(5), X()))
-                              .reason) == "hyperexpand_c_pole" &&
+                                                    number(5), X())).detail == FailureDetail::HyperexpandCPole &&
               !ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(2),
                                   number(3), number(-2), number(5), X())) &&
-              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+              error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
                                                     number(1), number(2), number(3), number(-2),
-                                                    number(5), X()))
-                              .reason) == "hyperexpand_c_pole" &&
+                                                    number(5), X())).detail == FailureDetail::HyperexpandCPole &&
               !ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(2),
                                   number(3), number(4), number(-3), X())) &&
-              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+              error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
                                                     number(1), number(2), number(3), number(4),
-                                                    number(-3), X()))
-                              .reason) == "hyperexpand_c_pole",
+                                                    number(-3), X())).detail == FailureDetail::HyperexpandCPole,
           "[C-F20 hyperexpand 5F4] b1=0 / b2=-1 / b3=-2 / b4=-3 recusam 'hyperexpand_c_pole'");
     check(!ok(hyperexpand_5f4(number(1), A(), number(1), number(1), number(1), number(2), number(3),
                               number(4), number(5), X())) &&

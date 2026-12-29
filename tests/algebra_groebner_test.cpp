@@ -26,7 +26,7 @@ std::vector<std::string> canonical_forms(const std::vector<Expression>& polys) {
 void expect_basis(const GroebnerResult& result, const std::vector<Expression>& expected,
                   const std::string& desc) {
   check(result.ok(), desc + " (status ok, obtido: " + groebner_status_name(result.status) +
-                         (result.reason != nullptr ? std::string(" ") + result.reason : "") + ")");
+                         (result.reason != FailureDetail::None ? std::string(" ") + std::to_string(result.reason.code) : "") + ")");
   if (!result.ok()) return;
   check(canonical_forms(result.basis) == canonical_forms(expected), desc);
 }
@@ -371,7 +371,7 @@ void test_groebner_solve_system() {
   const std::vector<Expression> xy3{cond_equal(X() * Y(), number(1)),
                                     cond_equal(X() + Y(), number(3))};
   const GroebnerSolveResult two = groebner_solve_system(xy3, {X(), Y()});
-  check(two.ok() && two.failure == FailureKind::None && two.reason == nullptr &&
+  check(two.ok() && two.failure == FailureKind::None && two.reason == FailureDetail::None &&
             !two.proven_empty && two.solutions.size() == 2,
         "solve_system: x*y==1, x+y==3 tem 2 solucoes, sem falha");
   check(two.solutions.size() == 2 &&
@@ -392,13 +392,13 @@ void test_groebner_solve_system() {
   // Sistema sem solucao: base [1] => proven_empty, sem falha nem literal.
   const GroebnerSolveResult empty = groebner_solve_system(
       {cond_equal(X() * Y(), number(1)), cond_equal(Y(), number(0))}, {X(), Y()});
-  check(empty.ok() && empty.proven_empty && empty.solutions.empty() && empty.reason == nullptr,
+  check(empty.ok() && empty.proven_empty && empty.solutions.empty() && empty.reason == FailureDetail::None,
         "solve_system: x*y==1, y==0 => base [1], proven_empty");
   // Dimensao positiva (xy-1 sozinho): recusa nomeada, nao vazio provado.
   const GroebnerSolveResult positive = groebner_solve_system({cond_equal(X() * Y(), number(1))}, {X(), Y()});
   check(!positive.ok() && positive.failure == FailureKind::NotSupported &&
-            positive.reason != nullptr &&
-            std::string(positive.reason) == "groebner_not_zero_dimensional" &&
+            positive.reason != FailureDetail::None &&
+            positive.reason == FailureDetail::GroebnerNotZeroDimensional &&
             !positive.proven_empty && positive.solutions.empty(),
         "solve_system: xy==1 sozinho => groebner_not_zero_dimensional");
   // Caso dependente do simplify de limpeza: (1 ± i*sqrt(3))/2 em forma limpa
@@ -430,28 +430,28 @@ void test_groebner_solve_system() {
       {cond_equal(pow(X(), 2) + pow(Y(), 2), number(5)), cond_equal(X() * Y(), number(2))},
       {X(), Y()}, no_pairs);
   check(!limited.ok() && limited.failure == FailureKind::ResourceLimit &&
-            limited.reason != nullptr &&
-            std::string(limited.reason) == "groebner_resource_limit" && !limited.proven_empty,
+            limited.reason != FailureDetail::None &&
+            limited.reason == FailureDetail::GroebnerResourceLimit && !limited.proven_empty,
         "solve_system: max_pairs_processed=0 => groebner_resource_limit");
   GroebnerSolveLimits no_steps;
   no_steps.max_reduction_steps = 0;
   const GroebnerSolveResult no_steps_result = groebner_solve_system(
       {cond_equal(pow(X(), 2) + pow(Y(), 2), number(5)), cond_equal(X() * Y(), number(2))},
       {X(), Y()}, no_steps);
-  check(!no_steps_result.ok() && no_steps_result.reason != nullptr &&
-            std::string(no_steps_result.reason) == "groebner_resource_limit",
+  check(!no_steps_result.ok() && no_steps_result.reason != FailureDetail::None &&
+            no_steps_result.reason == FailureDetail::GroebnerResourceLimit,
         "solve_system: max_reduction_steps=0 => groebner_resource_limit");
   // Overflow preserva o literal; entrada invalida nao inventa literal.
   const GroebnerSolveResult overflow =
       groebner_solve_system({cond_equal(make_pow(X(), number(100001)), number(0))}, {X()});
-  check(!overflow.ok() && overflow.reason != nullptr &&
-            std::string(overflow.reason) == "groebner_overflow",
+  check(!overflow.ok() && overflow.reason != FailureDetail::None &&
+            overflow.reason == FailureDetail::GroebnerOverflow,
         "solve_system: expoente excessivo => groebner_overflow");
   const GroebnerSolveResult bad_unknowns = groebner_solve_system({}, {});
   const GroebnerSolveResult bad_equation = groebner_solve_system({X()}, {X()});
-  check(bad_unknowns.failure == FailureKind::InvalidArgument && bad_unknowns.reason == nullptr &&
+  check(bad_unknowns.failure == FailureKind::InvalidArgument && bad_unknowns.reason == FailureDetail::None &&
             bad_equation.failure == FailureKind::InvalidArgument &&
-            bad_equation.reason == nullptr,
+            bad_equation.reason == FailureDetail::None,
         "solve_system: entrada invalida => InvalidArgument sem literal (recusa original preservada)");
 }
 

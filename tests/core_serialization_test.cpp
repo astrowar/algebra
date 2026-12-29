@@ -188,7 +188,7 @@ void test_deserialize_report() {
   const auto ok = deserialize_report(serialize_expression(add({X(), number(2)})));
   check(ok.accepted() && !ok.refused() && ok.value.has_value() &&
             ok.refusal == DeserializationRefusal::None && ok.failure == FailureKind::None &&
-            ok.reason == nullptr,
+            ok.reason == FailureDetail::None,
         "deserialize_report: sucesso carrega value e None/None");
   check(ok.value.has_value() && expr_equal(*ok.value, add({X(), number(2)})),
         "deserialize_report: round-trip preserva a expressão");
@@ -201,7 +201,7 @@ void test_deserialize_report() {
   check(unknown_family.refused() && !unknown_family.value.has_value() &&
             unknown_family.refusal == DeserializationRefusal::UnknownIdentity &&
             unknown_family.failure == FailureKind::InvalidArgument &&
-            unknown_family.reason != nullptr,
+            unknown_family.reason != FailureDetail::None,
         "deserialize_report: família desconhecida -> UnknownIdentity");
   const auto reserved = deserialize_report("quantum.commutator ()");
   check(reserved.refusal == DeserializationRefusal::UnknownIdentity &&

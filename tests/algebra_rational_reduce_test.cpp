@@ -176,8 +176,8 @@ static int symmath_suite_algebra_rational_reduce() {
     FrontierReport rep = rational_reduce_report(bc.entrada);
     check(rep.failed() && rep.failure == FailureKind::InvalidArgument,
           std::string("[ONDA-1/item2] caso '") + bc.nome + "' recusa com InvalidArgument nomeado");
-    check(rep.reason != nullptr &&
-              std::string(rep.reason) == "outside_polynomial_domain",
+    check(rep.reason != FailureDetail::None &&
+              rep.reason == FailureDetail::OutsidePolynomialDomain,
           std::string("'") + bc.nome + "' cai em outside_polynomial_domain (dominio declarado da onda)");
     check(rational_reduce(bc.entrada).is_null(),
           std::string("a face pura devolve ausencia honesta (nulo) para '") + bc.nome + "'");
@@ -188,7 +188,7 @@ static int symmath_suite_algebra_rational_reduce() {
   // null_expression e o motivo proprio da entrada nula (nao colide com o de dominio).
   FrontierReport nula = rational_reduce_report(Expression());
   check(nula.failed() && nula.failure == FailureKind::InvalidArgument &&
-            nula.reason != nullptr && std::string(nula.reason) == "null_expression",
+            nula.reason != FailureDetail::None && nula.reason == FailureDetail::NullExpression,
         "entrada nula ganha causa propia null_expression (reuso do literal ja normatizado)");
   check(nula.expression.is_null(), "D14 com entrada nula: eco e a propria ausencia");
   });
@@ -196,15 +196,19 @@ static int symmath_suite_algebra_rational_reduce() {
   scenario("algebra_rr_paridade_norma_matriz", [] {
   // Runtime <-> norma: cada literal observado existe na matriz com family/kind corretos e produtor
   // acrescentado por esta onda (molde failure_matrix_lookup do calculus_blocked_cause_test).
-  const char* literais[3] = {"null_expression", "outside_polynomial_domain", "rebuild_failed"};
-  for (const char* lit : literais) {
-    const FailureMatrixEntry* entry = failure_matrix_lookup(lit);
+  const FailureDetail motivos[3] = {FailureDetail::NullExpression,
+                                    FailureDetail::OutsidePolynomialDomain,
+                                    FailureDetail::RebuildFailed};
+  for (const FailureDetail motivo : motivos) {
+    const FailureMatrixEntry* entry = failure_matrix_lookup(motivo);
     check(entry != nullptr && entry->family == FailureFamily::Algebra &&
               entry->kind == FailureKind::InvalidArgument,
-          std::string("literal '") + lit + "' esta na norma Algebra x InvalidArgument");
+          std::string("motivo ") + std::to_string(motivo.code) +
+              " esta na norma Algebra x InvalidArgument");
     check(entry != nullptr && entry->producer != nullptr &&
               std::string(entry->producer).find("rational_reduce_report") != std::string::npos,
-          std::string("produtor de '") + lit + "' cita rational_reduce_report (zero literais novos)");
+          std::string("produtor de ") + std::to_string(motivo.code) +
+              " cita rational_reduce_report (zero literais novos)");
   }
   });
 

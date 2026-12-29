@@ -11,6 +11,7 @@
 //   (3) Recusa honesta: rigidez severa (lambda=-3000) sob teto de passos devolve parada tipada
 //       (EvaluationLimit/StepTooSmall) com solução parcial — ausência é comportamento legítimo.
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 
 #include <cmath>
 #include <cstdio>

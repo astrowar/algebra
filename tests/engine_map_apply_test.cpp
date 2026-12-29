@@ -26,9 +26,9 @@ namespace {
 Expression A() { return symbol("a"); }
 Expression B() { return symbol("b"); }
 
-// Literal observado precisa estar na tabula normativa ([B1]/core_failure_matrix.hpp).
-void check_normed(const char* face, const char* reason, FailureKind expected) {
-  check(reason != nullptr, std::string(face) + ": recusa carrega motivo nomeado");
+// Motivo observado (FailureDetail) precisa estar na tabula normativa ([B1]/core_failure_matrix.hpp).
+void check_normed(const char* face, FailureDetail reason, FailureKind expected) {
+  check(reason != FailureDetail::None, std::string(face) + ": recusa carrega motivo nomeado");
   const FailureMatrixEntry* entry = failure_matrix_lookup(reason);
   check(entry != nullptr, std::string(face) + ": motivo normatizado em core/failure_matrix.hpp");
   if (entry == nullptr) return;
@@ -72,7 +72,7 @@ void test_map_list_recusas_nomeadas() {
   check(report.failed() && report.failure == FailureKind::InvalidArgument,
         "recusa nao-lista reporta InvalidArgument");
   check_normed("try_map_list(nao-lista)", report.reason, FailureKind::InvalidArgument);
-  check(std::string(report.reason ? report.reason : "") == "map_list_operand_not_a_list",
+  check(report.reason == FailureDetail::MapListOperandNotAList,
         "literal canonico do alvo nao-lista");
   check(results.empty(), "results fica limpo em recusa");
 
@@ -81,7 +81,7 @@ void test_map_list_recusas_nomeadas() {
         "try_map_list recusa functor vazio");
   check(report.failed() && report.failure == FailureKind::InvalidArgument,
         "recusa functor-vazio reporta InvalidArgument");
-  check(std::string(report.reason ? report.reason : "") == "map_list_null_functor",
+  check(report.reason == FailureDetail::MapListNullFunctor,
         "literal canonico do functor vazio");
 
   // Elemento que devolve ausencia => ausencia HONESTA da rota inteira (DIR-8:
@@ -91,7 +91,7 @@ void test_map_list_recusas_nomeadas() {
         "try_map_list propaga ausencia de elemento para a rota inteira");
   check(report.failed() && report.failure == FailureKind::InvalidArgument,
         "ausencia de elemento reporta InvalidArgument");
-  check(std::string(report.reason ? report.reason : "") == "map_list_element_returns_absence",
+  check(report.reason == FailureDetail::MapListElementReturnsAbsence,
         "literal canonico da ausencia de elemento");
   check(results.empty(), "results nao publica vizinhos mapas como se completos");
 
@@ -138,13 +138,13 @@ void test_apply_fn_troca_de_cabeca() {
   check(try_apply_fn(Expression(), args, report) == false,
         "try_apply_fn recusa termo nulo");
   check_normed("try_apply_fn(termo-nulo)", report.reason, FailureKind::InvalidArgument);
-  check(std::string(report.reason ? report.reason : "") == "apply_fn_null_term",
+  check(report.reason == FailureDetail::ApplyFnNullTerm,
         "literal canonico do termo nulo");
   check(try_apply_fn(head, add({X(), Y()}), report) == false,
         "try_apply_fn recusa alvo que nao e List");
   check(report.failed() && report.failure == FailureKind::InvalidArgument,
         "recusa nao-lista reporta InvalidArgument");
-  check(std::string(report.reason ? report.reason : "") == "apply_fn_target_not_a_list",
+  check(report.reason == FailureDetail::ApplyFnTargetNotAList,
         "literal canonico do alvo nao-lista");
   // Face pura espelha: ausencia em ambas as recusas.
   check(!apply_fn(Expression(), args).has_value(), "face pura: termo nulo => ausencia");

@@ -364,8 +364,8 @@ bool append_node_fn_key(const Expression& expr, BudgetLease& lease, int depth,
   out += '(';
   // [ALLOC-R5] iteração DIRETA sobre o vetor de filhos do nó: args() materializava um
   // vector<Expression> heap por visita; embrulhar NodePtr → Expression copia só o shared_ptr.
-  for (const NodePtr& child : expr.node()->args) {
-    const Expression wrapped{child};
+  for (std::size_t i = 0; i < expr.node()->arg_size(); ++i) {
+    const Expression wrapped{expr.node()->arg_at(i)};
     if (!append_args_key(wrapped, lease, depth + 1, out)) return false;
     out += ',';
   }

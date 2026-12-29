@@ -42,10 +42,9 @@ std::vector<Replacement> bind(const Expression& from, const Expression& to) {
 
 // Paridade runtime↔norma: todo motivo observado numa recusa precisa estar na matriz com o MESMO
 // FailureKind (mesma disciplina de core_failure_matrix_test).
-bool reason_normatized(const char* reason, FailureKind kind) {
+bool reason_normatized(FailureDetail reason, FailureKind kind) {
   const FailureMatrixEntry* entry = failure_matrix_lookup(reason);
-  return entry != nullptr && entry->reason != nullptr &&
-         std::string(entry->reason) == reason && entry->kind == kind;
+  return entry != nullptr && entry->reason == reason && entry->kind == kind;
 }
 
 // --- Grupo 1: tipos e pontes AST ----------------------------------------------------------
@@ -249,22 +248,22 @@ void test_verify_reflexividade_e_recusas() {
   // Recusas NOMEADAS (ausência ≠ palpite), todas normatizadas na matriz (§regra B1).
   RelationWitness nao_relacao = verify_relation(X(), {});
   check(nao_relacao.verdict == RelationVerdict::Undecided &&
-            std::string(nao_relacao.reason) == "relation_expected",
+            nao_relacao.reason == FailureDetail::RelationExpected,
         "entrada não-relacional => Undecided 'relation_expected'");
   RelationWitness indecidivel = verify_relation(cond_greater(K(), Y()), {});
   check(indecidivel.verdict == RelationVerdict::Undecided &&
-            std::string(indecidivel.reason) == "ordering_not_decidable",
+            indecidivel.reason == FailureDetail::OrderingNotDecidable,
         "lados simbólicos sem prova => Undecided 'ordering_not_decidable'");
   const std::vector<Replacement> invalida{Replacement{K(), Expression()}};
   RelationWitness ligacao = verify_relation(cond_greater(K(), N(0)), invalida);
   check(ligacao.verdict == RelationVerdict::Undecided &&
-            std::string(ligacao.reason) == "binding_incomplete",
+            ligacao.reason == FailureDetail::BindingIncomplete,
         "ligação sem destino => Undecided 'binding_incomplete'");
   // Paridade runtime↔norma: cada motivo observado existe na matriz com o kind esperado.
-  check(reason_normatized("relation_expected", FailureKind::InvalidArgument) &&
-            reason_normatized("binding_incomplete", FailureKind::InvalidArgument) &&
-            reason_normatized("ordering_not_decidable", FailureKind::NotSupported) &&
-            reason_normatized("comparison_within_machine_tolerance", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::RelationExpected, FailureKind::InvalidArgument) &&
+            reason_normatized(FailureDetail::BindingIncomplete, FailureKind::InvalidArgument) &&
+            reason_normatized(FailureDetail::OrderingNotDecidable, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::ComparisonWithinMachineTolerance, FailureKind::NotSupported),
         "motivos de verify normatizados na matriz (family inequalities)");
 }
 
@@ -290,7 +289,7 @@ void test_relation_witness_refusal_typed() {
         "§1B: valor fora do enumerador => nome honesto + NotSupported");
   RelationWitness nao_relacao = verify_relation(X(), {});
   check(nao_relacao.refusal == RelationWitnessRefusal::RelationExpected &&
-            std::string(nao_relacao.reason) == relation_witness_refusal_name(nao_relacao.refusal),
+            nao_relacao.reason == FailureDetail::RelationExpected,
         "§1B: verify_relation carrega refusal tipado + reason como projeção");
   RelationWitness indecidivel = verify_relation(cond_greater(K(), Y()), {});
   check(indecidivel.refusal == RelationWitnessRefusal::OrderingNotDecidable &&
@@ -304,7 +303,7 @@ void test_relation_witness_refusal_typed() {
                                                     approximate(Numeric{1.0000000000001})), {});
   check(tol.verdict == RelationVerdict::Undecided &&
             tol.refusal == RelationWitnessRefusal::WithinMachineTolerance &&
-            std::string(tol.reason) == "comparison_within_machine_tolerance",
+            tol.reason == FailureDetail::ComparisonWithinMachineTolerance,
         "§1B: diferença abaixo da tolerância => WithinMachineTolerance");
 }
 
@@ -329,14 +328,14 @@ void test_transitividade() {
         "§2: <= e <= => <=");
   RuleOutcome conflito = transitive_chain(make_constraint(a, Relation::Less, b),
                                           make_constraint(b, Relation::Greater, c));
-  check(!conflito.ok() && std::string(conflito.reason) == "chain_direction_conflict",
+  check(!conflito.ok() && conflito.reason == FailureDetail::ChainDirectionConflict,
         "orientações opostas NÃO encadeiam: recusa nomeada, jamais palpite");
   RuleOutcome meio = transitive_chain(make_constraint(a, Relation::Less, b),
                                       make_constraint(c, Relation::Less, b));
-  check(!meio.ok() && std::string(meio.reason) == "middle_term_mismatch",
+  check(!meio.ok() && meio.reason == FailureDetail::MiddleTermMismatch,
         "elo médio divergente => recusa 'middle_term_mismatch'");
-  check(reason_normatized("chain_direction_conflict", FailureKind::NotSupported) &&
-            reason_normatized("middle_term_mismatch", FailureKind::InvalidArgument),
+  check(reason_normatized(FailureDetail::ChainDirectionConflict, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::MiddleTermMismatch, FailureKind::InvalidArgument),
         "motivos de transitividade normatizados");
 }
 
@@ -384,13 +383,13 @@ void test_multiplicativa_inverte_so_com_sinal() {
   // Sem sinal estabelecido: RECUSA nomeada — nunca inversão silenciosa.
   const Expression m = symbol("m");
   RuleOutcome ignorante = multiply_both_sides(dois_x_menos_que_seis, m);
-  check(!ignorante.ok() && std::string(ignorante.reason) == "multiplier_sign_unknown",
+  check(!ignorante.ok() && ignorante.reason == FailureDetail::MultiplierSignUnknown,
         "§4: multiplicador de sinal UNKNOWN => recusa 'multiplier_sign_unknown'");
   RuleOutcome zero = multiply_both_sides(dois_x_menos_que_seis, N(0));
-  check(!zero.ok() && std::string(zero.reason) == "zero_multiplier_collapse",
+  check(!zero.ok() && zero.reason == FailureDetail::ZeroMultiplierCollapse,
         "§4: multiplicador ZERO => recusa 'zero_multiplier_collapse' (estrita colapsa)");
   RuleOutcome divisor_zero = divide_both_sides(dois_x_menos_que_seis, N(0));
-  check(!divisor_zero.ok() && std::string(divisor_zero.reason) == "zero_divisor",
+  check(!divisor_zero.ok() && divisor_zero.reason == FailureDetail::ZeroDivisor,
         "§4: divisor ZERO => recusa 'zero_divisor'");
   // Hipótese ESTABELECIDA aceita multiplicador formal: positive(sqrt(4)) faz sign=Positive e a
   // multiplicação preserva sentido (a hipótese É a condição de sinal — spec §4/§13).
@@ -400,10 +399,10 @@ void test_multiplicativa_inverte_so_com_sinal() {
   check(sob_hipotese.ok() && sob_hipotese.result.constraints[0].relation == Relation::Less &&
             sob_hipotese.conditions.has_positive(raiz),
         "hipótese positive(no multiplicador formal) legitima a multiplicação sem inversão");
-  check(reason_normatized("multiplier_sign_unknown", FailureKind::NotSupported) &&
-            reason_normatized("zero_multiplier_collapse", FailureKind::InvalidArgument) &&
-            reason_normatized("zero_divisor", FailureKind::InvalidArgument) &&
-            reason_normatized("divisor_sign_unknown", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::MultiplierSignUnknown, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::ZeroMultiplierCollapse, FailureKind::InvalidArgument) &&
+            reason_normatized(FailureDetail::ZeroDivisor, FailureKind::InvalidArgument) &&
+            reason_normatized(FailureDetail::DivisorSignUnknown, FailureKind::NotSupported),
         "motivos multiplicativos normatizados");
 }
 
@@ -472,20 +471,20 @@ void test_normalize_linear_inversao_e_recusas() {
   RuleOutcome transcendingal = normalize_linear(
       make_constraint(make_add({sin_of(x), x}), Relation::Greater, N(0)), x);
   check(!transcendingal.ok() &&
-            std::string(transcendingal.reason) == "non_affine_in_variable",
+            transcendingal.reason == FailureDetail::NonAffineInVariable,
         "sin(x)+x>0 => recusa 'non_affine_in_variable' (espelha Solve[Sin[k]>0,k] do WM)");
   RuleOutcome quadratico = normalize_linear(
       make_constraint(make_mul({x, x}), Relation::Greater, N(0)), x);
-  check(!quadratico.ok() && std::string(quadratico.reason) == "non_affine_in_variable",
+  check(!quadratico.ok() && quadratico.reason == FailureDetail::NonAffineInVariable,
         "x²>0 => recusa 'non_affine_in_variable' (produto de elos na variável)");
   RuleOutcome ausente = normalize_linear(
       make_constraint(make_add({x, N(1)}), Relation::Greater, N(0)), symbol("z"));
-  check(!ausente.ok() && std::string(ausente.reason) == "variable_not_present", "variável ausente");
+  check(!ausente.ok() && ausente.reason == FailureDetail::VariableNotPresent, "variável ausente");
   // Requisito 4 do dono: coeficiente com sinal DESCONHECIDO não reduz silenciosamente.
   const Expression a = symbol("a");
   RuleOutcome sem_hipotese = normalize_linear(
       make_constraint(make_add({make_mul({k, a}), N(1)}), Relation::Greater, N(0)), k);
-  check(!sem_hipotese.ok() && std::string(sem_hipotese.reason) == "multiplier_sign_unknown",
+  check(!sem_hipotese.ok() && sem_hipotese.reason == FailureDetail::MultiplierSignUnknown,
         "k*a+1>0 sem hipótese sobre a => recusa 'multiplier_sign_unknown' (não reduz)");
   RuleOutcome sob_positive = normalize_linear(
       make_constraint(make_add({make_mul({k, a}), N(1)}), Relation::Greater, N(0)), k,
@@ -504,9 +503,9 @@ void test_normalize_linear_inversao_e_recusas() {
             sob_negative.sign_basis != nullptr &&
             std::string(sob_negative.sign_basis) == "sinal_via_hipotese",
         "sign_basis distingue hipótese declarada de demonstração interna (sinal_via_hipotese)");
-  check(reason_normatized("non_affine_in_variable", FailureKind::NotSupported) &&
-            reason_normatized("variable_not_present", FailureKind::InvalidArgument) &&
-            reason_normatized("coefficient_vanishes", FailureKind::InvalidArgument),
+  check(reason_normatized(FailureDetail::NonAffineInVariable, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::VariableNotPresent, FailureKind::InvalidArgument) &&
+            reason_normatized(FailureDetail::CoefficientVanishes, FailureKind::InvalidArgument),
         "motivos de normalização normatizados");
 }
 
@@ -522,7 +521,7 @@ void test_potenciacao_e_reciproco() {
   check(!power_odd_exponent(make_constraint(a, Relation::Less, b), 4).ok(), "expoente par rejeitado");
   // Par sem condição de sinal => RECUSA (spec §6: -5<2 mas 25>4 — contraexemplo vivo).
   RuleOutcome par_cego = power_even_exponent(make_constraint(a, Relation::Less, b), 2);
-  check(!par_cego.ok() && std::string(par_cego.reason) == "power_even_requires_nonnegative",
+  check(!par_cego.ok() && par_cego.reason == FailureDetail::PowerEvenRequiresNonnegative,
         "§6: par SEM 0<=a<b => recusa 'power_even_requires_nonnegative'");
   RuleOutcome par_guiado = power_even_exponent(
       make_constraint(a, Relation::Less, b), 2, assumptions({positive(a), positive(b)}));
@@ -536,11 +535,11 @@ void test_potenciacao_e_reciproco() {
   check(reciproco.conditions.has_positive(a) && reciproco.conditions.has_positive(b),
         "recíproco publica as condições positive(a)/positive(b) que o legitimaram");
   RuleOutcome cego = reciprocal_transform(make_constraint(a, Relation::Less, b));
-  check(!cego.ok() && std::string(cego.reason) == "reciprocal_sign_premise_missing",
+  check(!cego.ok() && cego.reason == FailureDetail::ReciprocalSignPremiseMissing,
         "sinal não estabelecido => recusa 'reciprocal_sign_premise_missing'");
-  check(reason_normatized("power_even_requires_nonnegative", FailureKind::NotSupported) &&
-            reason_normatized("reciprocal_sign_premise_missing", FailureKind::NotSupported) &&
-            reason_normatized("exponent_not_odd", FailureKind::InvalidArgument),
+  check(reason_normatized(FailureDetail::PowerEvenRequiresNonnegative, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::ReciprocalSignPremiseMissing, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::ExponentNotOdd, FailureKind::InvalidArgument),
         "motivos de potenciação/recíproco normatizados");
 }
 
@@ -577,11 +576,11 @@ void test_valor_absoluto_expansoes() {
   // |x| = r exige r >= 0 ESTABELECIDO (r<0 quebra: medido |x|=-2 falso vs disjunção Verdadeira).
   RuleOutcome igual_cego = absolute_value_expansion(
       make_constraint(symmath::abs(x), Relation::Equal, N(-2)));
-  check(!igual_cego.ok() && std::string(igual_cego.reason) == "sign_premise_missing",
+  check(!igual_cego.ok() && igual_cego.reason == FailureDetail::SignPremiseMissing,
         "§8: |x|=r com radius NEGATIVO sem hipótese => recusa 'sign_premise_missing'");
   RuleOutcome fora_padrao = absolute_value_expansion(
       make_constraint(x, Relation::Less, N(3)));
-  check(!fora_padrao.ok() && std::string(fora_padrao.reason) == "abs_pattern_expected",
+  check(!fora_padrao.ok() && fora_padrao.reason == FailureDetail::AbsPatternExpected,
         "lado sem Fn(Abs,...) => recusa 'abs_pattern_expected' (porta fechada)");
   // Equivalência witness-a-witness da expansão estrita em torno das fronteiras ±3.
   const Expression antes =
@@ -596,7 +595,7 @@ void test_valor_absoluto_expansoes() {
     check(abs == (esquerda && direita),
           "|x|<3 ⇔ (-3<x ∧ x<3) witness-a-witness nas fronteiras {-4,-3,0,3,4}");
   }
-  check(reason_normatized("abs_pattern_expected", FailureKind::InvalidArgument),
+  check(reason_normatized(FailureDetail::AbsPatternExpected, FailureKind::InvalidArgument),
         "motivo de valor absoluto normatizado");
 }
 // --- Grupo 6 (FASE 3): solve com filtro de desigualdades (§14 passo 12) ----------------------
@@ -645,7 +644,7 @@ void test_reduce_inequality_api() {
   const Expression x = X();
   // Polinômio: x²>1 ⇔ x<-1 ∨ x>1 (peças disjuntivas nos nós canônicos cond_*).
   InequalityReductionResult quad = reduce_inequality(cond_greater(pow(x, number(2)), N(1)), x);
-  check(quad.resolved() && quad.reason == nullptr && !quad.empty_proven && quad.pieces.size() == 2 &&
+  check(quad.resolved() && quad.reason == FailureDetail::None && !quad.empty_proven && quad.pieces.size() == 2 &&
             quad.pieces[0] == cond_less(x, N(-1)) && quad.pieces[1] == cond_greater(x, N(1)),
         "reduce_inequality: x^2>1 devolve peças x<-1 e x>1");
   // Irracional certificado: x²-2>0 ⇔ x<-√2 ∨ x>√2 (isolamento Sturm + radical do solver).
@@ -669,20 +668,20 @@ void test_reduce_inequality_api() {
   // Recusas nomeadas exatas (literais preservados do adaptador) + FailureKind tipado.
   InequalityReductionResult eq = reduce_inequality(cond_equal(x, N(1)), x);
   check(!eq.resolved() && eq.failure == FailureKind::InvalidArgument &&
-            std::string(eq.reason) == "relation_is_equation_use_solve" && eq.pieces.empty(),
+            eq.reason == FailureDetail::RelationIsEquationUseSolve && eq.pieces.empty(),
         "reduce_inequality: == recusa 'relation_is_equation_use_solve' (rota solve)");
   InequalityReductionResult neq = reduce_inequality(cond_not_equal(x, N(1)), x);
   check(!neq.resolved() && neq.failure == FailureKind::NotSupported &&
-            std::string(neq.reason) == "relation_neq_unsupported",
+            neq.reason == FailureDetail::RelationNeqUnsupported,
         "reduce_inequality: != recusa 'relation_neq_unsupported'");
   InequalityReductionResult transc = reduce_inequality(cond_greater(sin_of(x), N(0)), x);
-  check(!transc.resolved() && std::string(transc.reason) == "non_polynomial_inequality",
+  check(!transc.resolved() && transc.reason == FailureDetail::NonPolynomialInequality,
         "reduce_inequality: sin(x)>0 fora da família racional => 'non_polynomial_inequality'");
   InequalityReductionResult ausente = reduce_inequality(cond_greater(Y(), N(0)), x);
-  check(!ausente.resolved() && std::string(ausente.reason) == "variable_not_in_relation",
+  check(!ausente.resolved() && ausente.reason == FailureDetail::VariableNotInRelation,
         "reduce_inequality: variável pedida ausente => 'variable_not_in_relation'");
   InequalityReductionResult nao_atomo = reduce_inequality(x, x);
-  check(!nao_atomo.resolved() && std::string(nao_atomo.reason) == "relation_not_an_atom",
+  check(!nao_atomo.resolved() && nao_atomo.reason == FailureDetail::RelationNotAnAtom,
         "reduce_inequality: entrada não-atômica => 'relation_not_an_atom'");
 }
 
@@ -692,31 +691,31 @@ void test_decide_strict_inequality_via_prove() {
   group("decide_strict_inequality");
   const Expression x = X();
   const StrictInequalityDecision lt12 = decide_strict_inequality(N(1), N(2));
-  check(lt12.verdict == RelationVerdict::True_ && lt12.reason == nullptr,
+  check(lt12.verdict == RelationVerdict::True_ && lt12.reason == FailureDetail::None,
         "L-INEQ: 1 < 2 True_ (diferença 1 provada positiva em Q)");
   const StrictInequalityDecision gt12 = decide_strict_inequality(N(2), N(1));
-  check(gt12.verdict == RelationVerdict::False_ && gt12.reason == nullptr,
+  check(gt12.verdict == RelationVerdict::False_ && gt12.reason == FailureDetail::None,
         "L-INEQ: 2 < 1 False_ (diferença -1 provada negativa)");
   // x²+1 > 0 sem hipóteses: discriminante < 0 em prove() (mínimo 1).
   const StrictInequalityDecision quad = decide_strict_inequality(N(0), make_add({make_pow(x, N(2)), N(1)}));
-  check(quad.verdict == RelationVerdict::True_ && quad.reason == nullptr,
+  check(quad.verdict == RelationVerdict::True_ && quad.reason == FailureDetail::None,
         "L-INEQ: x²+1 > 0 True_ sem hipóteses (quadrática de discriminante < 0)");
   // sin(x) < 2 via intervalo [-1,1] de prove(): diferença em [1,3].
   const StrictInequalityDecision sin2 = decide_strict_inequality(sin_of(x), N(2));
-  check(sin2.verdict == RelationVerdict::True_ && sin2.reason == nullptr,
+  check(sin2.verdict == RelationVerdict::True_ && sin2.reason == FailureDetail::None,
         "L-INEQ: sin(x) < 2 True_ via intervalo sin em [-1,1]");
   // sin(x) < 1: intervalo só dá diferença em [0,2] (cota inferior 0 NÃO estrita) —
   // Unknown NÃO vira False_: recusa nomeada, nunca palpite.
   const StrictInequalityDecision sin1 = decide_strict_inequality(sin_of(x), N(1));
   check(sin1.verdict == RelationVerdict::Undecided &&
-            std::string(sin1.reason) == "strict_sign_not_proved",
+            sin1.reason == FailureDetail::StrictSignNotProved,
         "L-INEQ: sin(x) < 1 Undecided 'strict_sign_not_proved' (não é False_)");
-  check(reason_normatized("strict_sign_not_proved", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::StrictSignNotProved, FailureKind::NotSupported),
         "L-INEQ: 'strict_sign_not_proved' normatizado (Inequalities/NotSupported)");
   // x²-1 > 0 sem hipóteses: diferença toca zero em x=±1; sem hipótese não decide.
   const StrictInequalityDecision quad_m1 = decide_strict_inequality(N(0), make_add({make_pow(x, N(2)), N(-1)}));
   check(quad_m1.verdict == RelationVerdict::Undecided &&
-            std::string(quad_m1.reason) == "strict_sign_not_proved",
+            quad_m1.reason == FailureDetail::StrictSignNotProved,
         "L-INEQ: x²-1 > 0 sem hipóteses Undecided (fronteira x=±1)");
   // Hipótese descarta o caso: 0 < x sob positive(x).
   check(decide_strict_inequality(N(0), x, Assumptions{positive(x)}).verdict == RelationVerdict::True_,
@@ -725,7 +724,7 @@ void test_decide_strict_inequality_via_prove() {
         "L-INEQ: 0 < x sem hipóteses Undecided");
   const StrictInequalityDecision nula = decide_strict_inequality(Expression(), N(1));
   check(nula.verdict == RelationVerdict::Undecided &&
-            std::string(nula.reason) == "relation_expected",
+            nula.reason == FailureDetail::RelationExpected,
         "L-INEQ: lado nulo => Undecided 'relation_expected'");
 }
 
@@ -736,7 +735,7 @@ void test_decide_strict_inequality_by_intervals() {
   // Pin principal: x^2 - 1 > 0 decidido em (-inf,-1) e (1,+inf), NÃO em (-1,1).
   // Chamado como 1 < x^2 (lhs=1, rhs=x^2): diff = x^2 - 1.
   const auto quad = decide_strict_inequality_by_intervals(N(1), make_pow(x, N(2)), x);
-  check(quad.complete && quad.reason == nullptr && quad.critical_points.size() == 2 &&
+  check(quad.complete && quad.reason == FailureDetail::None && quad.critical_points.size() == 2 &&
             quad.critical_points[0] == N(-1) && quad.critical_points[1] == N(1),
         "L-INEQ camada 2: x^2-1 tem críticos exatos -1, 1");
   check(quad.intervals.size() == 3 && quad.intervals[0].verdict == RelationVerdict::True_ &&
@@ -785,18 +784,18 @@ void test_decide_strict_inequality_by_intervals() {
   // Trig fora da camada: sin(x) < 1 NÃO decide (camada racional) — Undecided nomeado.
   const auto trig = decide_strict_inequality_by_intervals(sin_of(x), N(1), x);
   check(!trig.complete && trig.intervals.empty() &&
-            std::string(trig.reason) == "interval_layer_non_rational",
+            trig.reason == FailureDetail::IntervalLayerNonRational,
         "L-INEQ camada 2: sin(x)<1 recusa 'interval_layer_non_rational' (trig fora da camada)");
-  check(reason_normatized("interval_layer_non_rational", FailureKind::NotSupported) &&
-            reason_normatized("interval_layer_non_univariate", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::IntervalLayerNonRational, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::IntervalLayerNonUnivariate, FailureKind::NotSupported),
         "L-INEQ camada 2: literais normatizados (Inequalities/NotSupported)");
   // Multivariada e entrada nula: recusas nomeadas.
   const auto multi = decide_strict_inequality_by_intervals(N(0), X() + Y(), x);
-  check(!multi.complete && std::string(multi.reason) == "interval_layer_non_univariate",
+  check(!multi.complete && multi.reason == FailureDetail::IntervalLayerNonUnivariate,
         "L-INEQ camada 2: x+y>0 recusa 'interval_layer_non_univariate'");
-  check(decide_strict_inequality_by_intervals(Expression(), N(1), x).reason != nullptr &&
-            std::string(decide_strict_inequality_by_intervals(Expression(), N(1), x).reason) ==
-                "relation_expected",
+  check(decide_strict_inequality_by_intervals(Expression(), N(1), x).reason != FailureDetail::None &&
+            decide_strict_inequality_by_intervals(Expression(), N(1), x).reason ==
+                FailureDetail::RelationExpected,
         "L-INEQ camada 2: lado nulo => 'relation_expected'");
 }
 
@@ -805,15 +804,15 @@ void test_decide_non_strict_inequality() {
   group("decide_non_strict_inequality");
   const Expression x = X();
   check(decide_non_strict_inequality(N(1), N(2)).verdict == RelationVerdict::True_ &&
-            decide_non_strict_inequality(N(1), N(2)).reason == nullptr,
+            decide_non_strict_inequality(N(1), N(2)).reason == FailureDetail::None,
         "L-INEQ não-estrito: 1 <= 2 True_");
   check(decide_non_strict_inequality(N(2), N(1)).verdict == RelationVerdict::False_ &&
-            decide_non_strict_inequality(N(2), N(1)).reason == nullptr,
+            decide_non_strict_inequality(N(2), N(1)).reason == FailureDetail::None,
         "L-INEQ não-estrito: 2 <= 1 False_");
   check(decide_non_strict_inequality(N(0), make_pow(x, N(2))).verdict == RelationVerdict::True_,
         "L-INEQ não-estrito: 0 <= x^2 True_ (potência par)");
   check(decide_non_strict_inequality(sin_of(x), N(1)).verdict == RelationVerdict::True_ &&
-            decide_non_strict_inequality(sin_of(x), N(1)).reason == nullptr,
+            decide_non_strict_inequality(sin_of(x), N(1)).reason == FailureDetail::None,
         "L-INEQ não-estrito: sin(x) <= 1 True_ (contraste com sin(x) < 1 Undecided)");
   check(decide_non_strict_inequality(x, x).verdict == RelationVerdict::True_ &&
             decide_non_strict_inequality(x, make_add({x, N(1)})).verdict == RelationVerdict::True_ &&
@@ -821,13 +820,13 @@ void test_decide_non_strict_inequality() {
         "L-INEQ não-estrito: igualdade provada (x <= x, x <= x+1, 0 <= 0) => True_");
   const NonStrictInequalityDecision quad = decide_non_strict_inequality(make_pow(x, N(2)), N(1));
   check(quad.verdict == RelationVerdict::Undecided &&
-            std::string(quad.reason) == "non_strict_sign_not_proved",
+            quad.reason == FailureDetail::NonStrictSignNotProved,
         "L-INEQ não-estrito: x^2 <= 1 globalmente Undecided (nem sempre nem nunca)");
-  check(reason_normatized("non_strict_sign_not_proved", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::NonStrictSignNotProved, FailureKind::NotSupported),
         "L-INEQ não-estrito: 'non_strict_sign_not_proved' normatizado");
   const NonStrictInequalityDecision nula = decide_non_strict_inequality(Expression(), N(1));
   check(nula.verdict == RelationVerdict::Undecided &&
-            std::string(nula.reason) == "relation_expected",
+            nula.reason == FailureDetail::RelationExpected,
         "L-INEQ não-estrito: lado nulo => 'relation_expected'");
 }
 
@@ -837,7 +836,7 @@ void test_decide_non_strict_inequality_by_intervals() {
   const Expression x = X();
   const auto quad = decide_non_strict_inequality_by_intervals(
       make_add({make_pow(x, N(2)), N(-1)}), N(0), x);
-  check(quad.complete && quad.reason == nullptr && quad.critical_points.size() == 2 &&
+  check(quad.complete && quad.reason == FailureDetail::None && quad.critical_points.size() == 2 &&
             quad.critical_points[0] == N(-1) && quad.critical_points[1] == N(1),
         "L-INEQ não-estrito intervalos: x^2-1 <= 0 críticos -1, 1");
   check(quad.intervals.size() == 3 && quad.intervals[0].verdict == RelationVerdict::False_ &&
@@ -859,7 +858,7 @@ void test_decide_non_strict_inequality_by_intervals() {
   check(!pole.complete && pole.critical_verdicts.size() == 2 &&
             pole.critical_verdicts[0] == RelationVerdict::Undecided &&
             pole.critical_verdicts[1] == RelationVerdict::True_ &&
-            std::string(pole.reason) == "non_strict_interval_critical_not_classified",
+            pole.reason == FailureDetail::NonStrictIntervalCriticalNotClassified,
         "L-INEQ não-estrito intervalos: 1/x <= 1 polo em 0 não classificado (motivo nomeado)");
 }
 
@@ -868,7 +867,7 @@ void test_decide_strict_inequality_by_pi_lattice() {
   group("decide_strict_inequality_by_pi_lattice");
   const Expression x = X();
   const auto sin1 = decide_strict_inequality_by_pi_lattice(sin_of(x), N(1), x);
-  check(sin1.complete && sin1.reason == nullptr && sin1.period_pi == Rational(2, 1) &&
+  check(sin1.complete && sin1.reason == FailureDetail::None && sin1.period_pi == Rational(2, 1) &&
             sin1.cells.size() == 4 &&
             sin1.cells[0].lower_pi == Rational(0, 1) &&
             sin1.cells[0].upper_pi == Rational(1, 2) &&
@@ -880,8 +879,8 @@ void test_decide_strict_inequality_by_pi_lattice() {
             sin1.cells[2].verdict == RelationVerdict::True_ &&
             sin1.cells[3].verdict == RelationVerdict::True_,
         "L-INEQ pi-lattice: sin(x) < 1 True_ em TODAS as células abertas (não Undecided)");
-  check(reason_normatized("trig_lattice_cell_not_decided", FailureKind::NotSupported) &&
-            reason_normatized("trig_lattice_argument_not_affine", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::TrigLatticeCellNotDecided, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::TrigLatticeArgumentNotAffine, FailureKind::NotSupported),
         "L-INEQ pi-lattice: literais normatizados (Inequalities/NotSupported)");
   const auto cos1 = decide_strict_inequality_by_pi_lattice(make_fn(FnKind::Cos, {x}), N(1), x);
   check(cos1.complete && cos1.cells.size() == 4 &&
@@ -903,17 +902,15 @@ void test_decide_strict_inequality_by_pi_lattice() {
         "L-INEQ pi-lattice: sin(2x) < 1 período 2pi com 8 células (passo pi/4)");
   const auto sum = decide_strict_inequality_by_pi_lattice(
       make_add({sin_of(x), make_fn(FnKind::Cos, {x})}), N(0), x);
-  check(!sum.complete && std::string(sum.reason) == "trig_lattice_cell_not_decided",
+  check(!sum.complete && sum.reason == FailureDetail::TrigLatticeCellNotDecided,
         "L-INEQ pi-lattice: sin(x)+cos(x) < 0 célula (pi/2,pi) indecidida => recusa nomeada");
-  check(decide_strict_inequality_by_pi_lattice(sin_of(make_pow(x, N(2))), N(1), x).reason != nullptr &&
-            std::string(decide_strict_inequality_by_pi_lattice(sin_of(make_pow(x, N(2))), N(1), x).reason) ==
-                "trig_lattice_argument_not_affine",
+  check(decide_strict_inequality_by_pi_lattice(sin_of(make_pow(x, N(2))), N(1), x).reason != FailureDetail::None &&
+            decide_strict_inequality_by_pi_lattice(sin_of(make_pow(x, N(2))), N(1), x).reason == FailureDetail::TrigLatticeArgumentNotAffine,
         "L-INEQ pi-lattice: sin(x^2) argumento não afim => 'trig_lattice_argument_not_affine'");
-  check(std::string(decide_strict_inequality_by_pi_lattice(N(1), N(2), x).reason) ==
-            "trig_lattice_no_trig_term",
+  check(decide_strict_inequality_by_pi_lattice(N(1), N(2), x).reason == FailureDetail::TrigLatticeNoTrigTerm,
         "L-INEQ pi-lattice: 1 < 2 sem trig => 'trig_lattice_no_trig_term'");
-  check(std::string(decide_strict_inequality_by_pi_lattice(
-            make_mul({x, sin_of(x)}), N(1), x).reason) == "trig_lattice_term_not_supported",
+  check(decide_strict_inequality_by_pi_lattice(
+            make_mul({x, sin_of(x)}), N(1), x).reason == FailureDetail::TrigLatticeTermNotSupported,
         "L-INEQ pi-lattice: x*sin(x) termo não suportado => 'trig_lattice_term_not_supported'");
 }
 
@@ -928,8 +925,8 @@ void test_decide_strict_inequality_system() {
                 RelationVerdict::Undecided,
         "L-INEQ multi: x^2+y^2 > 0 True_ sob nonzero(x); Undecided sem hipóteses");
   check(decide_strict_inequality(x, y).verdict == RelationVerdict::Undecided &&
-            decide_strict_inequality(x, y).reason != nullptr &&
-            std::string(decide_strict_inequality(x, y).reason) == "strict_sign_not_proved",
+            decide_strict_inequality(x, y).reason != FailureDetail::None &&
+            decide_strict_inequality(x, y).reason == FailureDetail::StrictSignNotProved,
         "L-INEQ multi: x < y sem hipóteses => Undecided");
   InequalitySystem and_pos;
   and_pos.op = LogicalOperator::And;
@@ -967,8 +964,7 @@ void test_decide_strict_inequality_system() {
   non_strict.op = LogicalOperator::And;
   non_strict.constraints = {make_constraint(N(0), Relation::LessEqual, x)};
   check(decide_strict_inequality_system(non_strict).verdict == RelationVerdict::Undecided &&
-            std::string(decide_strict_inequality_system(non_strict).reason) ==
-                "multi_inequality_non_strict_atom",
+            decide_strict_inequality_system(non_strict).reason == FailureDetail::MultiInequalityNonStrictAtom,
         "L-INEQ sistema: átomo não-estrito => Undecided 'multi_inequality_non_strict_atom'");
 }
 
@@ -1003,11 +999,11 @@ void test_sos_and_prove_wiring() {
         "L-INEQ SOS: 0 < x^2+y^2+1 True_ sem hipoteses");
   const NonStrictInequalityDecision non_sos = decide_non_strict_inequality(N(0), diff);
   check(non_sos.verdict == RelationVerdict::Undecided &&
-            std::string(non_sos.reason) == "non_strict_sign_not_proved",
+            non_sos.reason == FailureDetail::NonStrictSignNotProved,
         "L-INEQ SOS: 0 <= x^2-y^2 Undecided (nao-SOS)");
   const StrictInequalityDecision non_sos_strict = decide_strict_inequality(N(0), diff);
   check(non_sos_strict.verdict == RelationVerdict::Undecided &&
-            std::string(non_sos_strict.reason) == "strict_sign_not_proved",
+            non_sos_strict.reason == FailureDetail::StrictSignNotProved,
         "L-INEQ SOS: 0 < x^2-y^2 Undecided 'strict_sign_not_proved'");
   // Motzkin (A.12): polinomio de grau 6, nao negativo e NAO soma de
   // quadrados. Nenhum provador SOS pode decidir; o criterio de parada
@@ -1239,7 +1235,7 @@ void test_gram_sos_univariate_degree_le_6() {
         "L-INEQ Gram SOS: x^2-2x-1 stays Undecided (not SOS, Q00 = -1)");
   const NonStrictInequalityDecision refused = decide_non_strict_inequality(N(0), not_sos);
   check(refused.verdict == RelationVerdict::Undecided &&
-            std::string(refused.reason) == "non_strict_sign_not_proved",
+            refused.reason == FailureDetail::NonStrictSignNotProved,
         "L-INEQ Gram SOS: 0 <= x^2-2x-1 Undecided 'non_strict_sign_not_proved'");
 }
 
@@ -4471,7 +4467,7 @@ void test_decide_strict_inequality_by_pi_lattice_poly() {
   const Expression x = X();
   const Expression x2 = make_pow(x, N(2));
   const auto sin_sq = decide_strict_inequality_by_pi_lattice_poly(sin_of(x2), N(1), x);
-  check(sin_sq.complete && sin_sq.reason == nullptr && sin_sq.period_u_pi == Rational{2, 1} &&
+  check(sin_sq.complete && sin_sq.reason == FailureDetail::None && sin_sq.period_u_pi == Rational{2, 1} &&
             sin_sq.cells.size() == 4 && sin_sq.cells[0].lower_u_pi == Rational{0, 1} &&
             sin_sq.cells[0].upper_u_pi == Rational{1, 2} &&
             sin_sq.cells[3].upper_u_pi == Rational{2, 1},
@@ -4480,9 +4476,9 @@ void test_decide_strict_inequality_by_pi_lattice_poly() {
             std::all_of(sin_sq.cells.begin(), sin_sq.cells.end(),
                         [](const TrigPiLatticePolyCell& c) { return c.verdict == RelationVerdict::True_; }),
         "L-INEQ poly-pi-lattice: sin(x^2) < 1 True_ em TODAS as celulas abertas em u");
-  check(reason_normatized("trig_lattice_poly_partition_incomplete", FailureKind::NotSupported) &&
-            reason_normatized("trig_lattice_poly_argument_not_polynomial", FailureKind::NotSupported) &&
-            reason_normatized("trig_lattice_poly_mixed_arguments", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::TrigLatticePolyPartitionIncomplete, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::TrigLatticePolyArgumentNotPolynomial, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::TrigLatticePolyMixedArguments, FailureKind::NotSupported),
         "L-INEQ poly-pi-lattice: literais normatizados (Inequalities/NotSupported)");
   const auto cos_sq = decide_strict_inequality_by_pi_lattice_poly(make_fn(FnKind::Cos, {x2}), N(1), x);
   check(cos_sq.complete && cos_sq.cells.size() == 4 &&
@@ -4504,22 +4500,20 @@ void test_decide_strict_inequality_by_pi_lattice_poly() {
   // Soma indecidida em um quadrante: recusa nomeada, complete=false.
   const auto sum = decide_strict_inequality_by_pi_lattice_poly(
       make_add({sin_of(x2), make_fn(FnKind::Cos, {x2})}), N(0), x);
-  check(!sum.complete && sum.reason != nullptr &&
-            std::string(sum.reason) == "trig_lattice_cell_not_decided",
+  check(!sum.complete && sum.reason != FailureDetail::None &&
+            sum.reason == FailureDetail::TrigLatticeCellNotDecided,
         "L-INEQ poly-pi-lattice: sin(x^2)+cos(x^2) < 0 quadrante indecidido => recusa nomeada");
   // Argumentos polinomiais distintos: recusa nomeada.
-  check(std::string(decide_strict_inequality_by_pi_lattice_poly(
+  check(decide_strict_inequality_by_pi_lattice_poly(
             make_add({sin_of(x2), make_fn(FnKind::Cos, {make_pow(x, N(3))})}), N(0), x)
-            .reason) == "trig_lattice_poly_mixed_arguments",
+            .reason == FailureDetail::TrigLatticePolyMixedArguments,
         "L-INEQ poly-pi-lattice: g distintos (x^2 vs x^3) => 'trig_lattice_poly_mixed_arguments'");
   // Afim (grau 1) nao pertence a esta camada; sin(x) => nao-polinomial de grau >= 2.
-  check(std::string(decide_strict_inequality_by_pi_lattice_poly(sin_of(x), N(1), x).reason) ==
-            "trig_lattice_poly_argument_not_polynomial",
+  check(decide_strict_inequality_by_pi_lattice_poly(sin_of(x), N(1), x).reason == FailureDetail::TrigLatticePolyArgumentNotPolynomial,
         "L-INEQ poly-pi-lattice: sin(x) afim => 'trig_lattice_poly_argument_not_polynomial'");
   // Argumento nao polinomial: recusa nomeada.
-  check(std::string(decide_strict_inequality_by_pi_lattice_poly(
-            sin_of(make_fn(FnKind::Abs, {x})), N(1), x).reason) ==
-            "trig_lattice_poly_argument_not_polynomial",
+  check(decide_strict_inequality_by_pi_lattice_poly(
+            sin_of(make_fn(FnKind::Abs, {x})), N(1), x).reason == FailureDetail::TrigLatticePolyArgumentNotPolynomial,
         "L-INEQ poly-pi-lattice: sin(|x|) nao polinomial => recusa nomeada");
 }
 
@@ -4536,14 +4530,14 @@ void test_decide_strict_inequality_by_pi_lattice_poly_mixed() {
   const Expression x2 = make_pow(x, N(2));
   const auto mixed_lt2 = decide_strict_inequality_by_pi_lattice_poly_mixed(
       make_add({sin_of(x2), make_fn(FnKind::Cos, {x})}), N(2), x);
-  check(mixed_lt2.complete && mixed_lt2.reason == nullptr &&
+  check(mixed_lt2.complete && mixed_lt2.reason == FailureDetail::None &&
             mixed_lt2.distinct_arguments.size() == 2 &&
             mixed_lt2.cells.size() == 16 &&
             std::all_of(mixed_lt2.cells.begin(), mixed_lt2.cells.end(),
                         [](const TrigPiLatticeMixedCell& c) { return c.verdict == RelationVerdict::True_; }),
         "L-INEQ mixed: sin(x^2)+cos(x) < 2 completo em 16 combinacoes de quadrantes");
-  check(reason_normatized("trig_lattice_poly_mixed_partition_incomplete", FailureKind::NotSupported) &&
-            reason_normatized("trig_lattice_poly_mixed_too_many_arguments", FailureKind::NotSupported),
+  check(reason_normatized(FailureDetail::TrigLatticePolyMixedPartitionIncomplete, FailureKind::NotSupported) &&
+            reason_normatized(FailureDetail::TrigLatticePolyMixedTooManyArguments, FailureKind::NotSupported),
         "L-INEQ mixed: literais normatizados (Inequalities/NotSupported)");
   // Mesmo g repetido colapsa para 1 polinomio distinto: 4 combinacoes.
   const auto same_g = decide_strict_inequality_by_pi_lattice_poly_mixed(
@@ -4556,12 +4550,12 @@ void test_decide_strict_inequality_by_pi_lattice_poly_mixed() {
   check(!undecided.complete && undecided.cells.size() == 16 &&
             std::any_of(undecided.cells.begin(), undecided.cells.end(),
                         [](const TrigPiLatticeMixedCell& c) { return c.verdict == RelationVerdict::Undecided; }) &&
-            std::string(undecided.reason) == "trig_lattice_cell_not_decided",
+            undecided.reason == FailureDetail::TrigLatticeCellNotDecided,
         "L-INEQ mixed: sin(x^2)+cos(x) < 0 quadrante indecidido => 'trig_lattice_cell_not_decided'");
   // Argumento nao polinomial em um dos termos: sem particao nomeada.
-  check(std::string(decide_strict_inequality_by_pi_lattice_poly_mixed(
+  check(decide_strict_inequality_by_pi_lattice_poly_mixed(
             make_add({sin_of(x2), make_fn(FnKind::Cos, {make_fn(FnKind::Exp, {x})})}), N(2), x)
-            .reason) == "trig_lattice_poly_argument_not_polynomial",
+            .reason == FailureDetail::TrigLatticePolyArgumentNotPolynomial,
         "L-INEQ mixed: cos(exp(x)) nao polinomial => 'trig_lattice_poly_argument_not_polynomial'");
   // Quatro polinomios distintos: acima do teto de combinacoes => recusa nomeada.
   const auto too_many = decide_strict_inequality_by_pi_lattice_poly_mixed(
@@ -4569,11 +4563,11 @@ void test_decide_strict_inequality_by_pi_lattice_poly_mixed() {
                 sin_of(make_pow(x, N(4))), make_fn(FnKind::Cos, {make_pow(x, N(5))})}),
       N(4), x);
   check(!too_many.complete &&
-            std::string(too_many.reason) == "trig_lattice_poly_mixed_too_many_arguments",
+            too_many.reason == FailureDetail::TrigLatticePolyMixedTooManyArguments,
         "L-INEQ mixed: 4 polinomios distintos => 'trig_lattice_poly_mixed_too_many_arguments'");
   // Termo fora da familia (x*sin(x^2)): recusa nomeada.
-  check(std::string(decide_strict_inequality_by_pi_lattice_poly_mixed(
-            make_mul({x, sin_of(x2)}), N(1), x).reason) == "trig_lattice_term_not_supported",
+  check(decide_strict_inequality_by_pi_lattice_poly_mixed(
+            make_mul({x, sin_of(x2)}), N(1), x).reason == FailureDetail::TrigLatticeTermNotSupported,
         "L-INEQ mixed: x*sin(x^2) termo nao suportado => 'trig_lattice_term_not_supported'");
 }
 

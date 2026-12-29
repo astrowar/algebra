@@ -10,6 +10,7 @@
 // Sem double envolvido: tudo é aritmética racional exata dentro do núcleo. O demo sai não-zero
 // se qualquer verificação falhar — é registrado no ctest como demo_solve_verify.
 #include <symmath/symmath.hpp>
+#include <symmath/localize/names.hpp>  // enum -> const char* (modulo symmath_localize)
 
 // stdout puro (sem iostream): mantém o demo leve no caminho de link estático do ESP32 —
 // medição em docs/size_ledger.md. Saída byte-idêntica à versão std::cout.
