@@ -1,0 +1,1682 @@
+tests/alloc_stress_test.cpp:155  ode_solve_exact
+  symmath::OdeSpec spec;
+  spec.kind = symmath::OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {symmath::rational(2, 5), symmath::number(0), symmath::number(1)};
+  const symmath::SymbolicOdeResult r = symmath::ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:242  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(-3), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:260  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {rational(2, 1), rational(-7, 2), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:284  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:300  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(5), number(-2), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:312  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(-2), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:327  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {make_pow(symbol("k"), number(2)), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:341  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {c, number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:367  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(4), number(-3), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:379  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(-1), number(1), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:398  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::FirstOrderLinear;
+  spec.px = number(2);
+  spec.coeffs = {number(2), number(1)};
+  spec.qx = make_mul({make_pow(xv, number(2)), make_fn(FnKind::Exp, {make_mul({number(-2), xv})})});
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:424  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Riccati;
+  spec.coeffs = {number(-1), number(0), number(2) / make_pow(xv, number(2))};
+  spec.particular = xv;
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:446  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Riccati;
+  spec.coeffs = {number(-3), number(1), number(2)};
+  spec.particular = number(1);
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:462  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_mul({number(-1), xv}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:487  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {xv, number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:503  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_mul({number(-1), make_mul({number(8), xv})}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:540  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  const Expression coef = make_add({number(2 * n + 1), make_mul({number(-1), make_pow(xv, number(2))})});
+  spec.coeffs = {coef, number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:568  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Autonomous;
+  spec.gy = make_mul({yv, make_add({number(1), make_mul({number(-1), yv})})});
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:586  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Separable;
+  spec.fx = number(1);
+  spec.gy = make_mul({yv, make_add({number(1), make_mul({number(-1), yv / symbol("K")})})});
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:1015  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(-3), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:1029  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {make_pow(symbol("k"), number(2)), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:1042  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_mul({number(-1), xv}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:1057  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(4), number(-3), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/comb_integration_test.cpp:1096  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({number(5), make_mul({number(-1), make_pow(xv, number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/integration_campaign_test.cpp:1444  ode_solve_exact
+  OdeSpec spec; spec.kind = OdeClass::DirectIntegrate; spec.order = 1;
+  spec.fx = tan(x); spec.variable = x;
+  const auto r = ode_solve_exact(spec);
+
+tests/integration_campaign_test.cpp:1451  ode_solve_exact
+  OdeSpec spec; spec.kind = OdeClass::DirectIntegrate; spec.order = 1;
+  spec.fx = make_pow(cos(x), number(-1)); spec.variable = x;
+  const auto r = ode_solve_exact(spec);
+
+tests/integration_campaign_test.cpp:1532  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::DirectIntegrate;
+  spec.order = 2;
+  spec.fx = make_pow(x, number(-1));
+  spec.variable = x;
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/ndsolve_parity_test.cpp:71  n_ode_solve
+  OdeSystem system;
+  system.equations = {
+  cond_equal(derivative_term(x, {1}), custom_function(y.symbol_identity(), {var_x()})),
+  cond_equal(derivative_term(y, {1}), mul({number(-1), custom_function(x.symbol_identity(), {var_x()})}))};
+  system.conditions = {cond_equal(custom_function(x.symbol_identity(), {number(0)}), number(1)),
+  cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(0))};
+  system.unknowns = {x, y};
+  system.variable = var_x();
+  return system;
+  }
+  void test_golden_defaults_preservados() {
+  group("ndsp01_golden_defaults_preservados");
+  const OdeSolution solution = n_ode_solve(decay_system(), OdeRange{number(0), number(1)});
+
+tests/ndsolve_parity_test.cpp:93  n_ode_solve
+  OdeSystem system;
+  system.equations = {
+  cond_equal(derivative_term(x, {1}), custom_function(y.symbol_identity(), {var_x()})),
+  cond_equal(derivative_term(y, {1}), mul({number(-1), custom_function(x.symbol_identity(), {var_x()})}))};
+  system.conditions = {cond_equal(custom_function(x.symbol_identity(), {number(0)}), number(1)),
+  cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(0))};
+  system.unknowns = {x, y};
+  system.variable = var_x();
+  return system;
+  }
+  void test_golden_defaults_preservados() {
+  group("ndsp01_golden_defaults_preservados");
+  const OdeSolution solution = n_ode_solve(decay_system(), OdeRange{number(0), number(1)});
+  "[CHARACTERIZATION] Auto/RK4 default converge em y'=-2y [0,1]");
+  "[CONTRACT] golden estrutural: steps=10 evals=40 inalterados pela frente NDSolve-parity");
+  const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
+  "[CONTRACT] nós continuam BoundKind::Unknown — integração amostral não é prova");
+  "[CONTRACT] y(1) dentro da banda 1e-5 ao redor do GT independente e^-2");
+  }
+  void test_gt_bands_com_tolerancias_explicitas() {
+  group("ndsp02_gt_bands_com_tolerancias_explicitas");
+  OdeOptions options;
+  options.method = OdeMethod::AdaptiveRungeKutta;
+  options.abs_tol = pow10(8);
+  options.rel_tol = pow10(8);
+  const OdeSolution solution =
+  n_ode_solve(rotation_system(), OdeRange{number(0), number(1)}, options);
+
+tests/ndsolve_parity_test.cpp:115  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, options)
+
+tests/ndsolve_parity_test.cpp:133  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, derived)
+
+tests/ndsolve_parity_test.cpp:134  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, loose_goal)
+
+tests/ndsolve_parity_test.cpp:148  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, fixed)
+
+tests/ndsolve_parity_test.cpp:157  n_ode_solve
+  n_ode_solve(rotation_system(), OdeRange{number(0), number(1)}, adaptive)
+
+tests/ndsolve_parity_test.cpp:172  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, zero_precision)
+
+tests/ndsolve_parity_test.cpp:180  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, negative_accuracy)
+
+tests/ndsolve_parity_test.cpp:196  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, explicit_only)
+
+tests/ndsolve_parity_test.cpp:198  n_ode_solve
+  n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, with_goal)
+
+tests/ndsolve_parity_test.cpp:218  n_ode_solve
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+  custom_function(y.symbol_identity(), {var_x()}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = var_x();
+  OdeOptions options;
+  options.method = OdeMethod::Adams;
+  const OdeSolution solution = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+
+tests/ndsolve_parity_test.cpp:225  n_ode_solve
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+  custom_function(y.symbol_identity(), {var_x()}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = var_x();
+  OdeOptions options;
+  options.method = OdeMethod::Adams;
+  const OdeSolution solution = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+  !solution.branches.empty(),
+  "[CONTRACT] Adams (PECE multistep) converge em y'=y [0,1]");
+  const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
+  "[CONTRACT] Adams y(1) dentro de 1e-4 do GT e (medido: erro ~1.8e-6)");
+  const OdeSolution longer = n_ode_solve(system, OdeRange{number(0), number(2)}, options);
+
+tests/numeric_injection_test.cpp:124  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs.assign({approx_sqrt2(), number(0), number(1)});   // y'' + ~raiz2·y = 0
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/numeric_injection_test.cpp:132  ode_solve_exact
+  OdeSpec spec_ok;
+  spec_ok.kind = OdeClass::ConstantCoefficients;
+  spec_ok.order = 2;
+  spec_ok.coeffs.assign({rational(3, 2), number(0), number(1)});
+  const SymbolicOdeResult ok = ode_solve_exact(spec_ok);
+
+tests/ode_advanced_contract_test.cpp:320  n_ode_solve
+  OdeSystem sem_equacoes;
+  sem_equacoes.unknowns = {symbol("y")};
+  sem_equacoes.variable = X();
+  same_reason(stiffness_diagnosis(sem_equacoes, OdeRange{number(0), number(1)}).reason, FailureDetail::SystemWithoutUnknowns),
+  "sistema sem equacoes => InvalidArgument \"system_without_unknowns\"");
+  OdeSystem sem_variavel = rotation_system();
+  sem_variavel.variable = Expression();
+  "sistema sem variavel => InvalidArgument \"system_without_variable\"");
+  "intervalo com borda simbolica => InvalidArgument \"non_rational_interval_bounds\"");
+  }
+  void test_jacobiana_declara_tamanho_mas_publica_nada() {
+  const JacobianOutcome out = ode_jacobian(rotation_system());
+  "zero linhas publicadas e complete()==false — nada foi diferenciado");
+  out.refusal == OdeAdvancedRefusal::JacobianNotImplemented &&
+  out.refusal == ode_advanced_absence_reason(OdeAdvancedFace::AutomaticJacobian),
+  "jacobiana recusa por capacidade ausente com o motivo canonico da face (ROAD-012)");
+  }
+  void test_jacobiana_portas_de_validacao() {
+  const JacobianOutcome sem = ode_jacobian(OdeSystem{});
+  "sistema vazio => InvalidArgument \"system_without_unknowns\"");
+  OdeSystem sem_variavel = rotation_system();
+  sem_variavel.variable = Expression();
+  "sistema sem variavel => InvalidArgument \"system_without_variable\"");
+  }
+  void test_slots_stiff_recusam_com_ausencia() {
+  const OdeSystem system = scalar_decay();
+  const OdeRange range{number(0), number(1)};
+  OdeOptions bdf = forward_unit();
+  bdf.method = OdeMethod::BDF;
+  const OdeSolution out_bdf = n_ode_solve(system, range, bdf);
+
+tests/ode_advanced_contract_test.cpp:326  n_ode_solve
+  OdeSystem sem_equacoes;
+  sem_equacoes.unknowns = {symbol("y")};
+  sem_equacoes.variable = X();
+  same_reason(stiffness_diagnosis(sem_equacoes, OdeRange{number(0), number(1)}).reason, FailureDetail::SystemWithoutUnknowns),
+  "sistema sem equacoes => InvalidArgument \"system_without_unknowns\"");
+  OdeSystem sem_variavel = rotation_system();
+  sem_variavel.variable = Expression();
+  "sistema sem variavel => InvalidArgument \"system_without_variable\"");
+  "intervalo com borda simbolica => InvalidArgument \"non_rational_interval_bounds\"");
+  }
+  void test_jacobiana_declara_tamanho_mas_publica_nada() {
+  const JacobianOutcome out = ode_jacobian(rotation_system());
+  "zero linhas publicadas e complete()==false — nada foi diferenciado");
+  out.refusal == OdeAdvancedRefusal::JacobianNotImplemented &&
+  out.refusal == ode_advanced_absence_reason(OdeAdvancedFace::AutomaticJacobian),
+  "jacobiana recusa por capacidade ausente com o motivo canonico da face (ROAD-012)");
+  }
+  void test_jacobiana_portas_de_validacao() {
+  const JacobianOutcome sem = ode_jacobian(OdeSystem{});
+  "sistema vazio => InvalidArgument \"system_without_unknowns\"");
+  OdeSystem sem_variavel = rotation_system();
+  sem_variavel.variable = Expression();
+  "sistema sem variavel => InvalidArgument \"system_without_variable\"");
+  }
+  void test_slots_stiff_recusam_com_ausencia() {
+  const OdeSystem system = scalar_decay();
+  const OdeRange range{number(0), number(1)};
+  OdeOptions bdf = forward_unit();
+  bdf.method = OdeMethod::BDF;
+  const OdeSolution out_bdf = n_ode_solve(system, range, bdf);
+  out_bdf.branches.empty(),
+  "slot BDF recusa com ausencia estruturada (NotSupported/NotConverged/sem branches) — EDO-005 pendente");
+  OdeOptions implicito = forward_unit();
+  implicito.method = OdeMethod::ImplicitRungeKutta;
+  const OdeSolution out_imp = n_ode_solve(system, range, implicito);
+
+tests/ode_advanced_contract_test.cpp:331  n_ode_solve
+  n_ode_solve(system, range, extrap)
+
+tests/ode_advanced_contract_test.cpp:341  n_ode_solve
+  n_ode_solve(system, range, forward_unit())
+
+tests/ode_advanced_contract_test.cpp:350  n_ode_solve
+  n_ode_solve(system, range, adaptativo)
+
+tests/ode_advanced_contract_test.cpp:359  n_ode_solve
+  n_ode_solve(system, OdeRange{number(0), number(1)}, forward_unit())
+
+tests/ode_advanced_contract_test.cpp:389  n_ode_solve
+  n_ode_solve(reverso, OdeRange{number(0), number(1)}, forward_unit())
+
+tests/ode_advanced_contract_test.cpp:422  n_ode_solve
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), custom_function(y.symbol_identity(), {X()}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+  }
+  const Rational GT_E(2718281828459045LL, 1000000000000000LL);
+  Rational low_order_error(const Rational& value) {
+  Integer diff = value.numerator() * GT_E.denominator() - GT_E.numerator() * value.denominator();
+  if (diff.is_negative()) diff = -diff;
+  return Rational(diff, value.denominator() * GT_E.denominator());
+  }
+  Rational low_order_final(OdeMethod method, long long denom) {
+  OdeOptions options;
+  options.method = method;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(growth_system(), OdeRange{number(0), number(1)}, options);
+
+tests/ode_advanced_contract_test.cpp:468  n_ode_solve
+  n_ode_solve(scalar_decay(), OdeRange{number(0), number(1)}, forward_unit())
+
+tests/ode_advanced_contract_test.cpp:537  n_ode_solve
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+  mul({custom_function(y.symbol_identity(), {X()}),
+  custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+  }
+  const Rational GT_E_MINUS_1(3678794411714423LL, 10000000000000000LL);    // e^{-1}
+  const Rational GT_COS_1(5403023058681397LL, 10000000000000000LL);        // cos(1)
+  const Rational GT_SIN_1(8414709848078965LL, 10000000000000000LL);        // sin(1)
+  Rational absolute_rational_diff(const Rational& value, const Rational& target) {
+  Integer diff = value.numerator() * target.denominator() - target.numerator() * value.denominator();
+  if (diff.is_negative()) diff = -diff;
+  return Rational(diff, value.denominator() * target.denominator());
+  }
+  bool less_than_fraction(const Rational& value, const Rational& base, long long num, long long den) {
+  const Integer left = value.numerator() * base.denominator() * Integer(den);
+  const Integer right = base.numerator() * value.denominator() * Integer(num);
+  return left < right;
+  }
+  bool greater_than_fraction(const Rational& value, const Rational& base, long long num, long long den) {
+  const Integer left = value.numerator() * base.denominator() * Integer(den);
+  const Integer right = base.numerator() * value.denominator() * Integer(num);
+  return left > right;
+  }
+  Rational bdf1_component_value(const OdeSystem& system, long long denom, long long component) {
+  OdeOptions options;
+  options.method = OdeMethod::BDF1;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+
+tests/ode_advanced_contract_test.cpp:615  n_ode_solve
+  n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:632  n_ode_solve
+  n_ode_solve(system, OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:694  n_ode_solve
+  n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:711  n_ode_solve
+  n_ode_solve(system, OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:774  n_ode_solve
+  n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:805  n_ode_solve_bvp
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {2}), rhs)};
+  system.conditions = {
+  cond_equal(custom_function(y.symbol_identity(), {left_anchor}), left_value),
+  cond_equal(custom_function(y.symbol_identity(), {right_anchor}), right_value)};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+  }
+  Rational bvp_value(const OdeSystem& system, const OdeRange& range, long long denom,
+  long long component, const Rational& point) {
+  SecondOrderBvpOptions options;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve_bvp(system, range, options);
+
+tests/ode_advanced_contract_test.cpp:839  n_ode_solve_bvp
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {2}), rhs)};
+  system.conditions = {
+  cond_equal(custom_function(y.symbol_identity(), {left_anchor}), left_value),
+  cond_equal(custom_function(y.symbol_identity(), {right_anchor}), right_value)};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+  }
+  Rational bvp_value(const OdeSystem& system, const OdeRange& range, long long denom,
+  long long component, const Rational& point) {
+  SecondOrderBvpOptions options;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve_bvp(system, range, options);
+  !out.branches.empty(),
+  "BVP shooting converge e publica uma branch");
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), component, point)).value;
+  }
+  void test_bvp_cos_tolerancia_decresce_com_h() {
+  const Expression y = symbol("y");
+  const OdeSystem system = second_order_bvp_system(
+  mul({number(-1), custom_function(y.symbol_identity(), {X()})}), number(0), pi_expr(),
+  number(1), number(-1));
+  const OdeRange range{number(0), pi_expr()};
+  const long long denoms[] = {8, 16, 32};
+  const Rational tolerances[] = {Rational(1, 100000), Rational(1, 1000000),
+  Rational(1, 10000000)};
+  Rational previous;
+  bool first = true;
+  for (std::size_t i = 0; i < 3; ++i) {
+  const Rational error = absolute_rational_diff(
+  bvp_value(system, range, denoms[i], 0, Rational(1)), GT_COS_1);
+  if (!first) check(error < previous, "erro do BVP em cos(1) diminui ao halvar h");
+  previous = error;
+  first = false;
+  }
+  SecondOrderBvpOptions options;
+  options.starting_step = Rational(1, 32);
+  const OdeSolution out = n_ode_solve_bvp(system, range, options);
+
+tests/ode_advanced_contract_test.cpp:880  n_ode_solve_bvp
+  n_ode_solve_bvp(system, range, options)
+
+tests/ode_advanced_contract_test.cpp:890  n_ode_solve_bvp
+  n_ode_solve_bvp(system, range, bracketed)
+
+tests/ode_advanced_contract_test.cpp:905  n_ode_solve_bvp
+  OdeSystem primeira_ordem;
+  primeira_ordem.equations = {cond_equal(
+  derivative_term(y, {1}),
+  mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  primeira_ordem.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1)),
+  cond_equal(custom_function(y.symbol_identity(), {number(1)}), number(0))};
+  primeira_ordem.unknowns = {y};
+  primeira_ordem.variable = X();
+
+tests/ode_advanced_contract_test.cpp:912  n_ode_solve_bvp
+  OdeSystem primeira_ordem;
+  primeira_ordem.equations = {cond_equal(
+  derivative_term(y, {1}),
+  mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  primeira_ordem.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1)),
+  cond_equal(custom_function(y.symbol_identity(), {number(1)}), number(0))};
+  primeira_ordem.unknowns = {y};
+  primeira_ordem.variable = X();
+  FailureKind::InvalidArgument,
+  "equação de primeira ordem => InvalidArgument (recorte é segunda ordem)");
+  const OdeSystem linear =
+  second_order_bvp_system(number(0), number(0), number(1), number(0), number(1));
+  OdeSystem so_esquerda = linear;
+  so_esquerda.conditions.pop_back();
+
+tests/ode_advanced_contract_test.cpp:917  n_ode_solve_bvp
+  OdeSystem primeira_ordem;
+  primeira_ordem.equations = {cond_equal(
+  derivative_term(y, {1}),
+  mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  primeira_ordem.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1)),
+  cond_equal(custom_function(y.symbol_identity(), {number(1)}), number(0))};
+  primeira_ordem.unknowns = {y};
+  primeira_ordem.variable = X();
+  FailureKind::InvalidArgument,
+  "equação de primeira ordem => InvalidArgument (recorte é segunda ordem)");
+  const OdeSystem linear =
+  second_order_bvp_system(number(0), number(0), number(1), number(0), number(1));
+  OdeSystem so_esquerda = linear;
+  so_esquerda.conditions.pop_back();
+  FailureKind::InvalidArgument,
+  "uma única condição de contorno => InvalidArgument (Dirichlet exige as duas bordas)");
+  const OdeSystem com_derivada = second_order_bvp_system(
+  derivative_term(y, {1}), number(0), number(1), number(0), number(1));
+
+tests/ode_advanced_contract_test.cpp:922  n_ode_solve_bvp
+  OdeSystem primeira_ordem;
+  primeira_ordem.equations = {cond_equal(
+  derivative_term(y, {1}),
+  mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  primeira_ordem.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1)),
+  cond_equal(custom_function(y.symbol_identity(), {number(1)}), number(0))};
+  primeira_ordem.unknowns = {y};
+  primeira_ordem.variable = X();
+  FailureKind::InvalidArgument,
+  "equação de primeira ordem => InvalidArgument (recorte é segunda ordem)");
+  const OdeSystem linear =
+  second_order_bvp_system(number(0), number(0), number(1), number(0), number(1));
+  OdeSystem so_esquerda = linear;
+  so_esquerda.conditions.pop_back();
+  FailureKind::InvalidArgument,
+  "uma única condição de contorno => InvalidArgument (Dirichlet exige as duas bordas)");
+  const OdeSystem com_derivada = second_order_bvp_system(
+  derivative_term(y, {1}), number(0), number(1), number(0), number(1));
+  FailureKind::InvalidArgument,
+  "RHS com derivada de y => InvalidArgument (y'' = f(t, y) só)");
+  SecondOrderBvpOptions bracket_incompleto;
+  bracket_incompleto.slope_bracket_lo = -1.0;
+
+tests/ode_advanced_contract_test.cpp:960  n_ode_solve
+  n_ode_solve(rotation_system(), OdeRange{number(0), number(2)}, event_rk4(20, event_x_zero()))
+
+tests/ode_advanced_contract_test.cpp:983  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, event_rk4(20, event_y_minus_half()))
+
+tests/ode_advanced_contract_test.cpp:1005  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, sem_evento)
+
+tests/ode_advanced_contract_test.cpp:1007  n_ode_solve
+  n_ode_solve( decay_minus_one_system(), OdeRange{number(0), number(1)}, event_rk4(20, custom_function(y.symbol_identity(), {X()}) - number(2)))
+
+tests/ode_advanced_contract_test.cpp:1024  n_ode_solve
+  n_ode_solve(rotation_system(), OdeRange{number(0), number(2)}, event_rk4(10, event_x_zero(), true))
+
+tests/ode_advanced_contract_test.cpp:1040  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, event_rk4(10, evento))
+
+tests/ode_advanced_contract_test.cpp:1048  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, event_rk4(10, evento, true))
+
+tests/ode_advanced_contract_test.cpp:1059  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, event_rk4(20, evento))
+
+tests/ode_advanced_contract_test.cpp:1074  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:1091  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, nulo)
+
+tests/ode_advanced_contract_test.cpp:1097  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, tol_ruim)
+
+tests/ode_advanced_contract_test.cpp:1104  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, adaptativo)
+
+tests/ode_advanced_contract_test.cpp:1118  n_ode_solve
+  n_ode_solve(system, OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:1159  n_ode_solve
+  n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, options)
+
+tests/ode_advanced_contract_test.cpp:1204  n_ode_solve
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), mul({number(20), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+  }
+  void test_rosenbrock_jacobiana_quase_singular_recusa_nomeada() {
+  OdeOptions options;
+  options.method = OdeMethod::Rosenbrock;
+  options.starting_step = Rational(1, 10);
+  const OdeSolution out = n_ode_solve(growth_twenty_system(), OdeRange{number(0), number(1)}, options);
+
+tests/ode_advanced_contract_test.cpp:1219  n_ode_solve
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), mul({number(20), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+  }
+  void test_rosenbrock_jacobiana_quase_singular_recusa_nomeada() {
+  OdeOptions options;
+  options.method = OdeMethod::Rosenbrock;
+  options.starting_step = Rational(1, 10);
+  const OdeSolution out = n_ode_solve(growth_twenty_system(), OdeRange{number(0), number(1)}, options);
+  out.failure == FailureKind::ResourceLimit,
+  "Rosenbrock com Jacobiana quase singular recusa: NotConverged/ResourceLimit");
+  "Rosenbrock recusado não publica trajetória parcial: branches vazio e reached < 1");
+  }
+  void test_rosenbrock_teto_de_passos_evaluation_limit() {
+  OdeOptions options;
+  options.method = OdeMethod::Rosenbrock;
+  options.starting_step = Rational(1, 10);
+  options.max_steps = 1;
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, options);
+
+tests/ode_classify_test.cpp:69  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:116  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:181  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:255  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:256  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:281  ode_solve_exact
+  ode_solve_exact(one.spec)
+
+tests/ode_classify_test.cpp:282  ode_solve_exact
+  ode_solve_exact(one.spec)
+
+tests/ode_classify_test.cpp:289  ode_solve_exact
+  ode_solve_exact(sym.spec)
+
+tests/ode_classify_test.cpp:308  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:321  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:332  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:349  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:363  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:434  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:444  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:524  ode_solve_exact
+  ode_solve_exact(spec)
+
+tests/ode_classify_test.cpp:584  ode_solve_exact
+  ode_solve_exact(cls.spec)
+
+tests/ode_classify_test.cpp:611  ode_solve_exact
+  ode_solve_exact(base_cls.spec)
+
+tests/ode_classify_test.cpp:709  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:762  ode_solve_exact
+  ode_solve_exact(r.spec)
+
+tests/ode_classify_test.cpp:781  ode_solve_exact
+  ode_solve_exact(r3.spec)
+
+tests/ode_families_contract_test.cpp:531  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::DirectIntegrate;
+  spec.order = 2;
+  spec.fx = X();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:542  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Separable;
+  spec.fx = X();
+  spec.gy = Y();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:553  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::FirstOrderLinear;
+  spec.px = number(1);
+  spec.qx = X();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:564  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(0), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:580  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {rational(2, 5), number(0), number(1)};   // y'' + (2/5)y = 0
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:600  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(0), number(1)};   // y'' + 2y = 0 → β=√2
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:623  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(1), number(1)};   // y'' + y' + y = 0
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:650  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(-2), number(0), number(1)};   // y'' − 2y = 0 → r=±√2
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:683  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 3;
+  spec.coeffs = {number(-1), number(0), number(0), number(1)};  // -y + y'''
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_families_contract_test.cpp:693  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 3;
+  spec.coeffs = {number(1), number(2), number(2), number(1)};  // y + 2y' + 2y'' + y'''
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_special_degenerate_test.cpp:46  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({constant, make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0),
+  number(1)};
+  return spec;
+  }
+  void test_bessel_parameter_gates() {
+  group("ode_special_bessel_gates");
+  const SymbolicOdeResult no_param = ode_solve_exact(bessel_spec(Expression{}));
+
+tests/ode_special_degenerate_test.cpp:52  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({constant, make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0),
+  number(1)};
+  return spec;
+  }
+  void test_bessel_parameter_gates() {
+  group("ode_special_bessel_gates");
+  const SymbolicOdeResult no_param = ode_solve_exact(bessel_spec(Expression{}));
+  "Bessel sem parâmetro: InvalidArgument, família nula");
+  OdeSpec non_hom = bessel_spec(symbol("nu"));
+  non_hom.qx = number(1);
+  const SymbolicOdeResult r = ode_solve_exact(non_hom);
+
+tests/ode_special_degenerate_test.cpp:58  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({constant, make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0),
+  number(1)};
+  return spec;
+  }
+  void test_bessel_parameter_gates() {
+  group("ode_special_bessel_gates");
+  const SymbolicOdeResult no_param = ode_solve_exact(bessel_spec(Expression{}));
+  "Bessel sem parâmetro: InvalidArgument, família nula");
+  OdeSpec non_hom = bessel_spec(symbol("nu"));
+  non_hom.qx = number(1);
+  const SymbolicOdeResult r = ode_solve_exact(non_hom);
+  "Bessel com qx (não-homogênea): NotSupported");
+  OdeSpec short_coeffs = bessel_spec(symbol("nu"));
+  short_coeffs.coeffs.pop_back();
+
+tests/ode_special_degenerate_test.cpp:62  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({constant, make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0),
+  number(1)};
+  return spec;
+  }
+  void test_bessel_parameter_gates() {
+  group("ode_special_bessel_gates");
+  const SymbolicOdeResult no_param = ode_solve_exact(bessel_spec(Expression{}));
+  "Bessel sem parâmetro: InvalidArgument, família nula");
+  OdeSpec non_hom = bessel_spec(symbol("nu"));
+  non_hom.qx = number(1);
+  const SymbolicOdeResult r = ode_solve_exact(non_hom);
+  "Bessel com qx (não-homogênea): NotSupported");
+  OdeSpec short_coeffs = bessel_spec(symbol("nu"));
+  short_coeffs.coeffs.pop_back();
+  "Bessel com 2 coeffs: InvalidArgument");
+  const SymbolicOdeResult sym = ode_solve_exact(bessel_spec(symbol("nu")));
+
+tests/ode_special_degenerate_test.cpp:75  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {number(0), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/ode_special_degenerate_test.cpp:84  ode_solve_ivp
+  OdeSpec airy;
+  airy.kind = OdeClass::SpecialODE;
+  airy.order = 2;
+  airy.coeffs = {make_mul({number(-1), X()}), number(0), number(1)};
+  const SymbolicIvResult iv = ode_solve_ivp(airy, {{0, number(0), number(1)}});
+
+tests/ode_special_degenerate_test.cpp:94  ode_solve_exact
+  OdeSpec airy;
+  airy.kind = OdeClass::SpecialODE;
+  airy.order = 2;
+  airy.coeffs = {make_mul({number(-1), X()}), number(0), number(1)};
+  const SymbolicIvResult iv = ode_solve_ivp(airy, {{0, number(0), number(1)}});
+  iv.solution.is_null(),
+  "IVP Airy: NotSupported honesto, solução nula");
+  }
+  void test_hermite_quantization() {
+  group("ode_special_hermite_quantizacao");
+  for (const long long constant : {1LL, 3LL, 5LL}) {
+  const SymbolicOdeResult r = ode_solve_exact(hermite_spec(number(constant)));
+
+tests/ode_special_degenerate_test.cpp:101  ode_solve_exact
+  OdeSpec airy;
+  airy.kind = OdeClass::SpecialODE;
+  airy.order = 2;
+  airy.coeffs = {make_mul({number(-1), X()}), number(0), number(1)};
+  const SymbolicIvResult iv = ode_solve_ivp(airy, {{0, number(0), number(1)}});
+  iv.solution.is_null(),
+  "IVP Airy: NotSupported honesto, solução nula");
+  }
+  void test_hermite_quantization() {
+  group("ode_special_hermite_quantizacao");
+  for (const long long constant : {1LL, 3LL, 5LL}) {
+  const SymbolicOdeResult r = ode_solve_exact(hermite_spec(number(constant)));
+  "Hermite 2n+1=" + std::to_string(constant) + ": autoestador publicado e provado");
+  }
+  for (const Expression& constant :
+  {number(-1), number(-3), number(0), number(2), symbol("e")}) {
+  const SymbolicOdeResult r = ode_solve_exact(hermite_spec(constant));
+
+tests/ode_special_degenerate_test.cpp:109  ode_solve_exact
+  OdeSpec no_coeffs;
+  no_coeffs.kind = OdeClass::HermiteEigenfunction;
+  no_coeffs.order = 2;
+
+tests/ode_special_degenerate_test.cpp:116  ode_solve_exact
+  OdeSpec no_coeffs;
+  no_coeffs.kind = OdeClass::HermiteEigenfunction;
+  no_coeffs.order = 2;
+  "Hermite sem coeffs: NotSupported");
+  OdeSpec wrong_order = hermite_spec(number(1));
+  wrong_order.order = 1;
+  const SymbolicOdeResult ro = ode_solve_exact(wrong_order);
+
+tests/ode_target_families_test.cpp:43  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(4), number(-3), number(1)};   // 4 − 3x·y' + x²·y'' = 0
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:69  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(-2), number(0), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:96  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(3), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:117  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(1), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:141  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(-2), number(1)};
+  spec.qx = make_pow(X(), number(3));
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:169  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(-2), number(1)};
+  spec.qx = X();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:195  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(-2), number(1)};
+  spec.qx = number(1);
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:220  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(3), number(1)};
+  spec.qx = exp(X());
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:233  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(5), number(-1), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:248  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {rational(5, 4), number(1), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:260  ode_solve_exact
+  OdeSpec null_lead;
+  null_lead.kind = OdeClass::CauchyEuler;
+  null_lead.order = 2;
+  null_lead.coeffs = {number(1), number(0), number(0)};
+
+tests/ode_target_families_test.cpp:266  ode_solve_exact
+  OdeSpec irrational;
+  irrational.kind = OdeClass::CauchyEuler;
+  irrational.order = 2;
+  irrational.coeffs = {constant("pi"), number(0), number(1)};
+
+tests/ode_target_families_test.cpp:278  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(-2), number(1)};
+  spec.qx = make_pow(X(), number(2));
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:307  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(-1), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:331  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 3;
+  spec.coeffs = {number(-6), number(6), number(-3), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:361  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::CauchyEuler;
+  spec.order = 2;
+  spec.coeffs = {number(2), number(-2), number(1)};
+  spec.qx = make_pow(u, number(3));
+  spec.euler_base = u;
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:389  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Clairaut;
+  spec.fx = make_pow(symbol("p"), number(2));   // f(p) sobre símbolo auxiliar p
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:410  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Clairaut;
+  spec.fx = exp(symbol("p"));
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:426  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Clairaut;
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:438  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Clairaut;
+  spec.fx = make_pow(symbol("p"), number(2));
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:458  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Riccati;
+  spec.coeffs = {number(1), number(1), number(1)};   // y' = 1 + y + y² (sem yp, q1≠0)
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:471  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Riccati;
+  spec.coeffs = {number(1), number(0), number(1)};
+  spec.particular = number(0);
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:486  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Riccati;
+  spec.coeffs = {number(-1), number(0), make_mul({number(2), make_pow(X(), number(-2))})};
+  spec.particular = X();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:502  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Riccati;
+  spec.coeffs = {make_add({number(1), make_pow(X(), number(2))}),
+  make_mul({number(-2), X()}), number(1)};
+  spec.particular = X();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:520  ode_solve_exact
+  OdeSpec short_spec;
+  short_spec.kind = OdeClass::Riccati;
+  short_spec.coeffs = {number(1), number(0)};
+  short_spec.particular = X();
+
+tests/ode_target_families_test.cpp:534  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Autonomous;
+  spec.gy = make_add({make_pow(Y(), number(2)), number(1)});
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:552  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Autonomous;
+
+tests/ode_target_families_test.cpp:562  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Autonomous;
+  spec.gy = make_fn(FnKind::Sin, {Y()});
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:582  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = item.kind;
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:615  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::FirstOrderLinear;
+  spec.px = number(-1) / X();
+  spec.qx = X();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:634  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::FirstOrderLinear;
+  spec.px = number(1);
+  spec.qx = X();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:645  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(0), number(1)};
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:660  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::FirstOrderLinear;
+  spec.px = custom_function(Identifier{"f"}, {X()});
+  spec.qx = number(1);
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:672  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::DirectIntegrate;
+  spec.order = 1;
+  spec.fx = custom_function(Identifier{"f"}, {X()});
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/ode_target_families_test.cpp:683  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::Separable;
+  spec.fx = custom_function(Identifier{"f"}, {X()});
+  spec.gy = Y();
+  const SymbolicOdeResult result = ode_solve_exact(spec);
+
+tests/proof_origin_test.cpp:112  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(-1), number(0), number(1)};   // y'' - y = 0
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:48  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {make_pow(K(), number(2)), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:71  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {make_mul({K(), X()}), number(0), number(1)};   // y''+k·x·y=0: coeff EM x
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:83  ode_solve_exact
+  OdeSpec nonhomogeneous;
+  nonhomogeneous.kind = OdeClass::ParametricCoefficients;
+  nonhomogeneous.order = 2;
+  nonhomogeneous.coeffs = {make_pow(K(), number(2)), number(0), number(1)};
+  nonhomogeneous.qx = X();
+
+tests/quantico_1d_test.cpp:90  ode_solve_exact
+  OdeSpec approx_spec;
+  approx_spec.kind = OdeClass::ParametricCoefficients;
+  approx_spec.order = 2;
+  approx_spec.coeffs = {approximate(Numeric{std::sqrt(2.0)}), number(0), number(1)};
+
+tests/quantico_1d_test.cpp:97  ode_solve_exact
+  OdeSpec zero_lead;
+  zero_lead.kind = OdeClass::ParametricCoefficients;
+  zero_lead.order = 2;
+  zero_lead.coeffs = {K(), number(0), number(0)};
+
+tests/quantico_1d_test.cpp:111  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {make_fn(FnKind::Sin, {K()}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:133  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {make_add({make_mul({number(2), K()}), number(1)}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:156  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::ParametricCoefficients;
+  spec.order = 2;
+  spec.coeffs = {make_mul({number(-1), S}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:179  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_mul({number(-1), X()}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:198  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {X(), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:236  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(0), make_add({X(), X()})};   // forma sem coupling ±x puro
+
+tests/quantico_1d_test.cpp:262  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({number(2 * n + 1), make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:286  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({make_mul({number(2), rational(1, 3)}),
+  make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:300  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({number(7), make_mul({number(-1), X()}),
+  make_pow(X(), number(2))}),
+  number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:312  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::HermiteEigenfunction;
+  spec.order = 2;
+  spec.coeffs = {make_add({number(131), make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0), number(1)};   // 2n+1=131 ⇒ n=65 > teto
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:332  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_mul({K(), X()}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:368  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_mul({K(), X()}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:394  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  const Expression neg_k = make_mul({number(-1), K()});
+  spec.coeffs = {make_mul({neg_k, X()}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:418  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {number(0), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:423  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {number(0), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+  "[CONTRACT] k=0 degenerado NÃO vira familia Airy (ausencia honesta na camada paramétrica)");
+  spec.coeffs = {make_mul({K(), number(0)}), number(0), number(1)};
+
+tests/quantico_1d_test.cpp:434  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_mul({X(), make_add({X(), symbol("a")})}), number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:541  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_add({make_add({nu, rational(1, 2)}),
+  make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:560  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_add({make_add({nu, rational(1, 2)}),
+  make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+  r.constants.size() == 2u,
+  "[L-QUANTICO] ν simbólico sem parâmetro: família D_ν publicada com resíduo provado");
+  if (r.constants.size() == 2u) {
+  const Expression expected = make_add({
+  make_mul({c_symbol(r, 0),
+  special_function(SpecialFunction::ParabolicCylindrical, nu, X())}),
+  make_mul({c_symbol(r, 1),
+  special_function(SpecialFunction::ParabolicCylindrical, second_order,
+  make_mul({imaginary_unit(), X()}))})});
+  "[L-QUANTICO] ν simbólico sem parâmetro: família ≡ C#1·D_ν(x) + C#2·D_{-ν-1}(I·x)");
+  "[L-QUANTICO] ν simbólico: completude Generic (independência não provada por máquina)");
+  }
+  OdeSpec with_parameter = spec;
+  with_parameter.parameter = nu;
+  const SymbolicOdeResult rp = ode_solve_exact(with_parameter);
+
+tests/quantico_1d_test.cpp:593  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = parameter;
+  spec.coeffs = {make_add({constant, make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  return spec;
+  };
+  const Expression sqrt2 = pow(number(2), rational(1, 2));
+  const SymbolicOdeResult r_irrational =
+  ode_solve_exact(make_symbolic_spec(make_add({sqrt2, rational(1, 2)}), sqrt2));
+
+tests/quantico_1d_test.cpp:596  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = parameter;
+  spec.coeffs = {make_add({constant, make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  return spec;
+  };
+  const Expression sqrt2 = pow(number(2), rational(1, 2));
+  const SymbolicOdeResult r_irrational =
+  ode_solve_exact(make_symbolic_spec(make_add({sqrt2, rational(1, 2)}), sqrt2));
+  "[L-QUANTICO] ν=sqrt(2) (não-racional não-simbólico): InvalidArgument, sem família");
+  const SymbolicOdeResult r_neg = ode_solve_exact(make_symbolic_spec(
+  make_add({make_add({number(-2), number(1)}), rational(1, 2)}),
+  make_add({number(-2), number(1)})));
+
+tests/quantico_1d_test.cpp:603  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = parameter;
+  spec.coeffs = {make_add({constant, make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  return spec;
+  };
+  const Expression sqrt2 = pow(number(2), rational(1, 2));
+  const SymbolicOdeResult r_irrational =
+  ode_solve_exact(make_symbolic_spec(make_add({sqrt2, rational(1, 2)}), sqrt2));
+  "[L-QUANTICO] ν=sqrt(2) (não-racional não-simbólico): InvalidArgument, sem família");
+  const SymbolicOdeResult r_neg = ode_solve_exact(make_symbolic_spec(
+  make_add({make_add({number(-2), number(1)}), rational(1, 2)}),
+  make_add({number(-2), number(1)})));
+  "[L-QUANTICO] ν=-1 escrito como -2+1 (negativo decidível): InvalidArgument, sem família");
+  const Expression neg_nu = make_mul({number(-1), nu});
+  const SymbolicOdeResult r_composite =
+  ode_solve_exact(make_symbolic_spec(make_add({neg_nu, rational(1, 2)}), neg_nu));
+
+tests/quantico_1d_test.cpp:622  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = number(nu);
+  spec.coeffs = {make_add({make_add({number(nu), rational(1, 2)}),
+  make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:652  ode_solve_exact
+  OdeSpec half;
+  half.kind = OdeClass::SpecialODE;
+  half.order = 2;
+  half.variable = X();
+  half.parameter = rational(1, 2);
+  half.coeffs = {make_add({number(1), make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult rh = ode_solve_exact(half);
+
+tests/quantico_1d_test.cpp:663  ode_solve_exact
+  OdeSpec neg;
+  neg.kind = OdeClass::SpecialODE;
+  neg.order = 2;
+  neg.variable = X();
+  neg.parameter = number(-1);
+  neg.coeffs = {make_add({make_add({number(-1), rational(1, 2)}),
+  make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult rn = ode_solve_exact(neg);
+
+tests/quantico_1d_test.cpp:803  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = number(1);
+  spec.coeffs = {make_add({rational(3, 2), make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  equivalent(expand(m.nu), number(1)),
+  "[L-QUANTICO] B=1/4: casamento padrao (nu=1 extraido, escala 1, scaled=false)");
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:844  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = rational(c.nu_num, c.nu_den);
+  spec.coeffs = {make_add({rational(c.a_num, c.a_den),
+  make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  expr_equal(m.scale, pow(number(2), rational(1, 2))) &&
+  equivalent(expand(m.nu), rational(c.nu_num, c.nu_den)),
+  ("[L-QUANTICO] B=1 A=" + std::to_string(c.a_num) + "/" + std::to_string(c.a_den) +
+  ": casamento escalado (nu, escala sqrt(2))").c_str());
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:881  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = number(1);
+  spec.coeffs = {make_add({number(6), make_mul({number(-4), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  equivalent(expand(m.nu), number(1)),
+  "[L-QUANTICO] B=4: casamento escalado (nu=1, escala racional 2)");
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:918  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = parameter;
+  spec.coeffs = {make_add({constant_term, make_mul({quad_coeff, make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  return spec;
+  };
+  const ParabolicCylindricalMatch neg_b =
+  match_parabolic_cylindrical_ode(scaled_spec(number(2), number(1), number(0)));
+  "[L-QUANTICO] B=-1 (coeficiente +x^2): NotSupported, sem casamento");
+  OdeSpec neg_b_free = scaled_spec(number(2), number(1), Expression{});
+  neg_b_free.parameter = Expression{};
+  const SymbolicOdeResult r_neg = ode_solve_exact(neg_b_free);
+
+tests/quantico_1d_test.cpp:947  ode_solve_exact
+  OdeSpec with_x;
+  with_x.kind = OdeClass::SpecialODE;
+  with_x.order = 2;
+  with_x.variable = X();
+  with_x.parameter = number(0);
+  with_x.coeffs = {make_add({number(2), X(), make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  match_parabolic_cylindrical_ode(with_x).failure == FailureKind::NotSupported,
+  "[L-QUANTICO] termo em x (suporte {0,1,2}): NotSupported");
+  OdeSpec neg_nu = scaled_spec(rational(1, 2), number(-1), rational(-1, 4));   // B=1, A=1/2 -> nu=-1/4
+  const SymbolicOdeResult r_neg_nu = ode_solve_exact(neg_nu);
+
+tests/quantico_1d_test.cpp:1040  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.coeffs = {make_add({a, make_mul({number(-1), make_pow(X(), number(2))})}), number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  expr_equal(m.scale, pow(number(2), rational(1, 2))),
+  "[L-QUANTICO] B=1 A=a: casamento escalado com nu=a/2-1/2 simbolico");
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:1059  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.coeffs = {make_add({a, make_mul({number(-1), make_pow(X(), number(2))})}), number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  expr_equal(m.scale, pow(number(2), rational(1, 2))),
+  "[L-QUANTICO] B=1 A=a: casamento escalado com nu=a/2-1/2 simbolico");
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+  "[L-QUANTICO] B=1 A=a: familia simbolica escalada publicada com residuo provado");
+  if (r.constants.size() == 2u) {
+  const Expression sqrt2 = pow(number(2), rational(1, 2));
+  const Expression expected = make_add({
+  make_mul({c_symbol(r, 0),
+  special_function(SpecialFunction::ParabolicCylindrical, nu_expr,
+  make_mul({sqrt2, X()}))}),
+  make_mul({c_symbol(r, 1),
+  special_function(SpecialFunction::ParabolicCylindrical, second,
+  make_mul({imaginary_unit(), sqrt2, X()}))})});
+  "[L-QUANTICO] B=1 A=a: familia equiv C#1*D_nu(sqrt(2)*x) + C#2*D_{-nu-1}(I*sqrt(2)*x), nu=a/2-1/2");
+  "[L-QUANTICO] B=1 A=a: completude Generic (independencia nao provada por maquina)");
+  }
+  OdeSpec with_param = spec;
+  with_param.parameter = nu_expr;
+  const SymbolicOdeResult rp = ode_solve_exact(with_param);
+
+tests/quantico_1d_test.cpp:1064  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.coeffs = {make_add({a, make_mul({number(-1), make_pow(X(), number(2))})}), number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  expr_equal(m.scale, pow(number(2), rational(1, 2))),
+  "[L-QUANTICO] B=1 A=a: casamento escalado com nu=a/2-1/2 simbolico");
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+  "[L-QUANTICO] B=1 A=a: familia simbolica escalada publicada com residuo provado");
+  if (r.constants.size() == 2u) {
+  const Expression sqrt2 = pow(number(2), rational(1, 2));
+  const Expression expected = make_add({
+  make_mul({c_symbol(r, 0),
+  special_function(SpecialFunction::ParabolicCylindrical, nu_expr,
+  make_mul({sqrt2, X()}))}),
+  make_mul({c_symbol(r, 1),
+  special_function(SpecialFunction::ParabolicCylindrical, second,
+  make_mul({imaginary_unit(), sqrt2, X()}))})});
+  "[L-QUANTICO] B=1 A=a: familia equiv C#1*D_nu(sqrt(2)*x) + C#2*D_{-nu-1}(I*sqrt(2)*x), nu=a/2-1/2");
+  "[L-QUANTICO] B=1 A=a: completude Generic (independencia nao provada por maquina)");
+  }
+  OdeSpec with_param = spec;
+  with_param.parameter = nu_expr;
+  const SymbolicOdeResult rp = ode_solve_exact(with_param);
+  "[L-QUANTICO] B=1 A=a com parametro nu=a/2-1/2 declarado: familia publicada");
+  OdeSpec conflict = spec;
+  conflict.parameter = a;
+
+tests/quantico_1d_test.cpp:1065  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.coeffs = {make_add({a, make_mul({number(-1), make_pow(X(), number(2))})}), number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  expr_equal(m.scale, pow(number(2), rational(1, 2))),
+  "[L-QUANTICO] B=1 A=a: casamento escalado com nu=a/2-1/2 simbolico");
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+  "[L-QUANTICO] B=1 A=a: familia simbolica escalada publicada com residuo provado");
+  if (r.constants.size() == 2u) {
+  const Expression sqrt2 = pow(number(2), rational(1, 2));
+  const Expression expected = make_add({
+  make_mul({c_symbol(r, 0),
+  special_function(SpecialFunction::ParabolicCylindrical, nu_expr,
+  make_mul({sqrt2, X()}))}),
+  make_mul({c_symbol(r, 1),
+  special_function(SpecialFunction::ParabolicCylindrical, second,
+  make_mul({imaginary_unit(), sqrt2, X()}))})});
+  "[L-QUANTICO] B=1 A=a: familia equiv C#1*D_nu(sqrt(2)*x) + C#2*D_{-nu-1}(I*sqrt(2)*x), nu=a/2-1/2");
+  "[L-QUANTICO] B=1 A=a: completude Generic (independencia nao provada por maquina)");
+  }
+  OdeSpec with_param = spec;
+  with_param.parameter = nu_expr;
+  const SymbolicOdeResult rp = ode_solve_exact(with_param);
+  "[L-QUANTICO] B=1 A=a com parametro nu=a/2-1/2 declarado: familia publicada");
+  OdeSpec conflict = spec;
+  conflict.parameter = a;
+  ode_solve_exact(conflict).family.is_null(),
+
+tests/quantico_1d_test.cpp:1086  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.parameter = nu;
+  spec.coeffs = {make_add({make_add({make_mul({number(2), nu}), number(1)}),
+  make_mul({number(-1), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  "[L-QUANTICO] B=1 constante 2*nu+1: casamento extrai nu simbolico");
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:1164  ode_solve_exact
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.variable = X();
+  spec.coeffs = {make_add({rational(c.a_num, c.a_den),
+  make_mul({rational(c.quad_num, c.quad_den),
+  make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+  expr_equal(m.scale, pow(rational(c.scale_num, c.scale_den), rational(1, 4))),
+  ("[L-QUANTICO] " + std::string(c.label) + ": casamento escalado irracional").c_str());
+  const SymbolicOdeResult r = ode_solve_exact(spec);
+
+tests/quantico_1d_test.cpp:1195  ode_solve_exact
+  OdeSpec built;
+  built.kind = OdeClass::SpecialODE;
+  built.order = 2;
+  built.variable = X();
+  built.parameter = nu;
+  built.coeffs = {make_add({make_mul({pow(number(2), rational(1, 2)),
+  make_add({nu, rational(1, 2)})}),
+  make_mul({rational(-1, 2), make_pow(X(), number(2))})}),
+  number(0), number(1)};
+  const SymbolicOdeResult rb = ode_solve_exact(built);
+
+tests/solver_canon_nonzero_test.cpp:159  ode_solve_exact
+  OdeSpec radical;
+  radical.kind = OdeClass::ParametricCoefficients;
+  radical.order = 2;
+  radical.coeffs = {sqrt(K()), number(0), number(1)};   // y'' + sqrt(k)·y = 0
+  const SymbolicOdeResult r_radical = ode_solve_exact(radical);
+
+tests/solver_canon_nonzero_test.cpp:176  ode_solve_exact
+  OdeSpec squared;
+  squared.kind = OdeClass::ParametricCoefficients;
+  squared.order = 2;
+  squared.coeffs = {make_pow(K(), number(2)), number(0), number(1)};
+  const SymbolicOdeResult r_squared = ode_solve_exact(squared);
+
+tests/sympy_parity_test.cpp:766  ode_solve_exact
+  ode_solve_exact(direct.spec)
+
+tests/sympy_parity_test.cpp:772  ode_solve_exact
+  ode_solve_exact(linear.spec)
+
