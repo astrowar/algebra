@@ -99,7 +99,8 @@ if(SYMMATH_OPTIMIZE_SIZE AND NOT MSVC)
   target_compile_options(sym_ui_core PRIVATE -Oz)
   if(NOT MINGW)
     # ld Xtensa: call8 fora de alcance (±256 KB) sem longcalls.
-    target_compile_options(sym_ui_core PRIVATE -mlongcalls)
+    target_compile_options(sym_ui_core PRIVATE -mlongcalls -flto)
+    target_link_options(sym_ui_core PRIVATE -flto)
   endif()
 endif()
 
@@ -249,6 +250,11 @@ if(SMU_BUILD_ADAPTER)
       -ffunction-sections -fdata-sections)
     target_compile_options(smu_adapter PRIVATE -O2
       -ffunction-sections -fdata-sections)
+    if(NOT MINGW)
+      target_compile_options(symmath_adapter_lib PRIVATE -flto)
+      target_compile_options(smu_adapter PRIVATE -flto)
+      target_link_options(smu_adapter PRIVATE -flto)
+    endif()
     target_link_options(smu_adapter PRIVATE "-Wl,--gc-sections")
     if(NOT MINGW)
       # ld Xtensa: relaxação (call8 -> callx0 fora do alcance de ±256 KB).

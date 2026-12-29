@@ -87,6 +87,15 @@ function(symmath_set_size_options target)
   if(SYMMATH_HAS_UNDEFINED_SYMBOL)
     target_link_options(${target} PUBLIC "$<BUILD_INTERFACE:LINKER:-u,__cxa_demangle>")
   endif()
+
+  # LTO (só cross: o MinGW/COFF quebra com ICE). Flags testadas, não presumidas.
+  if(NOT MINGW)
+    check_cxx_compiler_flag(-flto SYMMATH_HAS_FLTO)
+    if(SYMMATH_HAS_FLTO)
+      target_compile_options(${target} PUBLIC "$<BUILD_INTERFACE:$<$<COMPILE_LANGUAGE:CXX>:-flto>>")
+      target_link_options(${target} PUBLIC "$<BUILD_INTERFACE:-flto>")
+    endif()
+  endif()
 endfunction()
 
 # --- Bibliotecas --------------------------------------------------------------
