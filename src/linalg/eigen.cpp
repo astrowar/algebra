@@ -471,6 +471,7 @@ std::optional<Eigenpair> verify_pair(const Matrix& matrix, Eigenpair pair) {
  * que `eigensystem()` deriva `origin`, não de `failure == None`.
  */
 std::optional<EigenResult> assemble_pairs(const Matrix& matrix, std::vector<Eigenpair> pairs) {
+// REVIEW(defect)[likely]: assemble_pairs pushes a ResidualZero Proven gate for a pair with an empty eigenspace_basis, because verify_pair loops over no vectors; expected at least one verified vector before recording Proven.
   EigenResult result;
   for (Eigenpair& pair : pairs) {
     const auto verified = verify_pair(matrix, pair);
@@ -919,6 +920,7 @@ std::optional<CertifiedRoot> residual_root_entry(const DensePoly& residual,
  * @details Fecha as raízes de resíduos quadráticos, biquadrados ou quartos de Ferrari.
  * @return Raízes, ou nullopt se cubo preso ou grau >= 5.
  */
+// REVIEW(unhandled)[confirmed]: closed_residual_roots returns nullopt for residual.size() == 4 (cubic) with no Cardano call in eigen.cpp, although the file header promises cubic residuals via cardano_detail; expected Cardano roots or a documented cubic gap in the public header.
 std::optional<std::vector<Expression>> closed_residual_roots(const DensePoly& residual) {
   if (residual.size() == 3)
     return solver_detail::quadratic_roots(residual[2], residual[1], residual[0]);
@@ -1085,6 +1087,7 @@ bool EigenProof::all_proven() const {
   return true;
 }
 
+// REVIEW(contract)[confirmed]: eigensystem ignores ClosedFormPolicy entirely; the companion matrix of x^3-2 returns NotProven with RootObjects (and by default), although the header promises degree >= 3 via Ruffini or RootOf according to the policy; expected RootOf values under RootObjects/Auto or a Cardano result under Radicals.
 EigenResult eigensystem(const Matrix& matrix, ClosedFormPolicy) {
   if (matrix.rows() != matrix.cols()) {
     EigenResult refused;
@@ -1211,6 +1214,7 @@ Result<Expression> characteristic_polynomial(const Matrix& matrix, const Express
   if (shc097_binder_collides(matrix, variable))
     return Error{FailureKind::InvalidArgument,
                  FailureDetail::CharacteristicPolynomialVariavelColideComSimboloDaMatriz};
+  // REVIEW(unhandled)[confirmed]: characteristic_polynomial([[2+3]], t) -> try_rational_grid rejects the non-literal rational entry and dec51_entry_participates rejects it too, so NotSupported; expected t - 5 from the canonical polynomial route.
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
     // [SHC-056/DEC-51] rota Q(atomos-livres): det(tI-A) via machinery canonico; fora do dominio
@@ -1225,6 +1229,7 @@ Result<Expression> characteristic_polynomial(const Matrix& matrix, const Express
   return Error{FailureKind::NotSupported, FailureDetail::CharacteristicPolynomialCharpolyForaDoTeto};
 }
 
+// REVIEW(contract)[confirmed]: diagonalize never assigns report.conditions, so it stays empty even for parametric matrices such as diag(a, b) published as diagonalizable; expected the conditions under which the eigensystem result holds, or the conditions field removed from the report.
 DiagonalizationReport diagonalize(const Matrix& matrix) {
   DiagonalizationReport report;
   const EigenResult eigen = eigensystem(matrix);

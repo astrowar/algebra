@@ -59,6 +59,7 @@ void test_bessel_parameter_gates() {
         "Bessel com 2 coeffs: InvalidArgument");
   // Parâmetro simbólico fecha a base {J_ν, Y_ν} com resíduo provado
   // (a família {J_ν, J_−ν} nunca é publicada: colapsa para ν∈ℤ).
+  // REVIEW(unhandled)[CONFIRMED]: Bessel tested only with symbolic nu; probe via classify: nu=0,1 solve but nu=1/2 (nu^2=1/4) classifies yet solve returns NotSupported; expected numeric-order cases including nu=1/2.
   const SymbolicOdeResult sym = ode_solve_exact(bessel_spec(symbol("nu")));
   check(sym.failure == FailureKind::None && sym.residual_verified && sym.constants.size() == 2,
         "Bessel ν simbólico: família de 2 constantes com resíduo provado");
@@ -114,6 +115,7 @@ void test_hermite_quantization() {
   OdeSpec wrong_order = hermite_spec(number(1));
   wrong_order.order = 1;
   const SymbolicOdeResult ro = ode_solve_exact(wrong_order);
+  // REVIEW(contract)[CONFIRMED]: Hermite order=1 with 3 coeffs (2nd-order form) -> publishes; expected order validated against coeffs size (order must be 2) instead of pinning the ignored-field behaviour.
   check(ro.failure == FailureKind::None && ro.residual_verified,
         "Hermite order=1 com coeffs quantizados: publica (order não é consultado)");
 }

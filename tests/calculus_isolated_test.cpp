@@ -79,6 +79,7 @@ void check_fs_refused(const FiniteSumOutcome& o, FailureKind expected_failure, c
         std::string(what) + ": sem valor nem certificado");
 }
 
+// REVIEW(contract)[CONFIRMED]: check_fs_closed (e.g. finite_sum(k,k,n,n)) -> only status ClosedExact + non-null value, never the value; a closed but wrong formula would pass; expected value check at each call site.
 void check_fs_closed(const FiniteSumOutcome& o, const char* what) {
   check(o.status == FiniteSumStatus::ClosedExact, std::string(what) + ": status ClosedExact");
   check(o.failure == FailureKind::None && !o.failed() && !o.value.is_null(),
@@ -270,6 +271,7 @@ int symmath_suite_calculus_isolated() {
               equivalent(indef.value, make_add({make_mul({rational(1, 3), make_pow(X(), number(3))}),
                                                 symbol("C")})),
           "∫x² dx = x³/3 + C (Closed)");
+    // REVIEW(defect)[LIKELY]: ∫sin(x) and ∫1/x -> only status Closed checked, never the primitive; expected confirms_antiderivative or exact -cos(x)+C / log|x|+C.
     check(integrate(Sin(X()), X()).status == IntegrationStatus::Closed,
           "∫sin(x) dx fecha (Closed)");
     check(integrate(make_pow(X(), number(-1)), X()).status == IntegrationStatus::Closed,

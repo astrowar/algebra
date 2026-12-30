@@ -118,6 +118,7 @@ double ev_at(const Expression& e, double pt) {
            std::atof(r->denominator().to_decimal().c_str());
   } else if (is_kind(e.type(), NumericNodeType::Approximate)) {
     return e.numeric_payload();
+  // REVIEW(defect)[LIKELY]: ev_at returns pt for ANY symbol -> unsubstituted k/n/C# or y is treated as the x point, so a witness can pass on a wrong value; expected NAN for symbols other than xv (or track the evaluation variable).
   } else if (is_kind(e.type(), AtomicNodeType::Symbol)) {
     return pt;
   } else if (is_kind(e.type(), AlgebraicNodeType::Add)) {
@@ -181,6 +182,7 @@ double rat_to_double(const Rational& r) {
 
 // Símbolo da k-ésima constante arbitrária publicada (espelho do padrão quântico-1d: nomes via
 // r.constants para não acoplar literal que o identificador protege).
+// REVIEW(defect)[LIKELY]: result_const(r, index) indexes r.constants[index] unchecked -> empty/short constants is UB/trap; expected callers check failure && constants.size() > index first.
 Expression result_const(const SymbolicOdeResult& r, std::size_t index) {
   return symbol(r.constants[index]);
 }
@@ -512,6 +514,7 @@ void suite_comb_c1_airy() {
           "especiais (D(D[Ai])=null medido) — a cadeia completa vive no canal declarado "
           "special_derivative (descritor da função definida pela própria EDO)");
     Expression acc = r.family;
+    // REVIEW(defect)[LIKELY]: special_derivative(...).value() is unchecked -> nullopt dereference/trap if the first derivative is absent; expected has_value() checks before chaining.
     acc = special_derivative(acc, xv).value();
     acc = special_derivative(acc, xv).value();
     const Expression resid = make_add({acc, make_mul({make_mul({number(-1), xv}), r.family})});
@@ -609,6 +612,7 @@ void suite_comb_c1_logistica() {
     const SymbolicOdeResult r = ode_solve_exact(spec);
     check(r.failure == FailureKind::None && r.residual_verified && r.implicit_form,
           "[CONTRACT] logística implícita publica como relação cond_equal");
+    // REVIEW(defect)[LIKELY]: G from r.family.args()[0]/[1] is unchecked -> null or non-relation family is UB; expected guard !family.is_null() && args().size()==2 first.
     const Expression G = make_add({r.family.args()[0], make_mul({number(-1), r.family.args()[1]})});
     const Expression total = differentiate(G, xv, hyp_y_x);   // dG/dx com y=y(x)
     const Expression subs = substitute(total, std::initializer_list<Replacement>{
@@ -855,6 +859,7 @@ void suite_comb_c2_cubico_cardano() {
     // WITNESS independentes na MESMA raiz real: Cardano avaliado pelo avaliador local vs
     // testemunha n_roots vs GT WM N[] (1.3247179572447460259…) — convergência dos três.
     check(!rad.solutions.empty(), "[CONTRACT] solução radical presente para avaliar");
+    // REVIEW(defect)[LIKELY]: rad.solutions.front() is evaluated before the !empty check below -> empty solutions is UB; expected guard / early return before front().
     const Expression cardano = substitute(xv, rad.solutions.front());
     const double via_cardano = ev_at(cardano, 0.0);
     const RootsResult rr = n_roots(cubic, xv);
@@ -1147,10 +1152,12 @@ void suite_comb_c3_gt_familias_dsolve() {
                                                             rational(1, 2),
                                                             exp(make_mul({rational(-1, 2),
                                                                           make_pow(xv, number(2))}))})});
+      // REVIEW(contract)[CONFIRMED]: Hermite n=2 message says C#1=1/2 but code uses factor 4*(1/2)=2 on the WM coefficient 1/2, i.e. C_WM=4*C#1; expected message and rescale stated consistently (assertion itself matches the family).
       check(is_zero(full_simplify(make_add({r.family, make_mul({number(-1), wm_ramo_c2zero})}))),
             "[OK-C3] Hermite n=2: membro publicado ≡ ramo C[2]=0 do DSolve-Geral (sob C#1=1/2); "
             "GT linha 21: Simplify[D[(4x²−2)e^{−x²/2},x,2]+(5−x²)(…)]=0 confirma a PERTENÇA");
     }
+    // REVIEW(contract)[LIKELY]: GT linha 19 airy-scaling is comment-only, no assertion; expected a solve/scaling check here or an explicit TODO pin (C1 pins b=-1 and b=8, this WM-vs-house spelling comparison is untested).
     // GT linha 19: airy-scaling — WM usa Ai[b^(1/3)x]; a casa espelha Ai(−(−b)^(1/3)x). Ambos os
     // argumentos são raízes cúbicas de b ⇒ MESMA EDO (ramos da mesma família analítica). Testemunha
     // algébrica do ramo em BÚDIO REAL está em C1 (b=−1 fecha; (−(−8)^{1/3})³=8 via host-complex).
@@ -1210,6 +1217,7 @@ void suite_comb_c3_gt_transcendentes_e_recorrencias() {
     check(hanoi_wm,
           "[OK-C3] Hanoi: SymMath 2·2ⁿ−1 ≡ WM −1+2^(1+n) em n=0..12 (identidade algébrica "
           "confirmada numericamente estrita)");
+    // REVIEW(contract)[CONFIRMED]: GT linha 8 Riccati is comment-only and stale: it claims ResourceLimit with yp=1, but C1 now asserts ode_solve_exact publishes with yp=1; expected a check here or removal of the stale refusal claim.
     // GT linha 8: Riccati y'=-3+y+2y² — WM fecha (1−3e^{5x+5C})/(1+2e^{5x+5C}); a casa RECUSA
     // (ResourceLimit mesmo com yp=1 verificada). Divergência só-três-vias REGISTRADA pro dono
     // ([TODO-COMB-03], pinada em C1): ausente ≠ palpite, mas capacidade gap real vs oráculo.

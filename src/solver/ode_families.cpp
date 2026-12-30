@@ -319,6 +319,7 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
   // Caso degenerado F(v) ≡ v: a equacao e y' = y/x, que e PRIMEIRA ORDEM LINEAR homogenea — rota
   // ja verificada do nucleo, em vez de publicar uma relacao trivial sem prova propria.
   if (residual_zero(denominator)) {
+// REVIEW(defect)[confirmed]: F(v)=v with variable t -> linear.variable is left null, so solver uses x and publishes exp(x/t); expected set linear.variable = x_variable (family y=C*t).
     OdeSpec linear;
     linear.kind = OdeClass::FirstOrderLinear;
     linear.px = make_mul({number(-1), make_pow(x_variable, number(-1))});
@@ -603,6 +604,7 @@ SymbolicSeriesSolution solve_power_series(const OdePowerSeriesSpec& spec) {
   Integer factorial{1};
   for (long long k = 0; k < spec.terms; ++k) {
     if (k > 0) factorial = factorial * Integer{k};
+// REVIEW(defect)[confirmed]: terms=25 for y''=0 -> 21! exceeds long long and returns ResourceLimit despite kOdePowerSeriesMaxTerms=32; expected arbitrary-precision factorial/Rational divisor.
     if (!factorial.fits_long_long()) {
       solution.failure = FailureKind::ResourceLimit;   // fatorial saiu do alcance declared
       return solution;

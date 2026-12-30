@@ -294,6 +294,7 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
         : kind == FnKind::LambertWm1 ? lambert_w_minus1(arg)
         : kind == FnKind::Zeta ? zeta_value(arg)
         : harmonic_number_value(arg);
+    // REVIEW(defect)[LIKELY]: Si/Ei/Zeta/HarmonicNumber returning nullopt for non-convergence/caps (e.g. |arg| large) -> DomainError, though the argument is in the domain; expected Unsupported (as Erfi does) or a distinct cap status.
     if (!v) return FnDigitization{FnDigitization::Status::DomainError};
     const double result = *v;
     if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
@@ -505,6 +506,7 @@ std::optional<double> digamma_positive(double z) {
   return std::isfinite(value) ? std::optional<double>(value - shift) : std::nullopt;
 }
 
+// REVIEW(defect)[CONFIRMED]: digamma_real(-1e10.5) (or PolyGamma(0, z) for large negative non-integer z) -> while (z <= 0.0) { z += 1.0; } needs ~1e10 iterations (polygamma_real's z < -2000 guard is bypassed by its order==0 delegation before the guard); expected a cap/refusal like polygamma_real.
 std::optional<double> digamma_real(double z) {
   if (!std::isfinite(z) || (z == std::floor(z) && z <= 0.0)) return std::nullopt;  // polo de Γ
   if (z > 0.0) return digamma_positive(z);
@@ -965,6 +967,7 @@ FnDigitization fn_double_2arg_bessel_y(double nu, double x) {
     return FnDigitization{FnDigitization::Status::Value, (n < 0 && n % 2 != 0) ? -*value : *value};
   }
   const double sin_nu_pi = std::sin(std::numbers::pi_v<double> * nu);
+  // REVIEW(unhandled)[LIKELY]: BesselY(nu, x) with nu within ~3e-13 of an integer (e.g. 1+1e-13) -> DomainError, though Y_nu(x) is finite and the integer branch handles the integer itself; expected the integer value/formula or a stability-bounded refusal distinct from a domain error.
   if (std::fabs(sin_nu_pi) < 1e-12) return FnDigitization{FnDigitization::Status::DomainError};
   const auto j_plus = bessel_j_series(nu, x);
   const auto j_minus = bessel_j_series(-nu, x);
@@ -1680,6 +1683,7 @@ std::optional<Rational> rational_of_double(double value, long long digits) {
 // --- corpos inline extraídos do header (declarações ficam no .hpp) ---
 namespace num_detail {
 
+// REVIEW(defect)[LIKELY]: decimal_unit(-1) (uncapped callers, e.g. OdeOptions goals in read_tolerance) -> static_cast<unsigned>(digits) becomes huge and Integer(10).pow(...) never terminates; expected digits <= 0 rejection/cap.
 Rational decimal_unit(long long digits) {
   const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
   return Rational(Integer(1), scale);

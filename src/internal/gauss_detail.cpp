@@ -79,6 +79,7 @@ std::optional<Gauss> gauss_div(const Gauss& a, const Gauss& b) {
  * @details Eleva um par gaussiano a um expoente inteiro não negativo por expoente binário.
  * @return Potência do par.
  */
+// REVIEW(contract)[likely]: gauss_pow(0, 0) -> Gauss{1, 0} (loop zero iteracoes); expected nullopt sob DEC-13 como nos chamadores que guardam 0^0 antes de chamar.
 std::optional<Gauss> gauss_pow(const Gauss& base, unsigned long long exponent) {
   Gauss result{Rational{1}, Rational{}};
   Gauss accumulator = base;

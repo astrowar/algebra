@@ -125,6 +125,7 @@ void test_td06_binary32_simulada_move_a_precisao() {
         "[TRANSCENDENTES R4] efetiva cai para working_digits(binary32)=6 (config governa)");
   check(d.mantissa_bits == 24 && d.decimal_digits == 7,
         "[TRANSCENDENTES R2] proveniência reflete a config declarada (sem literal solto)");
+  // REVIEW(defect)[likely]: binary32 pi value is checked only against its own achieved_error, with no cap; expected an achieved_error <= a binary32 ulp-scale bound in addition.
   check(std::fabs(d.value - kPiRef) <= d.achieved_error,
         "[TRANSCENDENTES R2/R7] erro REAL cabe DENTRO da cota publicada (bound honesto)");
 }
@@ -133,6 +134,7 @@ void test_td07_semantica_de_erro_witness() {
   const TranscendentDigits d = transcendental_digits(pi(), 16);
   check(d.truncation_error_bound >= 0.0 && d.representation_error >= 0.0,
         "[TRANSCENDENTES R2] cotas não-negativas por construção");
+  // REVIEW(defect)[confirmed]: transcendental_digits(pi,16) -> achieved_error == truncation+representation exactly, but only >= sum-1e-18 is asserted; expected == sum.
   check(d.achieved_error >= d.representation_error + d.truncation_error_bound - 1e-18,
         "[TRANSCENDENTES R2] achieved_error == trunc+rep (c SOMA: witness pattern R5)");
   check(std::fabs(d.value - kPiRef) <= d.achieved_error,
@@ -183,6 +185,7 @@ void test_nv01_homomorfismo_pi_quadrado_rotulado() {
         "[NUMV-DISTRIB R1] composição c/ π sai ROTULADA machine-approximation (R3 herdados)");
   check(numeric_origin_of(r.value) == r.origin,
         "[NUMV-DISTRIB R1] rótulo DERIVADO da facade (numeric_origin_of — sem segunda verdade)");
+  // REVIEW(defect)[likely]: pi^2 is checked only against the implementation's own absolute_error_bound, with no absolute tolerance; expected an absolute cap (e.g. 1e-12) in addition to the bound.
   check(std::fabs(r.value.to_double().value_or(0.0) - kPiPiRef) <= r.absolute_error_bound,
         "[NUMV-DISTRIB] |π²−referência do oráculo| cabe DENTRO da cota publicada (witness R5)");
   check(r.absolute_error_bound > 0.0 && r.absolute_error_bound < 1e-13,
@@ -201,6 +204,7 @@ void test_nv02_dois_pi_rotulado() {
   const NumvEvaluated leaf = numv_eval(pi(), 16);
   /* Cota do produto (fórmula documentada): |2|·Δπ + π·Δ2 + Δ2² + eps·|saída|; Δ2 = 0 porque 2
    * cabe EXATO na mantissa (convenção da folha racional). O passo eps·|saída| é o lançamento final. */
+  // REVIEW(defect)[confirmed]: 2pi bound -> 1.64e-15 vs leaf bound 4.44e-16, but only <=2*leaf+eps*|value|+eps is asserted; expected the documented formula exactly (no extra +eps slack).
   check(r.absolute_error_bound <= 2.0 * leaf.absolute_error_bound +
             machine_eps() * r.value.to_double().value_or(0.0) + machine_eps(),
         "[NUMV-DISTRIB] cota do produto = cota via valores parciais (|2|·Δπ + |π|·0 + eps·|saída|");
@@ -221,6 +225,7 @@ void test_nv03_lei_distributividade_sob_tolerancia_reportada() {
   const double tolerance =
       lhs.absolute_error_bound + rhs_a.absolute_error_bound + rhs_b.absolute_error_bound +
       machine_eps() * std::fabs(l);   /*tolerância REPORTADA — o número sai no printf abaixo*/
+  // REVIEW(defect)[likely]: distributivity tolerance is the sum of the implementation's own bounds, so an inflated bound makes the law pass vacuously; expected an independent absolute tolerance.
   check(std::fabs(l - sum) <= tolerance,
         "[NUMV-DISTRIB] eq(numv(2*(pi+1)), numv(2*pi)+numv(2)) dentro da tolerância reportada");
   check(std::fabs(l - kTwoPiPlusOneRef) <= lhs.absolute_error_bound,
@@ -285,6 +290,7 @@ void test_nv06_denominador_aproximadamente_zero() {
    * zero CANONALIZA em 0 antes de chegar aqui — a rota divisiva real nasce de Pow(den,-1): expoente
    * −1 sobre denominador exato zero cai na mesma guarda (ausência nomeada, jamais Inf mudo). */
   const NumvEvaluated div_exact_zero = numv_eval(make_pow(number(0), number(-1)), 16);
+  // REVIEW(defect)[confirmed]: 0^-1 -> division_by_zero, but either division_by_zero or denominator_near_zero is accepted; expected division_by_zero only, distinct from near-zero.
   check(!div_exact_zero.available &&
             (std::strcmp(div_exact_zero.refusal_name_or_empty(), "division_by_zero") == 0 ||
              std::strcmp(div_exact_zero.refusal_name_or_empty(), "denominator_near_zero") == 0),
@@ -357,6 +363,7 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
             std::fabs(beta_23.value.to_double().value_or(0.0) - 1.0 / 12.0) <= beta_23.absolute_error_bound,
         "[NUMV-2ARG] beta(2,3) == 1/12");
   const NumvEvaluated beta_pole = numv_eval(make_fn(FnKind::Beta, {number(0), number(1)}), 16);
+  // REVIEW(defect)[confirmed]: Beta(0,1) and Binomial(5,7) -> unsupported_form, but only !available is asserted; expected a refusal_name check.
   check(!beta_pole.available, "[NUMV-2ARG] beta(0,1): polo de Γ ⇒ ausência nomeada");
   const NumvEvaluated binom = numv_eval(make_fn(FnKind::Binomial, {number(10), number(3)}), 16);
   check(binom.available && binom.value.to_double() == std::optional<double>(120.0),
@@ -366,6 +373,7 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
   /* [C-F20] BesselJ/BesselY via série de potências (num_detail::fn_double_2arg):
    * oráculos mpmath dps30. J inteiro/fracionário, J_{-1}=-J_1, pontos em 0,
    * Y inteiro via digamma e Y_{1/2} via fórmula de conexão. */
+  // REVIEW(defect)[likely]: Bessel values are checked only against max(1e-12, bound+1e-12), so an inflated absolute_error_bound passes; expected an absolute cap in addition to the bound.
   auto bessel_check = [&](FnKind kind, const Expression& order, const Expression& arg,
                            double expected, const char* label) {
     const NumvEvaluated ev = numv_eval(make_fn(kind, {order, arg}), 16);
@@ -610,6 +618,7 @@ void test_nv11_cotas_por_derivada_perto_de_singularidade() {
   check(log_tiny.available && std::fabs(log_tiny.value.to_double().value_or(0.0) + 27.631021115928548) <= log_tiny.absolute_error_bound && log_tiny.effective_digits < 15,
         "[NUMV-LIPSCHITZ] log(1/10¹²): bound ~δ/x (não δ·(1+|log|)) e dígitos caem");
   const NumvEvaluated exp_denormal = numv_eval(exp(number(-745)), 16);
+  // REVIEW(defect)[confirmed]: exp(-745) -> 4.94e-324 (denormal), but only bound>0/effective_digits==0 are asserted; expected the value (std::exp(-745)).
   check(exp_denormal.available && exp_denormal.absolute_error_bound > 0.0 && exp_denormal.effective_digits == 0,
         "[NUMV-LIPSCHITZ] exp(-745) denormal: bound ≥ 1 ulp (nunca 0.0 em trilha aproximada)");
   const NumvEvaluated gamma_neg = numv_eval(gamma(rational(-1, 2)), 16);
@@ -628,6 +637,7 @@ void test_nv12_beta_lgamma_e_w_erro_em_w() {
             beta_tiny.effective_digits < 15,
         "[NUMV-BETA-W] Beta(1e-8,1) == 1e8: bound por digamma cobre sensibilidade 1e16·δ");
   const NumvEvaluated beta_big = numv_eval(beta(number(200), number(200)), 16);
+  // REVIEW(defect)[confirmed]: Beta(200,200) -> 9.7132172476095796e-122, but only >0 is asserted; expected the value within its bound (and an absolute cap).
   check(beta_big.available && beta_big.value.to_double().value_or(0.0) > 0.0,
         "[NUMV-BETA-W] Beta(200,200) via lgamma (Γ(200) estouraria double)");
   check(!numv_eval(beta(number(-1), number(1)), 16).available,
@@ -660,6 +670,7 @@ void test_nv13_numv_complexo() {
             std::fabs(exp_i.complex_im - 0.8414709848078965) <= exp_i.complex_error_bound + 1e-15,
         "[NUMV-COMPLEX] exp(i) == cos(1)+i·sin(1) por Euler");
   const NumvEvaluated sqrt_neg = numv_eval(sqrt(number(-1)), 16);
+  // REVIEW(defect)[confirmed]: sqrt(-1) -> re ~6.1e-17, im 1, but only im is asserted; expected |re|<=complex_error_bound as for (-4)^(1/2).
   check(sqrt_neg.available && sqrt_neg.is_complex && std::fabs(sqrt_neg.complex_im - 1.0) <= sqrt_neg.complex_error_bound + 1e-15,
         "[NUMV-COMPLEX] sqrt(-1) == i (ramo principal)");
   const NumvEvaluated neg_pow = numv_eval(make_pow(number(-4), rational(1, 2)), 16);
@@ -775,6 +786,7 @@ void test_nv10_precisao_consultada_e_binary32() {
   const NumvEvaluated narrow = numv_eval(make_mul({pi(), pi()}), 30);
   check(narrow.available && narrow.effective_digits <= 6,
         "[NUMV-DISTRIB] binary32 simulada move os dígitos efetivos (config governa)");
+  // REVIEW(defect)[likely]: binary32 pi^2 bound is only lower-bounded; expected an upper bound (e.g. <1e-5) and a value check against pi^2.
   check(narrow.absolute_error_bound >= r.absolute_error_bound / 1024.0,
         "[NUMV-DISTRIB] cota não colapsa silenciosamente sob precisão menor");
 }

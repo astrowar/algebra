@@ -91,6 +91,7 @@ Expression normalize_basic(const Expression& e) {
     const std::optional<Rational> base = kids[0].try_rational();
     const std::optional<Rational> exp = kids[1].try_rational();
     if (base && exp && exp->is_integer()) {
+      // REVIEW(defect)[CONFIRMED]: Pow(2, 2^64) with a folded huge integer exponent -> to_long_long() traps; expected no conversion when the exponent does not fit long long.
       const long long n = exp->numerator().to_long_long();
       if (n >= -1000 && n <= 1000) {
         if (n == 0) return rat_expr(Rational(1));
@@ -745,6 +746,7 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     }
     args.push_back(a);
   }
+  // REVIEW(defect)[CONFIRMED]: sin(1, 2) / beta(1) -> malformed Fn node published as exact; expected an arity refusal per FnKind before make_fn.
   *out = make_fn(kind, args);
   return true;
 }
@@ -789,6 +791,7 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
        * parece resultado mas não computa (report do dono; a subtração cai aqui pelo NEG já gated
        * acima). Não existe face element-wise de soma na casa: recusa NOMEADA append-only com a
        * alternativa documentada na gramática (decompor por componente). */
+      // REVIEW(defect)[CONFIRMED]: [1,2] + 3 (one list operand) -> inert add(list(1,2), 3) published as exact; expected the same refusal as the two-list case.
       if (is_list(a) && is_list(b)) {
         return conv_refuse("add_list_operands_no_elementwise");
       }
@@ -815,6 +818,7 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       }
       /* [UI-R1/inert-op BUG-DAS-02] mesma classe medida: '[1,2]/[3,4]' publicava produto inerte
        * com lista no expoente; divisão element-wise não existe na casa — recusa nomeada. */
+      // REVIEW(defect)[CONFIRMED]: [1,2] / 2 (one list operand) -> inert mul(list(1,2), pow(2, -1)) published as exact; expected the same refusal as the two-list case.
       if (is_list(a) && is_list(b)) {
         return conv_refuse("div_list_operands_no_elementwise");
       }

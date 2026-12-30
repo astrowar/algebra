@@ -95,6 +95,7 @@ void test_rostoproduto_com_polo_interno() {
 void test_singularidade_removivel_nao_e_polo() {
   const IntegrationResult r = definite(mul({pow(X(), 2), pow(X(), -2)}), N(0), N(1));
   const bool honest = status_is(r, IntegrationStatus::Closed) && value_equals_rational(r, 1, 1);
+  // REVIEW(contract)[LIKELY]: removable singularity -> honest || !r.resolved() passes any unresolved status (except Divergent, caught next); expected Closed+value 1 or a named refusal status check.
   check(honest || !r.resolved(),
         "singularidade removível: x²·x⁻² ≡ 1 ⇒ ∫₀¹ = 1, ou AUSÊNCIA honesta — jamais Divergent falso");
   check(!status_is(r, IntegrationStatus::Divergent),
@@ -165,6 +166,7 @@ void test_shc248_grau4_bissecao_polo_interno_diverge() {
 // deflate — so the placement is genuinely undecidable within this budget and the gate MUST stay
 // honest: either the named NotSupported refusal (current behaviour, measured) or a Divergent proof
 // from some future strengthening. What is FORBIDDEN is a published number across a double pole.
+// REVIEW(defect)[CONFIRMED]: test_shc248_multiplicidade_par_recusa -> integrand is 1/((x^2-2)^2)^2 = 1/(x^2-2)^4 (pole order 4), not a double pole as comment says; probe gives Unevaluated/NotSupported, so test passes but pins wrong description.
 void test_shc248_multiplicidade_par_recusa() {
   const Expression squared = add({pow(X(), 4), mul({N(-4), pow(X(), 2)}), N(4)});
   const IntegrationResult r = definite(N(1) / mul({squared, squared}), N(1), N(2));

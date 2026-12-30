@@ -154,6 +154,7 @@ void stage3_pi_commutator(const Eps& eps) {
   const Expression Bz = make_add({differentiate(Ay, x), make_mul({number(-1), differentiate(Ax, y)})});
   check(equivalent(expand(Bz), B), "pi: campo uniforme: B_z = ∂xAy − ∂yAx = B (differentiate)");
   // Para este campo, [π_x,π_y] = i·q·ħ·ε_123·B_z = i·q·ħ·B (coeficiente da tabela eps).
+  // REVIEW(unhandled)[LIKELY]: stage 3 only validates one uniform field's B_z and re-checks eps[0][1][2] from stage 1; expected a computed [pi_x,pi_y] for a non-uniform field, otherwise the commutator axiom is never exercised here.
   check(eps[0][1][2] == 1, "pi: ε_123 = +1 liga [π_x,π_y] a B_z com sinal +");
   std::cout << "  [artefato 3] [π_i,π_j] = i·q·ħ·ε_ijk·B_k (axioma validado no caso uniforme)\n";
 }
@@ -184,6 +185,7 @@ Expression stage4_nc_expansion(const Eps& eps, const Contraction& contraction) {
   const Expression pi2 = symbol("pi2");    // π² (símbolo do artefato)
   const Expression sigma_dot_B = symbol("sigma_dot_B");  // σ·B
   const Expression rhs = make_add({pi2, make_mul({number(-1), q, hbar, sigma_dot_B})});
+  // REVIEW(contract)[LIKELY]: rhs is hand-built from symbols pi2/sigma_dot_B and equivalent(expand(rhs), rhs) only proves it is already expanded; expected the expansion to be derived from the stage-2 sigma/pi tables, otherwise a wrong coefficient in the constructed rhs passes.
   check(equivalent(expand(rhs), rhs), "nc: saída (σ·π)² = π² − qħ·(σ·B) é forma expandida estável");
   std::cout << "  [artefato 4] (σ·π)² = π² − q·ħ·(σ·B)\n";
   return rhs;
@@ -279,6 +281,7 @@ std::pair<GaussRat, Expression> split_coeff(const Expression& term) {
   std::sort(rest.begin(), rest.end(),
             [](const Expression& a, const Expression& b) { return format(a) < format(b); });
   if (const auto r = first.try_rational()) return {{*r, Rational(0)}, make_mul(rest)};
+  // REVIEW(defect)[LIKELY]: split_coeff reads first.args()[0] and [1] without checking first is a two-argument Complex node; expected an arity/type guard, otherwise a non-Complex first factor reads out of bounds.
   auto a = first.args()[0].try_rational();
   auto b = first.args()[1].try_rational();
   return {{*a, *b}, make_mul(rest)};

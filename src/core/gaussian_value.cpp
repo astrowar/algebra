@@ -68,6 +68,7 @@ std::optional<GaussianValue> gaussian_div(const GaussianValue& numerator,
   return from_pair(*quotient);
 }
 
+// REVIEW(contract)[likely]: gaussian_pow has no exponent cap (unlike exact_power <=64 / interval pow <=1024); exponent near ULL_MAX squares rationals 64 times, bit length doubling each time, so it exhausts memory instead of refusing.
 std::optional<GaussianValue> gaussian_pow(const GaussianValue& base, unsigned long long exponent) {
   const auto powered = detail::gauss_pow(to_pair(base), exponent);
   if (!powered) return std::nullopt;

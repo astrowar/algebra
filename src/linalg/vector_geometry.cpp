@@ -87,6 +87,7 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
           if (!exponent->is_integer()) {
             /* expoente racional a/b (forma reduzida): base^a deve ser b-esima
              * potencia perfeita nos dois lados — senao, irracional (nullopt). */
+            // REVIEW(defect)[confirmed]: rational_tree_value on pow(4, 1/10^40) -> exponent->denominator().to_long_long() traps/aborts, although only the numerator was checked with fits_long_long(); expected a denominator fits check returning nullopt.
             const long long b = exponent->denominator().to_long_long();
             if (b <= 0 || b > 64) return std::nullopt;
             const long long a = exponent->numerator().to_long_long();
@@ -112,6 +113,7 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
           if (n < -64 || n > 64) return std::nullopt;
           const Integer powered = base->numerator().pow(static_cast<unsigned>(n < 0 ? -n : n));
           const Integer denominator = base->denominator().pow(static_cast<unsigned>(n < 0 ? -n : n));
+          // REVIEW(defect)[confirmed]: rational_tree_value on pow(0, -1) (and pow(0, -1/2)) -> Rational with denominator 0 traps/aborts; expected nullopt for a zero base with a negative exponent.
           if (n < 0) return Rational(denominator, powered);   // 1/(b^|n|) com normalização de sinal
           return Rational(powered, denominator);
         }
@@ -301,6 +303,7 @@ Expression combine_sub(Expression left_term, const Expression& right_term) {
 Expression fold_quotient(const Expression& numerator, const Expression& denominator) {
   const auto nv = rational_tree_value(numerator);
   const auto dv = rational_tree_value(denominator);
+  // REVIEW(defect)[uncertain]: fold_quotient(0, 0) -> returns number(0) before checking a zero denominator, although 0/0 is undefined; expected the denominator-zero case to be refused, not annihilated by the numerator shortcut.
   if (nv && nv->is_zero()) return number(0);   // numerador zero PROVADO anula antes de qualquer forma
   if (nv && dv) {
     const Integer qn = nv->numerator() * dv->denominator();
@@ -399,7 +402,9 @@ ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgO
     return result;
   }
   const Expression pivot = value_of(norm_sq(axis));   // e·e — o divisor cuja decisão é CONTRATO, não palpite
+// REVIEW(defect)[confirmed]: project_onto with LinalgOptions.zero_test == nullptr -> calling the empty std::function throws std::bad_function_call; expected a named refusal, as zero_test_disagrees_on_literals does in solve.cpp.
   const ZeroKind pz = options.zero_test(pivot);
+// REVIEW(defect)[confirmed]: project_onto of (1, 2) onto (0, 0) with a zero_test returning Unknown for the provable literal 0 pivot -> publishes value {0, 0} with the false condition 0 != 0; expected refusal, because a literal zero pivot is provable without trusting the injected test.
   if (pz == ZeroKind::Zero) {
     result.failure = FailureKind::InvalidArgument;
     result.reason = FailureDetail::ProjectOntoZeroAxis;
@@ -464,6 +469,7 @@ GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOpti
     Vector w = input;
     for (const Vector& q : orthogonal) {
       const Expression denom = folded_dot(q, q);
+      // REVIEW(defect)[likely]: gram_schmidt calls options.zero_test without a null check, as project_onto does; a null LinalgOptions.zero_test throws std::bad_function_call; expected a named refusal before the call.
       if (options.zero_test(denom) == ZeroKind::Zero) {
         result.failure = FailureKind::InvalidArgument;
         result.reason = FailureDetail::GsInputLinearlyDependent;

@@ -1345,6 +1345,8 @@ std::optional<Expression> log_branch_primitive(const QuadraticPiece& piece,
   }
   const Expression sqrt_d = make_pow(canon_rat_expr(disc), rational(1, 2));
   const Expression inv_sqrt_d = make_pow(canon_rat_expr(disc), rational(-1, 2));
+  // REVIEW(defect)[LIKELY]: log_branch_primitive with A==0 -> canon_rat_div(1, 2*A) is nullopt, but value_or(Rational{}) silently makes half_a=0 and publishes bogus log terms.
+  // Return nullopt when the division fails, as the other coefficient divisions in this function do.
   const Expression half_a = canon_rat_expr(canon_rat_div(Rational{1}, canon_rat_mul(Rational{2}, a)).value_or(Rational{}));
   auto root_expr = [&](int sign) {
     return calc_detail::fold_exact(make_mul(

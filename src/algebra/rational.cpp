@@ -314,6 +314,7 @@ std::optional<Expression> partial_fractions(const CanonPoly& numerator,
   std::vector<Expression> terms;
   for (std::size_t i = 0; i < shape.factors.size(); ++i) {
     const auto residue = cover_up_residue(numerator, shape, i, var, budget);
+    // REVIEW(defect)[LIKELY]: partial_fractions: a cover_up_residue failure (nullopt, e.g. budget/eval) silently skips the term and publishes a partial sum; expected abort with nullopt (only a zero residue may be skipped).
     if (!residue || residue->is_zero()) continue;
     const auto term = term_from_residue(*residue, shape.factors[i]);
     if (!term) return std::nullopt;

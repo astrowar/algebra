@@ -161,6 +161,7 @@ std::optional<double> finite_sample(QuadKernel& kernel, const Rational& x) {
  */
 void mark_failure(QuadKernel& kernel, const Rational& a, const Rational& b) {
   if (kernel.ladder || kernel.rep_exhausted) { kernel.halt = Halt::Budget; return; }
+  // REVIEW(defect)[LIKELY]: a non-finite sample at an interior quarter-point of the first/last panel (a == domain_lo or b == domain_hi, but the sample is not the edge) -> Halt::Diverged; expected Singularity for an interior point, per the header's interior rule.
   kernel.halt = (a == kernel.domain_lo || b == kernel.domain_hi) ? Halt::Diverged : Halt::Singularity;
 }
 
@@ -522,6 +523,7 @@ NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Ra
     // ==false) + GoalNotReached + aviso ConvergenceNotVerified — nunca número errado publicado.
     // Limitação-registrada: pico-parcialmente-amostrado (≥1 nonzero na trajetória) segue no caminho
     // atual; breakpoints-do-usuário seguiriam como fecho mas são feature-nova-fora-deste-lote.
+    // REVIEW(defect)[LIKELY]: all-zero sampling guard applies only when expr_face is true, so n_integrate_black_box on a narrow spike missed by every sample publishes Converged 0 with a tight Estimated error; expected the same mass guard on the black-box path (or a documented reason it is unsafe there).
     if (expr_face && !kernel.saw_nonzero && kernel.zero_span > 0.0) {
       result.status = NumericStatus::GoalNotReached;
       result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
@@ -590,6 +592,7 @@ std::optional<DigitizedBound> digitize_approximate_bound(const Expression& edge,
     const auto quantized = num_detail::rational_of_double(edge.numeric_payload(), digits);
     if (!quantized) return std::nullopt;
     const double quantization = 1.0 / std::pow(10.0, static_cast<double>(digits));
+    // REVIEW(contract)[LIKELY]: an Approximate (machine double) bound is returned with transcendental = true, so n_integrate adds BoundaryDigitized; expected a distinct label or transcendental = false, since no pi/e digitization happened.
     return DigitizedBound{*quantized, quantization, true};  // valor double já aproximado
   }
   const TranscendentDigits td = transcendental_digits(edge, digits);
@@ -1004,6 +1007,7 @@ std::optional<double> run_dimension(MultiState& state, std::size_t depth) {
     state.shape_gap = true;
     return std::nullopt;
   }
+  // REVIEW(defect)[LIKELY]: run_dimension computes `remaining` but only checks <= 0 and then calls integrate_kernel with the full max_evaluations as its kernel budget; expected the remaining budget to be passed down, so one inner integration cannot overshoot the global budget by up to a whole inner budget.
   const long long remaining = state.options->limits.max_evaluations - state.spent;
   if (remaining <= 0) { state.halt = worse_halt(state.halt, Halt::Budget); return std::nullopt; }
   const LevelArg arg{&state, depth};
@@ -1372,6 +1376,7 @@ ComplexApproximation n_integrate_contour(const Expression& integrand, const Expr
     verts.push_back(ContourGauss{lit->real_part(), lit->imaginary_part()});
   }
   if (!(verts.front().re == verts.back().re && verts.front().im == verts.back().im)) return ComplexApproximation{};
+  // REVIEW(unhandled)[CONFIRMED]: a non-simple/repeated traversal (e.g. the same rectangle listed twice, or a figure-eight) with area2 != 0 and >= 3 distinct vertices -> pole_inside uses parity, returning 0 instead of 2*pi*i*winding*residue; expected a simplicity/winding check or winding-number handling.
   std::size_t distinct = 0;
   for (std::size_t i = 1; i < verts.size(); ++i)
     if (!(verts[i].re == verts[0].re && verts[i].im == verts[0].im)) ++distinct;

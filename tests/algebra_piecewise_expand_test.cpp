@@ -49,6 +49,7 @@ void test_distribute_pow_and_default() {
         "otherwise 0+1 dobra para 1 (filtro de zeros no Add)");
 
   // Expoente nao inteiro literal: sem distribuicao, forma fiel.
+// REVIEW(unhandled)[CONFIRMED]: piecewise_expand(pow(with_default, 0)) distributes to piecewise(pow(x,0), pow(0,0)) and pow(..., -1) stays a Pow; negative and zero integer exponents are not pinned; expected a stated distribution rule for exponent 0 and -1.
   check(piecewise_expand(pow(with_default, rational(1, 2))) == pow(with_default, rational(1, 2)),
         "expoente fracionario (no Rational): sem distribuicao (identidade honesta)");
   check(piecewise_expand(pow(with_default, mul({N(1), make_pow(N(2), N(-1))}))) ==
@@ -61,6 +62,7 @@ void test_product_of_two_piecewise() {
   const Expression got = piecewise_expand(mul({abs_pw(), other}));
   check(is_piecewise(got) && got.args().size() == 8u,
         "produto de dois Piecewise: 4 casos (produto cartesiano)");
+// REVIEW(defect)[LIKELY]: got.args()[1] is accessed unconditionally after the size check only records a failure; expected a size guard/early return, otherwise a wrong-size result reads out of bounds.
   check(got.args()[1] == X(), "primeiro caso combinado vale x (x*1, coeficiente dobrado)");
   // Todos os casos: condicoes combinadas com cond_and e valores do produto.
   check(got.args()[0] == cond_and({cond_greater(X(), N(0)), cond_greater(X(), N(0))}),
@@ -68,6 +70,7 @@ void test_product_of_two_piecewise() {
   check(got.args()[1] == X() && got.args()[3] == mul({N(2), X()}) &&
             got.args()[5] == neg(X()) && got.args()[7] == mul({N(-2), X()}),
         "valores do produto cartesiano: x, 2x, -x, -2x");
+// REVIEW(unhandled)[CONFIRMED]: args()[4] (the (x<=0, x>0) condition) is never asserted; probe shows it is and(<= (x,0), > (x,0)); expected all four cross conditions pinned.
   check(got.args()[2] == cond_and({cond_greater(X(), N(0)), cond_leq(X(), N(0))}) &&
             got.args()[6] == cond_and({cond_leq(X(), N(0)), cond_leq(X(), N(0))}),
         "condicoes cruzadas tambem combinam com cond_and");

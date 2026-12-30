@@ -64,6 +64,7 @@ static int symmath_suite_calculus_continuity_parity() {
 
     // Ponte declaration↔proof: even()/odd() exigem sujeito FN ABSTRATO — expressão concreta
     // não vira hipótese inventada (nullopt), disciplina da fabrica de Assumptions respeitada.
+    // REVIEW(unhandled)[CONFIRMED]: parity_assumption -> only nullopt for concrete subject tested; no verified report for an abstract subject ever yields even/odd; expected positive case (probe: abstract parity() is Unknown, parity_assumption nullopt).
     check(!parity_assumption(pe, feven).has_value(),
           "parity_assumption devolve nullopt para sujeito concreto (nao inventa hipotese)");
     const Expression abs_fn = apply_function(abstract_function(Identifier("f")), {x});

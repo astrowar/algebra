@@ -767,18 +767,21 @@ void test_b3_transcendental_frontier() {
   real_trig.domain = SolveDomain::Real;
   const SolutionSet sin_sq_real = solve(
       {cond_equal(fn1(FnKind::Sin, make_pow(x, number(2))), number(0))}, {x}, {}, real_trig);
+  // REVIEW(contract)[CONFIRMED]: sin(x^2)=0 (Real) is only checked for status/size/conditions; probe gives x=+/-sqrt(pi*k), but neither value is pinned here, so a wrong family with two solutions passes.
   check(sin_sq_real.status == SolveStatus::Complete && sin_sq_real.size() == 2 &&
             sin_sq_real.failure == FailureKind::None && sin_sq_real.conditions.size() == 2,
         "C-G03: sin(x²)==0 sob Real => família ±√(kπ), Complete, 2 geradores");
   // [C-G03] exp(x)==2x+1 sob Real: W₀ e W₋₁ com guarda [-1/e, 0) no conjunto.
   const SolutionSet lam_real = solve(
       {cond_equal(exp(x), make_add({mul({number(2), x}), number(1)}))}, {x}, {}, real_trig);
+  // REVIEW(contract)[CONFIRMED]: exp(x)=2x+1 (Real) is only checked for size/conditions; probe gives the two W_0/W_-1 branches, but neither branch value is pinned here, so wrong W forms pass.
   check(lam_real.size() == 2 && lam_real.conditions.size() == 2,
         "C-G03: exp(x)==2x+1 sob Real => W₀+W₋₁ guardado (2 condições)");
   // exp(x³)==exp(1): JÁ RESOLVIDO — família paramétrica por ramos
   // (3 cubos de e^{1+2πik}); pin contra regressão ao gap histórico.
   const SolutionSet exp_cubic =
       solve({cond_equal(exp(make_pow(x, number(3))), exp(number(1)))}, {x});
+  // REVIEW(contract)[LIKELY]: exp(x^3)=exp(1) is only checked for Complete/size 3; expected at least one root value/residual pinned, otherwise three wrong roots pass.
   check(exp_cubic.status == SolveStatus::Complete && exp_cubic.size() == 3,
         "exp(x³)==exp(1): Complete com 3 soluções por ramos (gap fechado)");
 }

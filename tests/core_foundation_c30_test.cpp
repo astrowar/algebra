@@ -142,6 +142,8 @@ void test_cases_c30_parsing_bordas() {
         "[cases-c30/B-ll-boundary-delta] fits(2^63−1)=VERDADEIRO e to_long_long(−2^63) OK — "
         "complementar ao teto já pineado em api_shape (guard de conversão único-canal)");
   const std::vector<std::string> ruins{"", " +", "-", "1a", " 1", "--1", "1 ", "+-1"};
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT does not evaluate from_decimal(ruim) for any entry
+  // (each aborts when called); the eight hostile parses are unexecuted check(true) markers.
   for (const std::string& ruim : ruins)
     EXPECT_REJECT(Integer::from_decimal(ruim),
                   std::string("[cases-c30/B-parsing-hostil] from_decimal(\"") + ruim +

@@ -55,6 +55,7 @@ Rational horner(const Dense& coeffs, const Rational& point) {
  * @note Pré-condição: horner(coeffs, root) == 0.
  */
 Dense ruffini_deflate(const Dense& coeffs, const Rational& root) {
+  // REVIEW(defect)[likely]: ruffini_deflate com coeffs de tamanho 0 ou 1 -> quotient.back()/size-1 subflow/UB; expected guarda de grau >= 1 (precondicao horner==0 nao exclui constante).
   Dense quotient(coeffs.size() - 1);
   quotient.back() = coeffs.back();
   for (std::size_t k = coeffs.size() - 2; k-- > 0;)
@@ -78,6 +79,7 @@ RootScanResult scan_rational_roots(Dense coeffs) {
     }
     const Rational a0 = coeffs.front();
     const Rational an = coeffs.back();
+    // REVIEW(defect)[confirmed]: scan_rational_roots({1, -5/2, 1}) (x^2-5/2x+1) -> complete=true, 0 raizes; expected raizes 1/2 e 2 (endpoints inteiros, coeficiente interno fracionario: p|a0/q|an perde as raizes, falta limpar denominadores).
     if (!a0.is_integer() || !an.is_integer()) { result.aborted = true; break; }
     const Integer ia0 = a0.numerator();
     const Integer ian = an.numerator();
@@ -89,6 +91,7 @@ RootScanResult scan_rational_roots(Dense coeffs) {
       result.roots.push_back({Rational(0LL), 1});
       continue;
     }
+    // REVIEW(defect)[likely]: A0 == LLONG_MIN -> -A0 overflow com sinal (UB); expected magnitude em unsigned/Integer antes do teto kMaxDivisorMagnitude.
     const long long magA0 = A0 < 0 ? -A0 : A0;
     const long long magAN = AN < 0 ? -AN : AN;
     if (magA0 > kMaxDivisorMagnitude || magAN > kMaxDivisorMagnitude) {

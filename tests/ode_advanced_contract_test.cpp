@@ -199,6 +199,7 @@ void test_eventos_sistema_e_intervalo_invalidos() {
 
 BvpProblem bvp_formado() {   // y'' + y = 0 como par canonico, y(0)=0, y(1)=1 — problema BEM posto
   BvpProblem problem;
+  // REVIEW(contract)[CONFIRMED]: bvp_formado claims y''+y=0, y(0)=0, y(1)=1 but system is first-order rotation x'=y, y'=-x with one component-0 condition; expected second-order system or drop the well-posed y''+y=0 claim (backend refusal passes for any well-formed input).
   problem.system = rotation_system();
   problem.interval = OdeRange{number(0), number(1)};
   problem.conditions = {BvpCondition{0, number(0), number(1)}};
@@ -274,6 +275,7 @@ void test_rigidez_portas_de_validacao() {
         "sistema sem equacoes => InvalidArgument \"system_without_unknowns\"");
   OdeSystem sem_variavel = rotation_system();
   sem_variavel.variable = Expression();
+  // REVIEW(contract)[LIKELY]: stiffness_diagnosis(sem_variavel / symbolic bound) -> only reason checked, not failure; expected failure==InvalidArgument too (reason alone could accompany another failure kind).
   check(same_reason(stiffness_diagnosis(sem_variavel, OdeRange{number(0), number(1)}).reason, FailureDetail::SystemWithoutVariable),
         "sistema sem variavel => InvalidArgument \"system_without_variable\"");
   check(same_reason(stiffness_diagnosis(rotation_system(), OdeRange{number(0), X()}).reason, FailureDetail::NonRationalIntervalBounds),
@@ -357,6 +359,7 @@ void test_metodos_com_corpo_integram() {
 void test_denso_output_e_marcha_para_tras() {
   const OdeSystem system = scalar_decay();
   const OdeSolution out = n_ode_solve(system, OdeRange{number(0), number(1)}, forward_unit());
+  // REVIEW(defect)[LIKELY]: n_ode_solve returns branches empty -> branches.front() is UB before any status check; expected guard !branches.empty() first (as the BDF component helpers do).
   const Interpolant& linha = out.branches.front();
   check(linha.nodes.size() >= 2 && linha.derivs.size() == 1 && linha.derivs[0].size() == linha.nodes.size(),
         "EDO-004: linha DENSE existe (derivadas nodais alinhadas aos nos) — dense output ja entregue");
@@ -387,6 +390,7 @@ void test_denso_output_e_marcha_para_tras() {
   OdeSystem reverso = scalar_decay();
   reverso.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(1)}), number(2))};   // y(1) = 2
   const OdeSolution atras = n_ode_solve(reverso, OdeRange{number(0), number(1)}, forward_unit());
+  // REVIEW(unhandled)[CONFIRMED]: backward y'=-2y, y(1)=2 -> only failure/status/reached checked; expected y(0) ~= 2e^2 (probe: 14.777... at h=1/10) asserted, otherwise wrong backward values pass.
   check(atras.failure == FailureKind::None && atras.status == NumericStatus::Converged &&
             atras.reached == Rational(0),
         "integracao para tras: ancora em x=1 marcha ate reached == 0 (direcao -1 ja suportada)");
@@ -423,6 +427,7 @@ Rational low_order_final(OdeMethod method, long long denom) {
   check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
             out.reached == Rational(1) && out.steps == denom,
         "baixo-ordem converge e atinge x=1 em exatamente `denom` passos fixos");
+  // REVIEW(defect)[LIKELY]: low_order_final(...) with a failing solve -> branches.front() is UB (check only records failure); expected empty guard like bdf1_component_value / rosenbrock_component_value.
   return value_of(interpolate(out.branches.front(), 0, Rational(1))).value;
 }
 
@@ -440,6 +445,7 @@ void test_metodos_baixa_ordem_convergem_para_e() {
     for (const long long denom : {2LL, 4LL, 8LL, 16LL}) {
       const Rational error = low_order_error(low_order_final(method, denom));
       check(error > Rational(0), "erro estritamente positivo (método de baixa ordem não é exato)");
+      // REVIEW(contract)[LIKELY]: low-order convergence asserts only error>0 and strict decrease vs GT e, with no absolute bound; expected an absolute |y(1)-e| bound at denom=16 (a method converging to a wrong limit can still decrease).
       if (!first) check(error < previous, "erro diminui estritamente ao refinar o passo");
       previous = error;
       first = false;
@@ -457,6 +463,7 @@ void test_metodos_baixa_ordem_ordem_relativa() {
     const Rational rk2 = low_order_error(low_order_final(OdeMethod::RK2, denom));
     const Rational rk3 = low_order_error(low_order_final(OdeMethod::RK3, denom));
     check(heun < euler && rk3 < euler, "Heun/RK3 mais precisos que Euler ao mesmo passo");
+    // REVIEW(unhandled)[LIKELY]: relative-order checks omit rk2 vs heun and rk3 vs rk2 -> RK3-as-RK2 or RK2-as-Heun implementations can pass; expected pairwise comparisons at the same h.
     check(rk2 < euler, "RK2 (ponto médio, ordem 2) mais preciso que Euler ao mesmo passo");
     check(rk3 < heun, "RK3 (ordem 3) mais preciso que Heun (ordem 2) ao mesmo passo");
   }
@@ -468,6 +475,7 @@ void test_extrapolacao_fora_dos_nos_e_recusada() {
   const OdeSolution out = n_ode_solve(scalar_decay(), OdeRange{number(0), number(1)}, forward_unit());
   const Interpolant& linha = out.branches.front();
   check(linha.nodes.size() >= 2, "pre-condicao do pino de recusa: a trajetoria tem nos para delimitar dominio");
+  // REVIEW(defect)[CONFIRMED]: interpolate(x=2 / component=5 / empty interpolant) -> harness EXPECT_REJECT discards the statement and check(true,...) always passes; expected Result checks via ok()/error_of() as in test_base_interpolate_component_0_based (interpolate returns Result, not throw).
   EXPECT_REJECT(interpolate(linha, 0, Rational(2)),
                 "ponto fora do dominio dos nos: recusa lancada (extrapolacao silenciosa e proibida)");
   EXPECT_REJECT(interpolate(linha, 5, Rational(1, 2)),
@@ -653,6 +661,7 @@ void test_bdf2_segunda_ordem_ao_halvar_h() {
   bool first = true;
   for (std::size_t i = 0; i < 4; ++i) {
     const Rational error = bdf2_error(decay_minus_one_system(), GT_E_MINUS_1, denoms[i]);
+    // REVIEW(contract)[LIKELY]: BDF2/BDF3 order tests assert only halving ratios and error>0, no absolute |value-GT| bound; expected an absolute tolerance like the BDF1 decay table (wrong-limit methods with correct ratio pass).
     check(error > Rational(0), "BDF2 não é exato em y'=-y: erro estritamente positivo");
     if (!first) {
       check(less_than_fraction(error, previous, 1, 3), "halvar h corta o erro do BDF2 para menos de 1/3");
@@ -1047,6 +1056,7 @@ void test_eventos_zero_exato_no_no() {
           "zero exato na âncora: estado y=1 no evento");
   const OdeSolution parado = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)},
                                          event_rk4(10, evento, true));
+  // REVIEW(contract)[LIKELY]: stop_on_event at anchor -> only events/reached/steps checked, not failure/status; expected failure==None && status==Converged as in the non-stop case above.
   check(parado.events.size() == 1 && parado.reached == Rational(0) && parado.steps == 0,
         "zero exato na âncora com stop_on_event: para sem nenhum passo (reached == 0)");
 }

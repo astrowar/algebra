@@ -253,6 +253,7 @@ void scenario_limits() {
 // --- sympy/solvers/tests/test_solvers.py ---------------------------------------------------------
 void scenario_solve() {
   const SolutionSet quad = solve({cond_equal(parse("x^2-1"), number(0))}, {X()});
+// REVIEW(contract)[CONFIRMED]: x^2-1=0 probe -> roots -1 and 1; this check asserts only size==2, so duplicated roots would pass; expected both values pinned.
   check(quad.status == SolveStatus::Complete && quad.solutions.size() == 2u,
         "[SYMPY test_solve_polynomial1] x²−1=0 tem duas raízes");
   const SolutionSet lin = solve({cond_equal(parse("2*x+1"), number(0))}, {X()});
@@ -264,6 +265,7 @@ void scenario_solve() {
             expr_equal(simplify(dbl.solutions[0][0].to), number(1)),
         "[SYMPY test_solve_polynomial1] x²−2x+1=0 ⇒ x=1 (dupla)");
   const SolutionSet trig = solve({cond_equal(parse("sin(x)"), number(0))}, {X()});
+// REVIEW(contract)[CONFIRMED]: sin(x)=0 probe -> arcsin(0)+2*pi*k and pi-arcsin(0)+2*pi*k; this check asserts only size==2; expected the two families (simplified to 0 and pi) pinned.
   check(trig.status == SolveStatus::Complete && trig.solutions.size() == 2u,
         "[SYMPY test_solvers] sin(x)=0: família 2πk e π+2πk");
 }
@@ -470,6 +472,7 @@ void scenario_sums() {
             parse("(2*b^3+3*b^2+b)/6"));
   check_sum("[SYMPY test_polynomial_sums] Sum(n^3, n=1..b)", "n^(3)", "n", "1", "b",
             parse("(b^4+2*b^3+b^2)/4"));
+// REVIEW(contract)[LIKELY]: geometric-sum formula is instantiated only at b=3 (and b=2 for 2*3^n); expected at least one more b per formula pinned.
   check_sum_at("[SYMPY test_geometric_sums] Sum(2^n, n=0..b) == 2^(b+1)-1 (b=3 -> 15)",
                "2^(n)", "n", "0", "b", "b", 3, Rational(15));
   check_sum_at("[SYMPY test_geometric_sums] Sum(2*3^n, n=0..b) == 3^(b+1)-1 (b=2 -> 26)",
@@ -651,6 +654,7 @@ void scenario_matrices() {
         "[SYMPY test_inverse] inverse([[1,2],[3,4]]) == [[-2,1],[3/2,-1/2]]");
   check(equiv(value_of(trace(m)), number(5)), "[SYMPY test_trace] trace([[1,2],[3,4]]) == 5");
   const Matrix prod = value_of(matmul(m, value_of(Matrix::identity(2))));
+// REVIEW(contract)[CONFIRMED]: A*I probe -> [[1,2],[3,4]]; this check asserts only the diagonal; expected off-diagonal entries 2 and 3 pinned.
   check(expr_equal(value_of(prod.at(1, 1)), number(1)) && expr_equal(value_of(prod.at(2, 2)), number(4)),
         "[SYMPY test_matmul] A*I == A (elementos conferidos)");
   const Matrix sym = value_of(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}));
@@ -730,6 +734,7 @@ void scenario_inequalities_recurrence() {
         "[SYMPY test_rsolve] a_n = 2 a_{n-1}, a_0=1 -> 2^n");
   const auto fib = solve_linear_recurrence(RecurrenceSpec{{Rational(1), Rational(1)}, std::nullopt,
                                                            {number(0), number(1)}});
+// REVIEW(contract)[LIKELY]: Fibonacci closed form is checked only for Solved/non-null/rule_verified (the library's own flag); expected the (r1^n-r2^n)/sqrt(5) form or evaluated values pinned.
   check(fib.verdict == RecurrenceVerdict::Solved && !fib.closed_form.is_null() && fib.rule_verified,
         "[QUADR-IRRACIONAL] Fibonacci fecha (raízes (1±√5)/2, forma verificada)");
 }
@@ -777,6 +782,7 @@ void scenario_ode_classify() {
   check(linear.ok && linear.spec.kind == OdeClass::ConstantCoefficients,
         "[SYMPY test_1st_homogeneous] y'=2y é ConstantCoefficients");
   const SymbolicOdeResult lin_solved = ode_solve_exact(linear.spec);
+// REVIEW(contract)[LIKELY]: y'=2y is checked only by residual_verified plus the substring exp(mul(2,x)); expected the family form/constants pinned.
   check(lin_solved.residual_verified &&
             format(lin_solved.family).find("exp(mul(2,x))") != std::string::npos,
         "[SYMPY test_1st_homogeneous] y'=2y -> C#1*exp(2x)");
@@ -817,6 +823,7 @@ void scenario_core_patterns() {
         "[SYMPY test_traversal] select_subexpressions acha o único Pow");
   check(is_list(list({number(1), number(2), number(3)})),
         "[SYMPY test_containers] list(1,2,3) é nó List");
+// REVIEW(defect)[LIKELY]: both sides build the identical cond_and, so this is tautological; expected a check that the conjunction differs from a different condition set (e.g. missing one operand).
   check(expr_equal(cond_and({cond_greater(X(), number(0)), cond_less(X(), number(1))}),
                    cond_and({cond_greater(X(), number(0)), cond_less(X(), number(1))})),
         "[SYMPY test_relational] cond_and(0<x, x<1) constrói a conjunção");
@@ -839,6 +846,7 @@ void scenario_lp_numeric_roots() {
         "[SYMPY test_lp] max 3x+2y s.t. x+y<=4, x<=3, y<=2 -> (3,1), valor 11");
   const FindRootResult root =
       find_root_bracketed(make_add({pow(X(), number(2)), number(-2)}), X(), Rational(1), Rational(2));
+// REVIEW(defect)[LIKELY]: root.point[0] is read before the !root.point.empty() guard in the check below; expected the empty-point case to fail cleanly instead of indexing out of bounds.
   const auto& re = root.point[0].re.value;
   check(root.status == NumericStatus::Converged && !root.point.empty() &&
             re.numerator().fits_long_long() && re.denominator().fits_long_long() &&

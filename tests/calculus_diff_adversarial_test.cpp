@@ -353,6 +353,7 @@ void suite_das_chain_deep() {
   const Expression d2g = dx(parse_expression("log(sin(x))"));
   check(format(d2g) == "mul(cos(x),pow(sin(x),-1))",
         "[TODO-DAS-01] characterization: cot sai como cos(x)·sin(x)^(−1) (catálogo sem Cot)");
+  // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT(parse_expression("cot(x)")) and 8 other EXPECT_REJECT sites in this file -> harness macro discards the statement and check(true), so parser rejection is never executed; expected a Result/err face check.
   EXPECT_REJECT(parse_expression("cot(x)"),
                 "[TODO-DAS-01] parser recusa 'cot': família fora do subconjunto documentado");
   numeric_witness("D(log(sin(x)))≈cot", d2g,

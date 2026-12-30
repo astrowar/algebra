@@ -182,6 +182,7 @@ void tstress_linear() {
     const Expression diff_resultado = differentiate(ex("pow(a*x+b,n)"), Xv);
     const Expression gt = make_mul({symbol("a"), number(5), make_pow(make_add({make_mul({symbol("a"), Xv}), symbol("b")}), number(4))});
     const Expression dif = diff_resultado - gt;
+    // REVIEW(contract)[LIKELY]: D[(a*x+b)^n] is claimed in general, but the witness only uses n=5 (and one symbolic-a/b variation at n=5); expected at least one n != 5 witness, otherwise a wrong general-n exponent passes.
     check(witness_zero(dif,
                       { { {symbol("a"), number(2)}, {symbol("b"), number(1)}, {symbol("n"), number(5)}, {Xv, number(1)} },
                         { {symbol("a"), number(2)}, {symbol("b"), number(1)}, {symbol("n"), number(5)}, {Xv, number(3)} },
@@ -494,6 +495,7 @@ void tstress_complex() {
   }
   {
     // Bordas algébricas de transporte: conjugado e módulo de literais Q(i).
+    // REVIEW(defect)[LIKELY]: complex_conjugate(...).value() and complex_abs(...).value() are dereferenced without has_value() guards; expected guards, otherwise a nullopt result is UB.
     check(format(complex_conjugate(complex_number(number(1), number(2))).value()) == "1-2I",
           "C-ok-10 complex_conjugate(1+2i)=='1-2i'");
     check(format(complex_abs(complex_number(number(3), number(4))).value()) == "5",
@@ -586,6 +588,7 @@ void tstress_hypotheses() {
     const IntegrationResult r = ig("1/x");
     check(r.resolved() && r.status == IntegrationStatus::Closed,
           "H-ok-01 int 1/x: Closed (GT WM W1 Log[x])");
+    // REVIEW(defect)[LIKELY]: r.conditions.items()[0] is read after only check()ing size >= 1 (check does not abort); expected a size guard, otherwise an empty conditions list reads out of bounds.
     check(r.needs_conditions() && r.conditions.size() >= 1 &&
               r.conditions.items()[0].kind == PredicateKind::Nonzero,
           "H-ok-01b int 1/x: publica a premissa Nonzero(x) no próprio resultado (polo declarado)");

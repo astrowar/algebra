@@ -30,6 +30,8 @@ void test_contrato_do_accessor() {
         "teto nunca excede o máximo auditado no host (512, folga medida do lote CORE-DEPTH-ABORT)");
   const long long hwm = internal::stack_budget_hwm_bytes();
   const int frame = internal::stack_budget_frame_bytes_value();
+  // REVIEW(contract)[likely]: hwm == max_depth * frame is definitional (max_depth is hwm/frame
+  // and hwm is an exact multiple), so it adds no independent evidence; only first == 512 pins.
   check(frame > 0 && hwm == static_cast<long long>(first) * frame,
         "derivação L-CORE-DEC: HWM auditado == max_depth × frame (valor apertado, sem folga oculta)");
   check(static_cast<long long>(first) * frame <= hwm &&

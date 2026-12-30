@@ -51,6 +51,7 @@ void scenario_canais_estruturais_aceitam() {
   const Expression quad_eq =
       cond_equal(make_add({make_mul({approx(2.0), make_pow(X(), number(2))}), number(-2)}), number(0));
   const SolutionSet quad = solve({quad_eq}, {X()});
+// REVIEW(contract)[CONFIRMED]: ~2*x^2-2=0 probe -> two roots simplifying to 1 and -1; this check asserts only size==2; expected both values (signs included) pinned.
   check(quad.solutions.size() == 2,
         "[inject] quadrática com ~ publica AS DUAS raízes da fórmula composicional");
 }
@@ -62,6 +63,7 @@ void scenario_obrigacao_nonzero_pivos() {
   const Expression linear_eq =
       cond_equal(make_add({make_mul({approx(0.5), X()}), number(1)}), number(0));
   const SolutionSet linear = solve({linear_eq}, {X()});
+// REVIEW(contract)[CONFIRMED]: 0.5~*x+1=0 probe -> nonzero(~0.500000) and x=-1/~0.5; this check asserts only the substring nonzero(; expected the ~0.5 subject and value pinned.
   check(format(linear.conditions).find("nonzero(") != std::string::npos,
         "[inject-fix] rota linear emite nonzero(~pivô) — dupla simétrica com a família de zeros");
 

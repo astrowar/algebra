@@ -242,6 +242,7 @@ RationalPowerFactorization factorize_rational_power(const Expression& term,
   const auto exponent = ast_arg_at(term, 1).try_rational();
   if (!base || !exponent) return result;
   if (exponent->denominator() == Integer{1}) {
+// REVIEW(defect)[likely]: integer exponent > LLONG_MAX -> to_long_long traps before exact_power's own bound; expected fits_long_long check and unmatched return.
     const auto powered = num_detail::exact_power(*base, exponent->numerator().to_long_long());
     if (!powered) return result;
     result.coefficient = rational_product(coefficient, *powered);
@@ -2957,6 +2958,7 @@ std::optional<std::vector<Expression>> euler_characteristic_basis(const Expressi
      * não faz), aceitamos multiplicidade 1 SOMENTE se o solve() COMPLETE listou exatamente
      * `degree` raízes distintas — argumento cardinal do próprio contrato de completude da casa
      * (polinômio de grau n tem no máximo n raízes; n distintas listadas ⇒ todas simples). */
+// REVIEW(defect)[likely]: fallback checks only count, not distinctness; duplicate roots (double root) get multiplicity 1 twice, publishing a dependent basis; expected distinct-root check.
     if (multiplicity == 0 &&
         static_cast<long long>(roots.solutions.size()) == degree)
       multiplicity = 1;

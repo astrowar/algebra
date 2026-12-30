@@ -395,6 +395,8 @@ bool closed_form_node(const Expression& node) {
         case FnKind::Gamma: case FnKind::PolyGamma:
           return !(arg->is_integer() && (arg->is_negative() || arg->is_zero()));  // polos em Z≤0
         case FnKind::Zeta: return *arg != Rational{1};            // polo em 1
+        // REVIEW(defect)[CONFIRMED]: is_closed_form(Beta(-1,2)) -> true; expected false (Beta has poles when either argument is a non-positive integer).
+        // Only the second argument is checked; test the first argument the same way.
         case FnKind::Beta:
           if (ast_arg_count(node) == 2) {
             if (const auto second = ast_arg_at(node, 1).try_rational())

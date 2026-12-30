@@ -61,6 +61,8 @@ void test_hash_consistente_com_igualdade() {
   }
   check(expression_hash(add({X(), Y()})) == expression_hash(add({X(), Y()})),
         "expressões iguais têm mesmo hash");
+  // REVIEW(contract)[likely]: the disjunction passes if either hash or order discriminates, so a
+  // hash collision between Relation kinds is hidden. Expected the hash inequality alone.
   check(expression_hash(cond_equal(X(), Y())) != expression_hash(cond_less(X(), Y())) ||
             structural_order(cond_equal(X(), Y()), cond_less(X(), Y())) != 0,
         "Relation distinta discriminada (hash ou ordem)");
@@ -73,6 +75,8 @@ void test_hash_consistente_com_igualdade() {
   // Conjunto por hash: duplicatas colidem em uma entrada só.
   std::set<std::size_t> hashes;
   for (const Expression& sample : samples) hashes.insert(expression_hash(sample));
+  // REVIEW(contract)[likely]: hashes.size() <= samples.size() is tautological for a std::set;
+  // expected a duplicate/equality-based hash-consistency check, not a size bound.
   check(hashes.size() <= samples.size(), "hashes inseridos sem erro de colisão lógica");
 }
 

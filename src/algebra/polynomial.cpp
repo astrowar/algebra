@@ -682,6 +682,7 @@ std::vector<Expression> coefficient_list(const Expression& expression, const Exp
       continue;
     }
     const auto rendered = render_poly(*acc, context->atoms);
+    // REVIEW(defect)[LIKELY]: coefficient_list: a render_poly failure for a power is masked as number(0), indistinguishable from a missing coefficient; expected refuse/omit rather than invent a zero.
     coefficients.push_back(rendered ? *rendered : number(0));
   }
   return coefficients;
@@ -972,6 +973,7 @@ GcdResult gcd_internal(const Expression& a, const Expression& b) {
   }
   // Os helpers devolvem a forma por optional e escrevem o MOTIVO em `out`: o valor publicado
   // fica como optional aqui; só a face pura converte ausência em Expression() nula.
+  // REVIEW(defect)[CONFIRMED]: polynomial_gcd(x+1, 0) -> null; expected x+1 (header: gcd(a,0) == a). Also polynomial_gcd(x+1, x+2) -> 1 but polynomial_gcd(x+1, y+1) -> null; expected consistent handling of constant/coprime results.
   result.gcd = parametric_domain(lhs->poly, rhs->poly) ? parametric_gcd(*lhs, *rhs, result)
                                                        : shared_atom_gcd(*lhs, *rhs, result);
   return result;
@@ -1320,6 +1322,7 @@ namespace {
  */
 std::optional<std::vector<std::pair<long long, std::vector<Rational>>>>
 squarefree_classes(const std::vector<Rational>& primitive) {
+  // REVIEW(defect)[LIKELY]: squarefree_classes: a rat_gcd failure (value_or empty) makes rat_deg(h) < 1 and is treated as square-free; expected propagate the failure (a repeated factor would be published with multiplicity 1).
   std::vector<Rational> h = rat_gcd(primitive, rat_derivative(primitive)).value_or(std::vector<Rational>{});
   std::vector<std::pair<long long, std::vector<Rational>>> classes;
   if (rat_deg(h) < 1) {                                // gcd CONSTANTE: já square-free

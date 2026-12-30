@@ -221,6 +221,7 @@ RuleOutcome combine_multiplicative(const InequalityConstraint& first, const Ineq
   const Sign small_second = both_up ? sign_of(*second.lhs, hypotheses) : sign_of(*second.rhs, hypotheses);
   if (!(sign_implies(small_first, Sign::NonNegative) && sign_implies(small_second, Sign::NonNegative)))
     return refused(FailureKind::NotSupported, FailureDetail::SignPremiseMissing, first);
+  // REVIEW(defect)[confirmed]: combine_multiplicative(0<1, 0<=0) -> strict result 0*0 < 1*0 (0<0, false); expected LessEqual or refusal (strictness needs Positive, not only NonNegative, on the non-strict pair's smaller endpoint).
   const bool strict = relation_is_strict(first.relation) || relation_is_strict(second.relation);
   const Relation relation =
       both_down ? (strict ? Relation::Greater : Relation::GreaterEqual)
@@ -377,6 +378,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
 RuleOutcome power_odd_exponent(const InequalityConstraint& constraint, long long exponent) {
   if (!is_valid_constraint(constraint))
     return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
+  // REVIEW(defect)[confirmed]: power_odd_exponent(-2<-1, -1) -> pow(-2,-1) < pow(-1,-1), i.e. -1/2 < -1 (false); expected refusal for negative odd exponents (1/x is not increasing on R and is undefined at 0; only positive odd exponents preserve).
   // Expoente ímpar válido: |n| ímpar >= 1 (n=±1 é identidade; guardas de recursão locais).
   if (exponent == 0 || exponent % 2 == 0 || (exponent < 0 && exponent > -1))
     return refused(FailureKind::InvalidArgument, FailureDetail::ExponentNotOdd, constraint);

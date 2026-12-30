@@ -129,6 +129,7 @@ static int symmath_suite_noint_multidim() {
         exp(add({NN(-1), pow(X(), 2), NN(-1), pow(Y(), 2)})),
         {IteratedRange{X(), negative_infinity(), positive_infinity()},
          IteratedRange{Y(), negative_infinity(), positive_infinity()}});
+    // REVIEW(defect)[CONFIRMED]: the witness exp(-1+x^2-1+y^2) = e^(x^2+y^2-2) diverges on R^2 (probe: status Unevaluated, !resolved), and the correct e^-(x^2+y^2) resolves to pi in e6_gauss_inf_gap_medido; expected the signed Gaussian witness, otherwise this pin passes even when the Gaussian is implemented.
     check(!r.resolved(), "[E6][TODO] gauss ℝ² permanece ausência (sem publicação sem prova de convergência)");
   });
 
@@ -242,6 +243,7 @@ static int symmath_suite_noint_multidim() {
       nine.push_back(IteratedRange{symbol(std::string("v") + std::to_string(i)), NN(0), NN(1)});
     const NIntegrationResult r = n_integrate(
         mul({X(), Y()}), {nine.begin(), nine.end()});
+    // REVIEW(contract)[CONFIRMED]: >8 dimensions is only checked !Converged/untrustworthy; probe 8 dimensions also fails (status EvaluationLimit, failure ResourceLimit, evals 100011) while 9 dimensions fails at evals 0, expected failure InvalidArgument / evaluations == 0 to isolate the dimension cap from the evaluation budget.
     check(r.status != NumericStatus::Converged && !r.value.trustworthy(),
           "[n-int] >8 dimensões permanecem ausência estruturada (teto declarado)");
   });
@@ -301,6 +303,7 @@ static int symmath_suite_noint_multidim() {
           "[E6][GAUSS] borda −∞ 1D fecha via improper_lower_limit (cauda arctan em −π/2)");
     check_dump(lower.value, "mul(1/2,pi)",
                "[E6][GAUSS] ∫_{−∞}^{0} dx/(x²+1) = π/2 EXATO (GT Wolfram)");
+    // REVIEW(contract)[LIKELY]: this comment claims the 2D gap remains a typed absence, but the checks above assert gauss.resolved() and value pi; expected the stale gap comment removed/updated to match the landed behaviour.
     // O gap 2D que SOBRA é o estágio INTERNO com parâmetro livre (x): a primitiva em y de
     // e^{−(x²+y²)} exige fatorar e^{−x²} como constante em y — fora das linhas de primitiva
     // verificada; ausência tipada mantida nos checks acima (nunca palpite).

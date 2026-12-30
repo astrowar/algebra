@@ -238,6 +238,7 @@ std::optional<RatZ> integer_power(const Expression& base, long long exponent,
   const auto fraction = rat_of(base, budget);
   if (!fraction) return std::nullopt;
   if (exponent > kMaxIntegerPower || exponent < -kMaxIntegerPower) return std::nullopt;
+  // REVIEW(defect)[confirmed]: integer_power(0, 0) -> 1/1 e integer_power(0, -1) -> fracao com denominador vazio; expected nullopt (0^0 e 0^negativo sao DEC-13, trig_id_equal(0^0, 1) devolve true).
   RatZ accumulator{poly_one(), poly_one()};
   for (long long step = 0; step < (exponent < 0 ? -exponent : exponent); ++step) {
     if (!canon_budget_spend(budget, 1)) return std::nullopt;

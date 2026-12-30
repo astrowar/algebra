@@ -78,6 +78,7 @@ bool is_finite_real_term(const Expression& expr) {
     }
     if (is_constant_named(base, "pi") || is_constant_named(base, "e")) return true;  // > 0
     if (exp->is_zero()) return false;   // base não-literal ^0: conservador
+    // REVIEW(defect)[confirmed]: Pow(Add(pi,-4), 1/2) (base composta negativa, expoente fracionario) -> is_finite_real_term true; expected false (potencia imaginaria, nao real finita).
     return is_finite_real_term(base);
         }
         case AlgebraicNodeType::RootOf:
@@ -203,6 +204,7 @@ std::optional<int> finite_real_sign(const Expression& expr) {
     // Expoente fracionario: base >= 0 garantido por is_finite_real_term.
     const auto b = base.try_rational();
     if (b && b->is_zero()) return 0;
+    // REVIEW(defect)[confirmed]: Pow(Add(pi,-4), 1/2) (base nao-racional negativa) -> finite_real_sign 1; expected nullopt (premissas acima nao excluem base negativa composta).
     return 1;
         }
         case AlgebraicNodeType::RootOf:
@@ -280,6 +282,7 @@ std::optional<Expression> extended_sum_value(const std::vector<Expression>& term
   bool has_pos = false, has_neg = false;
   for (const Expression& term : terms) {
     if (is_extended(term)) {
+      // REVIEW(defect)[confirmed]: extended_sum_value({complex_infinity(), 1}) -> +infinity; expected nullopt/complex_infinity (ComplexInfinity e Indeterminate caem no else como +infinity).
       if (extended_kind_of(term) == ExtendedKind::NegInfinity) has_neg = true;
       else has_pos = true;
       continue;
@@ -303,6 +306,7 @@ std::optional<Expression> extended_product_value(const std::vector<Expression>& 
   for (const Expression& factor : factors) {
     if (is_extended(factor)) {
       saw_infinity = true;
+      // REVIEW(defect)[confirmed]: extended_product_value({indeterminate(), 2}) -> +infinity; expected nullopt (ComplexInfinity/Indeterminate tratados como +infinity, so NegInfinity alterna o sinal).
       if (extended_kind_of(factor) == ExtendedKind::NegInfinity) ++negative_infinities;
       continue;
     }

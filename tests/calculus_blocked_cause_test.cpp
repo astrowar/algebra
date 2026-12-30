@@ -125,6 +125,7 @@ static int symmath_suite_calculus_blocked_cause() {
   }
   // ORDEM ZERO PERMANECE IDENTIDADE LEGÍTIMA (∂⁰f = f — contrato do differentiate escalar)
   GradientResult zero = gradient(make_pow(x, number(2)), {DiffVar{x, number(0)}});
+  // REVIEW(contract)[LIKELY]: order-zero gradient -> only complete()+size checked, never components[0]==x^2; expected identity value check (probe shows x^2, so test is weak, not wrong).
   check(zero.complete() && zero.components.size() == 1,
         "ordem zero continua identidade legítima completa (não foi criminalizada pelo literal)");
   });
@@ -134,6 +135,7 @@ static int symmath_suite_calculus_blocked_cause() {
   const std::vector<DiffVar> xy{diff_var(x), diff_var(y)};
   // caminho feliz: goldens vigentes do formato canônico INTACTOS (medição pre-wave)
   GradientResult g = gradient(make_mul({make_pow(x, number(2)), y}), xy);
+  // REVIEW(contract)[LIKELY]: happy-path gradient -> only components[0] pinned byte-for-byte, components[1] (expected x^2) unchecked; expected check both components.
   check(g.complete(), "caminho feliz segue completo");
   char buffer[64];
   format_into(g.components[0], buffer, sizeof(buffer));

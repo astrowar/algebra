@@ -61,6 +61,7 @@ void test_monomial_ops() {
   check(groebner_compare_exponents({1, 0, 2}, {0, 2, 1}, GroebnerOrder::Lex) > 0, "U11 LEX +");
   check(groebner_compare_exponents({1, 0, 2}, {0, 2, 1}, GroebnerOrder::Grevlex) < 0,
         "U11 GREVLEX -");
+// REVIEW(contract)[CONFIRMED]: the description claims 'y > z nas tres ordens' but only GroebnerOrder::Grevlex is asserted; probe shows Lex and Grlex also give >0; expected one assertion per order.
   check(groebner_compare_exponents({0, 1, 0}, {0, 0, 1}, GroebnerOrder::Grevlex) > 0,
         "y > z nas tres ordens");
 }
@@ -408,6 +409,7 @@ void test_groebner_solve_system() {
   const GroebnerSolveResult complex_roots = groebner_solve_system(xy1, {X(), Y()});
   // (Nota: simplify nao prova (1-i*sqrt(3))/2 * (1+i*sqrt(3))/2 == 1, logo aqui a
   // verificacao e estrutural: ordem [x,y] + as duas formas conjugadas distintas.)
+// REVIEW(contract)[LIKELY]: the complex-roots case only asserts two solutions, [x,y] order and distinct binding formats, unlike the real case which verifies the equations; expected equation verification or an explicit statement that the values are unproven here.
   check(complex_roots.ok() && complex_roots.solutions.size() == 2 &&
             std::all_of(complex_roots.solutions.begin(), complex_roots.solutions.end(),
                         [](const std::vector<Replacement>& sol) {

@@ -112,6 +112,7 @@ void test_sistemas_pontes() {
   const auto out = system_from_expression(sys);
   check(out && out->op == LogicalOperator::And && out->constraints.size() == 2,
         "§10: cond_and de dois elos vira sistema AND com 2 constraints");
+  // REVIEW(defect)[likely]: out->constraints[0] is dereferenced without a guard after check(out && ...); if system_from_expression returns nullopt the test crashes instead of failing; expected an if (out) guard.
   check(out->constraints[0].lhs == X() && out->constraints[0].relation == Relation::Less &&
             out->constraints[0].rhs == N(3),
         "primeiro elo preserva lados/relation estruturalmente");
@@ -151,6 +152,7 @@ void test_sign_exato_em_q() {
   check(sign_of(make_pow(N(0), rational(-1, 2))) == Sign::Unknown, "0^(-1/2) => Unknown (pólo)");
   check(sign_of(make_pow(N(0), N(1))) == Sign::Zero && sign_of(make_pow(N(0), N(2))) == Sign::Zero,
         "0^1 e 0^2 => Zero (expoente positivo)");
+  // REVIEW(defect)[likely]: x^0 is Positive only for x != 0; at x=0 it is pow(0,0) (probe: substitute leaves pow(0,0), sign_of(0^0)==Unknown); expected NonZero/Unknown or an x!=0 premise, not unconditional Positive.
   check(sign_of(make_pow(X(), N(0))) == Sign::Positive, "x^0 => Positive para símbolo livre");
   check(sign_of(exp(X())) == Sign::Positive, "§7: e^x > 0 sempre (exp positiva em ℝ)");
   check(sign_of(symmath::abs(X())) == Sign::NonNegative &&
@@ -205,6 +207,7 @@ void test_verify_afim_exata_ancora_reduce() {
   check(dentro.verdict == RelationVerdict::True_ && dentro.exact, "2k+1>0 em k=0 => True EXATO");
   // Forma tipada chega ao MESMO veredicto (face Relation da spec).
   const auto constraint = constraint_from_expression(ineq);
+  // REVIEW(defect)[likely]: *constraint is dereferenced without checking constraint_from_expression returned a value; if it returns nullopt the test crashes; expected a has_value guard.
   check(verify_constraint(*constraint, bind(K(), rational(-1, 2))).verdict == RelationVerdict::False_,
         "verify_constraint (face tipada) reproduz verify_relation");
 }
@@ -359,6 +362,7 @@ void test_multiplicativa_inverte_so_com_sinal() {
   const InequalityConstraint dois_x_menos_que_seis =
       make_constraint(make_mul({N(2), x}), Relation::Less, N(6));
   // MULTIPLICAR por positivo preserva e PUBLICA a condição positive(multiplicador).
+  // REVIEW(contract)[confirmed]: the assumption is positive(m) for an unrelated symbol m, not the multiplier 1/2, so this case does not pin the assumption channel; expected assumptions({positive(rational(1,2))}) or a symbolic multiplier.
   RuleOutcome positiva = multiply_both_sides(dois_x_menos_que_seis, rational(1, 2),
                                              assumptions({positive(symbol("m"))}));
   check(positiva.ok() && positiva.result.constraints[0].relation == Relation::Less,
@@ -437,6 +441,7 @@ void test_normalize_linear_ancora_reduce() {
             r.result.constraints[0].relation == Relation::Greater &&
             r.result.constraints[0].rhs == rational(-1, 2),
         "ÂNCORA: 2k+1>0 isola k > -1/2 EXATO (dobra canônica em Q — mesmo valor do GT Wolfram)");
+  // REVIEW(defect)[likely]: items()[0] is read without checking items() is non-empty (UB if has_positive is false and items is empty), and the || weakens the pin; expected has_positive alone or a size guard.
   check(r.conditions.has_positive(N(2)) || r.conditions.items()[0].kind == PredicateKind::Greater,
         "condição de sinal do líder PUBLICADA (greater/positive — legitimou a divisão sem inversão)");
   // [DESIG-REPL] Base do sinal como literal de apresentação (descarga interna registrada no traço;
@@ -649,6 +654,7 @@ void test_reduce_inequality_api() {
         "reduce_inequality: x^2>1 devolve peças x<-1 e x>1");
   // Irracional certificado: x²-2>0 ⇔ x<-√2 ∨ x>√2 (isolamento Sturm + radical do solver).
   InequalityReductionResult irrat = reduce_inequality(cond_greater(pow(x, number(2)), N(2)), x);
+  // REVIEW(defect)[likely]: only pieces[1] (x>sqrt(2)) is asserted; pieces[0] (x<-sqrt(2)) could be wrong and pass; expected both pieces checked.
   check(irrat.resolved() && irrat.pieces.size() == 2 &&
             irrat.pieces[1] == cond_greater(x, pow(number(2), rational(1, 2))),
         "reduce_inequality: x^2-2>0 publica a fronteira radical √2 exata");
@@ -771,6 +777,7 @@ void test_decide_strict_inequality_by_intervals() {
             reciprocal.intervals[0].verdict == RelationVerdict::False_ &&
             reciprocal.intervals[1].verdict == RelationVerdict::True_,
         "L-INEQ camada 2: 1/x>0 False_ em (-inf,0), True_ em (0,+inf) (descontinuidade em 0)");
+  // REVIEW(contract)[confirmed]: comment states 1/(x^2-2)>0 as -sqrt(2) < x < sqrt(2), but the verdicts asserted below are True_ outside and False_ inside (probe confirms); expected 'x < -sqrt(2) or x > sqrt(2)'.
   // Críticos irracionais via isolamento Sturm: 1/(x^2-2) > 0 <=> -sqrt(2) < x < sqrt(2).
   const Expression sqrt2 = pow(number(2), rational(1, 2));
   const auto irrational = decide_strict_inequality_by_intervals(
@@ -897,6 +904,7 @@ void test_decide_strict_inequality_by_pi_lattice() {
             sin0.cells[3].verdict == RelationVerdict::True_,
         "L-INEQ pi-lattice: sin(x) < 0 False_/False_/True_/True_ por célula");
   const auto sin2x = decide_strict_inequality_by_pi_lattice(sin_of(make_mul({N(2), x})), N(1), x);
+  // REVIEW(defect)[likely]: sin(2x) case asserts only completeness, cell count and first boundary, never the cell verdicts; expected all 8 verdicts True_ like the sin(x)<1 case above.
   check(sin2x.complete && sin2x.cells.size() == 8 &&
             sin2x.cells[0].upper_pi == Rational(1, 4),
         "L-INEQ pi-lattice: sin(2x) < 1 período 2pi com 8 células (passo pi/4)");
@@ -4155,6 +4163,7 @@ void test_gram_sos_unvicosaedric_degree_le_2() {
   check(prove(quartic_diff, Property::NonNegative) == TruthValue::Unknown &&
             prove(quartic_diff, Property::Positive) == TruthValue::Unknown,
         "L-INEQ Gram SOS unvicenesimal: degree > 2 in 26 variables (x^4-y^4-z^4-w^4-v^4-u^4-t^4-s^4-r^4-q^4-p^4-o^4-n^4-m^4-l^4-k^4-j^4-i^4-h^4-g^4-f^4-e^4-d^4-c^4-b^4-a^4+1) stays Undecided");
+  // REVIEW(defect)[confirmed]: pushing symbol("a") duplicates a variable already in vars, so the '27 variables' case still has 26 distinct variables; expected a fresh symbol for the 27th variable.
   std::vector<Expression> twentyseven_vars = vars;
   twentyseven_vars.push_back(symbol("a"));
   const Expression twentyone_diff = [&] {
@@ -4190,6 +4199,7 @@ void test_gram_sos_heptavigesimal_degree_le_2() {
                                         symbol("v"), symbol("u"), symbol("t"), symbol("s"),
                                         symbol("r"), symbol("q"), symbol("p"), symbol("o"),
                                         symbol("n"), symbol("m"), symbol("l"), symbol("k"),
+                                        // REVIEW(defect)[confirmed]: this 27-entry vars list repeats symbol("z") (also entry 3), so it has only 26 distinct variables; expected a fresh name (e.g. "aa") for the 27th variable.
                                         symbol("j"), symbol("i"), symbol("h"), symbol("g"), symbol("f"), symbol("e"), symbol("d"), symbol("c"), symbol("b"), symbol("a"), symbol("z")};
   const auto squares = [&] {
     std::vector<Expression> terms;
@@ -4318,6 +4328,7 @@ void test_gram_sos_octavigesimal_degree_le_2() {
                                         symbol("v"), symbol("u"), symbol("t"), symbol("s"),
                                         symbol("r"), symbol("q"), symbol("p"), symbol("o"),
                                         symbol("n"), symbol("m"), symbol("l"), symbol("k"),
+                                        // REVIEW(defect)[confirmed]: this 28-entry vars list repeats symbol("z") (also entry 3), so only 27 distinct variables are tested; expected a fresh name for the repeated entry.
                                         symbol("j"), symbol("i"), symbol("h"), symbol("g"), symbol("f"), symbol("e"), symbol("d"), symbol("c"), symbol("b"), symbol("a"), symbol("z"), symbol("y2")};
   const auto squares = [&] {
     std::vector<Expression> terms;
@@ -4412,6 +4423,7 @@ void test_gram_sos_octavigesimal_degree_le_2() {
             prove(quartic_diff, Property::Positive) == TruthValue::Unknown,
         "L-INEQ Gram SOS unvicenesimal: degree > 2 in 28 variables (x^4-y^4-z^4-w^4-v^4-u^4-t^4-s^4-r^4-q^4-p^4-o^4-n^4-m^4-l^4-k^4-j^4-i^4-h^4-g^4-f^4-e^4-d^4-c^4-b^4-a^4-z^4-y2^4+1) stays Undecided");
   std::vector<Expression> twentynine_vars = vars;
+  // REVIEW(defect)[confirmed]: pushing symbol("a") duplicates a variable already in vars, so the '29 variables' case still has 27 distinct variables; expected a fresh symbol for the 29th variable.
   twentynine_vars.push_back(symbol("a"));
   const Expression twentyone_diff = [&] {
     std::vector<Expression> terms{make_pow(twentynine_vars[0], N(2))};

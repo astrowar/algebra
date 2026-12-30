@@ -59,6 +59,7 @@ void test_evaluate_at_simplify_on_off() {
   const auto raw = evaluate_at_replacements(target, one, false);
   check(raw.size() == 1u && raw[0] == make_add({number(1), number(1)}),
         "simplify=false: substituto bruto add(1,1) preservado (sem dobra numérica)");
+// REVIEW(unhandled)[LIKELY]: the header claims a fallback to the raw substitute when simplify returns null, but no test forces simplify to return null; expected a case pinning the fallback or the null-preservation branch.
   const auto simplified = evaluate_at_replacements(target, one, true);
   check(simplified.size() == 1u && simplified[0] == number(2),
         "simplify=true: add(1,1) dobra para 2");

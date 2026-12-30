@@ -301,6 +301,7 @@ bool assumed_real_expr(const Expression& expr, const Assumptions& assume) {
              return assumed_real_expr(part, assume);
            });
   }
+  // REVIEW(unhandled)[LIKELY]: assumed_real_expr(2) -> false (rational literals and constants pi/e are not handled), so e.g. exp(2+I*a) refuses under assumptions; expected true for rational literals (safe refusal, missed rewrite).
   return false;
 }
 
@@ -667,6 +668,7 @@ Expression walk(const Expression& expression, WalkCtx& ctx) {
   if (expression.is_null()) return expression;
   // Interromper por orçamento/profundidade NÃO pode publicar a subárvore ainda não normalizada:
   // marca truncamento e devolve a entrada local; o topo converte isso em ausência.
+  // REVIEW(defect)[LIKELY]: walk: ctx.budget-- underflows from 0 to SIZE_MAX after the first truncation, so later calls stop being budget-limited (the truncated flag still forces null at the top); expected saturate the budget at 0.
   if (ctx.budget-- == 0 || ctx.depth >= 128) {
     ctx.truncated = true;
     return expression;

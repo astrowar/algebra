@@ -35,6 +35,7 @@ void scenario_cubic_p0() {
   check(set.solutions.size() == 3u, "[B3] cúbica p=0: três geradores ω^j·(1+2πik)^(1/3)");
   check(has_integer_k(set), "[B3] família parametrizada por integer(k)");
   // k=0 ⇒ primeira raiz é 1^(1/3) = 1 (raiz principal, verificação exata).
+// REVIEW(contract)[CONFIRMED]: exp(x^3)=exp(1) probe -> 3 distinct omega factors; only solutions[0] at k=0 is checked; expected the other two generators pinned for distinctness/omega factors.
   const Expression at_k0 = simplify(substitute(set.solutions[0][0].to, {{K(), number(0)}}));
   check(at_k0 == number(1), "[B3] k=0 recupera x=1 em exp(x³)=exp(1)");
 }
@@ -44,6 +45,7 @@ void scenario_quadratic_affine() {
       std::vector<Expression>{cond_equal(make_fn(FnKind::Exp, {make_pow(X(), number(2))}),
                                          make_fn(FnKind::Exp, {number(1)}))},
       {X()});
+// REVIEW(contract)[CONFIRMED]: exp(x^2)=exp(1) probe -> k=0 values simplify to 1 and -1; this check asserts only status/size/integer(k); expected both k=0 values pinned.
   check(quad.status == SolveStatus::Complete && quad.solutions.size() == 2u &&
             has_integer_k(quad),
         "[B3] exp(x²)=exp(1): Bhaskara em k, duas raízes por k");
@@ -82,6 +84,7 @@ void scenario_exp_value_family() {
           cond_equal(make_fn(FnKind::Exp, {make_add({make_mul({number(2), X()}), number(1)})}),
                      number(4))},
       {X()});
+// REVIEW(contract)[CONFIRMED]: exp(2x+1)=4 probe -> k=0 value (log(4)-1)/2; this check asserts only status/integer(k); expected that k=0 value pinned.
   check(affine.status == SolveStatus::Complete && has_integer_k(affine),
         "[EXP-VAL] exp(2x+1)=4: família completa com intercepto afim");
 }
@@ -100,6 +103,7 @@ void scenario_power_value_family() {
   const SolutionSet three_pow = solve(
       std::vector<Expression>{cond_equal(make_pow(number(3), make_mul({number(2), X()})), number(9))},
       {X()});
+// REVIEW(contract)[CONFIRMED]: 3^(2x)=9 probe -> k=0 value log(9)/(2*log(3)) (=1); this check asserts only status/integer(k); expected that k=0 value pinned.
   check(three_pow.status == SolveStatus::Complete && has_integer_k(three_pow),
         "[POW-VAL] 3^(2x)=9: família completa com expoente afim");
 }

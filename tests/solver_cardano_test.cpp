@@ -37,6 +37,7 @@ std::vector<Expression> radical_roots(const Expression& eq) {
 
 // Avaliador mínimo para as formas trig de Cardano (2·cos(arccos(-1/2)/3 + k·2π/3)):
 // Rational, Add, Mul, Pow racional e Fn cos/arccos. n_value é só para trajetórias em Q.
+// REVIEW(defect)[CONFIRMED]: eval_trig(symbol("x")) -> falls off the end of a non-void function (UBSan: execution reached end without returning); expected a final return false.
 bool eval_trig(const Expression& e, double& out) {
   if (const auto rat = e.try_rational()) {
     // Formas de Cardano usam racionais pequenos: conversão via long long.
@@ -81,6 +82,7 @@ bool eval_trig(const Expression& e, double& out) {
     
   }
   else if (is_kind(e.type(), AlgebraicNodeType::Pow)) { {
+// REVIEW(defect)[LIKELY]: Pow branch reads e.args()[0]/[1] without an arity check (unlike the Fn branch); expected a size==2 guard before indexing.
       double base, exp;
       if (!eval_trig(e.args()[0], base) || !eval_trig(e.args()[1], exp)) return false;
       out = std::pow(base, exp);
@@ -112,6 +114,7 @@ void scenario_trig_tres_reais() {
         "[CARDANO-TRIG] x³−3x+1 (discriminante > 0) fecha com 3 raízes exatas");
   // Cada raiz avalia para um dos valores 2cos(2kπ/9) (k=1,2,4).
   const double expected[] = {0.3472963553338606, 1.532088886237956, -1.879385241571816};
+// REVIEW(contract)[LIKELY]: 'each root near one of expected' passes if a value is returned three times; expected distinctness (each expected value hit exactly once) pinned.
   for (const auto& sol : set.solutions) {
     for (const auto& r : sol) {
       double v = 0.0;
@@ -156,6 +159,7 @@ void scenario_auto_roteador() {
                                  make_add({make_pow(X(), number(3)), make_mul({number(-3), X()}), number(1)}),
                                  number(0))},
                                  std::vector<Expression>{X()}, Assumptions(), auto_opts);
+// REVIEW(contract)[CONFIRMED]: x^3-3x+1 Auto probe -> 2*cos(arccos(-1/2)/3 + shifts); this check asserts only status/size/non-null; expected the trig form (not rootof) pinned.
   check(trig.status == SolveStatus::Complete && trig.solutions.size() == 3 &&
             !trig.solutions.front().front().to.is_null(),
         "[AUTO] x^3-3x+1: 3 raízes trig completas (não rootof)");
@@ -164,6 +168,7 @@ void scenario_auto_roteador() {
                                       make_add({make_pow(X(), number(3)), make_mul({number(-1), X()}), number(-1)}),
                                       number(0))},
                                       std::vector<Expression>{X()}, Assumptions(), auto_opts);
+// REVIEW(contract)[CONFIRMED]: x^3-x-1 Auto probe -> 3 Cardano radical roots (real + complex pair), not rootof; this check asserts only status/size, so the 'rootof' claim above is unpinned and stale.
   check(one_real.status == SolveStatus::Complete && one_real.solutions.size() == 3,
         "[AUTO] x^3-x-1: parcial radical perde para enumeração rootof completa");
   // Grau >= 5: sem fechado, Auto enumera rootof (Radicals recusaria).
@@ -343,6 +348,7 @@ void scenario_even_quartic_direct() {
   check(zero_y && zero_y->size() == 3 && has_rational_root(*zero_y, 0) &&
             has_rational_root(*zero_y, 1) && has_rational_root(*zero_y, -1),
         "[EVEN] x^4-x^2 (y=0,1): {0,-1,1}");
+// REVIEW(contract)[CONFIRMED]: x^4-3x^2+2 probe -> roots 1, -1, sqrt(2), -sqrt(2); only +-1 are checked; expected the +-sqrt(2) values pinned.
   const auto y_rational_nonsquare = solver_detail::even_quartic_roots(poly_int({2, 0, -3, 0, 1}), false);
   check(y_rational_nonsquare && y_rational_nonsquare->size() == 4 &&
             has_rational_root(*y_rational_nonsquare, 1) && has_rational_root(*y_rational_nonsquare, -1),
@@ -357,6 +363,7 @@ void scenario_even_quartic_direct() {
   check(double_one_c && double_one_c->size() == 2 && is_complex_number((*double_one_c)[0]) &&
             is_complex_number((*double_one_c)[1]),
         "[EVEN] x^4+2x^2+1 sob Complex: par +-i");
+// REVIEW(contract)[CONFIRMED]: x^4-4x^2-1 Real probe -> +-sqrt(2+sqrt(5)); this check asserts only size==2; expected both values pinned.
   const auto real_neg_irrat = solver_detail::even_quartic_roots(poly_int({-1, 0, -4, 0, 1}), true);
   check(real_neg_irrat && real_neg_irrat->size() == 2,
         "[EVEN] x^4-4x^2-1 sob Real: so y=2+sqrt(5)>0 (sinal provado)");

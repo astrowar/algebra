@@ -291,6 +291,7 @@ NSumResult double_accumulation(const Expression& term, const Expression& index,
   NSumResult result;
   result.value = Approximation{*center, *err, BoundKind::Estimated};
   result.method_used = SumMethod::Direct;
+  // REVIEW(contract)[CONFIRMED]: finite double fallback (e.g. n_sum(sin(k), k, 1, 3)) -> convergence_verified = true with BoundKind::Estimated and only a rounding radius; expected convergence_verified = false (finite exhaustion is proven only on the exact path) or a proof that the radius covers digitization error.
   result.convergence_verified = true;
   result.status = NumericStatus::Converged;
   result.failure = FailureKind::None;
@@ -355,6 +356,7 @@ NSumResult ratio_publication(const std::vector<Rational>& terms,
   const auto deviation = detail::rat_abs(canon_rat_add(*wynn, canon_rat_neg(partials.back())));
   if (deviation > canon_rat_mul(*radius, Rational(2)))
     return uncalled_sum(NumericStatus::NotConverged);      // extrapolação fora da cota: ausência
+  // REVIEW(defect)[LIKELY]: Wynn center accepted when |wynn - partial| <= 2*radius but published with the partial-sum radius; under the code's own |true - partial| <= radius this only gives |true - wynn| <= 3*radius; expected radius inflated by the deviation (or a tighter gate).
   return estimated_result(SumMethod::WynnEpsilon, *wynn, *radius, verified);
 }
 
@@ -386,6 +388,7 @@ std::optional<double> sample_at(const Expression& expression, const Expression& 
 NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
                                const Rational& first, const Rational& step,
                                const NSumOptions& options) {
+  // REVIEW(unhandled)[LIKELY]: euler_maclaurin_sum with options.explicit_terms = 1e9 (only a < 4 lower bound) -> the partial-sum loop runs 1e9 exact/double samples with no workload cap; expected an upper cap/refusal.
   if (step != Rational(1)) return em_refusal(FailureDetail::EmStepUnsupported);
   if (!first.is_integer() || first < Rational(0)) return em_refusal(FailureDetail::EmBoundUncertified);
   if (options.explicit_terms < 4) return em_refusal(FailureDetail::EmBoundUncertified);
@@ -435,6 +438,7 @@ NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
     const auto value = sample_at(antiderivative, index, *point);
     if (!value) return em_refusal(FailureDetail::EmAntiderivativeUnavailable);
     f_values.push_back(*value);
+    // REVIEW(defect)[LIKELY]: stopping the antiderivative-doubling loop when |diff| <= 1e-13*max(1,|F(N)|) sets remaining = 0 and tail_bound = 2*|last diff|; for large |F(N)| the omitted tail can exceed the published radius; expected the omitted-tail bound (not just the trigger) to enter the radius.
     // Cauda da primitiva já desprezível (ex.: (1/2)^k desborda para 0 em
     // double): parar antes de diferenças nulas degenerarem a razão.
     if (f_values.size() >= 3 &&
@@ -526,6 +530,7 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
     }
     return uncalled_sum(shows_growth(*terms) ? NumericStatus::Diverged : NumericStatus::NotConverged);
   }
+  // REVIEW(contract)[CONFIRMED]: window-measured AlternatingSigns/ratio/EM routes -> convergence_verified = options.verify_convergence (default true) after only 24 sampled terms; expected false unless monotonicity/ratio beyond the window is proved.
   if (alternating)
     return alternating_publication(*terms, partials, wynn, options.verify_convergence);
   return ratio_publication(*terms, partials, wynn, *q, options.verify_convergence);

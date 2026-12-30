@@ -89,6 +89,7 @@ bool residuo_provado_param(const char* dsl) {
   return calc_detail::confirms_antiderivative(f, r.value, x);
 }
 
+// REVIEW(defect)[CONFIRMED]: any checa_passa case (e.g. x^2) -> only resolved()+Closed checked, never r.value; a wrong antiderivative with status Closed would pass; expected residual proof or exact value.
 void checa_passa(const Caso& c) {
   const IntegrationResult r = integrar(c.dsl);
   check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -616,6 +617,7 @@ void campanha_inv_bugs() {
   // [BUG-INT-35] inv012 — x^2/sqrt(1-x^2) — reducao clasica (G&R 2.263/2.83 residuo)
   // GT normalizado (WolframScript): -1/2*(x*Sqrt[1 - x^2]) + ArcSin[x]/2
   // FECHADO por row_xn_sqrt_quadratic (recorrencia I_m); pin agora Closed.
+  // REVIEW(defect)[LIKELY]: inv012 -> only resolved()+Closed checked, unlike neighbouring fixed pins with residuo_provado; a wrong primitive would pass; expected residuo_provado("x^2/sqrt(1-x^2)").
   {
     const IntegrationResult r = integrar("x^2/sqrt(1-x^2)");
     check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -632,6 +634,7 @@ void campanha_inv_bugs() {
   // [BUG-INT-37] inv020 — x*arcsen(x) — partes classico (G&R 2.831)
   // GT normalizado (WolframScript): (x*Sqrt[1 - x^2] + (-1 + 2*x^2)*ArcSin[x])/4
   // FECHADO por row_xn_arcsin; pin agora Closed.
+  // REVIEW(defect)[LIKELY]: inv020 -> only resolved()+Closed checked, no residuo_provado; expected residual proof for the claimed antiderivative.
   {
     const IntegrationResult r = integrar("x*arcsin(x)");
     check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -811,6 +814,7 @@ void campanha_rad_bugs() {
   // [BUG-INT-47] rad015 — x^2/sqrt(a^2-x^2) — reducao (a=2)
   // GT normalizado (WolframScript): -1/2*(x*Sqrt[4 - x^2]) + 2*ArcSin[x/2]
   // FECHADO por row_xn_sqrt_quadratic; pin agora Closed.
+  // REVIEW(defect)[LIKELY]: rad015 -> only resolved()+Closed checked, no residuo_provado; expected residual proof for the claimed antiderivative.
   {
     const IntegrationResult r = integrar("x^2/sqrt(4-x^2)");
     check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -953,6 +957,7 @@ void campanha_hyp_bugs() {
 // ---------------------------------------------------------------------------
 // Familia parametricas com hipoteses a>0.
 // ---------------------------------------------------------------------------
+// REVIEW(contract)[CONFIRMED]: par002 via checa_passa/integrar (no hypotheses) -> 1/(x^2-a^2) closes without a>0, so hypothesis dependence is untested; expected integrar_param as in par001/par009.
 void campanha_par_passa() {
   static const Caso casos[] = {
     {"par002", "1/(x^2-a^2)"},

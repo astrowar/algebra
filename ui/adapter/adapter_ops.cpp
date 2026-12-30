@@ -148,6 +148,7 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
     /* [REPL-UNIVERSAL] recusa DE-AVALIACAO dentro da expressao ganha causa tipada no qualifier
      * (DIR-8): 'entrada invalida' mudo diria que a SINTAXE falhou quando a gramatica aceitou tudo e
      * quem faltou foi a prova (forma fechada/ausencia). Sintaxe/argv continuam sem qualifier. */
+    // REVIEW(contract)[CONFIRMED]: eval(D(y,x), @a>0) (argc == 2) -> conversion refusal without qualifier; expected the same named qualifier as argc == 1.
     if (argc == 1 && g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
 
       copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
@@ -523,6 +524,7 @@ bool parse_assume_spec(const char* spec, Assumptions* out) {
     if (op_len == 2) {
       Rational zero(0);
       const auto rz = r.try_rational();
+      // REVIEW(defect)[CONFIRMED]: 'a != x' (non-rational rhs) -> nonzero(a) assumed, so integrate(1/(a*x), x, a!=x) succeeds on an unjustified premise; expected refusal unless rhs is exactly 0.
       if (!rz.has_value() || rz->is_zero()) {
         items.push_back(nonzero(l));
       } else {
@@ -1326,6 +1328,7 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
              (extended_kind_of(e) == ExtendedKind::PosInfinity ||
               extended_kind_of(e) == ExtendedKind::NegInfinity);
     };
+    // REVIEW(unhandled)[CONFIRMED]: n_sum(1/k, k, 1, -infinity) / n_sum(1/k, k, infinity, 10) -> numeric refusal instead of delegating to the symbolic route; expected delegation for both infinity directions.
     if (!bound_concrete(first) || !bound_concrete(last) ||
         (is_extended(last) && extended_kind_of(last) == ExtendedKind::PosInfinity) ||
         (is_extended(first) && extended_kind_of(first) == ExtendedKind::NegInfinity))
@@ -2162,6 +2165,7 @@ sm_status op_map(const char* const* argv, int argc, sm_result* out) {
   std::vector<Expression> results;
   FrontierReport report;
 
+    // REVIEW(defect)[CONFIRMED]: map(beta, [1]) -> list(beta(1)); expected a refusal for catalog functions that require != 1 argument, instead of a one-argument make_fn.
     ExprFunction f = [kind](const Expression& e) { return make_fn(kind, {e}); };
     if (!try_map_list(f, seq, results, report)) {
       if (report.reason != FailureDetail::None) {
@@ -2198,6 +2202,7 @@ sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
 
     Expression applied;
     const FnKind kind = map_head_kind(argv[0]);
+    // REVIEW(defect)[CONFIRMED]: apply(sin, [1, 2]) -> sin(1, 2) published as exact (make_fn validates no arity); expected a per-FnKind arity check before building the node.
     if (kind != FnKind::None) {
       applied = make_fn(kind, elems); /* aridade POR ESPECIE validada pelo nuclea */
     } else {
@@ -2217,6 +2222,7 @@ sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+  // REVIEW(unhandled)[LIKELY]: only Add/Mul/Pow/Fn are descended into, so a foreign symbol inside a List/Relation/Derivative is reported as plot_form_unsupported; expected recursion over all children.
 bool has_free_symbol_other_than(const Expression& e, const Identifier& var) {
   if (e.is_null()) return false;
     if (is_kind(e.type(), AlgebraicNodeType::Add) || is_kind(e.type(), AlgebraicNodeType::Mul) || is_kind(e.type(), AlgebraicNodeType::Pow) || is_kind(e.type(), FunctionalNodeType::Fn)) {

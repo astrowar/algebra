@@ -29,6 +29,7 @@ Identifier IdentifierGenerator::generate() const {
 }
 
 IdentifierGenerator IdentifierGenerator::advance() const {
+  // REVIEW(defect)[likely]: advance() at counter_ == ULL_MAX wraps silently to 0, reissuing token base#0; expected overflow refusal.
   return IdentifierGenerator(base_, counter_ + 1);
 }
 

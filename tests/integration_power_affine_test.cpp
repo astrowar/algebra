@@ -48,6 +48,7 @@ void checa_potencia_afim_provada(const char* fn, long long power, const char* ar
         label + ": primitiva publicada com resíduo PROVADO d/dx(F)-f==0");
 }
 
+// REVIEW(unhandled)[CONFIRMED]: potencias_afins cross product -> only powers 2..5 and ten affine arguments; powers 0, 1 and negative (e.g. sin(x)^-1, all resolving in probe) are untested; expected include them or state the slice.
 void potencias_afins() {
   group("potencias_afins");
   for (const char* fn : kFunctions)
@@ -57,6 +58,7 @@ void potencias_afins() {
 
 // Guarda negativa: argumento NÃO-afim (u' = 2x) continua ausência honesta — nunca uma
 // primitiva errada publicada. Se um dia fechar, INVERTER para checa_potencia_afim_provada.
+// REVIEW(defect)[LIKELY]: nao_afim_recusa cases -> only !resolved() checked; a Divergent/BudgetExhausted outcome would pass, though claim is honest absence; expected status+failure check.
 void nao_afim_recusa() {
   group("nao_afim_recusa");
   for (const char* dsl : {"sin(x^2)^2", "sin(x^2)", "cos(x^2)^3"}) {

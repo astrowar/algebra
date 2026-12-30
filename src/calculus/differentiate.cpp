@@ -283,6 +283,8 @@ std::vector<long long> derivative_orders(const Expression& expression) {
   for (std::size_t i = 0; i < orders_count; ++i) {
     const Expression element = ast_arg_at(orders_list, i);
     if (element.type() != identity_of(NumericNodeType::Rational)) continue;
+    // REVIEW(defect)[CONFIRMED]: derivative_orders(Derivative[f, {3/2}]) -> {3}; expected empty (try_derivative_orders rejects fractionals).
+    // The numerator is taken without checking denominator == 1, silently truncating fractional orders.
     // Ordens de derivação são contagens pequenas. Fora do intervalo ignoramos em vez de
     // truncar; copiamos o valor porque rational_value() devolve por valor.
     const Integer order_value = element.rational_value().numerator();

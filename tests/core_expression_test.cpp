@@ -44,6 +44,8 @@ void test_make_pow_tower_fold() {
         "[POW-TOWER] (x^2)^3 == x^6 na construcao");
   check(make_pow(make_pow(number(2), number(3)), number(2)) == number(64),
         "[POW-TOWER] (2^3)^2 == 64 na construcao (avaliacao sequencial)");
+  // REVIEW(unhandled)[uncertain]: (x^(1/2))^2 == x is asserted with no branch/domain stated;
+  // expected the principal-branch assumption (or a positivity guard like the external-fraction case).
   check(make_pow(make_pow(X(), rational(1, 2)), number(2)) == X(),
         "[POW-TOWER] (x^(1/2))^2 == x na construcao (expoente interno fracionario)");
   check(make_pow(make_pow(X(), number(2)), number(-1)) == make_pow(X(), number(-2)),
@@ -98,6 +100,8 @@ void test_estendidos_e_logicos() {
   const Expression logic = cond_and({cond_equal(X(), N(0)), cond_greater(X(), N(0))});
   check(!logic.is_null() && is_conditional(logic), "cond_and monta valor lógico tipado");
   check(is_conditional(cond_not(cond_less(X(), Y()))), "negrelacional continua condicional");
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT does not evaluate the statement (harness macro is check(true));
+  // expected the incomplete piecewise() to actually be called and rejected/trapped.
   EXPECT_REJECT(piecewise({cond_greater(X(), N(0))}), "pares incompletos são recusados na construção");
   const Expression cases = piecewise({cond_greater(X(), N(0)), N(1)}, N(-1));
   check(is_piecewise(cases), "pares completos produzem nó Piecewise reconhecível");
@@ -258,6 +262,8 @@ void test_depth_abort_dentro_do_limite() {
 void test_depth_abort_acima_do_limite() {
   Expression chain = deep_chain(depth_ceiling() - 1);   // profundidade exatamente no teto: permitida
   check(!chain.is_null() && chain.type() == identity_of(AlgebraicNodeType::Add), "depth == teto constrói (fronteira INCLUSIVA)");
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT never evaluates `chain = chain + X()`, so the 512th
+  // addition (which aborts, not a named refusal) is never attempted and the prefix check is vacuous.
   EXPECT_REJECT(chain = chain + X(),
                 "CORE-DEPTH-ABORT: depth > teto => rejeição nomeada de limite (nunca abort/silêncio)");
   check(chain.type() == identity_of(AlgebraicNodeType::Add) && static_cast<long long>(count_nodes(chain)) == 2 * depth_ceiling() - 1,

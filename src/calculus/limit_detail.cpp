@@ -1352,6 +1352,8 @@ bool domain_hazard_free(const Expression& expr) {
           if (base->is_zero()) return false;
     }
   }
+  // REVIEW(defect)[CONFIRMED]: limit(Beta(-1,2), x, 0) -> Exists beta(-1,2); expected Unknown (pole in first argument).
+  // This block only checks 1-argument Fn (and only first argument for Gamma/Zeta); Beta/Pow poles in other arguments fall through to true.
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
     if (expr.fn_kind() == FnKind::Log && !provably_fn_positive(ast_arg_at(expr, 0))) return false;
     if (expr.fn_kind() == FnKind::ArcSin || expr.fn_kind() == FnKind::ArcCos) return false;
@@ -1858,6 +1860,8 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
           polynomial_factor(ast_arg_at(factor, 0), variable))
         continue;
     }
+    // REVIEW(defect)[CONFIRMED]: limit(log(-x)*exp(-x), x, +inf) -> Exists 0; expected Unknown (log(-x) undefined over R for x>0).
+    // Any non-zero affine slope is accepted regardless of sign; require argument -> +inf on this side (or Abs wrapper).
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Log &&
         ast_arg_count(factor) == 1 && affine_slope_sign(ast_arg_at(factor, 0), variable))
       continue;
@@ -2968,6 +2972,8 @@ std::optional<PointResult> trig_infinite_fn_bounded(const Expression& expression
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
+  // REVIEW(defect)[CONFIRMED]: limit(log(-1), x, +inf) -> Exists log(-1); expected Unknown/Invalid (real domain).
+  // free_of shortcut publishes any x-free expression without the domain_hazard_free/publishable check used at finite targets.
   // Livre da variável: o limite é a própria expressão (constante em x) — sem isto,
   // e^{−x²} em y (fator livre do estágio interno iterado) caía em Unknown.
   if (calc_detail::free_of(expression, variable)) {

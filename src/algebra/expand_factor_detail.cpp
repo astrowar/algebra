@@ -442,6 +442,7 @@ RationalRootOutcome find_rational_root(const std::vector<Rational>& coeffs, Cano
   DivisorCursor pc;   // p-stream over |constant term|
   DivisorCursor qc;   // q-stream over leading coefficient
   pc.start(a0.abs().to_long_long());
+  // REVIEW(contract)[UNCERTAIN]: find_rational_root with a negative leading coefficient -> qc.start(negative) enumerates nothing and the scan reports NotFound; expected the divisor stream over |leading| (currently unreachable from factorize, which flips the leader positive first).
   qc.start(an.to_long_long());
   for (const int sign : {1, -1}) {
     pc.rewind();

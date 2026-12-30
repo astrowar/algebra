@@ -41,6 +41,7 @@ std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational
   long long current_exponent = exponent;
   Rational current_radicand = radicand;
   bool reduced = true;
+// REVIEW(defect)[confirmed]: 9^(1/2), 8^(1/3) -> loop skipped for exponent < 4, polynomial stays x^2-9 / x^3-8; expected minimal polynomial x-3 / x-2.
   while (reduced && current_exponent >= 4) {
     reduced = false;
     for (long long factor = 2; factor <= current_exponent; ++factor) {

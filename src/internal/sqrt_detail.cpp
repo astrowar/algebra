@@ -12,6 +12,7 @@ namespace detail {
  */
 Integer isqrt_floor(const Integer& value) {
   if (value.is_zero()) return Integer{0};
+  // REVIEW(defect)[confirmed]: isqrt_floor(Integer{-5}) -> nao termina (Newton com guess positiva e valor negativo oscila); expected guarda value < 0 (raiz floor indefinida) ou retorno nomeado.
   // Initial guess 2^ceil(bits/2) >= root; Newton with truncated division converges to the floor.
   Integer guess = Integer{2}.pow(static_cast<unsigned>((value.bit_length() + 1) / 2));
   while (true) {

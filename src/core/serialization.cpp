@@ -294,6 +294,7 @@ ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
   // de devolver nullopt — o canal de falha documentado desta função.
   // O teto é o orçamento efetivo de deserialize_report() (min do pedido e
   // do teto auditado de construção da AST, canal único stack_budget_max_depth()).
+// REVIEW(defect)[confirmed]: 513 nested levels (depth 512 leaf) pass this check, then root push_operand traps on child height 512; expected DepthBudget refusal as for 514+ levels.
   if (static_cast<std::size_t>(depth) > max_depth)
     return refused(DeserializationRefusal::DepthBudget, FailureDetail::DepthBudget);
   const std::string_view name = parser.read_token();

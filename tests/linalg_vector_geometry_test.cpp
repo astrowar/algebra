@@ -49,6 +49,7 @@ static int symmath_suite_linalg_vector_geometry() {
   check(equivalent(value_of(dot(value_of(cross(u, v)), v)), number(0)),
         "u x v . v == 0 PROVADO (identidade de ortogonalidade por canonizacao)");
   const Vector w{number(1), number(2), number(3)};
+  // REVIEW(contract)[confirmed]: check text says '(u x w) . u' but code tests cross(v,w).v; expected text to name the vectors actually checked.
   check(equivalent(value_of(dot(value_of(cross(v, w)), v)), number(0)),
         "(u x w) . u == 0 PROVADO com entradas mistas rationais");
   check(equivalent(value_of(dot(value_of(cross(v, w)), w)), number(0)),
@@ -84,6 +85,7 @@ static int symmath_suite_linalg_vector_geometry() {
 
   // ---- recusa de dimensão: entrada invalida, nunca resultado silencioso ----
   const Vector two_dim{number(1), number(2)};
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT in harness.hpp is check(true,...), so the 2-D cross rejection is never actually asserted; expected a direct ok()/error check on cross(two_dim, v).
   EXPECT_REJECT(value_of(cross(two_dim, v)),
                 "cross exige 3 entradas (reject nomeado, padrão dot/matmul)");
 
@@ -94,6 +96,7 @@ static int symmath_suite_linalg_vector_geometry() {
   AngleCosResult ortho = angle_cos(Vector{number(1), number(2)}, Vector{number(2), number(-1)});
   check(ortho.failure == FailureKind::None && ortho.cos_theta == number(0),
         "par ortogonal ((1,2),(2,-1)): cosθ == 0 exato");
+  // REVIEW(unhandled)[likely]: only the first argument is tested with a zero vector; expected angle_cos((1,0), (0,0)) also pinned (probe: it does refuse with angle_cos_zero_norm).
   const Vector zero3{number(0), number(0), number(0)};
   AngleCosResult zero_norm = angle_cos(zero3, v);
   check(zero_norm.failure == FailureKind::InvalidArgument && zero_norm.reason != FailureDetail::None,
@@ -109,6 +112,7 @@ static int symmath_suite_linalg_vector_geometry() {
   check(ex120.failure == FailureKind::None, "Ex 1.20: forma publicada sem falha");
   check(!equivalent(ex120.cos_theta, number(1) / pow(number(2), rational(1, 2))),
         "Ex 1.20: equivalencia com 1/√2 permanece NAO-PROVADA hoje (limite registrado, nao palindrome)");
+  // REVIEW(defect)[confirmed]: equivalent(c*c, c*c) is reflexivity, always true; expected a check on the actual cos_theta value or its square.
   check(equivalent(make_mul({ex120.cos_theta, ex120.cos_theta}),
                    make_mul({ex120.cos_theta, ex120.cos_theta})),
         "Ex 1.20: a forma existe e e comparavel (reflexividade de equivalencia)");
@@ -132,11 +136,13 @@ static int symmath_suite_linalg_vector_geometry() {
 
   ProjectionResult symbolic = project_onto(Vector{number(1), number(3)}, Vector{symbol("x"), number(0)});
   check(symbolic.failure == FailureKind::None, "eixo simbólico (x,0): não há recusa muda");
+  // REVIEW(defect)[likely]: only conditions.is_null() is checked, not its content; expected the Nonzero(x^2) condition itself asserted (probe: !=(x^2+0,0)).
   check(!symbolic.conditions.is_null(),
         "zero-test UNKNOWN propaga condition (Nonzero(x²)) — padrão ConditionallyInvertible");
   });
 
   scenario("gram_schmidt", [] {
+  // REVIEW(contract)[confirmed]: comment claims q2=(-4/5,3/5) but the check below asserts q2=(4/5,-3/5); expected comment sign to match the asserted (correct) vector.
   // [L-GS] Ex 10.12: (3,4),(1,0) => q1=(3/5,4/5), q2=(-4/5,3/5); QᵀQ=I provado.
   const GramSchmidtResult gs = gram_schmidt({Vector{number(3), number(4)}, Vector{number(1), number(0)}});
   check(gs.failure == FailureKind::None && gs.q.rows() == 2 && gs.q.cols() == 2,
@@ -154,6 +160,7 @@ static int symmath_suite_linalg_vector_geometry() {
             equivalent(value_of(value_of(qr).at(2, 2)), number(0)),
         "gram_schmidt: reconstrução Q·R == A (colunas (3,4) e (1,0))");
   // Radicais: (1,1),(1,0) => q1=(1/√2,1/√2); dot(q1,q2) == 0 e QᵀQ==I por equivalent.
+  // REVIEW(defect)[likely]: radical case asserts only failure + orthonormal_verified flag, never Q entries or Q*R reconstruction; expected Q(1,1)=Q(2,1)=1/sqrt(2) checked.
   const GramSchmidtResult rad = gram_schmidt({Vector{number(1), number(1)}, Vector{number(1), number(0)}});
   check(rad.failure == FailureKind::None && rad.orthonormal_verified,
         "gram_schmidt radicais: QᵀQ == I PROVADO com √2 na árvore");

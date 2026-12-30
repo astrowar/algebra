@@ -148,6 +148,7 @@ std::optional<Rational> eval_exact(const Expression& expression) {
         step = canon_rat_div(Rational(1), *base);
         if (!step) return std::nullopt;
       }
+      // REVIEW(defect)[confirmed]: eval_exact(pow(0,0)) -> 1 (k==0 loop returns 1 even for base 0); expected nullopt (0^0 undefined, DEC-13) — verify_relation(0^0==1) returns True_ exact.
       Rational acc(1);
       for (long long i = 0; i < (k < 0 ? -k : k); ++i)
         acc = canon_rat_mul(acc, *step);
@@ -514,6 +515,7 @@ SignVerdict classify_verdict(const Expression& expression, const Assumptions& hy
     }
     if (expression.type() == identity_of(NumericNodeType::Approximate)) {
       const double value = expression.numeric_payload();
+      // REVIEW(defect)[confirmed]: sign_of(approximate(NaN)) -> Positive (NaN fails both ==0 and <0 tests); expected Unknown.
       if (value == 0.0) return verdict_of(Sign::Zero, SignGate::Structural);
       return verdict_of(value < 0.0 ? Sign::Negative : Sign::Positive, SignGate::Structural);
     }
@@ -577,6 +579,7 @@ SignVerdict classify_verdict(const Expression& expression, const Assumptions& hy
         const SignVerdict arg = classify_verdict(ast_arg_at(expression, 0), hypotheses);
         if (arg.sign == Sign::Zero) return verdict_of(Sign::Zero, SignGate::Structural);
         if (arg.sign == Sign::Unknown) return verdict_of(Sign::NonNegative, SignGate::Structural);
+        // REVIEW(defect)[confirmed]: sign_of(abs(x^2)) -> Positive (arg sign NonNegative may be 0); expected NonNegative (only NonZero/strict signs give Positive).
         return verdict_of(Sign::Positive, SignGate::Structural);  // |algo != 0| > 0
       }
       if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) == 1)
@@ -604,6 +607,7 @@ std::string_view sign_name(Sign sign) {
   return "unknown";
 }
 
+// REVIEW(contract)[confirmed]: sign_implies(Unknown, Unknown) -> true via the wanted==Unknown shortcut; expected false (header/comment: Unknown implies nothing, not even itself).
 bool sign_implies(Sign known, Sign wanted) {
   if (known == wanted) return true;
   if (wanted == Sign::Unknown) return true;   // toda classificação é compatível com "não sei"
@@ -742,6 +746,7 @@ RelationWitness verify_relation(const Expression& relation,
   // CAMADA 2 — DOUBLE ROTULADO: decisão com folga derivada da config de precisão da máquina;
   // exact=false carrega o rótulo honesto (valores em lhs/rhs são a base usada). NUNCA promotion
   // silenciosa: quem lê o witness sabe que a base foi approximate.
+  // REVIEW(defect)[confirmed]: verify_relation(tan(pi/2) < 0) -> True_ exact=false (approximate pi makes std::tan huge finite); expected Undecided (pole, exact layer correctly returns absence).
   const std::optional<double> left = eval_double(lhs);
   const std::optional<double> right = eval_double(rhs);
   if (left && right) {
@@ -1463,6 +1468,7 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
   // Pontos críticos em [0, period): x_pi = (k/2 - b)/a para inteiro k.
   std::vector<Rational> criticals;
   for (const TrigTerm& trig : trig_terms) {
+    // REVIEW(defect)[confirmed]: pi-lattice treats intercept b as if argument were a*x + b*pi (numerator k/2 - b, not k/2 - b/pi); sin(x+1)<0 returns cells identical to sin(x)<0, claiming [pi/2,pi) False_ while x=0.75*pi gives sin<0 True_. Expected criticals from a*x+b = k*pi/2 (intercept in x-units, or reject non-pi intercepts).
     for (long long k = -64; k < 64; ++k) {
       const Rational numerator = canon_rat_sub(canon_rat_mul(Rational(k, 2), Rational(1)), trig.intercept);
       const auto value = canon_rat_div(numerator, trig.slope);
@@ -1864,6 +1870,7 @@ StrictInequalitySystemDecision decide_strict_inequality_system(
       decision.reason = FailureDetail::RelationExpected;
       return decision;
     }
+    // REVIEW(contract)[confirmed]: non-strict (or invalid) atom -> early return with empty atom_verdicts; expected one verdict per constraint (header: atom_verdicts is parallel to the system).
     if (constraint.relation != Relation::Less && constraint.relation != Relation::Greater) {
       decision.reason = FailureDetail::MultiInequalityNonStrictAtom;
       return decision;

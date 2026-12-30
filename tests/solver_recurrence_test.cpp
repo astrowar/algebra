@@ -140,6 +140,7 @@ static int symmath_suite_solver_recurrence() {
     const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
     check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
           "Fibonacci + n resolvido (premissa)");
+// REVIEW(contract)[CONFIRMED]: Fibonacci+n probe -> closed form evaluates to 26 at n=5, but this scenario never evaluates closed_form; its only form evidence is the library's own rule_verified; expected closed_form_matches over n=0..10 pinned.
     check(r.rule_verified && r.terms_checked >= 14u &&
               r.origin == ProofOrigin::VerificationBySubstitution,
           "Fibonacci + n: forma verificada por substituicao nos termos gerados (n=0..13)");
@@ -228,6 +229,7 @@ static int symmath_suite_solver_recurrence() {
     const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
     check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
           "par complexo + n resolvido (premissa)");
+// REVIEW(contract)[LIKELY]: par-complexo+n checks only cos/sin presence plus generated terms; the closed form's coefficients/particular are not independently evaluated; expected closed_form values or a numeric evaluation pinned.
     check(r.rule_verified && r.terms_checked >= 14u &&
               r.origin == ProofOrigin::VerificationBySubstitution,
           "par complexo + n: forma polar + particular verificada (n=0..13)");
@@ -1096,6 +1098,7 @@ static int symmath_suite_solver_recurrence() {
               satisfies_at(dio, Integer{6}, Integer{10}, Integer{14}, 0) &&
               satisfies_at(dio, Integer{6}, Integer{10}, Integer{14}, 3),
           "forma parametrica satisfaz a equacao para t=-1, 0, 3");
+// REVIEW(contract)[CONFIRMED]: -6x+10y=14 probe -> particular (-14,-7), steps (5,3), gcd 2; this check asserts only one t=2 instance; expected particular, steps and gcd pinned.
     const DiophantineSolution negative = solve_diophantine_linear(Integer{-6}, Integer{10}, Integer{14});
     check(negative.verdict == DiophantineVerdict::Solved &&
               satisfies_at(negative, Integer{-6}, Integer{10}, Integer{14}, 2),

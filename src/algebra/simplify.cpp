@@ -642,6 +642,7 @@ std::optional<Expression> sign_abs_reciprocal_candidate(const Expression& expr,
   Expression base;
   for (std::size_t i = 0; i < factors.size(); ++i) {
     const Expression& factor = factors[i];
+    // REVIEW(defect)[CONFIRMED]: simplify(|y|^-1*Sign(x), nonzero(x)) -> x^-1; expected unchanged, Sign(x) and Abs(y) have different bases (the base is overwritten when Sign follows Abs, with no equality check in that order).
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Sign &&
         ast_arg_count(factor) == 1) {
       if (sign_slot != factors.size()) return std::nullopt;   // dois Sign: ambíguo
@@ -1079,6 +1080,7 @@ std::optional<Expression> try_arctanh_quotient(const Expression& node) {
   // coeficiente externo da primitiva já carrega o c — ex.: a·log|·| vira
   // a·2·arctanh(x/a)). Numerador com -c inverte o sinal (recíproco).
   const Expression arg = calc_detail::fold_exact(make_mul({u, make_pow(c, number(-1))}));
+  // REVIEW(defect)[CONFIRMED]: full_simplify(log|(x+1)/(x-1)|) -> 2*arctanh(x); expected log|...| for |x| >= 1, where principal arctanh(x) gains an imaginary part while log|...| is real (identity holds only for |u/c| < 1).
   Expression built = make_fn(FnKind::ArcTanh, {arg});
   built = make_mul({numerator_positive ? number(2) : number(-2), built});
   return calc_detail::fold_exact(built);
@@ -1506,6 +1508,7 @@ FrontierReport simplify_report(const Expression& expression, const Assumptions& 
   const Expression simplified = simplify_recursive(expression, assumptions, options, 0);
   if (!simplified.is_null())
     return FrontierReport{simplified, FailureKind::None, FailureDetail::None};
+  // REVIEW(contract)[LIKELY]: simplify_report: when simplify_recursive returns null but the top-level build_candidates is not truncated, this returns choose_best instead; expected mirror the pure face (null/ResourceLimit) rather than diverge.
   const CandidateSearch search = build_candidates(expression, assumptions, options);
   if (search.truncated)
     return FrontierReport{expression, FailureKind::ResourceLimit, FailureDetail::CandidateSearchTruncated};

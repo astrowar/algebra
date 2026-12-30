@@ -600,6 +600,8 @@ QuadraticFormReport classify_quadratic_form(const Matrix& a) {
   // (teorema: PSD iff todos os menores principais >= 0; NSD iff det_k tem sinal (-1)^k ou 0).
   bool psd = true, nsd = true;
   long long rank = 0;
+  // REVIEW(defect)[LIKELY]: classify_quadratic_form on n>=32 -> (1u << n) is UB, and the 2^n principal-minor loop is unbounded (n=20 already 1M determinants).
+  // Cap n (e.g. reject/return Undecided above a named bound) before the shift and the exponential scan.
   for (unsigned mask = 1; mask < (1u << static_cast<unsigned>(n)); ++mask) {
     std::vector<long long> rows, cols;
     for (long long i = 0; i < n; ++i)

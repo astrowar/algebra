@@ -34,6 +34,7 @@ sm_session make_session(Cap* cap) {
   return s;
 }
 
+// REVIEW(defect)[LIKELY]: has(cap, "[exato] 1") -> substring search over the whole accumulated buffer matches "[exato] 12"/"10" and any earlier line; expected per-line capture with a trailing boundary (e.g. "[exato] 1\n").
 bool has(Cap* cap, const char* needle) { return cap->buf.find(needle) != std::string::npos; }
 
 void run(sm_session* s, const char* line) { sm_session_run_line(s, line); }
@@ -46,6 +47,7 @@ void pin_binding_value_and_recursion() {
   HT_CHECK(has(&cap, "[exato] 3"));
   run(&s, "y=x+1");
   run(&s, "y+1");
+  // REVIEW(contract)[LIKELY]: y=x+1 bound while x=2, then y+1=4 whether y is stored as live source (x+1) or captured value 3, so this does not prove recursive source expansion; expected rebind x before evaluating y.
   HT_CHECK(has(&cap, "[exato] 4")); /* fonte de y expandida recursivamente */
 }
 
@@ -67,6 +69,7 @@ void pin_binding_source_in_use_site_scope() {
   run(&s, "diff(y,x)");
   HT_CHECK(has(&cap, "[exato] 1")); /* fonte de y resolvida com x sombreado */
   run(&s, "y");
+  // REVIEW(defect)[LIKELY]: the diff(y,x) line above already put "[exato] 1" in the accumulated cap.buf, so this check passes even if bare y returns anything; expected clear cap->buf before each run.
   HT_CHECK(has(&cap, "[exato] 1")); /* fora de designador, y usa o binding de x */
 }
 
@@ -90,6 +93,7 @@ void pin_solve_and_list_designator() {
   HT_CHECK(has(&cap, "list(2 * x,2 * y)")); /* lista de designadores sombreia ambos */
 }
 
+// REVIEW(unhandled)[LIKELY]: this pin is named for unset_last but tests only _+1 (unset) and the a/b cycle; expected a test that rebinds/unsets a variable and checks the following use.
 void pin_cycles_and_unset_last() {
   Cap cap;
   sm_session s = make_session(&cap);
@@ -114,6 +118,7 @@ void pin_binding_chain_depth() {
     run(&s, line);
   }
   run(&s, "a4");
+  // REVIEW(contract)[LIKELY]: the comment claims a4 resolves to 4 even if a1 changes afterwards, but no rebind of a1 occurs before this check; expected rebind a1 and re-check a4.
   HT_CHECK(has(&cap, "[exato] 4"));
   /* auto-referencia: ciclo nomeado, nunca aninhamento infinito */
   run(&s, "z=z+1");

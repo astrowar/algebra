@@ -70,6 +70,7 @@ static int symmath_suite_proof_origin() {
           "IntegrationResult default declare unverified (append-only, sem promoção)");
   });
 
+  // REVIEW(unhandled)[LIKELY]: the header pins a parametric-FTC case under FormalSubstitutionUnverified => Unverified, but no such integrate case is tested (only integrate(x^2)); expected a parametric-FTC pin or the header claim dropped.
   scenario("solve_exato_fecha_exact_computation", [&] {
     const Expression x = symbol("x");
     // Sistema linear unimodular decidido por aritmética exata (Bareiss/canon_rat); o canal
@@ -82,6 +83,7 @@ static int symmath_suite_proof_origin() {
 
     // Recusa nomeada não fecha origem: continua declarando unverified.
     const SolutionSet bad = solve_one({}, symbol("zz"));
+    // REVIEW(contract)[CONFIRMED]: solve_one({}, zz) is only checked for origin; probe gives size 0 and failure None, so the premise 'não-decidido' is unpinned and an empty-with-None result passes as a refusal.
     check(bad.origin == ProofOrigin::Unverified,
           "conjunto vazio/não-decidido permanece unverified");
   });
@@ -98,6 +100,7 @@ static int symmath_suite_proof_origin() {
     check(r.origin == ProofOrigin::ExactComputation,
           "limiteExists por decisão exata em Q => exact_computation");
 
+    // REVIEW(unhandled)[CONFIRMED]: only an Exists limit is tested; probe limit(|x|/x, x->0) gives a non-Exists status with origin Unverified, expected a DoesNotExist pin as the header claims.
     const LimitResult fresh;
     check(fresh.origin == ProofOrigin::Unverified, "LimitResult default permanece unverified");
   });

@@ -139,6 +139,8 @@ void test_pattern_select_recusa_e_classe_l() {
         "[DEC-FUT-03] recusa e InvalidArgument estruturada (nao ausencia silenciosa)");
   check(report.reason != FailureDetail::None && report.reason == FailureDetail::SelectNullExpression,
         "[DEC-FUT-03] face de padrao REUSOTA o motivo canonico 'select_null_expression' (sem literal novo)");
+  // REVIEW(unhandled)[likely]: matches is fresh here; whether a refusal clears a caller-supplied
+  // non-empty matches vector is unchecked. Expected a pre-filled-matches refusal probe.
   check(matches.empty(), "[DEC-FUT-03] sob recusa, matches fica limpo");
   check_normed("try_select_subexpressions(nulo,padrao)", report.reason, FailureKind::InvalidArgument);
 

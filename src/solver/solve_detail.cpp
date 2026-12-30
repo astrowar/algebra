@@ -170,6 +170,7 @@ std::optional<std::pair<long long, Expression>> read_x_term(const Expression& te
     if (x_power) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (!exponent || !exponent->is_integer()) return std::nullopt;
+// REVIEW(defect)[confirmed]: exponent integer > LLONG_MAX (e.g. x^(10^30)) -> to_long_long traps/aborts; expected fits_long_long check and nullopt refusal.
       degree += exponent->numerator().to_long_long();
       if (degree < 0) return std::nullopt;
       continue;
@@ -231,6 +232,7 @@ std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomia
 std::optional<Monomials> read_power_monomials(const Expression& node, const Expression& var) {
   const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!exponent || !exponent->is_integer() || exponent->is_negative()) return std::nullopt;
+// REVIEW(defect)[confirmed]: same unguarded to_long_long before the >64 check; expected fits_long_long check first.
   const long long n = exponent->numerator().to_long_long();
   if (n > k_max_power_exponent) return std::nullopt;
   const auto base = read_poly_monomials(ast_arg_at(node, 0), var);

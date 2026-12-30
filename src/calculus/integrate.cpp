@@ -3023,6 +3023,8 @@ std::optional<Expression> tower_self_pow_rule(const Expression& node) {
   // inteiro vale por produto iterado; canon_tower_read só lê o caso racional.
   const Expression inner = ast_arg_at(node, 0);
   if (inner.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(inner) != 2) return std::nullopt;
+  // REVIEW(defect)[LIKELY]: tower_self_pow_rule with an integer outer exponent whose numerator does not fit long long -> to_long_long() overflows silently.
+  // Check outer->numerator().fits_long_long() first, as done for other integer exponents in this file.
   const Expression merged = calc_detail::fold_exact(
       make_mul({ast_arg_at(inner, 1), number(outer->numerator().to_long_long())}));
   if (merged.is_null()) return std::nullopt;

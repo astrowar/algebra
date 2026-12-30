@@ -47,6 +47,7 @@ void scenario_sin_cos_real() {
         "[nested-real] sin(cos(A*x))=0 => Complete com uma geradora (medido: NotSupported)");
   check(set.conditions.has_integer(symbol("k")) && set.conditions.has_nonzero(A()),
         "[nested-real] sin(cos(A*x))=0 publica integer(k), nonzero(A)");
+// REVIEW(contract)[CONFIRMED]: sin(cos(A*x))=0 Real probe -> x=(pi/2+pi*k)/A; this check asserts only pi/k/A substrings; expected the pi/2 offset and division by A pinned.
   const std::string text = format(set.solutions.front().front().to);
   check(text.find("pi") != std::string::npos && text.find("k") != std::string::npos &&
             text.find("A") != std::string::npos,
@@ -67,6 +68,7 @@ void scenario_sin_sin_real() {
   const SolutionSet set = solve({cond_equal(nested(FnKind::Sin, FnKind::Sin, affine_Ax()),
                                             number(0))},
                                 {X()}, Assumptions(), real_options());
+// REVIEW(contract)[CONFIRMED]: sin(sin(A*x))=0 Real probe -> x=pi*k/A; this check asserts only status/size/conditions; expected the pi*k/A formula pinned.
   check(set.status == SolveStatus::Complete && set.solutions.size() == 1 &&
             set.conditions.has_integer(symbol("k")) && set.conditions.has_nonzero(A()),
         "[nested-real] sin(sin(A*x))=0 => Complete, pi*k/A com integer(k), nonzero(A)");
@@ -85,6 +87,7 @@ void scenario_tan_cos_real() {
   const SolutionSet set = solve({cond_equal(nested(FnKind::Tan, FnKind::Cos, affine_Ax()),
                                             number(0))},
                                 {X()}, Assumptions(), real_options());
+// REVIEW(contract)[CONFIRMED]: tan(cos(A*x))=0 Real probe -> x=(pi/2+pi*k)/A; this check asserts only status/size/conditions; expected the pi/2 offset pinned.
   check(set.status == SolveStatus::Complete && set.solutions.size() == 1 &&
             set.conditions.has_integer(symbol("k")) && set.conditions.has_nonzero(A()),
         "[nested-real] tan(cos(A*x))=0 => Complete via ramo k=0 (tan(u)=0 <=> u=pi*k)");
@@ -105,6 +108,7 @@ void scenario_sin_cos_complex() {
   const SolutionSet set = solve({cond_equal(nested(FnKind::Sin, FnKind::Cos, affine_Ax()),
                                             number(0))},
                                 {X()});   // SolveOptions default: Complex
+// REVIEW(contract)[CONFIRMED]: sin(cos(A*x))=0 Complex probe -> (arccos(pi*k)+2*pi*n)/A and (-arccos(pi*k)+2*pi*n)/A; this check asserts only status/size; expected both arccos branches pinned.
   check(set.status == SolveStatus::BranchLimited && set.solutions.size() == 2,
         "[nested-complex] sin(cos(A*x))=0 sob Complex => BranchLimited, 2 ramos de arccos");
   check(set.conditions.has_integer(symbol("k")) && set.conditions.has_integer(symbol("n")),

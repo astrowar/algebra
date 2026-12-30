@@ -78,6 +78,7 @@ void scenario_peel_unitario() {
         "[canon-nonzero] peel dobra o expoente: pow(a, 1/2 do parser) -> a");
   // Nada-a-pelar: Symbol, Add e função nativa voltam IDENTICOS (normalizacao nao é reescrita).
   check(symmath::detail::peel_nonzero_subject(K()) == K(), "[canon-nonzero] simbolo intacto");
+// REVIEW(unhandled)[CONFIRMED]: peel_nonzero_subject(0 + k^2) -> k and a 4-deep pow(k,1/2) -> k (5-deep stops at pow(k,1/2)); expected these Add-zero and depth-limit boundaries pinned.
   const Expression sum = make_add({make_pow(X(), number(2)), number(-1)});
   check(symmath::detail::peel_nonzero_subject(sum) == sum,
         "[canon-nonzero] Add intacto: x^2-1 nao é forma peelável (pin do corpus 43/c45)");
@@ -112,6 +113,7 @@ void scenario_solve_lider_radical() {
       solve({cond_equal(make_add({make_mul({make_pow(A(), number(1) / number(2)), X()}), number(1)}),
                         number(0))},
             {X()});
+// REVIEW(contract)[CONFIRMED]: parser-form solve -> nonzero(a) only (probe), but this check omits status/solutions and !has_nonzero(sqrt(a)); expected folded peelable form also excluded.
   check(linear_parser.conditions.has_nonzero(A()) &&
             !linear_parser.conditions.has_nonzero(make_pow(A(), number(1) / number(2))),
         "[canon-nonzero-solver] forma do parser (expoente nao dobrado) tambem publica nonzero(a)");
@@ -146,6 +148,7 @@ void scenario_zeros_trig_slope_radical() {
       solve({cond_equal(make_fn(FnKind::Sin, {make_mul({make_fn(FnKind::Sin, {K()}), X()})}),
                         number(0))},
             {X()});
+// REVIEW(contract)[CONFIRMED]: sin(sin(k)*x)=0 probe -> Complete, nonzero(sin(k)) only; this check asserts neither status nor !has_nonzero(k); expected verbatim control pinned on both.
   check(fn_slope.conditions.has_nonzero(make_fn(FnKind::Sin, {K()})),
         "[canon-nonzero-solver] controle: slope sin(k) segue verbatim nonzero(sin(k))");
 }

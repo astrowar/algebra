@@ -36,6 +36,8 @@ void test_integer_aritmetica() {
 void test_integer_divisao() {
   const IntegerDivision result = Integer{17}.divmod(Integer{5});
   check(result.quotient == Integer{3} && result.remainder == Integer{2}, "divmod(17,5) → q=3, r=2");
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT does not evaluate divmod(1,0) or the overflowing
+  // to_long_long() below (both abort when called); the rejections are unexecuted check(true).
   EXPECT_REJECT(Integer{1}.divmod(Integer{0}), "divisor zero é entrada inválida na fábrica");
   EXPECT_REJECT((Integer{9223372036854775807LL} * Integer{9223372036854775807LL}).to_long_long(),
                 "conversão estourada LANÇA em vez de truncar");

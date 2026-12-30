@@ -206,6 +206,7 @@ Result<Matrix> Matrix::block(const Index& rows, const Index& columns) const {
       line.push_back(entry_at_unchecked(data_, row, column));
     block_data.push_back(std::move(line));
   }
+// REVIEW(defect)[confirmed]: block(span(2,1), all()) on a 2x3 matrix -> from_rows of no rows returns 0x0, losing the selected column count; expected 0x3 (as the all()/span(2,1) case returns 2x0).
   return from_rows(block_data);
 }
 
@@ -220,6 +221,7 @@ Matrix Matrix::transpose() const {
   return matrix;
 }
 
+// REVIEW(contract)[confirmed]: header promises a Matrix node with dimensions declared, but to_expression builds only nested Lists via matrix_node with no dimension payload; expected dimensions in the node or the header corrected.
 Expression to_expression(const Matrix& matrix) {
   // Nó LinearAlgebra::Matrix (docs/nodes.md): cada linha é um List de entradas;
   // as dimensões derivam das linhas, sem tag Fn custom. A forma 0×0 é preservada
@@ -351,6 +353,7 @@ Result<Expression> trace(const Matrix& matrix) {
 Result<Matrix> matrix_power(const Matrix& matrix, long long exponent) {
   if (matrix.rows() != matrix.cols())
     return Error{FailureKind::InvalidArgument, FailureDetail::MatrixPowerExigeMatrizQuadrada};
+// REVIEW(defect)[confirmed]: matrix_power(0x0, 0) or any exponent -> Matrix::identity(0) returns Error, then value_of traps/aborts; expected an InvalidArgument Error or a defined 0x0 result.
   if (exponent == 0) return value_of(Matrix::identity(matrix.rows()));
   Matrix base = matrix;
   long long magnitude = exponent;
@@ -420,6 +423,7 @@ Expression negate_entry(const Expression& entry) {
  */
 Matrix map_pair(const Matrix& left, const Matrix& right,
                 const std::function<Expression(Expression, Expression)>& combine) {
+// REVIEW(defect)[confirmed]: matrix_add of two 2x0 matrices -> map_pair returns Matrix{} (0x0); expected the preserved 2x0 shape.
   if (left.empty() || right.empty()) return Matrix{};
   return build_function(left.rows(), left.cols(), [&](long long row, long long column) {
     return combine(entry_at_unchecked(left.rows_data(), row, column),
@@ -448,6 +452,7 @@ Result<Matrix> matrix_sub(const Matrix& left, const Matrix& right) {
 Result<Matrix> matrix_scale(const Expression& scalar, const Matrix& matrix) {
   if (scalar.is_null())
     return Error{FailureKind::InvalidArgument, FailureDetail::MatrixScaleEscalarAusenteNaoMultiplicaMatriz};
+// REVIEW(defect)[confirmed]: matrix_scale(scalar, 2x0 matrix) -> returns Matrix{} (0x0); expected the preserved 2x0 shape.
   if (matrix.empty()) return Matrix{};
   return build_function(matrix.rows(), matrix.cols(), [&](long long row, long long column) {
     return fold_product(scalar, entry_at_unchecked(matrix.rows_data(), row, column));

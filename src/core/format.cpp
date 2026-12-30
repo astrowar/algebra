@@ -68,6 +68,7 @@ std::string view_arity_rejection(NodeIdentity type, std::size_t actual) {
 std::string dump_two_operand_call(const Expression& expression) {
   Buffer out;
   const std::size_t arg_count = ast_arg_count(expression);
+  // REVIEW(unhandled)[confirmed]: arity < 2 (malformed Pow/Derivative) prints Pow(x,<null>) here; expected arity rejection like the > 2 case.
   if (arg_count > 2) {   // [DEC-52/SHC-073] excedente: recusa-explícita, nunca descarte silencioso
     out.view(view_arity_rejection(expression.type(), arg_count));
     return out.take();

@@ -458,6 +458,7 @@ std::optional<RatFn> rf_reciprocal(const RatFn& fn, CanonBudget& budget) {
 std::optional<RatFn> rf_pow(const RatFn& fn, long long exponent, CanonBudget& budget) {
   RatFn acc{poly_one(), poly_one()};
   RatFn base = fn;
+  // REVIEW(contract)[LIKELY]: rf_pow with a negative exponent -> rem becomes ~2^64 and the loop effectively does not terminate; expected reciprocal handling or nullopt (only positive magnitudes currently reach it from rf_from_expr).
   unsigned long long rem = static_cast<unsigned long long>(exponent);
   while (rem > 0) {
     if (!canon_budget_spend(budget, 1)) return std::nullopt;
@@ -504,6 +505,7 @@ std::optional<CanonPoly> poly_gcd(const CanonPoly& a, const CanonPoly& b, CanonB
     x = y;
     y = step->second;
   }
+  // REVIEW(defect)[LIKELY]: poly_gcd: the loop exits on guard-- == 0 before the remainder reaches zero and returns monic_scale(x) as if it were the gcd; expected nullopt on budget exhaustion (header promises nullopt).
   return monic_scale(x);
 }
 

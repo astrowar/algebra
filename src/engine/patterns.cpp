@@ -199,6 +199,9 @@ PatternEquality pattern_equality(const Pattern& left, const Pattern& right) {
   if (anonymous_left || anonymous_right) return PatternEquality::Indeterminate;
   if (!pattern_equal(left, right)) return PatternEquality::Different;
   // Estruturas iguais e identidades de predicado ausentes/iguais => mesmo padrao.
+  // REVIEW(defect)[CONFIRMED]: a predicate-bearing pattern and a no-test pattern with the same id
+  // (e.g. conditional(x_,{p,test}) vs conditional(x_,{p,no test})) return Equal;
+  // expected Different, since pattern_equal ignores the presence of the predicate.
   if (left.predicate_id.empty() || right.predicate_id.empty())
     return PatternEquality::Equal;
   return left.predicate_id == right.predicate_id ? PatternEquality::Equal
@@ -452,6 +455,9 @@ MatchStatus match_sequence_part(const std::vector<Expression>& args, std::size_t
   long long hi = pattern.kind == PatternKind::Sequence ? pattern.max_count : -1;
   hi = hi < 0 ? hi_unbounded : std::min(hi, hi_unbounded);
   if (lo > hi) return MatchStatus::NoMatch;
+  // REVIEW(defect)[CONFIRMED]: negative min_count with a binding name and shortest order reaches
+  // negative counts and constructs a vector from ai+count (length_error/abort on f[a]); expected
+  // validation of min_count>=0 / max_count>=min_count, or clamping, before the loop.
   for (long long step = 0; step <= hi - lo; ++step) {
     const long long count = pattern.longest ? hi - step : lo + step;
     Bindings trial = bindings;
@@ -568,6 +574,8 @@ MatchStatus match_node(const Expression& expression, const Pattern& pattern, Bin
     case PatternKind::SequenceAny:
       return pattern.parts.empty() ? MatchStatus::Match
                                     : match_arguments(expression.args(), pattern.parts, bindings, search);
+    // REVIEW(unhandled)[LIKELY]: a standalone Sequence ignores its element pattern and min/max counts,
+    // so sequence(x_,2,3) and sequence(x_,0,0) both match 5; expected min/max to apply outside parts too.
     case PatternKind::Sequence:
       // Sozinho (fora de lista de argumentos) casa qualquer expressão —
       // mesmo contrato do SequenceAny (oráculo: MatchQ[5, __] True).
@@ -604,6 +612,9 @@ MatchStatus match_node(const Expression& expression, const Pattern& pattern, Bin
         const MatchStatus inner = match_node(expression, pattern.parts[1], trial, search);
         if (inner != MatchStatus::Match) return inner;
       }
+      // REVIEW(defect)[CONFIRMED]: the exception is tested with fresh bindings, ignoring bindings
+      // already accumulated, so headed(f,{x_, except(x_,y_)}) rejects f[a,b]; expected the exception
+      // to respect x=a and match with y=b.
       Bindings exception_trial;
       const MatchStatus exception_status = match_node(expression, pattern.parts[0], exception_trial, search);
       if (exception_status == MatchStatus::ResourceLimit) return MatchStatus::ResourceLimit;
@@ -1009,6 +1020,10 @@ namespace {
  * @return Expressão com apenas a posição indicada substituída.
  * @note Posições que alcançam o mesmo ponteiro compartilhado permanecem intactas.
  */
+// REVIEW(defect)[CONFIRMED]: replace_at_position counts only nodes visited by rewrite_levels
+// (Hold(All)/Inactive children are not descended into), while indexed_ord counts every node in
+// linear_index, so replace_part on Hold(All,{add(x,1)}) positions 2-4 is a silent no-op;
+// expected both traversals to count the same nodes.
 Expression replace_at_position(const Expression& expression, long long ord,
                                const Expression& replacement) {
   long long seen = -1;

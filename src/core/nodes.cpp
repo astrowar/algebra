@@ -33,6 +33,7 @@ HoldKind hold_kind_of(const Expression& expression) {
   // fora do intervalo devolvemos None em vez de truncar.
   const Integer raw = ast_arg_at(expression, 0).rational_value().numerator();  // cópia: rational_value é por valor
   if (!raw.fits_long_long()) return HoldKind::None;
+  // REVIEW(defect)[confirmed]: Hold mode Rational 1/2 -> numerator 1, returns HoldKind 1; expected None (denominator != 1 is not a HoldKind).
   const long long value = raw.to_long_long();
   if (value < 0 || value > static_cast<long long>(HoldKind::Rest)) return HoldKind::None;
   return static_cast<HoldKind>(value);
@@ -71,6 +72,7 @@ Expression derivative_term(const Expression& function_term,
 
   std::vector<Expression> elements;
   for (const long long order : orders) elements.push_back(number(order));
+  // REVIEW(defect)[confirmed]: derivative_term(x, {-1}) builds Derivative with negative order; expected refusal (node_invariants_hold requires orders >= 0).
   auto node = new_node(identity_of(CalculusNodeType::Derivative));
   push_operand(node, function_term, "derivative_term");
   { const Expression list_expr = list(elements); node->arg_push_back(list_expr.node()); note_child_depth(node, list_expr); }
@@ -174,6 +176,7 @@ bool is_inactive(const Expression& expression) {
 
 Expression piecewise(const std::vector<Expression>& condition_value_pairs,
                      const Expression& otherwise) {
+  // REVIEW(defect)[confirmed]: piecewise({}, Expression()) builds arity-0 Piecewise; expected refusal (invariant requires arity >= 2, empty pairs plus null otherwise).
   auto node = new_node(identity_of(StructuralNodeType::Piecewise));
   if (condition_value_pairs.size() % 2 != 0)
     reject("piecewise: exige pares completos (condição, valor)");
@@ -210,6 +213,7 @@ Expression make_relation(RelationKind kind, const Expression& left, const Expres
  * @param kind Espécie do operador (And/Or/Not).
  * @param operands Operandos do nó.
  */
+// REVIEW(defect)[confirmed]: make_logical_op(And/Or, <2 operands) (e.g. cond_and({x})) builds node violating LogicalOp arity >= 2; expected refusal.
 Expression make_logical_op(RelationKind kind, const std::vector<Expression>& operands) {
   auto node = new_node(identity_of(LogicNodeType::LogicalOp));
   node->relation_ref() = kind;
@@ -490,6 +494,7 @@ Expression series_term(const Expression& expression, const Expression& variable,
 }
 
 Expression matrix_node(const std::vector<std::vector<Expression>>& rows) {
+  // REVIEW(defect)[confirmed]: matrix_node({}) and ragged rows build Matrix violating invariants; expected refusal (non-empty, rectangular rows).
   auto node = new_node(identity_of(LinearAlgebraNodeType::Matrix));
   for (const auto& row : rows) push_operand(node, list(row), "matrix");
   return Expression(adopt(std::move(node)));
@@ -500,6 +505,7 @@ bool is_matrix_node(const Expression& expression) {
 }
 
 Expression root_of(const Expression& polynomial, long long index) {
+  // REVIEW(defect)[confirmed]: root_of(p, -1) builds RootOf with negative index; expected refusal (invariant requires index >= 0).
   auto node = new_node(identity_of(AlgebraicNodeType::RootOf));
   push_operand(node, polynomial, "root_of");
   { const Expression index_expr = number(index); node->arg_push_back(index_expr.node()); note_child_depth(node, index_expr); }

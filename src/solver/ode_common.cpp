@@ -16,6 +16,7 @@
 
 namespace symmath {
 
+// REVIEW(defect)[likely]: order < 0 -> loop runs zero times and returns the input unchanged; expected refusal or precondition check.
 Expression nth_derivative(const Expression& expression, const Expression& variable,
                                  long long order) {
   Expression current = expression;

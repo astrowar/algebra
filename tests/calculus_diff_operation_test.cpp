@@ -127,6 +127,7 @@ int suite() {
             static_cast<int>(PredicateKind::Decreasing) == 12 &&
             static_cast<int>(PredicateKind::FunctionOf) == 13,
         "valores 0..12 intocados; FunctionOf appended em 13 (DEC-35 append-only)");
+  // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT(function_of(null,x)) and next line -> harness macro discards the statement and check(true), so rejection is never executed; expected a Result/err face check.
   EXPECT_REJECT(function_of(Expression(), x), "function_of com sujeito nulo é reject nomeado");
   EXPECT_REJECT(function_of(y, Expression()), "function_of sem variável é reject nomeado");
 

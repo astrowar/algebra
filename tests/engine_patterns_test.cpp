@@ -71,6 +71,7 @@ void test_except() {
   // Cases[{1,0,2,0,3}, Except[0]] => {1,2,3}
   const Pattern not_zero = except(literal(number(0)));
   check(match(number(1), not_zero) && !match(number(0), not_zero), "Except[0]");
+  // REVIEW(contract)[confirmed]: comment and name say Except[_Integer]/not_rational, but code uses NumericNodeType::Rational; expected comment and pattern type to agree (numbers here are Rational nodes).
   // Cases[{a,b,0,1,2,x,y}, Except[_Integer]] => {a,b,x,y}
   const Pattern not_rational = except(of_type(identity_of(NumericNodeType::Rational)));
   check(match(A(), not_rational) && !match(number(4), not_rational), "Except[_Rational]");
@@ -474,6 +475,7 @@ void test_match_impl_unification_phase1() {
   const Expression twelve = make_add({symbol("s0"), symbol("s1"), symbol("s2"), symbol("s3"),
                                       symbol("s4"), symbol("s5"), symbol("s6"), symbol("s7"),
                                       symbol("s8"), symbol("s9"), symbol("s10"), symbol("s11")});
+  // REVIEW(defect)[likely]: !has_value() is identical for ordinary NoMatch (literal zzz absent) and ResourceLimit; expected a distinguishing observable or a satisfiable-12 case proving the budget, not just termination.
   check(!match_flat(twelve, doomed).has_value(),
         "Phase1: orcamento esgotado em match_flat devolve ResourceLimit (nullopt, sem hang)");
   const auto small_ok = match_flat(make_add({symbol("s0"), symbol("s1")}),

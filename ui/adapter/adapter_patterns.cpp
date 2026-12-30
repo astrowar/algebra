@@ -79,6 +79,7 @@ Pattern typed_node(NodeIdentity target, std::vector<Pattern> parts) {
 Pattern typed_blank(const std::string& name, const std::string& head) {
   NodeIdentity target;
   bool is_integer = false;
+  // REVIEW(defect)[CONFIRMED]: __Foo / ___Foo -> sequence of an empty pattern matches anything, instead of a syntax error; expected typed_blank to set failed (the single-underscore path does).
   if (!head_type_of(head, &target, &is_integer)) return Pattern(); /* erro sinalizado pelo chamador */
   const NamedPredicate pred = is_integer ? integer_predicate() : type_predicate("is_" + head, target);
   if (name.empty()) return is_integer ? satisfying(pred) : of_type(target);
@@ -143,6 +144,7 @@ struct PatternParser : TextCursorParser {
     }
     long long v = 0;
     while (std::isdigit(static_cast<unsigned char>(text[pos]))) {
+      // REVIEW(defect)[CONFIRMED]: Repeated(_, 999999999999999999999) matches a single value (signed overflow in the accumulator, undefined behaviour); expected an overflow guard before accumulating.
       v = v * 10 + (text[pos] - '0');
       ++pos;
     }
@@ -194,6 +196,7 @@ struct PatternParser : TextCursorParser {
     Pattern base = parse_add();
     if (failed) return base;
     while (peek() == '.') {
+      // REVIEW(defect)[LIKELY]: pattern ending in a lone '.' reads text[pos + 2] past the NUL terminator; expected the pos + 1 check first (or a bounds-checked peek).
       if (text[pos + 2] == '.' && text[pos + 1] == '.') { /* '...' */
         pos += 3;
         base = repeated(base, 0, -1);
@@ -373,6 +376,7 @@ struct PatternParser : TextCursorParser {
   /* Níveis de precedência sobre folhas (parse_primary devolve a folha já
    * completa): ^ (direita) > * / > + -. Literais compostos viram OfType com
    * parts — precedência única, sem tail recursivo. */
+  // REVIEW(unhandled)[CONFIRMED]: parse_mul/parse_power call parse_primary, never parse_unary, so patterns '-x', '2 * -3' are syntax errors; expected the precedence chain to route through parse_unary.
   Pattern parse_power() {
     Pattern base = parse_primary();
     if (failed) return base;
@@ -506,6 +510,7 @@ struct TemplateParser : TextCursorParser {
       }
       return list(items);
     }
+    // REVIEW(unhandled)[CONFIRMED]: template/subject '1.5e2' -> pattern_syntax_error, although the pattern parser accepts exponents; expected exponent handling here too.
     if (std::isdigit(static_cast<unsigned char>(c))) {
       const std::size_t start = pos;
       while (std::isdigit(static_cast<unsigned char>(text[pos]))) ++pos;

@@ -36,6 +36,7 @@ bool value_is_rational(const Expression& e, long long expected) {
 
 // A·v == λ·v componente a componente (λ inteiro). Usado para TODOS os
 // pares publicados: o pin não confia na forma da base, só na equação.
+// REVIEW(defect)[likely]: loop over eigenspace_basis is vacuous when the basis is empty, so an empty basis would pass; expected a !eigenspace_basis.empty() guard in the helper.
 bool satisfies_eigen_equation(const Matrix& a, const Eigenpair& pair, long long lambda) {
   if (!value_is_rational(pair.value, lambda)) return false;
   for (const Vector& v : pair.eigenspace_basis) {
@@ -78,6 +79,7 @@ void test_singular_rank_one_and_nilpotent() {
   const EigenResult r = eigensystem(rank1);
   check(r.failure == FailureKind::None && r.pairs.size() == 2,
         "rank-1 singular publica dois autovalores");
+  // REVIEW(defect)[likely]: flags are only set for multiplicity-1, size-1 pairs; an extra duplicate eigenvalue pair would still pass; expected pairs.size()==2 combined with both flags in one check (size check is a separate check above).
   bool saw_zero = false, saw_two = false;
   for (const Eigenpair& p : r.pairs) {
     if (p.algebraic_multiplicity == 1 && p.eigenspace_basis.size() == 1) {
@@ -135,6 +137,7 @@ void test_proof_channel() {
         "2×2 rank-1: ambos os pares com gate de resíduo provado");
   // Grau >= 3: gates Multiplicity + Distinctness conferidos em finish_higher.
   const EigenResult zero3 = eigensystem(mat_of({{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}));
+  // REVIEW(defect)[likely]: only gates[0] kind (Multiplicity) is asserted; the Distinctness gate named in the comment is never checked; expected gates[1].kind == Distinctness.
   check(zero3.proof.all_proven() && zero3.origin == ProofOrigin::ExactComputation &&
             zero3.proof.gates.size() >= 2 &&
             zero3.proof.gates[0].kind == EigenGateKind::Multiplicity,
@@ -174,6 +177,7 @@ void test_diagonalize() {
   check(rc.decided && rc.diagonalizable && rc.failure == FailureKind::None &&
             rc.p.rows() == 3 && rc.d.rows() == 3,
         "diagonalize Ex 8.30: diagonalizable com P e D 3x3");
+  // REVIEW(defect)[likely]: A*P == P*D and the diagonal set do not pin P: P=0 would satisfy both with D=diag(3,2,2); expected P invertibility / non-zero columns checked.
   const auto ap = value_of(matmul(c, rc.p));
   const auto pd = value_of(matmul(rc.p, rc.d));
   bool ap_eq_pd = true;

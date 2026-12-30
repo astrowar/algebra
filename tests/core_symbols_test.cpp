@@ -17,6 +17,8 @@ namespace {
 void test_identifier_limites() {
   const Expression fits = symbol(std::string(Identifier::max_length, 'a'));
   check(fits.symbol_identity().length() == Identifier::max_length, "nome no limite exato é aceito inteiro");
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT does not evaluate the over-limit symbol() (it aborts
+  // when called); the "never truncated" claim is unexecuted, like the '#' checks below.
   EXPECT_REJECT(symbol(std::string(Identifier::max_length + 1, 'b')),
                 "nome acima do limite é recusado, nunca truncado");
   const Identifier id{Identifier{"x"}};

@@ -42,6 +42,7 @@ void test_c36_rational_integer_exact_emission() {
   check_dump_exact(rational(3, 2), "3/2", "R03: literal racional preserva numerador/denominador");
   check_dump_exact(rational(-7, 3), "-7/3", "R04: racional negativo mantém sinal na fração");
   check_dump_exact(rational(1, -4), "-1/4", "R05: construtor normaliza o sinal no numerador (-1/4, não 1/-4)");
+  // REVIEW(contract)[LIKELY]: 2147483647 is INT_MAX, not LONG_MAX (which is 9223372036854775807 on LP64); expected the label corrected or a true LONG_MAX value pinned.
   check_dump_exact(number(2147483647LL), "2147483647", "R06: fronteira LONG_MAX emite dígitos completos");
   const Integer nine_e17 = Integer::from_decimal("900000000000000000");
   check_dump_exact(rational(nine_e17, Integer::from_decimal("7")), "900000000000000000/7",
@@ -83,6 +84,7 @@ void test_c36_numeric_magnitudes_pos_guard() {
           " (TRIPWIRE: '~0.000000' de volta = colapso SHC-186 ressuscitado)");
   // Beyond the reach: the library refuses to invent digits and publishes the named absence label
   // (RE-PINNED from the former per-profile split; owner decision recorded in docs/size_ledger.md §13).
+  // REVIEW(unhandled)[LIKELY]: the reach boundary is only bracketed by 1.8e13 (digits) and 1.9e13 (absence label); expected a pin at/near the exact threshold, otherwise a shifted boundary passes.
   const std::vector<Case> beyond_reach{
       {1.9e13, kNumericRangeAbsenceLabel, "N06"}, {1e17, kNumericRangeAbsenceLabel, "N08"},
       {1e18, kNumericRangeAbsenceLabel, "N09"},   {9.99e17, kNumericRangeAbsenceLabel, "N10"},
@@ -171,6 +173,7 @@ void test_c36_defensive_depth_limit() {
   const std::string shallow = format(build_depth(99));
   check(shallow.size() == 694 && shallow.compare(0, 12, "add(add(add(") == 0,
         "D100: profundidade ~100 (99 wrapping) formata com sucesso (tamanho byte 694 medido)");
+  // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT is check(true, ...) in harness.hpp, so build_depth(1000) is never constructed and the depth refusal is untested; expected an err-channel/Result check for the 1000-wrap case.
   EXPECT_REJECT(build_depth(1000),
                 "D1000: profundidade 1000 é RECUSADA por nome (std::overflow_error, limite "
                 "defensivo) antes do formatador");

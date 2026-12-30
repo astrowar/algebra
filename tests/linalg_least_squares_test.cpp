@@ -13,6 +13,7 @@ using namespace symmath::testing;
 
 namespace {
 
+// REVIEW(defect)[likely]: std::get<Matrix>(Matrix::from_rows(v)) assumes success; a ragged/empty input would throw/UB instead of failing the check; expected an ok() guard before std::get.
 Matrix mat_of(std::initializer_list<std::vector<long long>> rows) {
   std::vector<Vector> v;
   for (const auto& r : rows) {
@@ -36,6 +37,7 @@ bool entry_is_rational(const Expression& e, long long num, long long den) {
 void test_line_fit() {
   group("least_squares_reta");
   // A = [[1,0],[1,1],[1,2],[1,3]], y = [1,2,2,3] => x̂ = (9/10, 9/10) (corpus 388).
+  // REVIEW(contract)[confirmed]: header and this comment claim y=[1,2,2,3], but code passes {1,2,2,4}; probe: y=[1,2,2,3] gives (11/10, 3/5), not (9/10, 9/10); expected comment and input to agree.
   const Matrix a = mat_of({{1, 0}, {1, 1}, {1, 2}, {1, 3}});
   const LeastSquaresResult r = least_squares(a, vec_of({1, 2, 2, 4}));
   check(r.failure == FailureKind::None && r.reason == FailureDetail::None &&
@@ -74,6 +76,7 @@ void test_exact_fit_and_rank_deficient() {
   // sem alegar unicidade (família-posto-deficiente honesta).
   const LeastSquaresResult deficient =
       least_squares(mat_of({{1, 1}, {2, 2}, {3, 3}}), vec_of({1, 2, 3}));
+  // REVIEW(defect)[likely]: rank-deficient case asserts only non-empty null_space, never that the published particular satisfies A*x and the residual is orthogonal; expected a substitution check like the exact-fit case.
   check(deficient.failure == FailureKind::None && deficient.normal.failure == FailureKind::None &&
             !deficient.normal.null_space.empty() && !deficient.normal.unique(),
         "least_squares posto-deficiente: particular + null_space, sem unicidade alegada");

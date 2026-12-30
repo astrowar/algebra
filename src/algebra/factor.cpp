@@ -49,6 +49,7 @@ Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& a
     factors.push_back(content_expression(factored.content));
   for (const auto& piece : factored.pieces) {
     const auto base = ef::rebuild(piece.poly, atoms);
+    // REVIEW(defect)[LIKELY]: assemble_pieces: an ef::rebuild failure silently drops a FactorPiece from the product; expected fall back to identity/refusal instead of publishing an incomplete product.
     if (!base || *base == number(1)) continue;   // unit: never appears in the product
     factors.push_back(piece.exponent > 1 ? make_pow(*base, number(piece.exponent)) : *base);
   }
@@ -123,6 +124,7 @@ std::optional<AtomId> variable_atom(const Expression& variable,
     return std::nullopt;
   // [POLÍTICA-STRINGS docs/politica_strings.md] o AtomId VIVE na chave canônica: devolvido direto,
   // sem round-trip texto→texto (a tabela inversa deixa este caminho quente).
+  // REVIEW(defect)[CONFIRMED]: factor_terms(2x^2+2x, x^2) -> mul(2,x,x+1) as if the variable were x; expected identity for non-atomic x^2 (the exponent of the single monomial is not checked, only its size and coefficient).
   return entry.first.front().first;
 }
 

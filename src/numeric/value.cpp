@@ -63,6 +63,7 @@ Result<ComplexApproximation> n_value_complex(const Expression& expression, long 
                                      const Assumptions&) {
   if (digits <= 0)
     return Error{FailureKind::InvalidArgument, FailureDetail::NValueComplexDigitosDeveSerPositivo};
+  // REVIEW(contract)[LIKELY]: n_value_complex on Apply/Piecewise -> falls through to the generic Q(i) absence, unlike n_value's named NValueApplyNotSupported/NValuePiecewiseNotSupported refusals; expected the same named refusals here or a documented distinction.
   // Caminho REAL primeiro: idêntico ao n_value (goldens bit-a-bit para trajetórias em Q).
   const auto real = exact_real_trajectory(expression);
   if (real)

@@ -79,6 +79,8 @@ std::optional<Rational> fold_rational_power(const std::vector<std::optional<Rati
   if (!magnitude.fits_long_long()) return std::nullopt;
   const bool power_negative = exponent.is_negative();
   long long remaining = magnitude.to_long_long();
+  // REVIEW(defect)[UNCERTAIN]: remaining == LLONG_MIN makes -remaining signed-overflow UB (could not
+  // verify reachability through a public rule, e.g. Pow(2, Pow(-2,63)) under mul_one).
   if (remaining < 0) remaining = -remaining;
   Rational result{1};
   Rational factor = base;
@@ -262,6 +264,8 @@ bool contains_extended_value(const Expression& expr) {
  * @return true para literal numérico diferente de zero ou declaração direta Nonzero no contexto.
  * @note Não há motor de inferência; sem declaração, bases simbólicas são recusadas.
  */
+// REVIEW(unhandled)[LIKELY]: proven_nonzero_base only accepts Rational literals, so
+// complex_number(3,4)^0 and other provably-nonzero non-Rational bases are refused (safe, but missed).
 bool proven_nonzero_base(const Expression& base, const TransformContext& ctx) {
   const auto literal = base.try_rational();
   if (literal && !literal->is_zero()) return true;
@@ -361,6 +365,8 @@ Rule mul_zero_rule() {
       // (equivalent(mul(0,+inf),0) is FALSE) and the universal convention is NaN (Sympy, measured).
       // Channel used: the existing not_applicable identity-preserving outcome; capacity unchanged:
       // 0 * x still simplifies to 0 and 0 * rational still publishes 0.
+      // REVIEW(defect)[CONFIRMED]: 0 * Pow(0,0) -> 0, because no check rejects a 0^0 factor
+      // (only negative powers / Extended values); expected refusal, as pow_zero_rule refuses 0^0.
       for (std::size_t j = 0; j < factor_count; ++j)
         if (j != i && (contains_negative_power(ast_arg_at(e, j)) ||
                     contains_extended_value(ast_arg_at(e, j))))
@@ -465,6 +471,8 @@ Rule zero_anchor_fn_rule(FnKind kind, long long result, RuleId id, bool exact_ar
  * @param id Identidade opaca da regra.
  * @return Regra de âncora zero para a função indicada.
  */
+// REVIEW(contract)[CONFIRMED]: trig_zero_rule accepts any arity, so sin(0,5) -> 0, discarding the
+// second argument; expected refusal for non-unary trigonometric calls (special rules require arity 1).
 Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
   return zero_anchor_fn_rule(kind, result, id, /*exact_arity=*/false);
 }

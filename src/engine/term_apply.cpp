@@ -178,6 +178,8 @@ Expression substitution(const Expression& expression, const Identifier& param,
  * @return Forma após a substituição dos parâmetros, ou a própria aplicação quando não reduzível.
  * @note Aplicação parcial, cabeça não-Lambda e Hold ou Inactive permanecem intactos.
  */
+// REVIEW(unhandled)[CONFIRMED]: nested redex under Add, e.g. lambda(x, add(apply(lambda(y,y),x),1))[5],
+// is returned unchanged because only a top-level Apply is reduced; expected inner redexes to reduce too.
 Expression beta_once(const Expression& application) {
   if (application.is_null() || application.type() != identity_of(FunctionalNodeType::Apply) || ast_arg_count(application) == 0)
     return application;
@@ -187,6 +189,8 @@ Expression beta_once(const Expression& application) {
   if (ast_arg_count(head) == 0) return application;
   if (ast_arg_count(application) - 1 != ast_arg_count(head) - 1) return application;  // gap: aplicacao parcial
   Expression result = ast_arg_at(head, ast_arg_count(head) - 1);
+  // REVIEW(defect)[CONFIRMED]: sequential substitution re-traverses earlier arguments, so lambda(x,y,x)[y,2]
+  // gives 2 (expected y) and lambda(x,y,x+y)[y,3] gives add(3,3) (expected add(y,3)); expected simultaneous substitution.
   for (std::size_t i = 0; i + 1 < ast_arg_count(application); ++i)
     result = substitution(result, ast_arg_at(head, i).symbol_identity(), ast_arg_at(application, i + 1));
   return result;

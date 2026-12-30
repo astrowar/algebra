@@ -99,6 +99,7 @@ class Isolator {
     // --- Fase 1: raízes RACIONAIS saem PRIMERO (varredura completa de divisores, cota nomeada ---
     // internal). Cada distinta é DEFLADA por Ruffini: o cofator residual NÃO carrega raiz racional.
     Dense copy = poly;
+// REVIEW(defect)[confirmed]: (1/2)x^2-1/2 -> scan_rational_roots aborts on non-integer coefficients, SturmOverBudget; expected clear denominators first and isolate -1, 1.
     const densepoly::RootScanResult scan = densepoly::scan_rational_roots(std::move(copy));
     if (scan.aborted) {
       // Divisores além da cota: a varredura certificadora NÃO fechou => recusa NOMEADA — o método

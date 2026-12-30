@@ -207,6 +207,8 @@ RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& ta
     out.iterations = iteration;
     if (over_memory(current))  // ANTES de alocar dentro da passada
       return commit(out, state, false, FailureKind::ResourceLimit);
+    // REVIEW(contract)[CONFIRMED]: on failure (e.g. max_nodes=1) this publishes the intermediate
+    // add(x,x), not the received x, contradicting the header D14 promise that .expression echoes input on failure.
     out.expression = current = run_pass(current, table, options, levels, state);
     if (options.max_nodes != 0 && count_nodes(current) > options.max_nodes)
       return commit(out, state, false, FailureKind::ResourceLimit);
@@ -267,6 +269,8 @@ std::vector<RewriteRule> RewriteTable::rules_for(const Identifier& subject) cons
  * @param initial Pares símbolo-regra já na ordem de tentativa.
  * @return Tabela com as regras acrescentadas em ordem.
  */
+// REVIEW(contract)[LIKELY]: definition_table is defined here but declared in no header, so external
+// callers cannot name it (the header only documents it in an example); expected a declaration in definitions.hpp.
 RewriteTable definition_table(
     std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial) {
   RewriteTable table;

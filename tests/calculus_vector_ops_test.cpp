@@ -55,6 +55,7 @@ static int symmath_suite_calculus_vector_ops() {
   VectorFieldOutcome c = curl(list(V3(make_mul({number(-1), W(), Y()}), make_mul({W(), x}), number(0))),
                               {diff_var(x), diff_var(y), diff_var(Z())});
   Expression s = scalar_curl_2d(make_pow(x, number(2)), make_pow(y, number(3)), x, y);
+  // REVIEW(contract)[LIKELY]: signature guard -> scalar_curl_2d result discarded with (void)s, though claim covers eight ports; expected check s is non-null and equals 0 here.
   CriticalPointReport cp = classify_critical_point(make_add({make_pow(x, number(2)), make_pow(y, number(2))}),
                                                    Vector{number(0), number(0)},
                                                    {diff_var(x), diff_var(y)});
@@ -113,6 +114,7 @@ static int symmath_suite_calculus_vector_ops() {
         "Ex 6.1: simetria PROVADA (Schwarz visível) ⇒ VerifiedSymmetric");
   check(r.reason == FailureDetail::None, "VerifiedSymmetric não carrega motivo de dúvida");
   check(format(value_of(r.hessian.at(1, 1))) == "mul(mul(3,mul(2,x)),y)", "H[1,1]=6xy (golden canônico)");
+  // REVIEW(contract)[CONFIRMED]: Ex 6.1 Hessian -> H[2,1] never checked (only H[1,1], H[1,2], H[2,2]); a wrong H[2,1] would pass; expected H[2,1]==3x^2.
   check(format(value_of(r.hessian.at(1, 2))) == "mul(3,pow(x,2))", "H[1,2]=3x² (golden canônico)");
   check(format(value_of(r.hessian.at(2, 2))) == "2", "H[2,2]=2 exato (golden canônico)");
   // Laplace por composicao declaration-free: Tr(H) = H11+H22 ≡ 2+6xy (GT WL LAPLACE-H)
@@ -297,6 +299,7 @@ static int symmath_suite_calculus_vector_ops() {
   check(empty.failure == FailureKind::InvalidArgument && lit_eq(empty.reason, FailureDetail::VectorOpsEmptyVars),
         "hessian vars vazias ⇒ 'vector_ops_empty_vars'");
   // dimensão do ponto ≠ vars: política dot/matmul/cross — reject nomeado (trap sob NO_EXCEPTIONS)
+  // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT(classify |point|!=|vars|) -> harness macro discards the statement and check(true); expected a Result/err face check.
   EXPECT_REJECT(classify_critical_point(make_pow(x, number(2)), Vector{number(0), number(1)},
                                         {diff_var(x)}),
                 "classify com |point|≠|vars| é reject (mesma política de cross/dot)");

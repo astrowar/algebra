@@ -1298,6 +1298,7 @@ OdeClassificationResult decide_ode_class(const OdeTermCollection& collection,
         px = t.coefficient;
       }
     }
+// REVIEW(defect)[confirmed]: D(y,x,1)+a*y+y -> loop overwrites px with the last y-term coefficient (a), ignoring the other y term; expected sum of all y coefficients (a+1).
     if (max_order == 1 && lead_unit && !px.is_null()) {
       out.ok = true;
       out.reason = OdeClassificationReason::FirstOrderLinear;

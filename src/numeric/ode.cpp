@@ -211,6 +211,7 @@ Expression subst_symbol_state(const Expression& expression, const Identifier& va
 std::optional<std::vector<double>> sample_slopes(const CoupledShape& shape, const Rational& t,
                                                  const std::vector<double>& state, long long digits) {
   std::vector<std::pair<Identifier, Expression>> replacements;
+  // REVIEW(unhandled)[LIKELY]: sample_slopes returns nullopt when any state component has magnitude >= 1e12 (rational_of_double cap), so integration stalls (StepTooSmall / failed step) even though the double state is finite and the ODE is regular there; expected a digitization path for large finite states or a documented magnitude cap.
   for (std::size_t component = 0; component < state.size(); ++component) {
     const auto value = rational_of_double(state[component], digits);
     if (!value) return std::nullopt;
@@ -377,6 +378,7 @@ std::optional<OneStepResult> rk4_one_step(const CoupledShape& shape, const Ratio
     result.next[component] +=
         h / 6.0 * (stages.k1[component] + 2.0 * stages.k2[component] +
                    2.0 * stages.k3[component] + stages.k4[component]);
+  // REVIEW(defect)[CONFIRMED]: rk4_one_step returns k4, sampled at the stage state y + h*k3 (not the final next state), as right_slope; advance_once records it as the derivative at the right node, so Hermite dense output uses a wrong nodal derivative (measured for y'=-y, h=0.1: -0.90475 vs true -0.904837); expected a fresh sample at (t+h, next), as low_order_one_step does.
   result.right_slope = stages.k4;
   return result;
 }
@@ -454,6 +456,7 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   if (walk.direction == 0) return false;
   walk.target = walk.direction > 0 ? *hi : *lo;
   Rational magnitude = options.starting_step.value_or(options.max_step.value_or(Rational(1, 10)));
+  // REVIEW(contract)[LIKELY]: a negative starting_step is silently negated and a zero step is not rejected (prepare_walk then stalls / invalidates the grid); expected InvalidArgument for starting_step <= 0, as run_second_order_bvp already does.
   if (magnitude.is_negative()) magnitude = canon_rat_neg(magnitude);
   if (options.max_step && detail::rat_abs(*options.max_step) < magnitude) magnitude = detail::rat_abs(*options.max_step);
   walk.current = initial.anchor;
@@ -1194,6 +1197,7 @@ std::optional<OneStepResult> bdf2_newton_step(const CoupledShape& shape, const R
  * @param y_prev estado de dois passos atrás; ao concluir, passa a ser o estado anterior.
  * @return true quando o nó foi completado; false em qualquer falha de Newton (sem encolhimento).
  */
+// REVIEW(defect)[CONFIRMED]: BDF2 (and analogously BDF3) uses the current effective h in both windows of the residual, but after a final trimmed step the previous window used a different h (e.g. [0,1.05], step 0.1: last step 0.05); measured error at 1.05 is ~3x the uniform-grid error; expected non-uniform-step BDF coefficients or refusal when the last step is trimmed.
 bool advance_bdf2(WalkState& walk, const CoupledShape& shape, std::vector<double>& y_prev,
                   Bdf2Run& run) {
   const auto effective = dp_effective_step(walk);
@@ -1971,6 +1975,7 @@ std::optional<Tolerances> read_tolerance(const OdeOptions& options, const WalkSt
     std::optional<Rational> value = declared;
     if (!value && goal) {
       if (*goal <= 0) return std::nullopt;          // goal ≤ 0 não é "ignorar": é entrada inválida
+      // REVIEW(defect)[LIKELY]: read_tolerance passes an uncapped goal (e.g. accuracy_digits = 10^9) straight to decimal_unit, which then computes Integer(10).pow(huge); expected a cap at machine_working_digits / the certified floor before decimal_unit.
       value = num_detail::decimal_unit(static_cast<unsigned>(*goal));
     }
     if (!value) value = num_detail::decimal_unit(certified);    // caminho histórico inalterado
@@ -2229,6 +2234,7 @@ OdeSolution run_adams(const CoupledShape& shape, const InitialValues& initial, c
                                                    : NumericStatus::StepTooSmall;
     solution.failure = start == AdamsStart::Invalid ? FailureKind::InvalidArgument
                                                     : FailureKind::ResourceLimit;
+    // REVIEW(contract)[LIKELY]: Adams start failure pushes an interpolant that may contain only the anchor node (or none, if prepare_walk failed early), unlike BDF runners that return branches empty on failure; expected no branch or a documented partial-branch contract.
     solution.branches.push_back(interpolant);
     solution.reached = walk.current;
     return solution;

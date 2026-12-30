@@ -94,6 +94,8 @@ void cases_c27_canais_nulos() {
   // V2_null-to-inner: reject-do-núcleo VAZA pela face-pura (host domain_error nomeado; em
   // NO_EXCEPTIONS é ABORT-do-processo exit=127 medido nos DOIS cycles — EXPECT_REJECT registra a
   // limitação no perfil embarcado sem fingir).
+// REVIEW(unhandled)[CONFIRMED]: this file is not in CMakeLists.txt math_algebra SOURCES, so ctest never builds or runs it (configure only warns about orphans); expected the suite to be wired into a test family.
+// REVIEW(contract)[LIKELY]: EXPECT_REJECT in tests/harness.hpp is check(true, ...), so this trap/abort case is vacuous and cannot distinguish an abort from correct behaviour; expected an err-channel face or a documented skip.
   EXPECT_REJECT(substitute(make_add({X(), Y()}), X(), Expression{}),
                 "[cases-c27/V2_null-to-inner·SHC-159] to-nulo-dentro-da-árvore: reject-do-núcleo"
                 " ('construção inválida: operando nulo em substitute') atravessa a face-PURA — "
@@ -141,6 +143,7 @@ void cases_c27_guarded_sonoro() {
 // PENDENTE e NUNCA falha enquanto kShc158ColapsoLandado==false.
 constexpr bool kShc158ColapsoLandado = false;
 
+// REVIEW(contract)[LIKELY]: when kShc158ColapsoLandado is false and condition is false, the helper increments checks() but never records a failure (and when true it double-counts via check()); expected a single counted assertion with an explicit pending marker.
 void pending_shc158_check(bool condition, const std::string& description) {
   ++checks();
   if (condition || kShc158ColapsoLandado) {

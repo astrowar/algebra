@@ -35,6 +35,8 @@ namespace {
 constexpr std::size_t kExpectedMinimumEntries = 60;   // tabela completa tem ~74 linhas; piso baixo
                                                      // para pegar tabelas truncadas por acidente
 
+  // REVIEW(defect)[confirmed]: is_snake_token is defined but never called, so the claimed
+  // snake_case token invariant is never verified. Expected a call over matrix entries.
 bool is_snake_token(const char* text) {
   if (text == nullptr || *text == '\0') return false;
   for (const char* cursor = text; *cursor != '\0'; ++cursor) {
@@ -48,6 +50,8 @@ bool is_snake_token(const char* text) {
 // Paridade runtime<->norma: chama UM canal real e exige que o motivo observado esteja normatizado
 // com o mesmo FailureKind. Ausencia de motivo em face nao-recusante nao e erro (classe-L), logo o
 // chamador so usa entradas que RECUSAM por construcao documentada no header da familia.
+// REVIEW(contract)[likely]: probes return only `reason`; failed()/FailureKind of the report are
+// never checked, so a probe publishing a reason without a failure would pass.
 template <class Probe>
 void check_named_refusal(const char* face, FailureKind expected_kind, Probe probe) {
   const FailureDetail reason = probe();
@@ -74,6 +78,8 @@ void test_matriz_forma_e_tokens() {
       [&](const FailureMatrixEntry& entry) {
         // FailureDetail::None é permitido: familias com canal TIPADO (solver/calculus)
         // normatizam a AUSÊNCIA de motivo (regra 4 do bloco normativo), não inventam motivo novo.
+        // REVIEW(contract)[likely]: check(true) inside the loop is tautological; it adds
+        // checks() but no assertion about the entry. Expected a real per-entry property.
         check(true, "motivo canonico é FailureDetail (enum) ou None (canal tipado)");
         check(entry.producer != nullptr && entry.producer[0] != '\0',
               "toda linha declara a(s) face(s) publicas que a publicam");
@@ -267,6 +273,8 @@ void test_e01_kinds_e_busca_tipada() {
   for_each_failure_matrix_entry([&](const FailureMatrixEntry& entry) {
     if (entry.producer != nullptr) longest = std::max(longest, std::string(entry.producer).size());
   });
+  // REVIEW(defect)[likely]: `longest` is only checked > 0 and one short token is searched;
+  // truncation of the longest producer line is not actually verified. Expected full-string compare.
   check(longest > 0 && table.find("fixed_point_functor_returns_absence") != std::string::npos,
         "[E-02] failure_matrix_as_text imprime linhas completas (sem buffer de 256 bytes)");
 }

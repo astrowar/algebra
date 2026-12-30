@@ -13,6 +13,8 @@ Expression lam(const char* param, const Expression& body) {
   return lambda({Identifier{param}}, body);
 }
 
+// REVIEW(unhandled)[likely]: Product is never alpha-tested (Sum, Integral, Series and Lambda are);
+// expected a make_product bound-index rename case mirroring the Sum case.
 void test_alpha_equivalence() {
   check(alpha_equivalent(lam("x", X()), lam("y", Y())), "λ(x).x ≡α λ(y).y");
   check(!expr_equal(lam("x", X()), lam("y", Y())), "alfa-equivalentes não são expr_equal");

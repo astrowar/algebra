@@ -243,6 +243,8 @@ ResidueResult residue(const Expression& f, const Expression& variable, const Exp
     }
     const LimitResult lim = limit(scaled, limit_point(variable, point));
     if (lim.status == LimitStatus::Exists && !lim.value.is_null()) {
+      // REVIEW(defect)[LIKELY]: if lim.value is Extended Indeterminate, the code below publishes it as the residue instead of climbing the pole ladder.
+      // Indeterminate means the scaled limit is not a finite value; continue/refuse rather than return it.
       // Infinito estendido em qualquer forma (+/-inf OU complex_infinity de
       // polo impar bilateral, C-F01): divergente, sobe a escada de polos.
       if (lim.value.type() == identity_of(NumericNodeType::Extended) &&

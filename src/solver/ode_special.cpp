@@ -1075,6 +1075,7 @@ void audit_term(const Expression& term, AuditState& state) {
     return;
   }
   const Expression plain_product = plain.empty() ? number(1) : make_mul(plain);
+// REVIEW(defect)[uncertain]: term with two special atoms deposits the same plain_product into each atom's bucket, double-counting it; expected audit only single-atom terms or handle products of atoms.
   for (const auto& atom_entry : atoms) {
     const int index = atom_entry.first;
     const Expression& atom = atom_entry.second;

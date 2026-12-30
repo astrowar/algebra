@@ -244,6 +244,7 @@ Expression expand_tree(const Expression& expr) {
     if (arg.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(arg) == 2) {
       const auto mult = ast_arg_at(arg, 0).try_rational();
       const auto mult2 = ast_arg_at(arg, 1).try_rational();
+      // REVIEW(defect)[UNCERTAIN]: expand_tree multiple-angle with integer factor numerator > LLONG_MAX -> to_long_long() without a fits_long_long guard; expected refuse (only factors 2 and 3 are rewritten).
       const long long factor = mult && mult->is_integer() ? mult->numerator().to_long_long() : 0;
       const long long factor2 = mult2 && mult2->is_integer() ? mult2->numerator().to_long_long() : 0;
       const Expression angle = factor == 2 || factor == 3 ? ast_arg_at(arg, 1) :
@@ -673,6 +674,7 @@ std::optional<ExpTerm> peel_exp_term(const Expression& term) {
       if (literal->is_negative()) result.sign = -result.sign;
       continue;
     }
+    // REVIEW(defect)[CONFIRMED]: exp_to_trig((2e^u - e^-u)/2) -> sinh(u); expected unchanged (peel_exp_term ignores the magnitude of rational factors and any trailing factors once an Exp is seen, so the coefficient 2 is dropped).
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Exp &&
         ast_arg_count(factor) == 1) {
       result.exponent = ast_arg_at(factor, 0);

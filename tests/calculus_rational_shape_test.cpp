@@ -85,6 +85,7 @@ static int symmath_suite_calculus_rational_shape() {
       }
       if (format(p.location) == "2") found_plus2 = true;
     }
+    // REVIEW(contract)[CONFIRMED]: ex_11_9 loop -> side_above/side_below non-null only checked for pole -2; pole +2 only presence; expected same side check for +2.
     check(found_minus2 && found_plus2, "polos -2 e +2 presentes");
     check(r.horizontal_case == HorizontalAsymptoteCase::ZeroLine,
           "grau num < grau den => y=0 (Thm 11.16 parte 1)");
@@ -204,6 +205,7 @@ static int symmath_suite_calculus_rational_shape() {
             cubic.real_root_completeness == RealRootCompleteness::ResidualOutOfScanScope,
         "1/(x^3-x-1): residual cúbico => ResidualOutOfScanScope (ausência nomeada)");
   // Numerador de grau maior que o denominador: nenhuma assíntota horizontal (NoneByDegree).
+  // REVIEW(contract)[LIKELY]: x^2/1 check -> comment says m>n, but NoneByDegree requires m>n+1 (m=n+1 would be slant); test passes for this input, comment would mislead a reader editing it to m=n+1.
   const RationalShapeReport by_degree = analyze_rational(make_pow(x, number(2)), number(1), x);
   check(by_degree.horizontal_case == HorizontalAsymptoteCase::NoneByDegree,
         "x^2/1: m>n => NoneByDegree (honesto)");

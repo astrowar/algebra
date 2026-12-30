@@ -184,11 +184,13 @@ void stage6_coulomb_field() {
                                make_pow(make_add({make_pow(X, number(2)), make_pow(Y, number(2)), make_pow(Z, number(2))}),
                                         rational(-3, 2))});
   check(is_zero_diff(gx, expected), "coulomb: dphi/dx = -x/r^3");
+  // REVIEW(defect)[CONFIRMED]: the comment claims int_0^1 dr/r^2 = 1, but that integral diverges at 0 (probe: status Divergent/Unresolved, value null); the test actually integrates 1..2 and correctly expects 1/2, expected the comment corrected to int_1^2.
   // Fluxo: int_0^1 dr/r^2 = 1 (potencia -2: int r^{-2} dr = -1/r).
   const IntegrationResult flux = integrate_definite(make_pow(X, number(-2)),
                                                     IteratedRange{X, number(1), number(2)});
   check(flux.resolved() && is_zero_diff(flux.value, rational(1, 2)),
         "coulomb: int_1^2 r^{-2} dr = 1/2");
+  // REVIEW(contract)[LIKELY]: grad(1/r) = -x/r^3, so E = -grad(1/r) = +x/r^3, not -x/r^3 as printed; expected the artifact line corrected (the gradient check itself is for -x/r^3).
   std::cout << "  [artefato 6] E = -grad(1/r) = -x/r^3; fluxo 1/r^2 = 1\n";
 }
 
@@ -404,6 +406,7 @@ void area_linear_1_construction_product() {
             expr_equal(value_of(AB.at(2, 1)), number(43)) && expr_equal(value_of(AB.at(2, 2)), number(50)),
         "15.4: A*B = [[19,22],[43,50]]");
   const Matrix AI = value_of(matmul(A, value_of(Matrix::identity(2))));
+  // REVIEW(contract)[LIKELY]: A*I is only checked on the diagonal (1,1) and (2,2); expected the off-diagonal entries 2 and 3 pinned too, otherwise a wrong off-diagonal passes.
   check(expr_equal(value_of(AI.at(1, 1)), number(1)) && expr_equal(value_of(AI.at(2, 2)), number(4)),
         "15.4: A*I = A");
 }
@@ -558,6 +561,7 @@ void area_complex_2_products_powers_roots() {
                      complex_number(number(a * a - b * b), number(2 * a * b))),
           "15.6: (a+bi)^2 = (a^2-b^2) + 2ab i");
     const auto conj = complex_conjugate(z);
+    // REVIEW(defect)[LIKELY]: *conj is dereferenced without a has_value() guard; expected a guard before using the conjugate, otherwise a nullopt complex_conjugate is UB.
     check(complex_expand(make_mul({z, *conj})).try_rational().has_value() &&
               *complex_expand(make_mul({z, *conj})).try_rational() == Rational{a * a + b * b},
           "15.6: z*conj(z) = a^2+b^2");

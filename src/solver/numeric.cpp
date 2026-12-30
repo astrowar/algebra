@@ -153,6 +153,7 @@ BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expression>& equatio
       const bool purely_real = root.im.value.is_zero() && root.im.error.is_zero() &&
                                root.im.bound == BoundKind::Rigorous;
       if (!purely_real) continue;
+// REVIEW(defect)[likely]: interval_of returns default (untrustworthy) BoundedValue, but status/failure are overwritten unconditionally; expected preserve converged=false / failure.
       BoundedValue bounded = interval_of(root.re);
       bounded.status = NumericStatus::Converged;
       bounded.failure = FailureKind::None;
@@ -227,6 +228,7 @@ Approximation approximation_of(const BoundedValue& bounded) {
   const auto lower = bounded.lower.try_rational();
   const auto upper = bounded.upper.try_rational();
   if (!mid || !lower || !upper) return Approximation{};  // pontas fora de Q: ausência honesta
+// REVIEW(contract)[confirmed]: bounded.bound == Unknown is not checked, so Approximation{mid, half-width, Unknown} is returned; expected absence as documented.
   return Approximation{*mid, detail::rat_half(detail::rat_sub(*upper, *lower)), bounded.bound};
 }
 

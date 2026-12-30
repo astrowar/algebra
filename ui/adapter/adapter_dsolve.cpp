@@ -550,6 +550,7 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
       if (!expr_is_declared_symbol(head)) return false;
       if (m > LLONG_MAX - extra) return false;
       Expression extended = derivative_term(head, {m + extra});
+      // REVIEW(defect)[CONFIRMED]: diff(D(y,x) * x, x) -> x * derivative(y, {2}), missing the y' term; expected the product rule for factors depending on the variable (smooth factors must be differentiated too).
       *out = smooth.is_null() ? extended : deq_fold(make_mul({smooth, extended}));
       return true;
     }
@@ -580,6 +581,7 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
         } else {
           /* linha suave: derivação REAL pela lib é legítima (funções comuns não dependem
            * de declaração); ausência tipada aborta tudo — nada de meio-caminho. */
+          // REVIEW(defect)[CONFIRMED]: diff(D(y,x) + x^2, x, 2) -> derivative(y, {3}) + 2*x; expected non-touching parts differentiated 'extra' times (2 here), not once.
           Expression dv = full_simplify(differentiate(part, variable));
           if (dv.is_null()) return false;
           parts.push_back(dv);

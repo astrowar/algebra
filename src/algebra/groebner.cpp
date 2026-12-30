@@ -1345,6 +1345,7 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
  */
 int groebner_compare_exponents(const std::vector<long long>& a, const std::vector<long long>& b,
                                GroebnerOrder order) {
+  // REVIEW(contract)[LIKELY]: groebner_compare_exponents with different-sized vectors -> 0 (equal); expected a guard/refusal (the header states a same-size precondition, but a public caller passing mismatched monomials gets a misleading equality).
   if (a.size() != b.size() || a == b) return 0;
   if (order == GroebnerOrder::Grlex || order == GroebnerOrder::Grevlex) {
     long long sum_a = 0, sum_b = 0;

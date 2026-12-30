@@ -24,6 +24,7 @@ double rat_double(const Rational& value) {
          static_cast<double>(value.denominator().to_long_long());
 }
 
+// REVIEW(defect)[CONFIRMED]: fn_double(kind, value) -> case labels with no switch(kind) and a stray '} else' (g++-13 -fsyntax-only fails); expected switch(kind) with default returning nan.
 double fn_double(FnKind kind, double value) {
   
     case FnKind::Sin: return std::sin(value);
@@ -360,6 +361,7 @@ void test_dec06_pitagorica_reciproca() {
   check(!equivalent(t2, add({number(1), s2})), "ADVERSARIAL: tanh² ≠ 1 + sech²");
   check(!equivalent(pow(tan(X()), number(2)), add({s2, number(-1)})),
         "GAP DEC-06: tan² = sec² − 1 não provado (piragórica circular c/ recíproco fora do lote)");
+// REVIEW(contract)[CONFIRMED]: equivalent(sec(x)*cos(x), 1) with no assumptions -> true in build/libsymmath.a; expected a stated pole-exclusion convention or a nonzero(cos(x)) guard, since cos(x)=0 makes sec(x) undefined.
   check(equivalent(mul({sec(X()), cos(X())}), number(1)),
         "POLOS: sec(x)·cos(x)=1 sob convenção de polos-excerados (x·x⁻¹≡1 da U7b)");
   check(equivalent(sqrt(number(4)), number(2)),
@@ -640,6 +642,7 @@ void test_gap_s_recusas_honestas_escalado() {
   const Expression simbolica = trig_to_exp(sin(mul({symbol("a"), X()})));
   check(exp_to_trig(simbolica) == sin(mul({symbol("a"), X()})),
         "SHC-GAP-S: ângulo a·x com átomo livre roundtrip por identidade geral (PRE-idêntico)");
+// REVIEW(contract)[LIKELY]: fracionaria check only asserts exp_to_trig returns the input, not a named refusal; expected a *_report/reason assertion for the 'absence' claimed in the description.
   const Expression fracionaria = trig_to_exp(sin(mul({rational(1, 2), X()})));
   check(exp_to_trig(fracionaria) == fracionaria,
         "SHC-GAP-S: escala fracionária x/2 fora da família inteira ⇒ AUSÊNCIA nomeada (não chute)");

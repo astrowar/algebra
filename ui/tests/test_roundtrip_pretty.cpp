@@ -67,6 +67,7 @@ static bool signed_literal(const sm_parse_ctx& pc, const sm_node& nd, long long*
 
 /* Numero ESCALAR em texto: o que o formatador canonico publica (sinal opcional, digitos, ponto
  * decimal opcional, fracao 'n/d'). So transporta valor ja decidido pelo motor; nada recalcula. */
+// REVIEW(defect)[CONFIRMED]: a NUM with >19 digits, e.g. format(number(2^100)) = 1267650600228229401496703205376 -> numerator/denominator accumulate with unchecked *10 and trap signed-integer overflow under UBSan; expected return false on overflow (or parse into Integer).
 bool convert_number(const sm_parse_ctx& pc, unsigned idx, Expression* out) {
   const sm_node& nd = pc.nodes[idx];
   const std::string text(pc.src + nd.text_off, nd.text_len);
@@ -112,6 +113,7 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
   auto span = [&](const sm_node& n) {
     return std::string(pc.src + n.text_off, n.text_len);
   };
+  // REVIEW(defect)[LIKELY]: DIV folding via literal_int caps integers at 9 digits, so a 10+ digit literal (e.g. 12345678901/2) falls through to a/b (mul(a,pow(b,-1))) which equivalent() does not prove equal to the rational; expected fold any integer literal that fits long long.
   /* [DEC-ROUNDTRIP] 'n/d' entre literais inteiros (com sinal) dobra no Rational. */
   if (nd.kind == SYM_N_DIV && nd.n_kids == 2u) {
     long long num, den;
@@ -125,6 +127,7 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
   switch (nd.kind) {
     case SYM_N_NUM:
       return convert_number(pc, idx, out);
+    // REVIEW(defect)[CONFIRMED]: SYM "i" -> imaginary_unit() and "I"/"gamma"/"infinity" -> symbol(...), so imaginary_unit(), symbol("i"), constant("gamma") and positive_infinity() all reparse non-equivalently (probe); expected match the adapter: I/gamma/infinity are constants and lowercase i is a free symbol.
     case SYM_N_SYM: {
       const std::string name = span(nd);
       if (name == "pi") { *out = pi(); return true; }
@@ -133,6 +136,7 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       *out = symbol(name);
       return true;
     }
+    // REVIEW(unhandled)[CONFIRMED]: pretty "intg(x * x,x)" (an Integral) or any non-FnKind catalog head (diff/intg/D/solve) -> fn_kind_of returns None and convert returns false (probe); expected a handler for intg/derivative heads, or exclude Integral/Derivative from the stated property.
     case SYM_N_FN: {
       FnKind kind = fn_kind_of(span(nd));
       if (kind == FnKind::None && span(nd) == "ln") kind = FnKind::Log;
@@ -208,6 +212,7 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
       *out = cond_geq(a, b);
       return true;
+    // REVIEW(unhandled)[CONFIRMED]: pretty "list(1,2)" fails sm_parse (unknown name "list") before convert, and SYM_N_FACT has no handler, so List and factorial forms are outside the property; expected a List handler or an explicit exclusion in the header claim.
     default:
       return false;   /* LIST fora do catalogo deste teste */
   }
@@ -217,7 +222,9 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
 
 int g_cases = 0;
 
+// REVIEW(contract)[CONFIRMED]: standalone rational(1,3) -> sm_render_pretty emits "0.33" (2-decimal presentation) -> convert gives 33/100, not equivalent (probe); the only standalone-rational case is 3/2 (<=2 decimals), so the >2-decimal case is untested; expected exclude lossy decimalisation from the property or pin it as presentation-only.
 void round_trip(const char* label, const Expression& original) {
+  // REVIEW(contract)[LIKELY]: round_trip increments ht_failures directly and never uses HT_CHECK, so HT_SUMMARY reports "verificacoes: 0" even on success (observed); expected count each case with HT_CHECK so failures are attributable.
   g_cases++;
   const std::string canon = format(original);          /* face canonica do motor */
   char pretty[512];

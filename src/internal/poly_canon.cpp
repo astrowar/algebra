@@ -1282,6 +1282,7 @@ canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, BudgetL
     remainder = std::move(step.remainder);
     if (!step.ok()) break;
   }
+  // REVIEW(defect)[confirmed]: canon_poly_div(x^2-1, x-1, orcamento=1) -> par (quociente vazio, resto = numerador) em vez de nullopt; expected nullopt ao esgotar o orcamento (contrato no header), nao divisao parcial como sucesso.
   return std::make_pair(prune_zero(quotient), remainder);
 }
 

@@ -55,6 +55,7 @@ void test_report_first_projections() {
   SolveProvenance instance_provenance;
   const auto instance_report = find_instance_report(equations, unknowns, {}, {}, instance_provenance);
   const auto instance = find_instance(equations, unknowns);
+// REVIEW(contract)[LIKELY]: find_instance probe claim is x=9/5 and y=7/5, but only front() is checked; expected the second binding (y, 7/5) also pinned.
   check(instance.has_value() && instance_report.has_value() &&
             instance_provenance.status == ProjectionStatus::Values &&
             instance->size() == 2 && equivalent(instance->front().to, rational(9, 5)),
@@ -83,6 +84,7 @@ void test_inconsistent_and_nonlinear() {
   // x*y = 1 fora da fatia linear: recusa tipada propaga.
   const LinearPairSolution nonlinear =
       solve_linear({cond_equal(make_mul({X(), Y()}), number(1))}, {X(), Y()});
+// REVIEW(contract)[CONFIRMED]: solve_linear(x*y=1) probe -> unique=false, pairs empty, refusal NonlinearSystemOutsideSlice, failure InvalidArgument; this check omits failure; expected failure also pinned.
   check(!nonlinear.unique && nonlinear.pairs.empty() &&
             nonlinear.refusal == SolveRefusal::NonlinearSystemOutsideSlice,
         "solve_linear não-linear: refusal NonlinearSystemOutsideSlice");

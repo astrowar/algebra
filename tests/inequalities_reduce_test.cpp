@@ -129,6 +129,7 @@ void test_rational_with_discontinuities() {
 
 void test_irrational_denominator() {
   const Expression x = X();
+  // REVIEW(contract)[confirmed]: comment and check message state the solution as -sqrt(2) < x < sqrt(2), but 1/(x^2-2)>0 holds outside that interval; expected wording to match the asserted pieces x<-sqrt(2) or x>sqrt(2).
   // Fronteiras irracionais certificadas (isolamento Sturm): -sqrt(2) < x < sqrt(2).
   check_pieces(reduce_inequality(cond_greater(N(1) / make_add({pow(x, 2), N(-2)}), N(0)), x),
                {cond_less(x, neg(sqrt2())), cond_greater(x, sqrt2())},
@@ -142,6 +143,7 @@ void test_zero_numerator_and_denominator() {
   check_empty_proven(
       reduce_inequality(cond_greater(make_add({x, neg(x)}) / x, N(0)), x),
       "(x-x)/x>0: numerador identicamente zero => empty_proven");
+  // REVIEW(defect)[confirmed]: probe: 0/x>=0 returns the full-line piece and includes x=0, where 0/x is undefined; expected x<0 or x>0 (0 excluded as a pole), not the whole line.
   // Contraste nao-estrito: 0/x>=0 vale onde 0/x e definido — reta inteira.
   check_pieces(reduce_inequality(cond_geq(N(0) / x, N(0)), x),
                {cond_and({cond_greater(x, negative_infinity()),
@@ -214,6 +216,7 @@ void test_system_conjunctions() {
 void test_constantes_transcendentes_e_infinito() {
   const Expression x = X();
   // Constante transcendente: sinal decidido por numv_eval com cota de erro.
+  // REVIEW(defect)[likely]: constant/infinity cases assert only pieces.size()==1 (or empty_proven), never failure==None or the piece itself; expected check_pieces-style full-line assertions for pi>3, sqrt(2)>1, x<+inf and x>-inf.
   check(reduce_inequality(cond_greater(pi(), N(3)), x).pieces.size() == 1,
         "[CONST] pi>3: reta inteira (sinal rigoroso)");
   check(reduce_inequality(cond_greater(euler(), pi()), x).empty_proven,
@@ -221,6 +224,7 @@ void test_constantes_transcendentes_e_infinito() {
   check(reduce_inequality(cond_greater(make_pow(number(2), rational(1, 2)), N(1)), x).pieces.size() == 1,
         "[CONST] sqrt(2)>1: reta inteira");
   // Fronteira estendida: x < +∞ sempre; x > +∞ nunca; x > -∞ sempre.
+  // REVIEW(unhandled)[confirmed]: parametric/complex bounds are never tested here; probe: x<1+I and x<y return the relation itself as a piece, expected refusal for the real domain (or an explicit pin of that behaviour).
   check(reduce_inequality(cond_less(x, positive_infinity()), x).pieces.size() == 1,
         "[INF] x<+inf: reta inteira");
   check(reduce_inequality(cond_greater(x, positive_infinity()), x).empty_proven,

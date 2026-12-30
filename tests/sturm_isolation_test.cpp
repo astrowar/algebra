@@ -119,6 +119,7 @@ static int symmath_suite_sturm_isolation() {
     // Pinos geométricos medida da cota de CAUCH (B = 1 + max|c_i/c_n| = 3 para x^2-2): as
     // localizações vivem dentro de [-3,3]; o REFINAMENTO até width mínima é papel do consumidor,
     // aqui o certificado já é matematicamente suficiente (uma raiz distinta por intervalo).
+    // REVIEW(defect)[confirmed]: x^2-2 -> intervals [-3,0] and [0,3], but only Cauchy [-3,3] is asserted; expected a width/containment bound around +/-sqrt2.
     check(left.interval.lower() >= Rational(-3LL) && left.interval.upper() <= Rational(3LL),
           "raiz esquerda dentro da região de Cauchy [-3,3]");
     check(right.interval.lower() >= Rational(-3LL) && right.interval.upper() <= Rational(3LL),
@@ -133,6 +134,7 @@ static int symmath_suite_sturm_isolation() {
     check(r1.roots[0].point_exact && r1.roots[0].interval.lower() == Rational(-1LL) &&
               r1.roots[0].interval.lower() == r1.roots[0].interval.upper(),
           "-1 sai como PONTO exato [-1,-1]");
+    // REVIEW(defect)[likely]: x^2-1 roots[1] -> [1,1], but only point_exact and lower==1 are asserted; expected upper==1 as for roots[0].
     check(r1.roots[1].point_exact && r1.roots[1].interval.lower() == Rational(1LL),
           "+1 sai como PONTO exato [1,1]");
   }
@@ -148,6 +150,7 @@ static int symmath_suite_sturm_isolation() {
     // certificado de isolamento é por contagem de Sturm (não por sinal); o pin de sinal-vive
     // mora no grupo de amostragem abaixo. Aqui: localização consistente com ±sqrt2.
     // (x^2-2)^2 tem cota de Cauchy B = 1 + max|c_i/c_n| = 1 + 4 = 5 (coeficientes medidos).
+    // REVIEW(defect)[confirmed]: (x^2-2)^2 -> [-5,0],[0,5], but only Cauchy [-5,5] is asserted; expected containment/width and !point_exact.
     check(rm.roots[0].interval.lower() >= Rational(-5LL) &&
           rm.roots[0].interval.upper() <= Rational(5LL), "par esquerdo na região de Cauchy [-5,5]");
     check(rm.roots[1].interval.lower() >= Rational(-5LL) &&
@@ -166,6 +169,7 @@ static int symmath_suite_sturm_isolation() {
   RootIsolationResult rb = isolate_real_roots(fb, X());
   check(rb.ok() && rb.complete && rb.roots.size() == 1u, "cubica: uma única raiz real");
   if (rb.roots.size() == 1u) {
+    // REVIEW(defect)[confirmed]: x^3-2x-2 -> [-3,3], but the claimed (1,2) location is not asserted; expected 1<=lower and upper<=2 (or containment of ~1.769).
     check(rb.roots[0].interval.lower() >= Rational(-3LL) &&
           rb.roots[0].interval.upper() <= Rational(3LL), "raiz da cubica na região de Cauchy");
     int slo = 0, shi = 0;
@@ -181,6 +185,7 @@ static int symmath_suite_sturm_isolation() {
   if (r5.roots.size() == 5u) {
     bool all_points = true;
     for (const IsolatedRealRoot& rr : r5.roots) all_points = all_points && rr.point_exact;
+    // REVIEW(defect)[confirmed]: x^5-5x^3+4x -> -2,-1,0,1,2, but only point_exact is asserted; expected the five singleton values in order.
     check(all_points, "raizes racionais 0,±1,±2 todas como singletons exatos");
   }
 
@@ -206,6 +211,7 @@ static int symmath_suite_sturm_isolation() {
   RootIsolationOptions lowbits;
   lowbits.max_coefficient_bits = 8;
   RootIsolationResult rlow = isolate_real_roots(fat, X(), lowbits);
+  // REVIEW(defect)[likely]: (x^2-2)^6 with max_coefficient_bits=8 -> sturm_over_budget, but roots/complete are not asserted empty/false; expected no partial result on refusal.
   check(!rlow.ok() && rlow.refusal == RootIsolationRefusal::SturmOverBudget &&
             rlow.failure == FailureKind::ResourceLimit,
         "(x^2-2)^6 com teto de 8 bits: sturm_over_budget nomeado (grau alto => budget name)");
@@ -242,6 +248,7 @@ static int symmath_suite_sturm_isolation() {
                                iso.roots.back().interval.upper().denominator()));
     return samples;
   };
+  // REVIEW(defect)[confirmed]: samples_of uses lo-1/denominator (not lo-1 as commented) and ss[0..2] are indexed after check() without abort; expected lo-1/hi+1 and a size guard.
   {
     const std::vector<Rational> ss = samples_of(r2);
     check(ss.size() == 3u, "x^2-2: 3 segmentos (2 fronteiras => k+1)");

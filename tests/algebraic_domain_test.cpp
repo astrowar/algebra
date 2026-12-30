@@ -18,9 +18,11 @@ Expression cbrt5()  { return make_pow(rational(5, 1), rational(1, 3)); }   // �
 Expression fourth_of_4() { return make_pow(rational(4, 1), rational(1, 4)); }  // 4^(1/4) == √2!
 
 void scenario_reconhecimento_e_deflate() {
+// REVIEW(defect)[LIKELY]: two_root/four_root are dereferenced via .value->... with no has_value() guard after the first check only records a failure; expected an early return like scenario_ordem_total, otherwise dereferencing a nullopt is UB if the constructor refuses.
   const auto two_root = algebraic_from_expression(sqrt2());
   check(two_root.refusal == AlgebraicRefusal::Accepted && two_root.value.has_value(),
         "[F4] 2^(1/2) entra no domínio algébrico");
+// REVIEW(defect)[CONFIRMED]: perfect-power bases are untested and do not deflate: 4^(1/2) -> x^2-4 (not minimal x-2), 8^(1/3) -> x^3-8, so algebraic_numbers_equal(4^(1/2), 8^(1/3)) is false and algebraic_compare exhausts its budget; expected minimal-polynomial deflation.
   check(two_root.value->polynomial() == std::vector<Integer>({Integer{-2}, Integer{0}, Integer{1}}),
         "[F4] mínimo de √2 é x²−2 (ascendente, inteiro, gcd=1, líder+)");
 
@@ -44,6 +46,7 @@ void scenario_testemunho_deterministico() {
         "[F4] construção é função pura da entrada: mesma expressão ⇒ mesmo testemunho");
   if (!first || !second) return;
   // O intervalo realmente isola: lower < upper estrito (ordem por produto cruzado exato).
+// REVIEW(defect)[CONFIRMED]: the check only proves lower < upper, not strict isolation; 1^(1/2) and 9^(1/2) return upper == root exactly (upper=1/1, 3/1); expected lower < root < upper for every accepted witness.
   check(first->lower() < first->upper(),
         "[F4] isolamento não-degenerado: lower < upper estrito");
 }

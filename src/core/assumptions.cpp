@@ -533,6 +533,7 @@ Interval interval_of(const Expression& expr, const Assumptions& assumptions) {
     const auto e = ast_arg_at(expr, 1).try_rational();
     if (!e) return Interval{};
     const Interval base = interval_of(ast_arg_at(expr, 0), assumptions);
+    // REVIEW(defect)[confirmed]: interval_of(x^0) for base interval including 0 but not exactly [0,0] (e.g. x > -1) returns [1,1]; expected no interval (0^0 undefined at 0), as prove(x^0, Positive) under x > -1 currently returns True.
     if (e->is_zero()) {
       // 0^0 is undefined (DEC-13): a base proved exactly 0 gives no interval;
       // any other base (symbol, unbounded interval) yields 1.
@@ -2975,6 +2976,7 @@ TruthValue prove_impl(const Expression& expr, Property prop, const Assumptions& 
         // principal (pow(x,1/2), pow(x,3/2), ...), ramo nao-negativo em R.
         if (e && e->sign() > 0 && e->numerator().fits_long_long() && e->denominator().fits_long_long()) {
           if (e->numerator().to_long_long() % 2 == 0) return TruthValue::True;
+          // REVIEW(defect)[confirmed]: Pow(-1, 1/2) (denominator 2, negative base) -> NonNegative True; expected Unknown (principal sqrt is i, not real >= 0).
           if (e->denominator().to_long_long() == 2) return TruthValue::True;
         }
       }
@@ -3028,6 +3030,7 @@ TruthValue prove_impl(const Expression& expr, Property prop, const Assumptions& 
         if (ast_arg_at(expr, 1).try_rational() &&
             prove(ast_arg_at(expr, 0), Property::NonZero, assumptions) == TruthValue::True) return TruthValue::True;
       }
+      // REVIEW(defect)[confirmed]: prove(cosh(I*pi/2), NonZero) -> True; expected Unknown (cosh(i*pi/2) = 0, Cosh has complex zeros).
       if (expr.type() == identity_of(FunctionalNodeType::Fn) &&
           (expr.fn_kind() == FnKind::Exp || expr.fn_kind() == FnKind::Cosh)) return TruthValue::True;
       if (is_zero_proved(expr, assumptions)) return TruthValue::False;
@@ -3043,6 +3046,7 @@ TruthValue prove_impl(const Expression& expr, Property prop, const Assumptions& 
           if (v != TruthValue::True) all = false;
           if (v == TruthValue::False) any_false = true;
         }
+        // REVIEW(defect)[confirmed]: Add/Mul Real: one child False -> whole False, but i + (-1)*i is real; expected Unknown (cancellation across children).
         return all ? TruthValue::True : (any_false ? TruthValue::False : TruthValue::Unknown);
       }
       if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
@@ -3076,6 +3080,7 @@ TruthValue prove_impl(const Expression& expr, Property prop, const Assumptions& 
           if (v != TruthValue::True) all = false;
           if (v == TruthValue::False) any_false = true;
         }
+        // REVIEW(defect)[confirmed]: Add/Mul Integer: one child False -> whole False, but 1/2+1/2 and (1/2)*2 are integers; expected True (or Unknown without compensating analysis).
         return all ? TruthValue::True : (any_false ? TruthValue::False : TruthValue::Unknown);
       }
       if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {

@@ -113,6 +113,7 @@ void test_differentiate_complex_e_integral_definida() {
 
 void test_sum_product_infinito_e_duplicata() {
   const SumOutcome neg_inf = evaluate_sum(pow(N(2), symbol("k")), symbol("k"), negative_infinity(), N(0));
+  // REVIEW(contract)[LIKELY]: evaluate_sum(2^k, k, -inf, 0) is only checked !resolved(); expected a status/failure pin, otherwise any non-closed status (e.g. Divergent) passes as the claimed refusal.
   check(!neg_inf.resolved(), "evaluate_sum com inferior −∞ não publica forma fechada");
   const SumOutcome dup = evaluate_sum_multi(
       symbol("k"), {SumRange{symbol("k"), N(0), N(1)}, SumRange{symbol("k"), N(0), N(1)}}, Assumptions{});
@@ -123,6 +124,7 @@ void test_integrate_definite_bordas_invertidas() {
   const Expression pole = make_pow(make_add({X(), make_mul({N(-1), rational(3, 2)})}), N(-1));
   const IntegrationResult reversed = integrate_definite(pole, IteratedRange{X(), N(2), N(1)});
   const IntegrationResult forward = integrate_definite(pole, IteratedRange{X(), N(1), N(2)});
+  // REVIEW(contract)[CONFIRMED]: the reversed/forward pole integral is only checked for equal status; probe gives PrincipalValueOnly with value 0 for both, expected the value (0) pinned, otherwise a wrong principal value passes.
   check(reversed.status == forward.status &&
             (reversed.status == IntegrationStatus::Divergent ||
              reversed.status == IntegrationStatus::PrincipalValueOnly),
@@ -136,6 +138,7 @@ void test_integrate_definite_bordas_invertidas() {
 void test_logica_e_sinal() {
   const InequalityReductionResult or_result = reduce_inequality_system(
       std::vector<Expression>{cond_or({cond_less(X(), N(0)), cond_greater(X(), N(2))})}, X());
+  // REVIEW(contract)[LIKELY]: the Or reduction is only checked for resolved()/pieces.size()==2; expected the two interval pieces (x<0 and x>2) pinned, otherwise wrong intervals pass.
   check(or_result.resolved() && or_result.pieces.size() == 2,
         "reduce_inequality_system consome peça Or (união de intervalos)");
   check(sign_of(approximate(Numeric{2.0})) == Sign::Positive, "sign_of(Approximate 2.0) é Positive");
@@ -146,6 +149,7 @@ void test_logica_e_sinal() {
 }
 
 void test_groebner_e_integral_aproximada() {
+  // REVIEW(contract)[CONFIRMED]: groebner(sin(x)^0) is only checked !ok() and groebner(x^0) only ok(); probe gives basis [1] for x^0, expected the reason and the basis pinned, otherwise a wrong basis passes.
   check(!groebner({pow(sin(X()), N(0))}, {X()}).ok(), "groebner(sin(x)^0) é recusado");
   check(groebner({pow(X(), N(0))}, {X()}).ok(), "groebner(x^0) fecha em [1]");
   const numeric::BoundedValue integral =

@@ -267,6 +267,7 @@ void suite_ode_families_power_series() {
     // Solução fechada real: y = (1+x)·e^{−x} ⇒ c₂=−1/2, c₃=1/3, c₄=−1/8 ⇒ D_k = k!·c_k.
     check(expr_equal(solution.derivative_values[2], number(-1)), "[CONTRACT] D₂ = −1 exato em Q");
     check(expr_equal(solution.derivative_values[3], number(2)), "[CONTRACT] D₃ = 2 exato em Q");
+    // REVIEW(defect)[CONFIRMED]: leading comment says D4=-3/2 for y''+2y'+y=0, y(0)=1, y'(0)=0; recurrence and the assertion give D4=-3 (c4=-1/8, 4!=-3) -- the -3/2 comment is wrong, assertion is right.
     check(expr_equal(solution.derivative_values[4], number(-3)),
           "[CONTRACT] D₄ = −3 exato em Q (cruzado com (1+x)e^{-x}: 4!·(−1/8))");
   });
@@ -399,6 +400,7 @@ void suite_ode_families_laplace_first_order() {
     const std::vector<OdeInitialValue> one{{0, number(0), number(0)}};
     check(ode_solve_ivp_laplace(order_zero, {}).failure == FailureKind::InvalidArgument,
           "[CONTRACT] ordem < 1 recusa InvalidArgument");
+    // REVIEW(contract)[CONFIRMED]: this 'IVP sem condicao' check reuses order_zero with one condition, so it passes on order<1, not on missing conditions; probe shows valid FirstOrderLinear with {} also returns InvalidArgument -- expected a valid-spec empty-conditions case.
     check(ode_solve_ivp_laplace(order_zero, one).failure == FailureKind::InvalidArgument,
           "[CONTRACT] IVP sem condicao recusa InvalidArgument (nao eh IVP)");
     const OdeSpec valid = laplace_first_order(number(1), X());
@@ -651,6 +653,7 @@ void suite_ode_families_non_regression() {
     check(result.failure == FailureKind::None && result.residual_verified,
           "[CONTRACT-SOLV-006.4/RADICAL] y''−2y=0 fecha com prova de resíduo");
     const std::string dumped = format(result.family);
+    // REVIEW(contract)[LIKELY]: y''-2y=0 -> only failure/residual and absence of "add(0" in the dump; expected family asserted (C1 e^{sqrt2 x}+C2 e^{-sqrt2 x}) like the sqrt(2/5) and sqrt(3/4) cases.
     check(dumped.find("add(0") == std::string::npos,
           "[CONTRACT-SOLV-006.4/RADICAL] expoente sem parcela nula add(0,...)");
   });
@@ -683,6 +686,7 @@ void suite_ode_families_cubic_complex_pair() {
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None && result.residual_verified,
           "[D28] y'''-y=0 fecha com residuo provado (par conjugado complexo)");
+    // REVIEW(contract)[CONFIRMED]: y'''-y=0 -> only failure/residual/constants checked, no family; probe family is e^x, e^{-x/2}cos(sqrt3 x/2), e^{-x/2}sin(sqrt3 x/2); expected family asserted.
     check(result.constants.size() == 3, "[D28] tres constantes independentes na familia");
   });
   run([] {

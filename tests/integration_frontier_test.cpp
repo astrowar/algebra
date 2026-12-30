@@ -54,6 +54,7 @@ void checa_passa_provado(const Caso& c) {
 
 // PIN DE CARACTERIZAÇÃO [BUG-COB-nn]: recusa ATUAL documentada VERDE (ausência honesta ≠ palpite).
 // Cada pin carrega a CAUSA ESTRUTURAL medida (não sintoma) e a frequência na fila de correção.
+// REVIEW(defect)[LIKELY]: any checa_recusa_atual case (e.g. tan(2*x+1)^2) -> only !resolved() checked; Divergent/BudgetExhausted would also pass, though pin claims a named refusal; expected status+failure check.
 void checa_recusa_atual(const Caso& c, const char* marcador) {
   const IntegrationResult r = integrar(c.dsl);
   check(!r.resolved(), std::string(marcador) + " (" + c.id + "): recusa atual pinada; quando corrigir, "

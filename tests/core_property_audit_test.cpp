@@ -300,6 +300,9 @@ void test_propriedades_dedicadas_derivative() {
         "Derivative ordem 0 devolve a propria funcao");
 }
 
+// REVIEW(contract)[confirmed]: the body never calls differentiate() or expand(), despite the
+// comment claiming d/dx and expansion properties; only substitute(1,1) and alpha reflexivity are
+// checked, both tautological. Expected real derivative/expansion assertions.
 void test_propriedades_algebraicas_geradas() {
   // d/dx (a+b) preserva estrutura; expansão de produto distribui quando
   // os fatores são polinomiais simples — pinada só onde a álgebra garante.

@@ -564,6 +564,8 @@ std::optional<Expression> diff_derivative_atom(const Expression& expression, con
       if (expr_equal(ast_arg_at(element, 0), *ctx.var)) {
         matched = true;
         const Integer bumped = order->numerator() + Integer(1);
+        // REVIEW(defect)[LIKELY]: differentiating Derivative[f,{{x,LLONG_MAX}}] wrt x -> bumped.to_long_long() overflows (Integer+1 not re-checked for fits_long_long).
+        // Guard bumped.fits_long_long() before converting, mirroring the check on the original order.
         elements.push_back(list({ast_arg_at(element, 0), number(bumped.to_long_long())}));
       } else {
         elements.push_back(element);

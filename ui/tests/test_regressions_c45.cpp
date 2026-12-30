@@ -78,6 +78,7 @@ int main() {
   {
     sm_result out{};
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"x^2-1==0", "x"}, &out) == SYM_OP_OK);
+    // REVIEW(defect)[LIKELY]: strstr "x=1" also matches "x=10" and "x=-1" also matches "x=-12", and no solution count is asserted; expected assert the exact solution text.
     HT_CHECK(strstr(out.text, "x=-1") != nullptr && strstr(out.text, "x=1") != nullptr);
   }
 
@@ -355,6 +356,7 @@ int main() {
       HT_CHECK(strstr(rendered, "arctan") != nullptr);
     }
     {
+      // REVIEW(contract)[LIKELY]: this proof builds a hand-made candidate and differentiates it, but never compares resolved_quad.text to the candidate, so a wrong published text containing "arctan" and pow(a,-1/2) would pass; expected assert the engine text equals the candidate form.
       /* Prova independente da publicação: derivar a proposta devolve o integrando. Feito aqui pela API
        * pública para que o pin não dependa do próprio oráculo que confirmou. */
       const symmath::Expression x_sym = symmath::symbol("x");
@@ -444,6 +446,7 @@ int main() {
      * que vale 0.25*ln(1/3) = -0.27465307... O pin antigo fixava a recusa anterior; acompanha o facto. */
     sm_result log_interval{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x-4)", "x", "0", "1"}, &log_interval) == SYM_OP_OK);
+    // REVIEW(defect)[LIKELY]: only strstr "log" is asserted, although the comment hand-computes 0.25*ln(1/3) = -0.27465307...; expected assert the exact published text (or its evaluated value).
     HT_CHECK(strstr(log_interval.text, "log") != nullptr);
 
     /* Face definida alinha-se à indefinida: hipóteses/domínio do chamador agora chegam à busca */
@@ -452,11 +455,13 @@ int main() {
     sm_result definite_quad{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+a)", "x", "1", "2", "a>0"}, &definite_quad) ==
              SYM_OP_OK);
+    // REVIEW(defect)[LIKELY]: only definite_quad.exact is asserted, with no text or qualifier check for the closed 1..2, a>0 case; expected assert the arctan F(b)-F(a) text.
     HT_CHECK(definite_quad.exact);                                 /* rótulo de certeza merecido */
 
     /* TETO DO CANAL: um literal de 32 bytes cabia exactamente em SYM_UI_MAX_QUAL e chegou TRUNCADO
      * na tela ("...supporte>"). Pin de comprimento impede que a classe volte a se cortar. */
     HT_CHECK(std::strlen(quad.qualifier) + 1u <= SYM_UI_MAX_QUAL);
+    // REVIEW(contract)[LIKELY]: negative_quad is an OK result (qualifier likely empty), so this length check is trivial and does not pin qualifier capacity; the comment also cites 32 bytes while SYM_UI_MAX_QUAL is 64; expected check a refused qualifier's length.
     HT_CHECK(std::strlen(negative_quad.qualifier) + 1u <= SYM_UI_MAX_QUAL);
 
     /* Nao-regressao: outras recusas mantem o literal anterior (o diagnostico novo nao rouba classes). */
@@ -470,6 +475,7 @@ int main() {
 
     /* Sucesso permanece sucesso: a deteccao e só diagnostico de recusa, nunca muda resultado bom. */
     sm_result solved{};
+    // REVIEW(defect)[LIKELY]: only SYM_OP_OK is asserted for 1/(x*x+4), so any antiderivative text would pass; expected assert the exact text (1/2*arctan(x/2)+C).
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+4)", "x"}, &solved) == SYM_OP_OK);
   }
   {
@@ -484,6 +490,7 @@ int main() {
     HT_CHECK(strstr(deq.text, "C1") != nullptr);  /* constante renomeada: '#' não é gramática */
     HT_CHECK(strstr(deq.text, "C#") == nullptr);  /* o nome interno da biblioteca não vaza */
 
+    // REVIEW(defect)[LIKELY]: direct/separable/constcoef/exact/homog are checked only for SYM_OP_OK, with no text or qualifier assertion, so a wrong family would pass; expected assert the published family text (or qualifier) per class.
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"direct", "sin(x)", "2"}, &deq) == SYM_OP_OK);
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"separable", "x", "y"}, &deq) == SYM_OP_OK);
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"constcoef", "[1,0,1]", "0"}, &deq) == SYM_OP_OK);
@@ -512,6 +519,7 @@ int main() {
     HT_CHECK(strstr(deq.text, "exp(0") == nullptr);               /* sem ruído da rota de coeficientes */
 
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x)-y==x", "y"}, &deq) == SYM_OP_OK);
+    // REVIEW(defect)[LIKELY]: strstr "exp" passes for any exponential form, not the y'-y=x family; expected assert the exact published text (including the particular and homogeneous terms).
     HT_CHECK(strstr(deq.text, "exp") != nullptr);                 /* exponencial de y'-y=x */
 
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+y==0", "y"}, &deq) == SYM_OP_OK);
@@ -529,6 +537,7 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_EVAL, {"ln(x)"}, &ln_eval) == SYM_OP_OK);
     HT_CHECK(strstr(ln_eval.text, "log(x)") != nullptr);
     sm_result ln_eq{};
+    // REVIEW(defect)[CONFIRMED]: only SYM_OP_OK is checked for SYM_OP_EQUIVALENT, but a false case also returns SYM_OP_OK with text "==(log(2),log(3))" (probe); expected assert text "verdadeiro" (qualifier "decidido").
     HT_CHECK(invoke_list(SYM_OP_EQUIVALENT, {"ln(2)", "log(2)"}, &ln_eq) == SYM_OP_OK);
   }
   {
@@ -547,6 +556,7 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"exp(x)==1", "x"}, &exp_sol) == SYM_OP_OK);
     {
       const char* eq_sign = strchr(exp_sol.text, '=');
+      // REVIEW(defect)[CONFIRMED]: the eq_sign[1] check on the next line uses a raw NUL byte (0x00) inside the char literal instead of the '\0' escape, making this file binary for grep/git; expected replace it with '\0'.
       HT_CHECK(eq_sign != nullptr);
       HT_CHECK(eq_sign[1] != ' ');            /* valor depois do '=' nunca fica mudo */
     }
@@ -634,6 +644,7 @@ int main() {
     sm_result trig{};
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"sin(2^(1/2)*x)==0", "x"}, &trig) == SYM_OP_OK);
     HT_CHECK(strstr(trig.text, "pi") != nullptr && strstr(trig.conditions, "integer(") != nullptr);  /* nonzero(sqrt(2)) trivialmente verdadeiro: dedup de predicados (L-PRED) */
+    // REVIEW(defect)[LIKELY]: only "pi" present and "arccos" absent are asserted, although the comment claims the 500/123*pi + 2000/123*pi*k form (the probe shows a different two-branch form with 2000/123 and 1000/123); expected assert the exact published text.
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"cos(0.123*x)==0", "x"}, &trig) == SYM_OP_OK);
     /* FIXED: arccos(0) dobra para pi/2 na publicação (inverse_value_rule); a família sai
      * já com pi explícito (500/123*pi + 2000/123*pi*k) — decimal é racional: base exata. */

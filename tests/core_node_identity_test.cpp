@@ -143,6 +143,9 @@ void test_propriedades_por_identidade() {
 // enumerador e reservados (Tensor, SpecialFunction, Quantum inteira)
 // devolvem nullopt — identity_of segue existindo (unchecked) para nomear
 // as identidades reservadas/invalidas.
+// REVIEW(unhandled)[likely]: only a subset of subtypes is probed per family (e.g. Algebraic only
+// Add/RootOf, Functional only Fn/Apply, Numeric only Rational/Extended); Lambda and most others are
+// untested. Expected exhaustive coverage, as for the Count sentinels.
 void test_try_identity_of() {
   check(try_identity_of(AlgebraicNodeType::Add) == identity_of(AlgebraicNodeType::Add) &&
             try_identity_of(AlgebraicNodeType::RootOf) == identity_of(AlgebraicNodeType::RootOf),

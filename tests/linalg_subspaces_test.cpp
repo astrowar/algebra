@@ -59,12 +59,14 @@ void test_rank_permanent_adjugate() {
         "[LINALG] permanent([[1,2],[3,4]]) == 10 (ad + bc)");
   check(ok(permanent(std::get<Matrix>(Matrix::identity(5)))) && value_of(permanent(std::get<Matrix>(Matrix::identity(5)))) == number(1),
         "[LINALG] permanent(I_5) == 1");
+  // REVIEW(defect)[likely]: only !ok() is asserted, so any refusal reason passes; expected the n<=12 cap reason/kind checked.
   check(!ok(permanent(std::get<Matrix>(Matrix::identity(13)))),
         "[LINALG] permanent(I_13) recusado (teto n <= 12, Ryser)");
   const Matrix adj = value_of(adjugate(a));
   check(mat_is(adj, {{-24, 18, 5}, {20, -15, -4}, {-5, 4, 1}}),
         "[LINALG] adjugate(A) == GT SymPy (valores, não forma)");
   const Matrix product = value_of(matmul(a, adj));
+  // REVIEW(contract)[confirmed]: det(A*adj) == det(A)^3, not det(A)^2; the '== 1' holds only because det(A)=1 here, and determinant().value is read without checking failure; expected failure check and det(A)^3 wording.
   check(determinant(product).value == number(1), "[LINALG] A·adj(A) tem det == det(A)^2 == 1");
   check(mat_is(value_of(adjugate(mat_of({{5}}))), {{1}}),
         "[LINALG] adjugate([[5]]) == [[1]] (convenção 1x1)");
@@ -77,6 +79,7 @@ void test_minor_cofactor() {
   const Matrix a = mat_of({{1, 2, 3}, {0, 1, 4}, {5, 6, 0}});
   check(mat_is(value_of(minor(a, 1, 1)), {{1, 4}, {6, 0}}), "[LINALG] minor(A,1,1) exclui linha/coluna 1");
   check(equivalent(value_of(cofactor(a, 1, 1)), number(-24)), "[LINALG] cofactor(A,1,1) == -24");
+  // REVIEW(unhandled)[likely]: cofactor signs are only pinned at (1,1) and (1,2); expected (1,3) == -5 and a (2,*) sign checked to cover (-1)^(i+j) fully.
   check(equivalent(value_of(cofactor(a, 1, 2)), number(20)),
         "[LINALG] cofactor(A,1,2) == +20 (sinal (-1)^3)");
   check(!ok(minor(a, 0, 1)) && !ok(minor(a, 1, 4)),
@@ -127,6 +130,7 @@ void test_symbolic_radical_and_order() {
     diag7.push_back(std::move(line));
   }
   const auto det7 = determinant(value_of(Matrix::from_rows(diag7)));
+  // REVIEW(defect)[confirmed]: only !failed() is asserted, never the value; expected det7.value == v0*v1*...*v6 (probe confirms that value).
   check(!det7.failed(), "[LINALG] det diagonal simbólico 7x7 é resolvido (antes teto 3 recusava)");
   // Expoente simbólico continua fora do domínio: recusa honesta, nunca palpite.
   const Matrix sym_exp = value_of(Matrix::from_rows({{make_pow(symbol("x"), symbol("y")), number(1)},
@@ -263,6 +267,7 @@ void test_rectangular_refusals_and_symbolic() {
   const Matrix sym = value_of(Matrix::from_rows(
       {Vector{symbol("a"), number(1), number(0)}, Vector{number(0), number(0), number(1)}}));
   const RectangularLinearSolution s = linear_solve_rectangular(sym, vec_of({2, 3}));
+  // REVIEW(defect)[likely]: symbolic case asserts only rank, sizes and non-null conditions, never particular/null_space values or A*x_p == b; expected substitution and condition content checked.
   check(!s.failed() && s.consistency == Consistency::Consistent && s.rank == 2 &&
             s.particular.size() == 3 && s.null_space.size() == 1 && !s.conditions.is_null(),
         "[LIN-RECT] simbolico 2x3: consistente sob condicao, rank 2, dim N == n - rank == 1");

@@ -26,6 +26,8 @@ void test_igualdade_estavel() {
   const Expression left = pow(X(), 2), right = mul({X(), X()});
   const bool first = expr_equal(left, right);
   const bool second = expr_equal(left, right);
+  // REVIEW(contract)[likely]: only stability is asserted; first (pow(x,2) vs x*x) is never pinned
+  // to false, so a folding expr_equal returning true would pass. Expected check(!first).
   check(first == second && !left.is_null() && !right.is_null(),
         "expr_equal é estável e não consome operandos");
   check(equivalent(left, left), "equivalent aceita forma idêntica");
@@ -211,6 +213,8 @@ void test_ordem_estrutural() {
 // Ordem TOTAL por varredura: um representante por NodeIdentity (18 nós); par completo checado contra
 // reflexividade, antissimetria estrita e transitividade amostrada nas pontas.
 void test_ordem_total_node_types() {
+  // REVIEW(unhandled)[likely]: 18 representatives are not "one per NodeIdentity" (there are ~74);
+  // Sum, Product, Integral, Series, Matrix, Relation, LogicalOp and Boolean are absent.
   const std::vector<Expression> representatives{
       number(1), X(), constant("pi"), add({X()}), mul({X()}), pow(X(), 2), sin(X()),
       lambda({Identifier{std::string_view("t")}}, X()), apply_function(X(), std::vector<Expression>{}),
@@ -226,6 +230,8 @@ void test_ordem_total_node_types() {
     for (std::size_t j = i + 1; j < representatives.size(); ++j)
       check(order(i, j) == -order(j, i) && order(i, j) != 0,
             "antissimetria estrita entre representantes distintos de NodeTypes distintos");
+  // REVIEW(contract)[likely]: only non-zero is asserted; no sign or transitivity (a<b, b<c => a<c)
+  // is checked, so the "transitividade" label is unsupported. Expected signed comparisons.
   check(order(3, 5) == -order(5, 3) && order(0, 17) != 0 && order(17, 3) != 0,
         "transitividade amostrada nas pontas (Add<Pow, Rational<Numeric>)");
 }
@@ -308,6 +314,8 @@ void test_cabecalhos() {
 // Índices: base 1 (posição zero é ambígua e recusada); from_end exige n>=1; espécies de índice
 // nunca se confundem (Position vs FromEnd vs Span).
 void test_indices_e_traps() {
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT does not evaluate position(0) (it aborts when called);
+  // expected an actually-executed rejection probe, not a check(true) marker.
   EXPECT_REJECT(position(0), "índice base 1: posição zero é ambígua e recusada na fábrica");
   EXPECT_REJECT(from_end(-2), "from_end exige n >= 1");
   check(index_equal(position(1), position(1)) && !index_equal(position(1), from_end(1)),

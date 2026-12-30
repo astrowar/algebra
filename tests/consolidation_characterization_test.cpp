@@ -215,6 +215,7 @@ void test_determinant_lu_inverse() {
   const InverseResult inv = inverse(a);
   check(!inv.failed() && inv.status == MatrixStatus::Invertible,
         "inverse([[2,1],[1,3]]) invertivel");
+  // REVIEW(contract)[LIKELY]: inverse entries [1][2] and [2][2] are pinned but [2][1] == -1/5 is never checked; expected all four entries pinned, otherwise a wrong [2][1] passes.
   if (!inv.failed() && inv.status == MatrixStatus::Invertible) {
     check(format(value_of(inv.value.at(1, 1))) == "3/5", "inversa[1][1] == 3/5");
     check(format(value_of(inv.value.at(1, 2))) == "-1/5", "inversa[1][2] == -1/5");

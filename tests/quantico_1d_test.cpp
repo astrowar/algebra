@@ -33,6 +33,7 @@ Expression K() { return symbol("k"); }
 // nunca da saída do solver. Os NOMES das constantes arbitrárias ('C#1','C#2',...) são o contrato
 // determinístico do gerador da casa (SOLV-006.4) — reconstruídos a partir de r.constants para não
 // acoplar a um literal que o próprio identificador protege contra fabricação manual.
+// REVIEW(defect)[LIKELY]: c_symbol indexes r.constants[index] with no bounds check; callers only check() the size (check does not abort), so a short constants vector reads out of bounds.
 Expression c_symbol(const SymbolicOdeResult& r, std::size_t index) {
   return symbol(r.constants[index]);
 }
@@ -213,6 +214,7 @@ void suite_quantico_airy() {
     // Comparação por EQUIVALÊNCIA PROVADA (oráculo da casa): associações/ordem de produto são
     // spelling, não matemática — structural-equality aqui pinaria ortografia alheia ao objeto.
     const Expression ai = airy_function(SpecialFunction::AiryAi, X());
+    // REVIEW(defect)[LIKELY]: special_derivative(...).value() is chained without has_value() guards; expected guards, otherwise a nullopt first derivative is UB.
     const Expression second_at_x = special_derivative(special_derivative(ai, X()).value(), X()).value();
     check(equivalent(second_at_x, make_mul({X(), ai})),
           "[CONTRACT] D²(AiryAi(x)) ≡ x·AiryAi(x) — identidade das funções Airy (prova)");
@@ -1135,6 +1137,7 @@ void suite_quantico_parabolic_cylindrical() {
     const Expression first_atom = special_function(SpecialFunction::ParabolicCylindrical, nu,
                                                    make_mul({sqrt2, X()}));
     const Expression red1 = residual_after_recurrence(first_atom);
+    // REVIEW(contract)[CONFIRMED]: the first symbolic residual is only checked for absence of the substring 'add(nu,2)', not for being zero; expected expr_equal(full_simplify(expand(red1)), number(0)) as for red2, otherwise a non-zero residual without that atom passes.
     check(!red1.is_null() && format(red1).find("add(nu,2)") == std::string::npos,
           "[L-QUANTICO] residuo de D_nu(sqrt(2)*x): recorrencia eliminou D_{nu+2}");
     const Expression second_atom = special_function(SpecialFunction::ParabolicCylindrical, second,

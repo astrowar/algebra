@@ -59,6 +59,7 @@ void scenario_taylor_reciprocal_exp() {
 // Bug #4 (gerador random): diff(exp(x^2),x,10) levava 6s e ordem 20 estourava
 // 20s — apply_order incorporava a arvore anterior inteira a cada passo.
 // Normalizacao expand() por passo: ordem 35 em ~0,03s, forma coletada.
+// REVIEW(unhandled)[CONFIRMED]: scenario_diff_alta_ordem_normalizada claims order 35 in ~0.03s but only checks order 2; expected check the high order (35/20) the comment pins.
 void scenario_diff_alta_ordem_normalizada() {
   const auto r = differentiate(make_fn(FnKind::Exp, {make_pow(X(), number(2))}), X(), 2);
   check(ok(r), "[closure-abs] differentiate(exp(x^2),x,2) resolve");
@@ -94,6 +95,7 @@ void scenario_arcsin_cosh_nao_travando() {
 // Linhas G&R §2.81–2.83 (transcricoes/pagina_0290–0291.md): (arcsin(x/a))^n
 // (2.811/2.812), x^n·arcsin/arccos (2.831/2.832, via ∫x^{n+1}/√(a²−x²)) e
 // arctan(c·x)/arctan(x/a) (2.822.1). Antes: tudo recusava.
+// REVIEW(defect)[CONFIRMED]: scenario_gr_arcsin_powers closed() cases (e.g. arcsin(x)^3) -> only resolved()+Closed, never residual; a wrong primitive would pass; expected calc_detail::confirms_antiderivative as in scenario_gr_2859_a_gt_b.
 void scenario_gr_arcsin_powers() {
   const auto closed = [](const Expression& integrand) {
     const IntegrationResult r = integrate(integrand, X());
@@ -118,6 +120,7 @@ void scenario_gr_arcsin_powers() {
 // §2.85x (pagina_0294.md): arctan(x)/(α+βx)² (2.855), x·arctan(x)/√(1−x²)
 // (2.858), x²·arctan(x)/(1+x²) (2.856.2), arctan(x)/√(a+bx²)³ com a<b (2.859).
 // §2.15x: exp(a·x²+b·x+c) por quadrado completo (erf p/ a<0, erfi p/ a>0).
+// REVIEW(defect)[CONFIRMED]: scenario_gr_arctan_and_erfi closed() cases (e.g. exp(x^2)) -> only resolved()+Closed, never residual; expected confirms_antiderivative as elsewhere in this file.
 void scenario_gr_arctan_and_erfi() {
   const auto closed = [](const Expression& integrand) {
     const IntegrationResult r = integrate(integrand, X());

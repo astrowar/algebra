@@ -249,6 +249,7 @@ std::optional<Expression> expand_half_integer_add_power(const Expression& base,
       q->numerator() < Integer{3})
     return std::nullopt;
   if (base.type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;
+  // REVIEW(defect)[UNCERTAIN]: expand_half_integer_add_power with exponent numerator > LLONG_MAX -> to_long_long() without a fits_long_long check; expected nullopt/refusal (other helpers guard huge/LLONG_MIN exponents). Could not verify Integer::to_long_long behaviour for out-of-range values.
   const long long n = (q->numerator().to_long_long() - 1) / 2;   // q = n + 1/2
   const Expression polynomial = expand(make_pow(base, number(n)), assumptions);
   if (polynomial.is_null()) return std::nullopt;
@@ -1235,6 +1236,7 @@ Expression piecewise_expand_node(const Expression& expression) {
             std::vector<Expression> others;
             for (std::size_t i = 0; i < children.size(); ++i)
               if (i != hit) others.push_back(children[i]);
+            // REVIEW(defect)[CONFIRMED]: piecewise_expand(pw(x)+pw(y)) -> only the first Piecewise is distributed and the second stays nested in each case value; expected distribution over both (the Mul case already combines all Piecewise children).
             return distribute_add(*cases, others);
           }
           return children.size() == 1u ? children.front() : make_add(children);

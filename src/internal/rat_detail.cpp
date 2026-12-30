@@ -109,6 +109,7 @@ std::optional<Rational> literal_rational_of(const Expression& expr) {
       switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
         case AlgebraicNodeType::Add:
         case AlgebraicNodeType::Mul: {
+          // REVIEW(defect)[confirmed]: literal_rational_of(make_add({})) -> 1 e make_mul({}) -> 0; expected Add vazio 0 e Mul vazio 1 (identidades trocadas; flag `first` mascara o caso nao-vazio).
           Rational acc{expr.type() == identity_of(AlgebraicNodeType::Add) ? 1 : 0};
           bool first = true;
           for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
@@ -313,6 +314,7 @@ Rational rat_half(const Rational& value) {
  * @details Calcula o mínimo múltiplo comum de uma coleção de inteiros.
  * @return MMC dos valores.
  */
+// REVIEW(contract)[likely]: integer_lcm({-2, 4}) -> -4; expected 4 (MMC nao-negativo; chamadores atuais so passam denominadores positivos).
 Integer integer_lcm(const std::vector<Integer>& values) {
   Integer result{1};
   for (const Integer& value : values)
@@ -502,6 +504,7 @@ std::vector<Rational> lagrange_coefficients(const RatVec& xs, const RatVec& ys) 
       denominator = canon_rat_mul(denominator, rat_sub(xs[i], xs[j]));
     }
     const auto weight = canon_rat_div(Rational{1}, denominator);
+    // REVIEW(defect)[likely]: lagrange_coefficients com xs duplicados (denominador 0) -> base omitida em silencio e polinomio errado; expected recusa (contrato nao garante xs distintos nem tamanhos iguais).
     if (!weight) continue;   // pontos distintos garantem denominador nao-nulo; defesa local
     const Rational weighted = canon_rat_mul(*weight, ys[i]);   // y_i escala a base de Lagrange
     for (std::size_t index = 0; index < basis.size(); ++index)

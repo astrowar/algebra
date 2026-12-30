@@ -141,6 +141,9 @@ CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunc
       [&](const Expression& form) { return limits.exceeds(count_nodes(form)); },
       [&](const Expression& form) { return over_memory_estimate(form, limits.memory_budget_bytes); },
       /*detect_cycles=*/true, /*null_is_failure=*/true);
+  // REVIEW(defect)[CONFIRMED]: on a first-pass PreStepBudget, iterate_until_stable returns last_next
+  // (null) instead of the initial form, so fixed_point_report returns expr_null with steps=0;
+  // expected the initial expression as the last observable form.
   outcome.expression = result.value;
   outcome.steps_used = result.passes;
   switch (result.status) {
@@ -201,6 +204,8 @@ CompositionOutcome nest_while_core(const Expression& expression, const Expressio
       return outcome;
     }
   }
+  // REVIEW(defect)[CONFIRMED]: with iterations=2 and predicate false after exactly 2 steps, step==iterations
+  // falls through to ResourceLimit even though keep_going(current) is false; expected converged=true.
   if (step < limits.iterations) {
     outcome.converged = true;
     return outcome;
@@ -349,6 +354,8 @@ CompositionOutcome apply_term_report(const Expression& function_term,
   // [SHC-205] Named-exceedance channel: mirrors the *_report family semantics (expression keeps
   // the last observable form; converged/failure/reason carry the truth about the stop).
   CompositionOutcome outcome;
+  // REVIEW(contract)[CONFIRMED]: null function_term returns converged=false with failure=None and
+  // reason=None, so the caller cannot distinguish it from a named refusal; expected InvalidArgument/reason.
   if (function_term.is_null()) return outcome;
   const TermApplyOutcome run = term_apply_outcome(function_term, argument);
   outcome.expression = run.expression;
@@ -368,6 +375,8 @@ std::optional<Expression> map_terms(const Expression& expression, ExprFunction f
 }
 
 std::optional<Expression> map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels) {
+  // REVIEW(defect)[CONFIRMED]: returning the null Expression yields an engaged optional containing null,
+  // not std::nullopt, contrary to the documented nullopt-on-null contract; expected std::nullopt.
   if (expression.is_null()) return expression;
   // [SHC-234] Honest absence must not be reinterpreted as corrupt construction. Measured red state
   // before this fix (probe evidence/probe_s234.*): the beta-ceiling absence of SHC-205 (a faithful null from
@@ -418,6 +427,8 @@ std::vector<Expression> nest_list(const Expression& expression, long long times,
                                   ExprFunction function) {
   if (!positive_count(times)) return {expression};
   std::vector<Expression> history{expression};
+  // REVIEW(defect)[CONFIRMED]: a null-returning step is pushed and applied to, giving size 4 with nulls
+  // for times=3, contrary to the documented interruption on absence; expected to stop at the absence.
   for (long long step = 0; step < times; ++step) history.push_back(function(history.back()));
   return history;
 }
@@ -582,8 +593,12 @@ bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expr
     report = FrontierReport{Expression(), FailureKind::InvalidArgument, *refusal};
     return false;
   }
+  // REVIEW(unhandled)[CONFIRMED]: empty operand_lists passes all_lists/aligned_lengths vacuously and
+  // succeeds with an empty list; expected a named refusal for zero operand lists.
   std::size_t length = 0;
   for (const Expression& operand : operand_lists) { length = list_size(operand); break; }
+  // REVIEW(defect)[CONFIRMED]: a null function throws bad_function_call in zip_positions, and a
+  // null-returning function feeds a null operand to list(); expected a named refusal in both cases.
   Expression zipped = zip_positions(function, operand_lists, length);
   report = FrontierReport{zipped, FailureKind::None, FailureDetail::None};
   results = zipped.args();

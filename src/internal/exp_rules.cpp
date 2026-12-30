@@ -65,6 +65,7 @@ Expression exp_arg_add(const Expression& left, const Expression& right, CanonBud
       terms[i].coefficient = canon_rat_add(terms[i].coefficient, terms[j].coefficient);
       terms.erase(terms.begin() + static_cast<long>(j));
     }
+  // REVIEW(defect)[likely]: exp_arg_add(x, -x) funde para coeficiente 0 mas nao poda o termo: valores recebe Mul(0, x); expected 0 (make_mul nao dobra zero, e is_number(merged, 0) em exp_product_rule nao dispara).
   std::vector<Expression> values;
   for (ExpTerm& term : terms) {
     std::vector<Expression> factors;

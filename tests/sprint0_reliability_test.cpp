@@ -89,6 +89,7 @@ void scenario_def1_borda_transcendental() {
       n_integrate(x, std::vector<IteratedRange>{IteratedRange{x, number(0), constant("pi")}});
   check(pi_x.status == NumericStatus::Converged && pi_x.value.trustworthy(),
         "[DEF-1] n_integrate(x,x,0,pi) converde após o fix (era trust=0/not-converged no RED)");
+  // REVIEW(contract)[LIKELY]: rat_str(pi_x.value.value) is always non-empty, so this check is tautological; expected a numeric check (e.g. within 1e-9 of pi^2/2, as in the next check) in place of the emptiness test.
   check(!rat_str(pi_x.value.value).empty(), "[DEF-1] valor presente para ∫₀^π x dx");
   const double aproxima = static_cast<double>(pi_x.value.value.numerator().to_long_long()) /
                           static_cast<double>(pi_x.value.value.denominator().to_long_long());
@@ -192,6 +193,7 @@ void scenario_recusas_cruas_solve() {
   check(linear.size() == 1 && linear.refusal == SolveRefusal::None,
         "[RECUSA] sistema linear fecha com refusal None (default-preservado)");
   bool achou_x2 = false, achou_y1 = false;
+  // REVIEW(defect)[LIKELY]: linear.solutions.front() is read after only check()ing size == 1 (check does not abort); expected an empty/size guard, otherwise a short solutions vector reads out of bounds.
   for (const Replacement& r : linear.solutions.front()) {
     if (expr_equal(r.from, x) && rat_str(*r.to.try_rational()) == "2") achou_x2 = true;
     if (expr_equal(r.from, y) && rat_str(*r.to.try_rational()) == "1") achou_y1 = true;

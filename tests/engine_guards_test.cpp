@@ -40,6 +40,7 @@ void test_transform_guards() {
   TransformOptions one_iter;
   one_iter.max_iterations = 1;
   const TransformResult r1 = transform(make_add({x, number(0)}), algebraic_rules(), one_iter);
+  // REVIEW(defect)[likely]: r1.iterations == 1 is not asserted (only r0 checks iterations); expected the pass count pinned here.
   check(r1.stop_reason == StopReason::MaxIterations && r1.failure == FailureKind::ResourceLimit &&
             equivalent(r1.expression, x),
         "max_iterations=1: aplica e para no teto (sem ponto fixo provado)");
@@ -58,6 +59,7 @@ void test_transform_guards() {
   // max_nodes=0 é o desligamento explícito (sem teto), não zero-nós.
   TransformOptions no_nodes;
   no_nodes.max_nodes = 0;
+  // REVIEW(defect)[likely]: max_nodes=0 case asserts only failure==None, not stop_reason, iterations or expression; expected FixedPoint and unchanged x+1 checked.
   check(transform(make_add({x, number(1)}), algebraic_rules(), no_nodes).failure ==
             FailureKind::None,
         "max_nodes=0: ilimitado (desligamento explícito)");
@@ -94,6 +96,7 @@ void test_transform_cycle_and_growth() {
   no_detect.cycle_detection = false;
   no_detect.max_iterations = 5;
   const TransformResult undetected = transform(x, cycle, no_detect);
+  // REVIEW(defect)[likely]: undetected cycle expression is not asserted; expected undetected.expression == y after 5 passes from x (probe confirms).
   check(undetected.stop_reason == StopReason::MaxIterations &&
             undetected.failure == FailureKind::ResourceLimit && undetected.iterations == 5,
         "ciclo sem detecção: teto de iterações governa");
@@ -106,6 +109,7 @@ void test_transform_cycle_and_growth() {
   TransformOptions four;
   four.max_iterations = 4;
   const TransformResult grown = transform(x, grow, four);
+  // REVIEW(defect)[likely]: grown expression is not asserted; expected x+1+1+1+1 after 4 passes (probe confirms); expected value check here.
   check(grown.stop_reason == StopReason::MaxIterations && grown.iterations == 4,
         "regra crescente: MaxIterations em 4 passadas");
   // Literais de stop_reason_name (tabela completa).
@@ -160,9 +164,11 @@ void test_walk_guards() {
         if (e.type() == identity_of(AlgebraicNodeType::Mul)) return std::optional<Expression>(number(42));
         return std::nullopt;
       });
+  // REVIEW(defect)[confirmed]: handler returns nullopt for Add, so a pre-order traversal gives the same add(42,3); expected a handler that distinguishes child-before-parent (e.g. records visit order).
   check(expr_equal(post, make_add({number(42), number(3)})),
         "rewrite_postorder: filho Mul substituído, raiz reconstruída");
   // Índice linear pré-ordem: add, mul, x, 2, 3.
+  // REVIEW(defect)[likely]: only size 5 is asserted, not the claimed pre-order sequence add,mul,x,2,3; expected node-type sequence checked.
   check(linear_index(expr).size() == 5, "linear_index: 5 nós em pré-ordem");
   check(linear_index(Expression{}).empty(), "linear_index(nulo) é vazio");
 }
@@ -208,6 +214,7 @@ void test_differentiate_guards() {
   // Parciais mistas com ordem negativa: Error, não silêncio.
   const auto mixed_neg = differentiate(make_pow(x, number(2)), {diff_var(x, number(0)),
                                                                 diff_var(y, number(-1))});
+  // REVIEW(defect)[likely]: only !ok() is asserted for the mixed negative-order case; expected error kind/detail pinned like the univariate negative-order check above.
   check(!ok(mixed_neg), "parcial mista com ordem negativa: Error");
   check(equivalent(value_of(differentiate(make_pow(x, number(2)), {diff_var(x, number(2))})),
                    number(2)),
@@ -215,6 +222,7 @@ void test_differentiate_guards() {
   // derive_vector: primeiro componente fora do domínio bloqueia o canal.
   const DerivativeVectorResult blocked = derive_vector(
       list(std::vector<Expression>{make_pow(x, number(2)), fn1(FnKind::Gamma, x)}), x);
+  // REVIEW(defect)[likely]: blocked.derivatives[0] value is never checked; expected derivatives[0] == 2 (derivative of x^2) asserted.
   check(blocked.failure == FailureKind::NotSupported && !blocked.complete() &&
             blocked.blocked_at.has_value() && *blocked.blocked_at == 1 &&
             blocked.derivatives.size() == 1,

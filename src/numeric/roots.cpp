@@ -805,6 +805,7 @@ NewtonOnceOutcome newton_once(NewtonState state, const Expression& func, const E
   const auto dx = eval_exact(derived, var, state.start);
   state.evaluations += 2;
   budget -= 2;
+  // REVIEW(defect)[CONFIRMED]: Newton step at an exact multiple root (e.g. find_root((x-1)^2, start=1)) -> dx == 0 is checked before fx == 0, so it reports Stalled/NotSupported instead of the exact root; expected fx == 0 (ExactZero) first.
   if (!fx || !dx || dx->is_zero()) return done(NewtonStep::Stalled);
   if (fx->is_zero()) return done(NewtonStep::ExactZero);
   const auto step = canon_rat_div(*fx, *dx);
@@ -881,6 +882,7 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
 
   result.multiplicities = multiplicities_for(result.roots, view->second);
   result.complete = !result.roots.empty() && sum_multiplicities(result) == view->first;
+  // REVIEW(contract)[CONFIRMED]: completed scan with no roots (e.g. n_roots(x^2+2) or constant 5) -> status = Converged / failure = None (converged() == true) and reason = NonGaussianRootPair, although complete == false and roots is empty; expected a status/reason distinguishing 'scan completed, no roots' from a found-root witness.
   result.status = scanned.stopped ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
   result.failure = scanned.stopped ? FailureKind::ResourceLimit : FailureKind::None;
   // [P1-b] CAUSA TIPADA da incompletude: varreduras COMPLETARAM (sem limite de recursos), mas
@@ -1029,6 +1031,7 @@ ComponentNewton newton_component(const Expression& func, const Expression& var, 
   }
   outcome.iterations = state.iterations;
   outcome.evaluations = state.evaluations;
+  // REVIEW(defect)[CONFIRMED]: Newton loop never entered (e.g. max_evaluations = 0, start=3) -> last_step defaults to 0 and publishes the start as a witness with error 0 (BoundKind::Unknown); expected no witness or an error that does not claim 0.
   if (!outcome.exact && !outcome.stalled)
     outcome.witness = real_witness(state.start, detail::rat_abs(state.last_step), BoundKind::Unknown);
   return outcome;
@@ -1150,6 +1153,7 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
     result.iterations = witness.evaluations;
     result.evaluations = witness.evaluations;
     result.status = NumericStatus::GoalNotReached;
+    // REVIEW(contract)[LIKELY]: residual-gate failure on a well-formed bracket (e.g. a pole inside the interval) -> failure = InvalidArgument; expected NotSupported/ResourceLimit or a singularity kind, since the input bracket is valid.
     result.failure = FailureKind::InvalidArgument;
     return result;
   }

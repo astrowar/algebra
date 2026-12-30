@@ -201,6 +201,7 @@ std::optional<int> decide_radical_add_sign(const Expression& expr) {
  * @param coeffs coeficientes do polinômio em grau crescente
  * @return termo constante escalado para inteiro.
  */
+// REVIEW(defect)[likely]: empty poly -> coeffs[0] out-of-bounds access; expected non-empty precondition check before indexing.
 Integer scaled_constant_local(const DensePoly& coeffs) {
   std::vector<Integer> denominators;
   for (const Rational& coeff : coeffs) denominators.push_back(coeff.denominator());
@@ -638,6 +639,7 @@ struct ScaledQuartic {
  * @return polinômio escalado para inteiros com sua escala.
  */
 ScaledQuartic scale_quartic_to_integers(const DensePoly& coeffs) {
+// REVIEW(defect)[likely]: normalize_monic can return nullopt (empty/zero poly), then *monic dereferences it; expected nullopt check.
   const auto monic = normalize_monic(coeffs);   // escalares nao alteram redutibilidade
   std::vector<Integer> denominators;
   for (const Rational& coeff : *monic) denominators.push_back(coeff.denominator());

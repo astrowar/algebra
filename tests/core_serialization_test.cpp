@@ -174,6 +174,8 @@ void test_corrupcao() {
     for (int i = 0; i < 600; ++i) deep += "algebraic.add (";
     deep += "numeric.rational r:1/1 ()";
     for (int i = 0; i < 600; ++i) deep += " numeric.rational r:1/1 ())";
+    // REVIEW(unhandled)[confirmed]: only depth 600 is checked; 512 nested levels abort (511 is ok,
+    // 600 returns nullopt). Expected a boundary probe at 512/513, not only far above the ceiling.
     check(!deserialize_expression(deep).has_value(), "aninhamento 600 devolve nullopt sem abortar");
   }
   check(deserialize_expression("null").has_value() && deserialize_expression("null")->is_null(),
@@ -346,6 +348,8 @@ void check_fuzz_accessors(const Expression& expr, const std::string& tag) {
   (void)expr.try_symbol_identity();
   (void)expr.try_fn_kind();
   (void)expr.try_numeric_payload();
+  // REVIEW(contract)[likely]: discarding accessor results checks only non-crash; wrong defaults
+  // (0 / empty) on a mismatched node would still pass. Expected value checks for at least one type.
   (void)expr.rational_value();
   (void)expr.numeric_payload();
   (void)expr.symbol_identity();

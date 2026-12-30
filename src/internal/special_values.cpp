@@ -40,6 +40,7 @@ Rational bernoulli_number(long long n) {
       a[static_cast<std::size_t>(j - 1)] = canon_rat_mul(
           Rational(j), canon_rat_sub(a[static_cast<std::size_t>(j - 1)], a[static_cast<std::size_t>(j)]));
   }
+  // REVIEW(defect)[confirmed]: bernoulli_number(1) -> +1/2; expected -1/2 (Akiyama-Tanigawa devolve B1=+1/2 neste passo; doc do header promete -1/2; so B_{>=2} e usado por zeta_integer_value).
   return a[0];
 }
 
@@ -700,6 +701,7 @@ std::optional<Rational> pi_coefficient(const Expression& angle) {
         if (base && exponent && rational_integer_power(*base, *exponent))
           factor = canon_rat_mul(factor, *rational_integer_power(*base, *exponent));
         else if (is_constant_named(ast_arg_at(piece, 0), "pi")) {
+          // REVIEW(defect)[confirmed]: pi_special_value_rule(Sin(pi^(10^30))) -> abort (to_long_long sem fits_long_long); expected nullopt, como em periodic_residue.
           if (exponent && exponent->is_integer() && exponent->numerator().to_long_long() == 1)
             saw_pi = true;
           else
@@ -810,6 +812,7 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
  * @return Potência estendida exata, ou std::nullopt para expoentes fracionários não negativos em -∞.
  */
 std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& exponent) {
+  // REVIEW(defect)[confirmed]: extended_pow_value(ComplexInfinity, 2) -> +infinity e (Indeterminate, -1) -> 0; expected nullopt (funcao so e definida para Pos/NegInfinity, mas trata qualquer outro ExtendedKind como -infinity por paridade).
   if (exponent.is_zero()) return number(1);  // (±∞)^0 = 1 (convenção de fold_pow)
   if (exponent.is_negative()) return number(0);   // (±∞)^k, k<0 -> 0
   if (exponent.is_integer() && exponent.numerator().fits_long_long()) {

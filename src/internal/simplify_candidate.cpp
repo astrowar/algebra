@@ -999,6 +999,7 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
     // 3+4*I) usa o módulo canônico complex_abs: sqrt(re²+im²) com raiz exata
     // quando é quadrado perfeito (3+4I -> 5); fora de Q(i) fica intacto.
     if (base.fn_kind() == FnKind::Abs && ast_arg_count(base) == 1) {
+      // REVIEW(contract)[likely]: Abs(-1) -> Mul(-1, -1) (nao dobrado aqui); expected canon_rat_neg do literal, como o comentario acima promete (abs(-1)->1).
       if (const auto lit = ast_arg_at(base, 0).try_rational())
         return lit->sign() < 0 ? make_mul({number(-1), ast_arg_at(base, 0)})
                                 : ast_arg_at(base, 0);

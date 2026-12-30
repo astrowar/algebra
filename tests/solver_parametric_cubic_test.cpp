@@ -78,6 +78,7 @@ void scenario_depressada_a() {
     check(format(solution.front().to).find("pow(3,1/2)I") == std::string::npos,
           "[param-cubic] raiz sem justaposicao pow(3,1/2)I: " + format(solution.front().to));
   // Residual numerico da primeira raiz com a=2 (disc > 0: raiz real, u e v reais).
+// REVIEW(contract)[CONFIRMED]: a*x+5*x^3-1 probe -> 3 distinct Cardano roots; only the first root's residual at a=2 is checked; expected residuals for all three roots pinned.
   const Expression root = substitute(set.solutions.front().front().to, A(), number(2));
   const Expression residual =
       make_add({make_mul({number(5), make_pow(root, number(3))}), make_mul({number(2), root}),
@@ -93,6 +94,7 @@ void scenario_com_x2() {
       make_add({make_pow(X(), number(3)), make_mul({A(), make_pow(X(), number(2))}), number(-1)});
   const SolutionSet set =
       solve({cond_equal(equation, number(0))}, {X()}, Assumptions(), complex_options());
+// REVIEW(contract)[CONFIRMED]: x^3+a*x^2-1 probe -> 3 shifted Cardano roots; this check asserts only status/size/nonzero(a); expected at least one root's value/residual pinned.
   check(set.status == SolveStatus::Complete && set.solutions.size() == 3 &&
             set.conditions.has_nonzero(A()),
         "[param-cubic] x^3+a*x^2-1 => Complete com 3 raizes e nonzero(a)");
@@ -114,6 +116,7 @@ void scenario_d_zero() {
       solve({cond_equal(equation, number(0))}, {X()}, Assumptions(), complex_options());
   // Escopo D != 0: a dobra cubica nao reivindica este caso — o desfecho segue o
   // pre-existente (raiz racional 0 deflacionada, status parcial), nao Complete.
+// REVIEW(contract)[CONFIRMED]: a*x+5*x^3=0 probe -> status Unknown (not Complete), one root 0; this check asserts only !=Complete; expected the root 0 and failure==None pinned.
   check(set.status != SolveStatus::Complete,
         "[param-cubic] a*x+5*x^3=0 (D=0) => nao-Complete (escopo D != 0 intacto)");
 }
@@ -125,6 +128,7 @@ void scenario_p_zero() {
        make_mul({number(3), make_mul({make_pow(A(), number(2)), X()})}), number(-1)});
   const SolutionSet set =
       solve({cond_equal(equation, number(0))}, {X()}, Assumptions(), complex_options());
+// REVIEW(contract)[CONFIRMED]: p=0 cubic probe -> NotSupported with zero solutions; this check asserts only failure; expected solutions.empty() also pinned.
   check(set.failure == FailureKind::NotSupported,
         "[param-cubic] x^3+3a*x^2+3a^2*x-1 (p=0 depressado) => NotSupported");
 }

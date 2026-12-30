@@ -1192,6 +1192,7 @@ std::optional<FailureKind> options_refusal(const Matrix& matrix, const LinalgOpt
 }  // namespace
 
 LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const LinalgOptions& options) {
+// REVIEW(defect)[confirmed]: linear_solve on a 3x2 symbolic matrix with rhs size 2 (== cols, != rows) -> NotProven via parametric path, while the rational version returns InvalidArgument; expected InvalidArgument for rhs length != rows in both cases.
   if (static_cast<long long>(rhs.size()) != matrix.cols())
     return refused_linear(FailureKind::InvalidArgument);
   if (const auto refusal = options_refusal(matrix, options, &rhs)) return refused_linear(*refusal);
@@ -1363,6 +1364,7 @@ LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs) {
   // Undecided, ex.: Singular). Um LUFactors default (Undecided + failure None,
   // default neutro §33) nunca passou por lu_factor: é fatoração incompleta e
   // cai no NotProven do guarda de `upper` vazia abaixo.
+// REVIEW(defect)[confirmed]: lu_solve on lu_factor refusals (status Undecided with failure set, e.g. InvalidArgument/BudgetExhausted) -> propagation is skipped and the refusal is masked as NotProven, or ignored if upper is non-empty; expected the original FailureKind propagated whenever failure != None.
   if (factors.failure != FailureKind::None && factors.status != FactorizationStatus::Undecided)
     return refused_linear(factors.failure);   // propaga a recusa tipada da fatoração (ex.: singular)
   if (factors.upper.empty() ||
@@ -1398,6 +1400,7 @@ LinearSystem coefficient_arrays(const std::vector<Expression>& equations,
     if (!key) { system.failure = FailureKind::InvalidArgument; return system; }
     keys.push_back(std::move(key));
   }
+// REVIEW(defect)[confirmed]: coefficient_arrays({}, {x}) -> extract_linear_system builds from no rows and returns a 0x0 matrix with empty rhs; expected a 0x1 matrix (rows=0, cols=unknowns) with empty rhs.
   return extract_linear_system(equations, keys, budget);
 }
 
@@ -1487,6 +1490,7 @@ Result<Matrix> minor(const Matrix& matrix, long long row, long long column) {
     Vector line;
     for (long long c = 1; c <= matrix.cols(); ++c) {
       if (c == column) continue;
+// REVIEW(defect)[confirmed]: minor on a matrix storing a null Expression in the kept part -> try_at returns nullopt and dereferencing it segfaults; expected an InvalidArgument/NotSupported refusal instead of undefined behaviour.
       line.push_back(*matrix.try_at(r, c));
     }
     kept.push_back(std::move(line));
@@ -1580,6 +1584,7 @@ Result<std::vector<Vector>> columnspace(const Matrix& matrix) {
   std::vector<Vector> basis;
   for (const long long column : reduced.pivot_columns) {
     Vector vec;
+    // REVIEW(defect)[confirmed]: columnspace on a matrix storing a null Expression in a pivot column -> try_at returns nullopt and dereferencing it is undefined behaviour; expected a refusal instead of dereferencing nullopt.
     for (long long r = 1; r <= matrix.rows(); ++r) vec.push_back(*matrix.try_at(r, column));
     basis.push_back(std::move(vec));
   }

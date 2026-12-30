@@ -90,6 +90,8 @@ SeriesData multivariate_series(const Expression& expression,
   data.variable = variables.front();
   data.expansion_point = number(0);
   data.order = order;
+  // REVIEW(defect)[LIKELY]: multivariate_series with a null entry in variables aborts on var.type() (same null-node trap confirmed for series_sum).
+  // Guard var.is_null() before .type(), and likewise validate expression/index before use in radius_of_convergence.
   for (const Expression& var : variables)
     if (var.type() != identity_of(AtomicNodeType::Symbol)) {
       data.failure = FailureKind::InvalidArgument;

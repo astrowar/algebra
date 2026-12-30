@@ -912,6 +912,7 @@ std::optional<SolutionSet> trig_linear_family_folder(const Expression& differenc
   if (!param) return std::nullopt;   // binder capturado: ausencia honesta, jamais fabricar
   const Expression shift = kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
   std::vector<Expression> angles;
+// REVIEW(defect)[likely]: value = +/-1 -> both Sin (and Cos below) angles coincide mod 2*pi, duplicating the family; expected unit-boundary collapse as in base_angles.
   if (kind == FnKind::Sin) {
     const Expression arc = arcsin(*value);
     angles = {arc + shift, pi() - arc + shift};

@@ -96,6 +96,7 @@ Rational signed_unit(int sign) {
  * @return LpResult Optimal com objetivo 0, ou Unbounded sem solução/objetivo.
  * @note Sem restrições, o domínio é todo o cone não negativo (ou split).
  */
+// REVIEW(defect)[confirmed]: trivial_no_constraints for cost {1, 2} with no constraints returns status Optimal, objective 0 and an empty solution; expected the zero vector of length n ({0, 0}), as solve_without_rows returns for the expanded path.
 LpResult trivial_no_constraints(const detail::RatVec& values) {
   LpResult result;
   bool unbounded_direction = false;
@@ -541,6 +542,7 @@ FeasibleSolution phase_one_feasible_point(const Expansion& expansion) {
  * @return true se a chave é vazia ou um único átomo de expoente 1.
  * @note Chaves ambíguas (x·y, a²) são recusadas.
  */
+// REVIEW(unhandled)[confirmed]: sound_parametric_key rejects cost monomial a^2, so min a^2*x with x == 3 returns NotSupported although the cost is constant (3a^2) on the feasible set; expected a certified Optimal result or a documented restriction to degree <= 1.
 bool sound_parametric_key(const MonoKey& key) {
   return key.empty() || (key.size() == 1 && key[0].second == 1);
 }
@@ -589,6 +591,7 @@ LpResult solve_parametric(const ParsedProgram& parsed, const BoundSet& bounds,
 
 }  // namespace
 
+// REVIEW(contract)[confirmed]: linear_programming ignores its LinalgOptions argument (unnamed); a program still returns Optimal with limits.max_nodes == 1 and with a lying zero_test, although the other linalg faces enforce these options; expected limits/zero_test to be honoured or the parameter removed from the signature.
 LpResult linear_programming(const LinearProgram& program, const LinalgOptions&) {
   const long long n = static_cast<long long>(program.cost.size());
   if ((!program.constraints.empty() && program.constraints.cols() != n) ||
@@ -601,6 +604,7 @@ LpResult linear_programming(const LinearProgram& program, const LinalgOptions&) 
   auto parsed = parse_program(program);
   if (!parsed) return unsupported("entrada não polynomializável ou símbolo-livre: fronteira MAT-02");
   const auto bounds = resolve_bounds(program, *parsed, n);
+// REVIEW(contract)[confirmed]: resolve_bounds returning nullopt for lb > ub or a bound index out of range is reported here as NotSupported/Unknown, although the input is invalid or the program is infeasible; expected InvalidArgument for a bad index and LpStatus::Infeasible for contradictory bounds.
   if (!bounds) return unsupported("bound com símbolo-livre ou forma opaca: fronteira MAT-02");
   const bool legacy_shape = program.bounds.empty() && program.assume_nonnegative;
   if (program.constraints.empty() && legacy_shape && parsed->fully_rational)

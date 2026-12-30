@@ -509,6 +509,7 @@ NumvEvaluated numv_finish_complex(long long requested_digits, const NumvTrack& t
   const long long working = static_cast<long long>(machine_working_digits());
   const double magnitude = std::hypot(track.approx_re, track.approx_im);
   if (track.complex_error == 0.0 && magnitude != 0.0) {
+    // REVIEW(contract)[LIKELY]: raising only absolute_error_bound to 1 ulp leaves complex_error_bound = 0.0 (the field already set from track.complex_error); expected both error fields to carry the same 1-ulp floor, since complex_error_bound is documented as the modulus bound.
     // Cota zero herdada de folhas exatas (ex.: (1+I)^100 por 100 multiplicações em
     // double): arredondamento de máquina não é zero — piso de 1 ulp de |z|.
     out.absolute_error_bound = std::nextafter(magnitude, HUGE_VAL) - magnitude;
@@ -573,6 +574,7 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
       case '*':
         re = a_re * b_re - a_im * b_im;
         im = a_re * b_im + a_im * b_re;
+        // REVIEW(defect)[LIKELY]: complex-product error omits the eps*|result| rounding term present in the real numv_product_bound; expected the same rounding term here and in the complex sum/division bounds.
         err = std::hypot(b_re, b_im) * a_err + std::hypot(a_re, a_im) * b_err + a_err * b_err;
         break;
       
@@ -753,6 +755,7 @@ NumvStep numv_principal_complex_power(const NumvTrack& base, const Rational& exp
   const double out_im = magnitude * std::sin(phi);
   if (!std::isfinite(out_re) || !std::isfinite(out_im))
     return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+  // REVIEW(defect)[LIKELY]: principal-power error bound uses the centre radius r, but sup|d(z^a)/dz| = |a|*rho^(a-1) over the error disk is attained at r+delta (a>1) or r-delta (a<1); expected the endpoint radius as in numv_fractional_power.
   const double error = std::fabs(a) * magnitude / r * delta + machine_eps() * magnitude;
   return numv_step_ok(numv_complex_track(out_re, out_im, 0.0, error,
                                          "potencia_fracionaria_principal"));
@@ -784,6 +787,7 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
                                      : machine_eps() * std::fabs(*as_double) + machine_eps();
             track.method = "folha_exata";
           }
+          // REVIEW(defect)[CONFIRMED]: Rational leaf outside double range (e.g. 10^400, or 10^400 + 1) -> MagnitudeOutsideDouble even though track.exact_ok is true and numv_assemble would publish the exact track; expected numv_step_ok(track) whenever exact_ok, with approx_ok = false.
           return track.approx_ok ? numv_step_ok(track)
                                  : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
         }
@@ -924,6 +928,7 @@ NumvStep numv_integer_exponent(const Expression& exponent) {
     return numv_step_fail(NumvRefusal::NonIntegerExponent);
   if (!rat->numerator().fits_long_long()) return numv_step_fail(NumvRefusal::ExponentBeyondCap);
   const long long value = rat->numerator().to_long_long();
+  // REVIEW(defect)[LIKELY]: exponent == LLONG_MIN -> -value overflows (UB) and the > cap test then passes, instead of returning ExponentBeyondCap; expected a magnitude check that handles LLONG_MIN.
   const long long magnitude = value < 0 ? -value : value;
   if (magnitude > kNumvPowerIterationCap)
     return numv_step_fail(NumvRefusal::ExponentBeyondCap);
@@ -1096,6 +1101,7 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
       if (!(lo > 0.0)) return FnErrorBound{true};  // intervalo toca 0: derivada ilimitada
       return lipschitz(1.0 / lo);
     case FnKind::Erf: return lipschitz(2.0 / std::sqrt(std::acos(-1.0)));
+    // REVIEW(defect)[CONFIRMED]: Erfi derivative bound uses hi^2 only, but |erfi'(x)| = (2/sqrt(pi))*exp(x^2) is maximal at the endpoint of largest |x|; for a negative interval (lo=-5, hi=-4) this understates the Lipschitz constant; expected max(|lo|,|hi|).
     case FnKind::Erfi: return lipschitz(2.0 * std::exp(hi * hi) / std::sqrt(std::acos(-1.0)));
     case FnKind::Gamma: return fn_error_bound_gamma(lo, hi);
     case FnKind::Floor:
@@ -1110,6 +1116,7 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
     case FnKind::Zeta: case FnKind::HarmonicNumber: {
       FnErrorBound b; b.legacy = true; return b;
     }
+    // REVIEW(unhandled)[CONFIRMED]: FnKind::Ci has no fn_error_bound case, so numv_eval(Ci(pi)) (argument error > 0) falls to the default refuse even though digitize_fn computes Ci; expected a Lipschitz case (Si-like, |Ci'| <= 1) or a documented refusal for approximate arguments.
 
     case FnKind::None:
 
@@ -1588,6 +1595,7 @@ NumvStep numv_fn_complex_1arg(FnKind kind, double re, double im, double err) {
       case FnKind::ArcTan: value = std::atan(z); break;
       case FnKind::ArcCosh: value = std::acosh(z); break;
       case FnKind::ArcTanh: value = std::atanh(z); break;
+      // REVIEW(unhandled)[LIKELY]: complex ArcSinh is absent both from the dispatch in numv_evaluate_fn_1arg and from this switch (std::asinh(z) exists), so numv_eval(arcsinh(I)) / arcsinh of a complex argument is refused; expected an ArcSinh case with the same modulus-bound treatment.
       default: return numv_step_fail(NumvRefusal::UnsupportedForm);
     }
   }

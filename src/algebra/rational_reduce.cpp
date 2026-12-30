@@ -256,6 +256,7 @@ CanonPoly reduce_one_poly() {
  * @param poly Polinômio canônico consultado.
  * @return true somente quando há exatamente um monômio e sua chave é vazia.
  */
+// REVIEW(defect)[CONFIRMED]: rational_reduce(1/2) -> denominator constant 2 is treated as unit, reduced becomes 1 and the certificate fails, so the report echoes the input; expected 1/2 (and 1/2+1/3 -> 5/6). Check the coefficient is_one().
 bool poly_is_unit(const CanonPoly& poly) {
   return poly.size() == 1 && poly.begin()->first.empty();
 }

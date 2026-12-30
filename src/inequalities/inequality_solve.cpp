@@ -421,6 +421,7 @@ struct RationalForm {
  * @return Numerador e denominador, ou nullopt para expoente negativo não inteiro.
  * @note Potências de expoente negativo inteiro viram fatores do denominador.
  */
+// REVIEW(defect)[confirmed]: split_rational_form(pow(x, -10^30) < 0) aborts — negative_integer_exp calls to_long_long() without fits_long_long (unlike interval_split_rational_form); expected nullopt/refusal for out-of-range exponents.
 std::optional<RationalForm> split_rational_form(const Expression& f) {
   auto negative_integer_exp = [](const Expression& e) -> std::optional<long long> {
     const auto v = e.try_rational();
@@ -557,6 +558,7 @@ std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality
   auto has_variable = [&](const Expression& side) {
     return has_variable_impl(side, variable, has_variable_impl);
   };
+  // REVIEW(defect)[confirmed]: constant_boundary accepts any non-variable right side, so reduce_inequality(x < 1+I, x) returns piece x<1+I; expected refusal (real domain R, complex bound has no order).
   if (expr_equal(*constraint.lhs, variable) && !has_variable(*constraint.rhs)) {
     result.pieces.push_back(relation_node);
     return result;
@@ -745,6 +747,7 @@ std::variant<InequalityReductionResult, FailureDetail> inequality_solve_impl(
     }
     /* numerador identicamente zero: f ≡ 0 onde definida — todos os segmentos
      * valem sse a relacao inclui zeros (pontos de descontinuidade excluidos). */
+    // REVIEW(defect)[confirmed]: reduce_inequality(0/x >= 0, x) -> full-line piece (together erases the denominator, no boundary at 0); expected x<0 or x>0 (0 is a pole, not a solution).
     selected[i] = numerator_zero ? include_roots
                                  : relation_accepts_sign(relation, value->sign());
   }
@@ -898,6 +901,7 @@ AtomRelationBound atom_relation_bound(const Expression& atom, const Expression& 
   } else {
     return {};
   }
+  // REVIEW(unhandled)[confirmed]: atom_relation_bound returns {} for ±∞ bounds, so flatten_pieces refuses full-line pieces (x>-inf, x<+inf) and reduce_inequality_system(x<+inf, x<0) fails IntersectionUnreadable; expected present=false (unbounded ray) instead of unreadable.
   if (is_extended(bound)) return {};   // fronteira ±∞: raio, sem limite finito
   result.bound.value = bound;
   result.bound.present = true;
@@ -1041,6 +1045,7 @@ InequalityReductionResult reduce_inequality_system(
     for (const Expression& leaf : leaves) {
       const InequalityReductionResult each = reduce_inequality(leaf, variable);
       if (each.failure != FailureKind::None) return each;   // propaga a recusa nomeada
+      // REVIEW(defect)[confirmed]: reduce_inequality_system({Or(x<0, x^2+1<0)}) -> empty_proven; expected the non-empty disjunct x<0 (an empty disjunct must not empty an Or, only a conjunct).
       if (each.empty_proven) {
         result.empty_proven = true;
         return result;
@@ -1060,6 +1065,7 @@ InequalityReductionResult reduce_inequality_system(
     for (const PieceInterval& flat : flats_all)
       for (const PieceInterval& cur : current)
         if (const auto hit = intersect_intervals(cur, flat)) next.push_back(*hit);
+    // REVIEW(defect)[confirmed]: reduce_inequality_system({x<y, x>z}) -> empty_proven (intersect_intervals returns nullopt for undecidable bound order, conflated with proven-empty); expected the parametric piece z<x<y or a refusal, not proven emptiness.
     if (next.empty()) {
       result.empty_proven = true;   // interseção vazia PROVADA pelas peças
       return result;

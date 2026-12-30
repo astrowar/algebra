@@ -79,6 +79,7 @@ Relation relation_negate(Relation relation) {
   return Relation::Equal;
 }
 
+// REVIEW(defect)[confirmed]: manually built constraint with lhs=Expression() inside optional -> is_valid_constraint returns true; expected false (optional presence alone does not prove non-null).
 bool is_valid_constraint(const InequalityConstraint& constraint) {
   return constraint.lhs && constraint.rhs;
 }
@@ -131,6 +132,7 @@ std::optional<std::vector<InequalityConstraint>> collect_constraints(
   const bool same_op = op && ((parent_op == LogicalOperator::Or && *op == RelationKind::Or) ||
                               (parent_op == LogicalOperator::And && *op == RelationKind::And));
   if (!same_op || ast_arg_count(child) == 0) return std::nullopt;
+  // REVIEW(unhandled)[uncertain]: deeply nested same-op And/Or (2000 levels) aborts with stack overflow somewhere in this recursion/build chain; expected a depth cap and nullopt refusal (verified only that 500 works, 2000 aborts).
   std::vector<InequalityConstraint> collected;
   for (std::size_t i = 0; i < ast_arg_count(child); ++i) {
     const auto child_collected = collect_constraints(ast_arg_at(child, i), parent_op);

@@ -73,6 +73,7 @@ const char* component_block_cause_name(ComponentBlockCause cause) {
     case ComponentBlockCause::OutsideDerivationRules: return "outside_derivation_rules";
     case ComponentBlockCause::SignHypothesisUndeclared: return "sign_hypothesis_undeclared";
   }
+  // REVIEW(contract)[CONFIRMED]: static_cast<ComponentBlockCause>(999) -> "unknown", the same literal as ComponentBlockCause::Unknown; expected a distinct out-of-range literal so an invalid value stays detectable.
   return "unknown";
 }
 
@@ -122,6 +123,7 @@ const char* continuity_class_name(ContinuityClass kind) {
     case ContinuityClass::Oscillatory: return "oscillatory";
     case ContinuityClass::Undetermined: return "undetermined";
   }
+  // REVIEW(contract)[CONFIRMED]: static_cast<ContinuityClass>(999) -> "undetermined", the same literal as ContinuityClass::Undetermined (alias documented in names.hpp); expected a distinct out-of-range literal so an invalid value stays detectable.
   return "undetermined";
 }
 
@@ -220,6 +222,7 @@ const char* elementarity_verdict_name(ElementarityVerdict verdict) {
     case ElementarityVerdict::ProvenNonElementary: return "proven-non-elementary";
     case ElementarityVerdict::HasElementaryForm: return "has-elementary-form";
   }
+  // REVIEW(contract)[CONFIRMED]: static_cast<ElementarityVerdict>(999) -> "undecided", the same literal as ElementarityVerdict::Undecided (alias documented in names.hpp); expected a distinct out-of-range literal so an invalid value stays detectable.
   return "undecided";
 }
 
@@ -389,6 +392,7 @@ const char* laplace_refusal_name(LaplaceRefusal refusal) {
     case LaplaceRefusal::PowerTooLarge: return "laplace_power_too_large";
     case LaplaceRefusal::DifferentiateFailed: return "laplace_differentiate_failed";
   }
+  // REVIEW(contract)[UNCERTAIN]: names.hpp declares laplace_refusal_name with no @return/fallback contract, unlike neighbouring *_name functions; expected the header to state the "unclassified_laplace_refusal" out-of-range literal.
   return "unclassified_laplace_refusal";
 }
 
@@ -670,6 +674,7 @@ const char* parity_name(Parity parity) {
     case Parity::Neither: return "neither";
     case Parity::Unknown: return "unknown";
   }
+  // REVIEW(contract)[CONFIRMED]: static_cast<Parity>(999) -> "unknown", the same literal as Parity::Unknown (names.hpp states only "never null", no fallback); expected a distinct out-of-range literal so an invalid value stays detectable.
   return "unknown";
 }
 
@@ -778,6 +783,7 @@ const char* relation_verdict_name(RelationVerdict verdict) {
     case RelationVerdict::False_: return "false";
     case RelationVerdict::Undecided: return "undecided";
   }
+  // REVIEW(contract)[CONFIRMED]: static_cast<RelationVerdict>(999) -> "undecided", the same literal as RelationVerdict::Undecided (alias documented in names.hpp); expected a distinct out-of-range literal so an invalid value stays detectable.
   return "undecided";
 }
 
@@ -807,6 +813,7 @@ const char* solve_refusal_name(SolveRefusal refusal) {
     case SolveRefusal::RelationNotAnEquation: return "relation_not_an_equation";
     case SolveRefusal::ExpTrigNoClosedForm: return "exp_trig_no_closed_form";
   }
+  // REVIEW(contract)[CONFIRMED]: static_cast<SolveRefusal>(999) -> "unclassified_solve_refusal", but names.hpp promises "?" for out-of-table values; expected header and code to agree on one fallback.
   return "unclassified_solve_refusal";   // fora de faixa: nome honesto, nunca string nula
 }
 
@@ -867,7 +874,9 @@ const char* zero_kind_name(ZeroKind kind) {
 }
 
 const char* failure_detail_name(FailureDetail detail) {
+  // REVIEW(defect)[CONFIRMED]: dispatch keys only on detail.code, ignoring family/kind, and has no case 0 -> FailureDetail::None returns "?" and {Count,None,1} returns the code-1 literal; expected lookup by full (family,kind,code) with a literal for None.
   switch (detail.code) {
+    // REVIEW(defect)[CONFIRMED]: codes 1-110 return Portuguese prose with spaces/non-ASCII (105 of 110), not the ASCII snake_case token the failure-matrix norm requires, and 18 literals exceed the 63 usable bytes of SYM_UI_MAX_QUAL; expected snake_case literals of at most 63 bytes.
     case 1: return "adjugate: matriz quadrada não-vazia exigida";
     case 2: return "big_o: ordem negativa é entrada inválida";
     case 3: return "binomial: argumentos não-nulos exigidos";
@@ -1369,6 +1378,7 @@ std::string failure_matrix_as_text() {
     line += " | ";
     line += failure_kind_name(entry.kind);
     line += " | ";
+    // REVIEW(contract)[UNCERTAIN]: entry.reason != None uses full (family,kind,code) equality, so a code-0 reason with a non-Count family/kind would reach failure_detail_name and print "?"; expected a code-based None check or a "?"-free fallback for code 0.
     line += entry.reason != FailureDetail::None ? failure_detail_name(entry.reason)
                                                : "(canal tipado)";
     line += " | ";

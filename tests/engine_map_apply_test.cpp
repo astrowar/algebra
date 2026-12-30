@@ -77,6 +77,7 @@ void test_map_list_recusas_nomeadas() {
   check(results.empty(), "results fica limpo em recusa");
 
   // Funcao incapaz (std::function vazio) => recusa nomeada propria.
+  // REVIEW(defect)[likely]: results/report are reused without clearing between cases and the empty-functor case has no results.empty() check; expected results.clear() before each call and an empty check here.
   check(!try_map_list(ExprFunction(), list({A()}), results, report),
         "try_map_list recusa functor vazio");
   check(report.failed() && report.failure == FailureKind::InvalidArgument,
@@ -125,6 +126,7 @@ void test_apply_fn_troca_de_cabeca() {
   const Expression applied = apply_fn(head, args).value();
   check(!applied.is_null() && applied.type() == identity_of(FunctionalNodeType::Apply),
         "apply_fn produz no Apply com a lista como ARGUMENTOS (M3: f[a,b,c])");
+  // REVIEW(defect)[likely]: only args size and args[0]==head are checked; expected args[1..3] == a,b,x in literal order (probe confirms order, test does not pin it).
   check(applied.args().size() == 4u && applied.args()[0] == head,
         "cabeca preservada + um argumento por elemento da lista");
   // Nada e reduzido nesta etapa (paridade com apply_to_args): a forma residual e publicada.
@@ -154,6 +156,7 @@ void test_apply_fn_troca_de_cabeca() {
   // (cabeça identificada pelo usuário; identidade viaja no no, nunca texto solto).
   const Expression custom = custom_function(f, {A()});
   const Expression via_custom = apply_fn(custom, list({X(), Y()})).value();
+  // REVIEW(defect)[likely]: only the Apply node type is checked for the custom_function head; expected head and args (x,y) asserted like the abstract_function case.
   check(via_custom.type() == identity_of(FunctionalNodeType::Apply),
         "custom_function como cabeca de apply_fn funciona (composicao lambda/custom)");
 }

@@ -917,6 +917,7 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
     if (rhs_expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(rhs_expr) == 2) {
       const auto rhs_exponent = literal_rational_exponent(ast_arg_at(rhs_expr, 1));
       if (rhs_exponent && *rhs_exponent == Rational(matched->numerator, matched->index)) {
+// REVIEW(defect)[confirmed]: pow(x,3/2)==pow(-1,3/2) under Complex returns only x=-1 Complete; expected also x=1/2-i*sqrt(3)/2, principal power is not injective for exponent > 1.
         const Expression reduced =
             cond_equal(ast_arg_at(ast_arg_at(equation, 0), 0), ast_arg_at(rhs_expr, 0));
         if (const auto poly = normalize_equation(reduced, var, assumptions)) {
@@ -2098,6 +2099,7 @@ std::optional<SolutionSet> lambert_route([[maybe_unused]] const Expression& equa
   if (!arg_coeffs || !rhs_coeffs) return std::nullopt;
   const Expression A = arg_coeffs->first, B = arg_coeffs->second;
   const Expression C = rhs_coeffs->first, D = rhs_coeffs->second;
+// REVIEW(contract)[likely]: symbolic A or C can be zero, but only literal zero is rejected and no nonzero(A)/nonzero(C) condition is published; expected publish those conditions or refuse.
   if (A.is_null() || B.is_null() || C.is_null() || D.is_null() ||
       expr_equal(A, number(0)) || expr_equal(C, number(0)))
     return std::nullopt;
@@ -2383,6 +2385,7 @@ SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const 
     std::vector<Rational> values;
     for (const Expression& root : found.roots) {
       const auto value = detail::try_rational_entry(root);
+// REVIEW(unhandled)[likely]: a non-rational root (e.g. sqrt(2) in x^2-2=0) discards the whole intersection instead of intersecting full root sets; expected intersect all roots or a named partial refusal.
       if (!value) return failed_set(FailureKind::NotSupported);
       values.push_back(*value);
     }
@@ -2757,6 +2760,7 @@ SolutionSet apply_solution_filters(SolutionSet solved, const std::vector<Express
   }
   TRACE_STEP("solve/inequality_filter", filters.front(), Expression(),
              "filtros aplicados solucao-a-solucao por verify_relation (fase 1): resultado fechado");
+// REVIEW(defect)[likely]: kept solutions are re-wrapped with closed_set, discarding solved.status (Unknown/partial) and solved.conditions; expected preserve status and conditions after filtering.
   return closed_set(std::move(kept));
 }
 
@@ -2949,6 +2953,7 @@ ReductionResult reduce_equations(const std::vector<Expression>& equations,
   result.status = SolveStatus::Complete;
   result.conditions = assumptions;
   result.failure = FailureKind::None;
+// REVIEW(contract)[likely]: status/conditions ignore solved.status and solved.conditions (e.g. Unknown or nonzero(det)); expected propagate the underlying solve status and conditions.
   /* [SPRINT-2/F1] O statement é construído sobre as ligações já DECIDIDAS pelo solve subjacente
    * (mesmo canal exato): espelha ExactComputation; caminhos de recusa saem antes com Unverified. */
   result.origin = ProofOrigin::ExactComputation;

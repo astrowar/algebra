@@ -291,6 +291,7 @@ void test_s10_replace_all_per_call_limits() {
 // registro falham fechado (nome "?", stub=true), nunca "implementado".
 void test_t08_operation_registry_single_source() {
   const std::vector<Operation> declared = declared_operations();
+  // REVIEW(contract)[LIKELY]: declared_operations().size() == 95 is a magic count coupled to the enum; expected a count derived from the enum bound or a spot check, otherwise adding one legitimate operation breaks this pin.
   check(declared.size() == 95 && declared.front() == Operation::Expand &&
             declared.back() == Operation::Transform,
         "[T-08] declared_operations: 95 operações na ordem do enum (Expand..Transform)");

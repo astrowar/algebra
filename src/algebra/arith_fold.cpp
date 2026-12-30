@@ -1350,6 +1350,7 @@ Expression eval_at(const Expression& expr, const Expression& var, const Expressi
  */
 Expression scale_by(const Expression& coeff, const Expression& body) {
   if (coeff.is_null() || body.is_null()) reject("calc_detail: escala com operando nulo");
+  // REVIEW(contract)[LIKELY]: scale_by(x, 2) -> coeff.rational_value() returns 0 for a non-rational coeff, so the result is 0 instead of 2*x; expected a try_rational guard and the fold_exact path (all current callers pass a rational coeff).
   if (body.type() == identity_of(NumericNodeType::Rational))
     return canon_rat_expr(canon_rat_mul(coeff.rational_value(), body.rational_value()));
   return fold_exact(make_mul({coeff, body}));

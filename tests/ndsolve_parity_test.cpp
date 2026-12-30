@@ -69,6 +69,7 @@ OdeSystem rotation_system() {
 void test_golden_defaults_preservados() {
   group("ndsp01_golden_defaults_preservados");
   const OdeSolution solution = n_ode_solve(decay_system(), OdeRange{number(0), number(1)});
+  // REVIEW(defect)[LIKELY]: golden/GT tests index branches[0] after only recording status/failure; expected !branches.empty() guard before interpolate (empty branches is UB).
   check(solution.status == NumericStatus::Converged && solution.failure == FailureKind::None,
         "[CHARACTERIZATION] Auto/RK4 default converge em y'=-2y [0,1]");
   check(solution.steps == 10 && solution.evaluations == 40,
@@ -116,6 +117,7 @@ void test_accuracy_goal_named_parity() {
   check(solution.status == NumericStatus::Converged,
         "[CONTRACT] goals nomeados (acc=prec=6) produzem solução convergida");
   const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
+  // REVIEW(contract)[CONFIRMED]: accuracy_digits=6 with band 1e-5 -> no-goal derived run (probe: steps=705, y(1) error <1e-12) also passes; expected band <=1e-6 or a steps/value check distinguishing goal feeding from defaults.
   check(within_band(endpoint.value, GT_EXP_M2, pow10(5)),
         "[CONTRACT] y(1) dentro de 1e-5 do GT e^-2 com AccuracyGoal=6 (dígitos ABSOLUTOS)");
 }
@@ -178,6 +180,7 @@ void test_goals_invalidos_recusam_tipados() {
   negative_accuracy.goals.accuracy_digits = -3;
   const OdeSolution by_accuracy =
       n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, negative_accuracy);
+  // REVIEW(unhandled)[CONFIRMED]: accuracy_digits=-3 -> only failure checked, and precision_digits=-3 / accuracy_digits=0 untested; expected status+branches checks and both goals at -3 and 0 (probe: all InvalidArgument).
   check(by_accuracy.failure == FailureKind::InvalidArgument,
         "[CONTRACT] accuracy_digits negativo => mesmo canal InvalidArgument");
 }
@@ -196,6 +199,7 @@ void test_explicita_sobre_goal_no_mesmo_canal() {
       n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, explicit_only);
   const OdeSolution overridden =
       n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, with_goal);
+  // REVIEW(contract)[CONFIRMED]: explicit 1e-8 + accuracy_digits=14 -> only steps compared; probe endpoints differ by 3e-15 while steps/evals/witness are identical; expected exact same trajectory / endpoint Rational equality if explicit truly wins the channel.
   check(reference.steps == overridden.steps,
         "[CONTRACT] goal nomeado NÃO sobrepõe tolerância explícita do mesmo canal (prioridade pinada)");
   check(overridden.error_witness > 0.0 && overridden.error_witness <= 1.0,

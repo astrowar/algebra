@@ -233,6 +233,7 @@ void suite_ode_target_cauchy_euler() {
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None && result.residual_verified,
           "[CONTRACT] CE par complexo 1±2i publica com prova (envelope x^α ≠ 1)");
+    // REVIEW(contract)[CONFIRMED]: CE 1+-2i -> only failure/residual/constants/non-null checked; probe family is x*(C1 cos(2 log|x|)+C2 sin(2 log|x|)); expected same_family assertion like the +-i case.
     check(result.constants.size() == 2 && !result.family.is_null(),
           "[CONTRACT] base completa com duas constantes");
   });
@@ -246,6 +247,7 @@ void suite_ode_target_cauchy_euler() {
     spec.order = 2;
     spec.coeffs = {rational(5, 4), number(1), number(1)};
     const SymbolicOdeResult result = ode_solve_exact(spec);
+    // REVIEW(contract)[LIKELY]: CE irrational roots +-i*sqrt(5)/2 -> only gate checked; probe family is C1 cos((sqrt5/2) log|x|)+C2 sin((sqrt5/2) log|x|); expected same_family assertion (normalization spelling is a presentational choice, not a reason to skip it).
     check(result.failure == FailureKind::None && result.residual_verified,
           "[CONTRACT] CE raizes irracionais ±i√5/2 publica com prova de resíduo");
   });
@@ -486,6 +488,7 @@ void suite_ode_target_riccati() {
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None,
           "[CONTRACT] RIC03 com yp=x verifica o hint e publica");
+    // REVIEW(contract)[CONFIRMED]: RIC03 yp=x -> only failure/residual/non-null checked; probe family is x + x^4/(-2/3 x^3 + C#1); expected family asserted like EXTRAX1.
     check(result.residual_verified && !result.family.is_null(),
           "[CONTRACT] residuo y' − q0 − q1·y − q2·y² ≡ 0 sobre a família reduzida");
   });
@@ -560,6 +563,7 @@ void suite_ode_target_autonomous() {
     spec.kind = OdeClass::Autonomous;
     spec.gy = make_fn(FnKind::Sin, {Y()});
     const SymbolicOdeResult result = ode_solve_exact(spec);
+    // REVIEW(contract)[CONFIRMED]: y'=sin(y) -> only gate/implicit/non-null checked; probe family is log(abs(csc(y)-cot(y))) = x + C#1; expected implicit relation asserted like AUT02.
     check(result.failure == FailureKind::None && result.residual_verified &&
               result.implicit_form && !result.family.is_null(),
           "[FIXADO] y'=sin(y) publica família implícita com resíduo provado");
@@ -660,6 +664,7 @@ void suite_ode_target_unevaluated_integral() {
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None && result.residual_verified,
           "[INDEF-INTEGRAL] linear y'+f(x)*y=1 publica família verificada em intg");
+    // REVIEW(contract)[LIKELY]: linear y'+f(x)y=1 -> only substring intg(f(x),x) in format; -intg or 2*intg or wrong exp(-intg) structure would pass; expected exp(-intg) coefficient/sign structure asserted.
     check(!result.family.is_null() &&
           format(result.family).find("intg(f(x),x)") != std::string::npos,
           "[INDEF-INTEGRAL] família linear contém intg(f(x), x) não avaliado");

@@ -140,6 +140,7 @@ Expression replace_deep(const Expression& expression,
       Identifier fresh;
       do {
         fresh = IdentifierGenerator(param.symbol_identity(), counter++).generate();
+        // REVIEW(defect)[LIKELY]: substitute on Lambda: the fresh name is checked only against free_symbols_of(body), not against the other parameters; expected also exclude new_params (renaming x to x#0 when x#0 is another parameter captures/shadows it).
       } while (internal::id_in(internal::free_symbols_of(body), fresh));
       body = replace_deep(body, {Replacement{param, symbol(fresh)}});
       new_params[i] = symbol(fresh);

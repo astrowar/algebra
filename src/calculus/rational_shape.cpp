@@ -218,6 +218,8 @@ RationalShapeReport analyze_rational(const Expression& numerator,
     report.real_root_completeness = RealRootCompleteness::CompleteRationalSplit;
   } else if (residual.size() == 3) {
     // Quadrático residual SEM raiz racional: discriminante EXATO decide (sem double).
+    // REVIEW(defect)[CONFIRMED]: analyze_rational(1, (x-1)(2x^2+1), x) -> IrrationalRealRootsExist(3); expected CompleteNoRealRoots(2) for residual 2x^2+1.
+    // Uses q1 coefficients instead of residual (and q1[2] is out of bounds when q1 has degree < 2); use residual[0..2].
     const Rational disc = canon_rat_sub(canon_rat_mul(q1[1], q1[1]),
                                         canon_rat_mul(canon_rat_mul(q1[0], q1[2]), Rational(4LL)));
     report.real_root_completeness =

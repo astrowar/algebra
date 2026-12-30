@@ -43,6 +43,7 @@ void scenario_guardas_de_entrada() {
         "[DIRECAO] Complex sem algoritmo => Unknown honesto");
   Direction angle_dir; angle_dir.kind = DirectionKind::Angle;
   const LimitResult r_angle = limit(X(), LimitPoint{X(), number(0), angle_dir});
+  // REVIEW(contract)[LIKELY]: Angle direction -> only status Unknown checked, unlike Complex which also checks failure==None; expected same failure check (probe shows None, so test is weak, not wrong).
   check(r_angle.status == LimitStatus::Unknown, "[DIRECAO] Angle sem algoritmo => Unknown honesto");
 }
 

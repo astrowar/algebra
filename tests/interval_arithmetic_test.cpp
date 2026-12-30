@@ -44,6 +44,7 @@ void scenario_sonoridade_das_operacoes() {
 
   // pow fechado: [2,3]^3 = [8,27]; expoente negativo é AUSÊNCIA (pode abrir fora de Q).
   const RationalInterval cube = make_interval(2, 1, 3, 1);
+  // REVIEW(unhandled)[CONFIRMED]: pow is only tested on [2,3]^3; probe [-2,3]^2 gives [-6,9] (sound by repeated mul, but the exact range is [0,9]), expected a sign-crossing even/odd power pin stating tightness or soundness-only.
   const auto powered = cube.pow(3);
   check(powered.has_value() && powered->lower() == Rational(8) && powered->upper() == Rational(27),
         "[F5] [2,3]^3 = [8,27] por produto fechado");
@@ -61,6 +62,7 @@ void scenario_divisao_e_recusas() {
   check(!a.div(through_zero).has_value(),
         "[F5] divisor contendo 0 devolve ausência — jamais resultado mudo");
   // Divisor sem zero: [1,2]/[2,4] = [1/4,1] (ordem invertida do inverso coberta pela guarda).
+  // REVIEW(unhandled)[LIKELY]: division is only tested by a positive divisor [2,4]; probe [1,2]/[-4,-2] = [-1,-1/4] is untested, expected a negative-divisor pin.
   const auto quotient = a.div(make_interval(2, 1, 4, 1));
   check(quotient.has_value() && quotient->lower() == Rational(1, 4) && quotient->upper() == Rational(1),
         "[F5] [1,2]/[2,4] = [1/4,1] exato");
@@ -69,6 +71,7 @@ void scenario_divisao_e_recusas() {
   const auto perfect = make_interval(4, 1, 9, 1).sqrt();
   check(perfect.has_value() && perfect->lower() == Rational(2) && perfect->upper() == Rational(3),
         "[F5] √[4,9] = [2,3] — prova de quadratura perfeita via exact_sqrt");
+  // REVIEW(unhandled)[LIKELY]: sqrt is only tested on non-negative [2,3]; probe sqrt[-9,-4] is nullopt, expected a negative-interval sqrt refusal pin.
   check(!make_interval(2, 1, 3, 1).sqrt().has_value(),
         "[F5] √[2,3] recusa raiz_nao_perfeita — sairia de Q, approximation vetada");
 

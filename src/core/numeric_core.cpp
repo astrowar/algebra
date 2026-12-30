@@ -340,6 +340,7 @@ RationalRecognition recognize_rational(double value, double tolerance, long long
     const double reciprocal = 1.0 / remainder;
     partial = static_cast<long long>(std::floor(reciprocal));
     // Guarda de overflow ANTES da multiplicação: a·h deve caber antes de somar o anterior.
+    // REVIEW(defect)[likely]: overflow guard uses numerator_current, not denominator_current, and is disabled when |value| < 1 (llabs(magnitude) == 0), so partial * denominator_current can overflow signed long long (UB).
     if (partial != 0 && std::llabs(static_cast<long long>(magnitude)) > 0 &&
         partial > kLongLongCeiling / (std::abs(numerator_current) + 1))
       break;
@@ -354,6 +355,7 @@ RationalRecognition recognize_rational(double value, double tolerance, long long
     record_convergent(numerator_current, denominator_current, 0.0);
   }
 
+  // REVIEW(contract)[confirmed]: only convergents are examined; recognize_rational(1/3, 0.2, 2) -> absence although semiconvergent 1/2 is within tolerance, contrary to the header claim of best representative among all rationals with denominator <= max_denominator.
   if (have_candidate) {
     // Fábrica Rational normaliza (gcd=1, sinal no numerador) — o "racional normalizado" do contrato.
     result.representative = Rational(best_numerator * static_cast<long long>(sign), best_denominator);

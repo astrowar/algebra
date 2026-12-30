@@ -626,6 +626,8 @@ std::optional<std::vector<Expression>> laurent_terms(const Expression& f, const 
   long long valuation = -1;
   for (std::size_t k = 0; k < h_probe->size(); ++k)
     if (!(*h_probe)[k].is_zero()) { valuation = static_cast<long long>(k); break; }
+  // REVIEW(defect)[CONFIRMED]: series(1/x^5, x, 3, 0) -> NotSupported; expected x^-5+x^-4+x^-3+x^-2+x^-1+1+x+x^2+O(x^3).
+  // valuation > order is valid Laurent data (h_want below already budgets order+2*valuation); only valuation < 0 is outside.
   if (valuation < 0 || valuation > order) return std::nullopt;   // valoração fora da janela: ausência
   const long long need = order + valuation;                      // nº de coeficientes de g usados
   // O loop abaixo usa h_coeff até valuation+need-1 (order+2*valuation-1):
@@ -1521,6 +1523,8 @@ std::optional<SeriesSumOutcome> geometric_add_split(const Expression& folded, co
 
 SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
                             const Expression& lower, const Assumptions& hypotheses) {
+  // REVIEW(defect)[CONFIRMED]: series_sum(term, Expression(), ...) aborts on index.type() (null node); expected InvalidArgument refusal.
+  // Guard index.is_null() before any .type() call, as done for term/lower elsewhere.
   if (index.type() != identity_of(AtomicNodeType::Symbol))
     return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
   const auto start = validated_start(lower.is_null() ? number(0) : lower);

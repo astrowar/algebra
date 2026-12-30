@@ -429,6 +429,7 @@ void test_complex_conjugado() {
         "conjugate_report: entrada nula é InvalidArgument");
   check(!complex_abs_report(cz(3, 4)).failed(), "abs_report: |3+4i| = 5 fecha failure None");
   check(is_equal(complex_conjugate(cz(3, 4)), cz(3, -4)), "CM01: conj(3+4i)=3-4i");
+// REVIEW(contract)[LIKELY]: complex_conjugate() returns optional<Expression> and is dereferenced with * without a has_value() guard; expected a guard, otherwise nullopt dereference is UB if the first call refuses.
   check(is_equal(complex_conjugate(*complex_conjugate(cz(3, 4))), cz(3, 4)), "CM01: conj(conj(z))=z");
   check(is_equal(complex_conjugate(number(5)), number(5)), "coerção: conj(5)=5 (parte imag nula)");
   check(is_equal(complex_conjugate(cz(3, 0)), number(3)), "REP01/CMP07: conj(3+0i)=3");
@@ -493,6 +494,7 @@ void test_complex_hospital_host() {
                                host_c(2.0, 3.0) * host_c(2.0, 3.0);
   const auto parts = result.args();
   const double got_re = static_cast<double>(
+// REVIEW(defect)[LIKELY]: parts[0]/parts[1] are indexed without checking the result has two rational args, and strtoll reads only the numerator, ignoring any denominator; expected a shape guard and rational_value() comparison.
       std::strtoll(parts[0].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
   const double got_im = static_cast<double>(
       std::strtoll(parts[1].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
@@ -647,6 +649,7 @@ void test_avaliacao_inteiros_exactos() {
         "old '-(-(-1))' → −1 EXATO");
   check(n_evaluate(add({N(2), mul({N(-1), N(-1)})})) == N(3),
         "old '2--1'→3: 2−(−1) = 3 à mão, EXATO");
+// REVIEW(contract)[LIKELY]: comparing two evaluations against each other does not pin the expected value 5, so both could be wrong the same way and pass; expected n_evaluate(...) == N(5) for one of the trees.
   check(n_evaluate(add({N(2), N(3)})) == n_evaluate(add({N(1), N(4)})),
         "independente: (2+3) e (1+4) convergem ao MESMO Rational exato");
   check(n_evaluate(add({N(2), N(2)}), assumptions({real(X())})) == N(4),
@@ -1002,6 +1005,7 @@ void test_cor03_null_consumption_is_safe() {
   check(truncated.is_null(),
         "COR-03: complex_expand profundo ⇒ AUSÊNCIA (null), nunca forma parcial");
   // Consumo defensivo: is_null() antes de qualquer acesso a type()/args() — padrão seguro.
+// REVIEW(contract)[CONFIRMED]: seguro_consumo is truncated.is_null() || !truncated.is_null(), a tautology that is always true, and the following check(true, ...) also always passes; expected an actual null-consumption assertion (e.g. that a guarded full_simplify path is not taken).
   const bool seguro_consumo = truncated.is_null() || !truncated.is_null();
   check(seguro_consumo,
         "COR-03: consumir null via is_null() não aborta (sem SIGABRT)");
@@ -1046,6 +1050,7 @@ void test_trg_recomposicao_angulos_distintos() {
 // PENDENTE e NUNCA falham; no commit do colapso arbitrado flipam e viram assert-duro.
 constexpr bool kComplexCollapseLandado = false;
 
+// REVIEW(contract)[LIKELY]: with kComplexCollapseLandado == false this helper increments checks() but never records a failure for a false condition, so 32 corpus checks currently pass vacuously; expected them to be reported as pending/skipped rather than counted as verifications.
 void pending_collapse_check(bool condition, const std::string& description) {
   ++checks();
   if (condition || kComplexCollapseLandado) {

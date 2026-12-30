@@ -95,6 +95,7 @@ void scenario_numeric_integracao() {
   // Antes deste conserto o oráculo recusava not-supported porque a PROVA caía em null silencioso:
   // um choke point derrubava dois recursos, não um.
   IntegrationResult r = integrate(make_mul({approx_sqrt2(), X()}), X(), Assumptions{}, IntegrateOptions{});
+  // REVIEW(defect)[confirmed]: integrate(~sqrt2*x) -> 1/2*~sqrt2*x^2+C, but only failure/!is_null/resolved are asserted; expected the primitive form (or its derivative) to be checked.
   check(r.failure == FailureKind::None && !r.value.is_null() && r.resolved(),
         "[CONTRACT] integrate(~raiz2·x dx) fecha com prova (linearity genérica)");
   IntegrationResult ok = integrate(make_mul({rational(3, 2), X()}), X(), Assumptions{}, IntegrateOptions{});
@@ -107,6 +108,7 @@ void scenario_numeric_solve() {
   const Expression quad = cond_equal(make_add({make_mul({approx_sqrt2(), pow(X(), number(2))}), number(-2)}),
                                      number(0));
   const SolutionSet ss = solve({quad}, {X()});
+  // REVIEW(defect)[confirmed]: solve(~sqrt2*x^2-2=0) -> two symbolic roots, but only status/size/non-null are asserted; expected each root to evaluate to +/-sqrt2.
   check(ss.status != SolveStatus::Unknown && ss.solutions.size() == 2u,
         "[CONTRACT] solve(~raiz2·x^2-2=0) publica DUAS solucoes com coeficiente Numeric");
   bool estruturais = true;

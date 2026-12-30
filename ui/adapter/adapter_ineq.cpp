@@ -16,6 +16,7 @@
 bool solve_inequality_core(const Expression& relation_node, const Expression& variable,
                            InequalitySolution* out_sol, const char** refusal) {
   *refusal = nullptr;
+  // REVIEW(defect)[LIKELY]: out_sol == nullptr -> dereferenced before any null check (callers currently always pass an address); expected a null guard like the groebner wrapper.
   out_sol->pieces.clear();
   out_sol->empty_proven = false;
 

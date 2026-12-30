@@ -69,6 +69,7 @@ void scenario_ponte_find_root() {
   check(!resultados.empty() && resultados.front().trusted_value().has_value(),
         "[F2] ponte transporta o valor RIGOROSO do witness sem recalcular");
   // √2 ≈ 1.4142…: primeira aproximação racional mustra o custo do denominador (D7 visível).
+  // REVIEW(defect)[confirmed]: results_from_find_root front -> trusted value, but *trusted_value() is dereferenced before the has_value check and only 1.4<valor<1.5 is asserted; expected a guarded deref and an error-bound check.
   const Rational valor = *resultados.front().trusted_value();
   check(valor > Rational(14, 10) && valor < Rational(15, 10),
         "[F2] valor da ponte sits em ~1.41 (√2) dentro do erro declarado");
@@ -90,6 +91,7 @@ void scenario_ponte_roots_ausencia() {
   const auto pontes = results_from_roots(com_raizes);
   check(pontes.size() == 2, "[F2] results_from_roots devolve re e im da primeira raiz");
   if (pontes.size() == 2) {
+    // REVIEW(defect)[likely]: pontes[0].value->value is dereferenced before has_value is checked; expected a has_value guard (check() does not abort).
     const Rational re = pontes[0].value->value;
     const Rational re_abs(re.is_negative() ? -re.numerator() : re.numerator(), re.denominator());
     check(pontes[0].value.has_value() && re_abs > Rational(14, 10) && re_abs < Rational(15, 10),
@@ -179,6 +181,7 @@ void scenario_rollout_faces() {
   const std::vector<IteratedRange> ranges{IteratedRange{X(), rational(0, 1), rational(1, 1)}};
   const NIntegrationResult integral = n_integrate(pow(X(), number(2)), ranges);
   const NumericalResult unificado = result_from_n_integration(integral);
+  // REVIEW(defect)[confirmed]: n_integrate(x^2,[0,1]) -> 1/3, but only method/iterations and trustworthy-presence are asserted; expected the value (and error) to be checked.
   check(unificado.method == NumericalMethod::AdaptiveQuadrature &&
             unificado.iterations == integral.evaluations,
         "[F2/rollout] integração transporta método + avaliações contabilizadas");
@@ -193,6 +196,7 @@ void scenario_rollout_faces() {
   const NumericalResult otimo = result_from_optimization(minimo);
   check(otimo.method == NumericalMethod::PatternSearch,
         "[F2/rollout] otimização declara PatternSearch (o método REAL da face)");
+  // REVIEW(defect)[likely]: find_minimum(x^2) value/point are checked only if status==Converged, and otimo.value is never checked; expected an unconditional convergence/value/point check.
   if (minimo.status == NumericStatus::Converged)
     check(otimo.value.has_value() && otimo.converged(),
           "[follow-up] mínimo convergido com Estimated transporta valor confiável via contrato");
@@ -255,6 +259,7 @@ void scenario_n_sum_semi_infinito() {
   // Alternante decrescente: sum (-1)^k/k = -log(2) (valor dentro da cota 1/12).
   const Expression alt = make_mul({make_pow(number(-1), k), make_pow(k, number(-1))});
   const NSumResult alt_auto = n_sum(alt, k, number(1), oo);
+  // REVIEW(defect)[confirmed]: alternating sum -> -0.672747..., not -ln2, with error 0.0833, but only converged/method are asserted; expected |value+ln2|<=error (and a tighter bound).
   check(alt_auto.converged() && alt_auto.method_used == SumMethod::AlternatingSigns,
         "[NSUM] alternante decrescente publica AlternatingSigns (Auto)");
   check(std::string(sum_method_name(alt_auto.method_used)) == "alternating-signs",
@@ -273,6 +278,7 @@ void scenario_n_sum_semi_infinito() {
     NSumOptions o; o.method = SumMethod::WynnEpsilon;
     return n_sum(geo, k, number(0), oo, number(1), o);
   }();
+  // REVIEW(defect)[confirmed]: geometric Wynn -> Direct with value 2, but only converged/method are asserted; expected the value (2) and error bound.
   check(geo_wynn.converged() && geo_wynn.method_used == SumMethod::Direct,
         "[NSUM] geométrica degenera Wynn (gap nulo) e publica Direct cotada");
   // [C-G04] EulerMaclaurin explícito publica Σ(1/2)^k = 2; Direct semi-infinito segue gap.
@@ -286,6 +292,7 @@ void scenario_n_sum_semi_infinito() {
         "[NSUM] Direct semi-infinito é gap declarado");
   // Harmônica diverge: sem razão cotada e sem alternância — ausência (não Diverged: sem crescimento).
   const NSumResult harm = n_sum(make_pow(k, number(-1)), k, number(1), oo);
+  // REVIEW(defect)[confirmed]: harmonic sum -> NotConverged, but only !converged/method Auto are asserted; expected status != Diverged, as the comment claims.
   check(!harm.converged() && harm.method_used == SumMethod::Auto,
         "[NSUM] harmônica sem cotas não publica valor");
   // Crescente (2^k): evidência de crescimento → Diverged.
@@ -338,6 +345,7 @@ void scenario_maximizacao_e_scope() {
                      std::vector<StartPoint>{StartPoint{x, number(1)}});
   check(maximo.status == NumericStatus::Converged && !maximo.point.empty(),
         "[MAX] find_maximum(-x^2+3) converge a partir de 1");
+  // REVIEW(defect)[likely]: find_maximum(-x^2+3) -> point 0, value 3, but only value is asserted when converged; expected point==0 (and for n_maximize).
   if (maximo.status == NumericStatus::Converged)
     check(maximo.value.value == Rational(3), "[MAX] valor publicado no sinal original (=3, não -3)");
   const OptimizationResult n_max = n_maximize(make_add({make_mul({number(-1), make_pow(x, number(2))}), number(3)}), {x});
@@ -363,6 +371,7 @@ void scenario_n_roots_system_diagonal() {
     const double yv = NumericValue(point[1].re.value).to_double().value_or(0.0);
     if (std::fabs(xv - 1.0) < 1e-9 && std::fabs(yv + 2.0) < 1e-9) has_pm12 = true;
   }
+  // REVIEW(defect)[confirmed]: n_roots_system(x^2=1,y^2=4) -> {(-1,-2),(-1,2),(1,-2),(1,2)}, but only size 4 and presence of (1,-2) are asserted; expected the full set (and a point-size guard before point[0]/point[1]).
   check(has_pm12, "[SYSTEM] ponto (1,-2) presente entre os 4");
   const RootsResult single = n_roots_system({add({pow(x, number(2)), number(-1)})}, {x});
   check(single.points.empty() && single.roots.size() == 2,
@@ -377,6 +386,7 @@ void scenario_n_roots_system_diagonal() {
 void scenario_n_sum_fallback_double() {
   const Expression k = symbol("k");
   const NSumResult soma = n_sum(pow(euler(), k), k, number(0), number(3));
+  // REVIEW(defect)[likely]: n_sum(e^k) -> BoundKind::Estimated, but only trustworthy() is asserted; expected bound == Estimated.
   check(soma.converged() && soma.method_used == SumMethod::Direct && soma.value.trustworthy(),
         "[FALLBACK] Σ_{k=0}^{3} e^k converge por acumulação double (Estimated)");
   if (soma.value.trustworthy()) {
@@ -538,6 +548,7 @@ void scenario_otimizacao_restrita() {
   // exato, logo a restrição não é ativa exata => sem certificado fabricado.
   const OptimizationResult nao_diadica = n_minimize(make_pow(x, number(2)), {x},
                                                     {cond_geq(x, rational(1, 3))});
+  // REVIEW(defect)[likely]: n_minimize(x^2 s.t. x>=1/3) -> Converged with no KKT, but point/value are not asserted; expected the dyadic point/value behind the "no exact 1/3" rationale.
   check(nao_diadica.status == NumericStatus::Converged && !nao_diadica.kkt.has_value(),
         "[C-G01 KKT] min x² s.t. x>=1/3: ponto diádico não atinge 1/3 exato => kkt nullopt");
   // Sistema inviável (x>=2 e x<=1): varredura sem candidato viável.
@@ -698,6 +709,7 @@ void scenario_euler_maclaurin() {
   }
   // Auto cai para EM quando não há razão cotada nem alternância (1/k²).
   const NSumResult zeta2_auto = n_sum(make_pow(k, number(-2)), k, number(1), oo);
+  // REVIEW(defect)[likely]: zeta2 Auto -> EulerMaclaurin with value pi^2/6, but only method is asserted; expected the value within its error bound.
   check(zeta2_auto.converged() && zeta2_auto.method_used == SumMethod::EulerMaclaurin,
         "[C-G04] Σ1/k² em Auto: fallback EulerMaclaurin");
   // Harmônica diverge: primitiva log não tem limite certificado.
@@ -803,6 +815,7 @@ void scenario_pontes_precision_e_falha_tipada() {
   // erro zero (exato): teto finito conservador, estritamente acima de qualquer cota positiva.
   const NumericalResult exata = result_from_approximation(
       Approximation{Rational(2), Rational(), BoundKind::Rigorous}, NumericStatus::Converged);
+  // REVIEW(defect)[confirmed]: exact approximation -> precision_digits == machine_working_digits() (15), but only >6 is asserted; expected ==15.
   check(exata.precision_digits > p6.precision_digits,
         "[§7] valor exato (erro 0) reporta teto conservador acima de cotas positivas");
   // Ponte de raízes: witness sintético com erro 1/100 nos dois componentes.

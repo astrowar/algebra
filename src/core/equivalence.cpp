@@ -170,6 +170,7 @@ Expression fold_principal_powers(const Expression& expr) {
       ok = false;
       break;
     }
+    // REVIEW(defect)[confirmed]: exp(I*I*pi) and exp(I*pi*pi) -> coefficient 1, half-pi grid gives -1; expected absence (values exp(-pi), exp(I*pi^2)), repeated I/pi factors must not count once.
     if (ok && saw_i && saw_pi && !coefficient.is_zero())
       if (const auto cs = half_pi_cos_sin(coefficient))
         return normalized_complex_value(cs->first, cs->second);
@@ -249,6 +250,7 @@ bool contains_zero_pow_zero(const Expression& e) {
 }  // namespace
 
 bool equivalent(const Expression& left, const Expression& right, const EquivalenceQuery& query) {
+  // REVIEW(contract)[confirmed]: equivalent(Expression(), Expression()) -> true via expr_equal before the null guard; expected false (no proof for null input).
   if (expr_equal(left, right)) return true;          // identidade estrutural já é prova
   if (left.is_null() || right.is_null()) return false;
   if (!within_work_budget(left, right, query.max_nodes)) return false;
@@ -840,6 +842,7 @@ bool alpha_impl(const Expression& left, const Expression& right,
     }
           }
           break;
+        // REVIEW(unhandled)[confirmed]: Derivative[{x,1}] bound variable falls through to generic child comparison, so alpha_equivalent(D[f][{x,1}], D[f][{y,1}]) -> false; expected true (rename bound variable).
         case CalculusNodeType::Derivative:
         case CalculusNodeType::Count: break;
       }

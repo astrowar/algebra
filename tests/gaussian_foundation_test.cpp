@@ -44,6 +44,7 @@ int symmath_suite_gaussian_foundation() {
           "status não alega convergência");
     // Controle: start RACIONAL permanece no caminho antigo (regressão do contrato pinado).
     StartPoint real_start{X(), number(2)};
+    // REVIEW(contract)[LIKELY]: the rational-start control only checks reason == None; probe for x^2+1 (no real root) gives failure NotSupported and an empty point, so the control pins no search behaviour, expected a status/failure pin for a solvable real case.
     const FindRootResult real_ok = find_root({quadratic}, {real_start});
     check(real_ok.reason == FailureDetail::None, "start racional: SEM motivo de recusa de entrada");
   }
@@ -315,6 +316,7 @@ int symmath_suite_gaussian_foundation() {
     // Gaussian pole: ∮ dz/(z-i) = 2πi (Res at i = 1); ∮ z/(z^2+1) dz = 2πi (Res i + Res -i = 1/2+1/2).
     const ComplexApproximation gauss_pole =
         n_integrate_contour(number(1) / make_add({X(), make_mul({number(-1), constant("I")})}), X(), square);
+    // REVIEW(contract)[LIKELY]: ∮ dz/(z-i) is only checked on im; expected re == 0 within tolerance too, otherwise a wrong real part passes.
     check(near(gauss_pole.im.value, two_pi), "[R6b] ∮ dz/(z-i) = 2πi (polo gaussiano)");
     const ComplexApproximation quad = n_integrate_contour(X() / make_add({make_pow(X(), number(2)), number(1)}), X(), square);
     check(near(quad.im.value, two_pi) && near(quad.re.value, 0.0), "[R6b] ∮ z/(z^2+1) dz = 2πi");
@@ -333,6 +335,7 @@ int symmath_suite_gaussian_foundation() {
     // as Gaussian rationals? ±√2 are real irrational: factorization over Q(i) fails => absence.
     const ComplexApproximation irrational =
         n_integrate_contour(number(1) / make_add({make_pow(X(), number(2)), number(-2)}), X(), square);
+    // REVIEW(contract)[LIKELY]: the irrational-denominator case only checks !im.trustworthy(); expected !re.trustworthy() as well, otherwise a trustworthy wrong real part passes.
     check(!irrational.im.trustworthy(), "[R6b] denominador com raiz irracional fora de Q(i): ausência");
     // Non-rational integrand (sin) is outside the slice: absence.
     const ComplexApproximation trig = n_integrate_contour(make_fn(FnKind::Sin, {X()}), X(), square);

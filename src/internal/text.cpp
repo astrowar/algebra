@@ -191,6 +191,7 @@ bool format_fixed(double value, unsigned decimals, std::string& out) {
       100000000000000ull, 1000000000000000ull, 10000000000000000ull, 100000000000000000ull,
       1000000000000000000ull};
 
+  // REVIEW(contract)[likely]: format_fixed(-1.5, 0) -> "-2" (arredonda a magnitude, ou seja, afastado de zero); expected meio-para-cima (-1), como o comentario acima promete.
   const bool negative = value < 0;
   const double magnitude = negative ? -value : value;
   // SCALE GUARD [SHC-186]: before narrowing into u64, require that |x|·10^d+0.5 fits in u64; otherwise

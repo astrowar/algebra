@@ -35,6 +35,7 @@ void test_diagnostic_names() {
   check(std::string(transcendent_refusal_name(TranscendentRefusal::InvalidDigitsRequest)) ==
             "digits_invalid_request",
         "transcendent_refusal_name(InvalidDigitsRequest)");
+  // REVIEW(unhandled)[LIKELY]: sign_name is only checked for Negative/Positive/Unknown; expected NonPositive, Zero, NonNegative and NonZero pinned too, otherwise a wrong literal for those signs passes.
   check(sign_name(Sign::Negative) == "negative" && sign_name(Sign::Positive) == "positive" &&
             sign_name(Sign::Unknown) == "unknown",
         "sign_name: negativo/positivo/desconhecido");
@@ -71,10 +72,12 @@ void test_diagnostic_names() {
   check(std::string(algebraic_order_name(AlgebraicOrder::Less)) == "less" &&
             std::string(algebraic_order_name(AlgebraicOrder::Greater)) == "greater",
         "algebraic_order_name");
+  // REVIEW(unhandled)[LIKELY]: special_function_name is only checked for BesselJ/AiryAi/None; expected BesselY, ModifiedBesselI/K and ParabolicCylindrical pinned, otherwise a wrong literal passes.
   check(std::string(special_function_name(SpecialFunction::BesselJ)) == "BesselJ" &&
             std::string(special_function_name(SpecialFunction::AiryAi)) == "AiryAi" &&
             std::string(special_function_name(SpecialFunction::None)) == "none",
         "special_function_name");
+  // REVIEW(unhandled)[LIKELY]: groebner_order_name is only checked for Lex/Grevlex; expected Grlex pinned, otherwise a wrong Grlex literal passes.
   check(std::string(groebner_order_name(GroebnerOrder::Lex)) == "lex" &&
             std::string(groebner_order_name(GroebnerOrder::Grevlex)) == "grevlex",
         "groebner_order_name");
@@ -113,6 +116,7 @@ void test_matrix_negate_and_combine() {
               equivalent(std::get<Expression>(nm.at(2, 2)), number(0)),
           "matrix_negate nega cada entrada");
   }
+  // REVIEW(contract)[LIKELY]: matrix_negate(Matrix{}) is only checked to hold a Matrix, not that it is the empty 0x0 matrix; expected rows()/cols() == 0 pinned, otherwise a non-empty wrong result passes.
   check(std::holds_alternative<Matrix>(matrix_negate(Matrix{})),
         "matrix_negate de vazia devolve Result<Matrix> (não erro)");
 
@@ -125,6 +129,7 @@ void test_matrix_negate_and_combine() {
   second.relation = Relation::Less;
   second.rhs = symbol("d");
   const RuleOutcome out = combine_additive(first, second);
+  // REVIEW(contract)[LIKELY]: combine_additive(a<b, c<d) is only checked for a non-empty rule name and a non-empty constraint list; expected the combined constraint (a+c < b+d) pinned, otherwise a wrong combination passes.
   check(out.rule != nullptr && std::string(out.rule) != "",
         "combine_additive(a<b, c<d) publica regra nomeada");
   check(!out.result.constraints.empty(), "combine_additive produz sistema não-vazio");

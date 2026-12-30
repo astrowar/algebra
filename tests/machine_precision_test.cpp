@@ -42,6 +42,7 @@ void test_derivados_reproduzem_os_literais_historicos() {
   // que o código usava hardcoded antes (pin de equivalência bit-a-bit).
   check(machine_default_tolerance() == 1e-12, "tolerância default derivada == 1e-12 histórico");
   check(machine_working_digits() == 15, "dígitos de trabalho derivados == 15 histórico");
+  // REVIEW(unhandled)[confirmed]: machine_power_of_ten(-31) and (19) -> saturated 1e-30/1e18; expected a check of the documented [-30,18] clamp.
   check(machine_power_of_ten(-16) == 1e-16, "pow10(-16) == 1e-16 histórico (corte de convergentes)");
   check(machine_power_of_ten(15) == 1e15, "pow10(15) == 1e15 histórico (teto de magnitude)");
 }
@@ -86,6 +87,7 @@ void test_binary32_simulada_recusa_o_que_binary64_aceitava() {
   check(aceito.machine_mantissa_bits == 24, "binary32: witness rotula a mantissa usada (24)");
   check(aceito.achieved_error <= 1e-6, "binary32: achieved_error reportado dentro da tolerância");
   // Comparações do mundo aproximado sobem PROPORCIONALMENTE com a config.
+  // REVIEW(defect)[confirmed]: binary32 machine_default_tolerance() -> 1e-3, but only >1e-12 is asserted; expected ==1e-3 (decimal_digits 7 - 4).
   check(machine_default_tolerance() > 1e-12, "binary32: tolerância default sobe (proporcional)");
   check(Numeric{1.0}.compare(Numeric{1.0 + 1e-4}) == 0,
         "binary32: compare sem argumento usa a tolerância derivada da config");
@@ -98,6 +100,7 @@ void test_set_get_consulta_unique() {
   set_machine_precision(custom);
   check(machine_precision().mantissa_bits == 32 && machine_precision().exponent_bits == 8,
         "set/get: config global única reflete o declarado pelo embedder");
+  // REVIEW(defect)[confirmed]: custom decimal_digits=10 -> machine_default_tolerance() == 1e-6, but only !=1e-12 is asserted; expected ==1e-6.
   check(machine_default_tolerance() != 1e-12, "consultas derivadas seguem a config declarada");
   set_machine_precision(machine_precision_measure_binary64());
   check(machine_precision().eps == std::numeric_limits<double>::epsilon(),

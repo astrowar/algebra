@@ -43,6 +43,7 @@ std::optional<Rational> evaluate_exact(const Expression& expr,
 std::optional<Rational> pow_at(const Expression& base, long long exponent,
                                const std::map<std::string, Rational>& env) {
   const auto value = evaluate_exact(base, env);
+// REVIEW(defect)[LIKELY]: pow_at returns the zero value for any exponent when the base evaluates to 0, including negative exponents and 0^0; expected a nullopt / undefined result for exponent <= 0 with zero base.
   if (!value || value->is_zero()) return value;
   Rational acc(1);
   const long long count = exponent < 0 ? -exponent : exponent;
@@ -150,6 +151,7 @@ void test_degree_e_exponente() {
         "polinomio zero eh declarado is_zero (grau invalido, nao zero magico)");
   check(!degree(sqrt(X()), X()).is_polynomial, "sqrt(x) tem expoente fraco: fora do dominio");
   check(exponent(pow(X(), 3) + X(), X()) == number(3), "exponent(x^3+x, x) == 3");
+// REVIEW(defect)[CONFIRMED]: exponent() and coefficient() return std::optional<Expression> in include/symmath/algebra/polynomial.hpp, so .is_null() does not compile (g++-13 -fsyntax-only fails); expected !exponent(...).has_value() / .value() use.
   check(exponent(number(7), X()).is_null(), "exponent de constante sem x: ausencia explicita");
 }
 
@@ -162,6 +164,7 @@ void test_coeficientes_univariados() {
   check(list.size() == 3 && list[0] == number(1) && list[1] == number(2) && list[2] == number(3),
         "P02: coefficient_list(3x^2+2x+1, x) == [1, 2, 3]");
   check(coefficient(polynomial, X()) == number(2), "coefficient(..., x) == coeficiente de x^1");
+// REVIEW(defect)[CONFIRMED]: this .is_null() on the optional<Expression> returned by coefficient() does not compile against the current header; expected has_value()/value() handling as for exponent().
   check(coefficient(number(3) * pow(X(), 2) + number(1), X()).is_null(),
         "coeficiente ausente devolve NULL, nao zero magico");
 }
@@ -218,6 +221,7 @@ void test_divisao_polimonial() {
         "resto ZERO eh resposta legítima (não ausência) quando a divisão é exata");
   check(polynomial_quotient(sin(X()), X(), X()).is_null() &&
             polynomial_remainder(sin(X()), X(), X()).is_null(),
+// REVIEW(contract)[LIKELY]: the description says 'divisor nao-polinomial' but the call passes dividend sin(x) with divisor X(); expected the description to name the non-polynomial dividend.
         "divisor não-polinomial: par null consistente (ausência, nunca lixo)");
   check(polynomial_quotient(pow(X(), 2), number(0), X()).is_null(),
         "divisão por zero polinomial declara ausência");
@@ -448,6 +452,7 @@ void test_fu() {
   for (const Expression& form : candidate_forms(sum, Assumptions{}, SimplifyOptions{}))
     if (form == fu(sum)) candidate_present = true;
   check(candidate_present, "[C-F20 FU] forma juntada aparece em candidate_forms (candidata)");
+// REVIEW(contract)[LIKELY]: only != fu(sum) is asserted, so any other simplify result (including a wrong one) passes; expected a pin of the actual simplify form claimed by the comment.
   check(simplify(sum) != fu(sum),
         "[C-F20 FU] simplify(1/x+1/y) segue na forma Pow(-1) por custo (contrato C-F21)");
 }
@@ -548,6 +553,7 @@ void test_simplify_foldings_aritmetica() {
 // collect_canonical_transformation fixa Assumptions() vazias (ligado a DEC-05). O pin NÃO foi
 // enfraquecido para passar.
 void dec09_simplify_foldings_pins() {
+// REVIEW(defect)[CONFIRMED]: build/libsymmath.a returns simplify(pow(x,0)) == 1, contradicting this != 1 pin (and the pin only asserts !=, not null); expected the pin to match the current simplify behaviour or the file to be repaired before use.
   check(simplify(pow(X(), number(0))) != number(1),
         "DEC-09=A: x^0 sem hypothesis NÃO colapsa para 1 (ausência honesta)");
   check(simplify(pow(X(), number(0)), assumptions({nonzero(X())})) != number(1),
@@ -597,6 +603,7 @@ void test_candidatos_ordem_limites() {
   const Expression source = X() + X() + number(2) * X();
   const auto first = candidate_forms(source, Assumptions(), SimplifyOptions{});
   const auto second = candidate_forms(source, Assumptions(), SimplifyOptions{});
+// REVIEW(defect)[LIKELY]: first.front() is accessed without checking first is non-empty after the preceding check only records a failure; expected a size guard, otherwise .front() on an empty vector is UB.
   check(first.size() == second.size() && first.front() == second.front(),
         "geração de candidatas é determinística (contrato C1)");
   check(!first.empty() && first.front() == number(4) * X(),
@@ -612,6 +619,7 @@ void test_candidatos_ordem_limites() {
   // [ROM-PAS-2] Migracao da face de transformacoes: a lista propria agora e vector<RewriteFunctor>
   // (funcao livre + contexto opaco) em vez de vector<ExprFunction>. Semantica preservada: uma
   // identidade como unica transformacao nao produz candidata nova, logo o preset e substituido.
+// REVIEW(defect)[CONFIRMED]: a bare lambda does not convert to the vector<RewriteFunctor> member (free function + opaque context per simplify.hpp); g++-13 -fsyntax-only fails here; expected a RewriteFunctor{fn, ctx} construction.
   custom.transformations = {[](__attribute__((unused)) const Expression& expression,
                                __attribute__((unused)) void* context) {
     return expression;
@@ -1417,6 +1425,7 @@ void test_sqrt_of_square_fold() {
   const Expression symbolic_complex = add({X(), make_mul({number(2), imaginary_unit()})});
   const Expression kept_complex = simplify(sqrt(make_pow(symbolic_complex, number(2))));
   check(kept_complex.type() == identity_of(AlgebraicNodeType::Pow) &&
+// REVIEW(defect)[CONFIRMED]: ast_arg_count / ast_arg_at are not declared in any included header (g++-13 -fsyntax-only fails); expected the public args()/ast accessors used elsewhere in this file.
             ast_arg_count(kept_complex) == 2 &&
             ast_arg_at(kept_complex, 1).try_rational() == std::optional<Rational>{Rational{1, 2}} &&
             kept_complex != abs(symbolic_complex),

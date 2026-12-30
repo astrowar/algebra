@@ -95,6 +95,7 @@ static int symmath_suite_algebra_rational_reduce() {
                std::string("[ONDA-1/item2] golden canônico de ") + nomes[k] +
                    " = fração reduzida da expansão manual");
   }
+// REVIEW(defect)[LIKELY]: comps[1] and comps[2] are indexed without a size check after the earlier size check only records a failure; expected a guard, otherwise a short HessianComponents result reads out of bounds.
   check(rational_reduce(comps[1]) == rational_reduce(comps[2]),
         "Schwarz visível na saída: formas reduzidas de f_xy e f_yx são estruturalmente iguais");
   });
@@ -149,6 +150,7 @@ static int symmath_suite_algebra_rational_reduce() {
   // vale no dominio COMUM e as restricoes Nonzero dos denominadores VIAJAM juntas.
   const auto provada = rational_equivalent(comps[0], uma_vez);
   check(provada.has_value(), "rational_equivalent(componente cru, forma reduzida) PROVA a igualdade");
+// REVIEW(defect)[LIKELY]: provada is dereferenced without a has_value() guard after the preceding check only records a failure; expected an early return, otherwise nullopt dereference is UB if rational_equivalent refuses.
   check(provada->expression.type() == comps[0].type() && !provada->conditions.empty(),
         "guard devolve lhs sob condicoes Nonzero dos denominadores — dominio publicado junto da prova");
   const auto provada2 = rational_equivalent(comps[3], rational_reduce(comps[3]));
@@ -286,6 +288,7 @@ static int symmath_suite_algebra_rational_reduce() {
   check(expr_equal(simplify(cos(pi() / number(2))), number(0)), "simplify(cos(pi/2)) == 0");
   check(expr_equal(simplify(tan(pi() / number(4))), number(1)), "simplify(tan(pi/4)) == 1");
   check(expr_equal(simplify(cos(number(2) * pi())), number(1)), "simplify(cos(2*pi)) == 1");
+// REVIEW(contract)[LIKELY]: only 'sin(' appearing in the dump is asserted, so e.g. sin(x) would also pass; expected an exact structural pin that sin(pi/4) stays symbolic.
   check(format(simplify(sin(pi() / number(4)))).find("sin(") != std::string::npos,
         "simplify(sin(pi/4)) permanece simbolico (valor irracional fora da tabela racional)");
   // infinito (Extended): exp/log(+inf) e exp(-inf) dobram; sin(inf) e log(-inf) sao

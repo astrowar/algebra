@@ -40,6 +40,7 @@ struct BlockPrefix { std::size_t size; };
 constexpr std::size_t kPrefix = (sizeof(BlockPrefix) + 15) & ~std::size_t{15};  // alinhado a 16
 }  // namespace
 
+// REVIEW(defect)[CONFIRMED]: operator new has no align_val_t overload (only new[] has one), so an over-aligned allocation gets only the 16-byte kPrefix alignment; expected a scalar aligned-new overload honouring align_val_t, otherwise UB for over-aligned types.
 void* operator new(std::size_t n) {
   ++g_allocs;
   g_bytes += n;
@@ -105,6 +106,7 @@ using symmath::IntegerDivision;
 const Integer kBig = Integer::from_decimal("123456789012345678901234567890123456789");   // ~126 bits
 const Integer kBig2 = Integer::from_decimal("98765432109876543210987654321");            // ~103 bits
 
+// REVIEW(contract)[LIKELY]: kBig.pow(40) is only checked for digit count >= 1400, never against an independent oracle; expected a digit-for-digit comparison, otherwise wrong digits pass.
 void pin_to_decimal_big_pow() {
   pinned("alloc/to_decimal_pow40", 50'000ull, [] {
     const std::string digits = kBig.pow(40).to_decimal();
@@ -112,6 +114,7 @@ void pin_to_decimal_big_pow() {
   });
 }
 
+// REVIEW(contract)[LIKELY]: gcd(kBig,kBig2) is only checked non-zero (probe: 9); expected the exact gcd value, otherwise a wrong non-zero gcd passes.
 void pin_gcd_big() {
   pinned("alloc/gcd_big", 400ull, [] {
     const Integer g = gcd(kBig, kBig2);
@@ -119,6 +122,7 @@ void pin_gcd_big() {
   });
 }
 
+// REVIEW(contract)[LIKELY]: divmod(kBig, 1234567) is only checked for a non-zero remainder, never for quotient/remainder (probe: q=100000072100052632948422052339098, r=256223); expected both pinned, otherwise a wrong quotient with non-zero remainder passes.
 void pin_divmod_small_divisor() {
   pinned("alloc/divmod_word_unica", 25ull, [] {
     const IntegerDivision q = kBig.divmod(Integer(1234567));
@@ -181,6 +185,7 @@ void pin_factor_g5_churn() { churn_bytes_of("churn/factor_grau5_x20", 720'000ull
 // é neutro-positivo ou levemente positivo (+0.2..0.7% de churn pelo custo da memo em operações
 // sem repetição — medido em evidence/r5_progress.md), por isso NÃO há pin novo para factor aqui:
 // pinar teto abaixo do antes seria mentira.
+// REVIEW(contract)[CONFIRMED]: R5 byte pin reuses the same 1,010,000 budget as the R1 pin, far above the pre-R5 measurement (416,385 B) in its own comment; expected a budget between pre- (416,385) and post- (409,357) R5, otherwise it passes before R5 too.
 void pin_r5_ode_lin2_bytes() { churn_bytes_of("churn/R5/ode_lin2_bytes", 1'010'000ull, &ode_lin2_body); }
 
 void pin_r5_ode_lin2_alocs() {
@@ -319,6 +324,7 @@ void stress_expand_extremo_dentro_limites() {
   // honesta faria o check falhar por limit, não por comportamento): n=768 não explode em 769
   // termos — a saída continua CURTA (forma contida), medido: ~17 chars antes de R3.
   const std::string refused_text = refused.is_null() ? std::string("<null>") : symmath::format(refused);
+  // REVIEW(contract)[LIKELY]: n=768 is only required to be null or shorter than 64 chars; expected a named refusal/status pin, otherwise any short wrong form passes.
   check(refused.is_null() || refused_text.size() < 64,
         "stress/expand: n=768 continua CONTIDO (recusa nomeada mantida, sem explosão em 769 termos)");
 }

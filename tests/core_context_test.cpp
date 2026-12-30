@@ -43,6 +43,8 @@ void test_dec33_enum_append_only() {
 // via EXPECT_REJECT (A2: cobre os dois modos de compilação), nunca valor silencioso.
 void test_dec33_escopo_recusa_nomeada() {
   const Expression f = abstract_function(Identifier{"F"});
+  // REVIEW(defect)[confirmed]: EXPECT_REJECT does not evaluate any of the nine statements below
+  // (it aborts when called); all scope/null rejections are unexecuted check(true) markers.
   EXPECT_REJECT(injective(f, Expression()),
                 "[DEC-33 Q4] injective SEM domínio explícito é RECUSADA (claim global proibido)");
   EXPECT_REJECT(injective(Expression(), X()), "[DEC-33 O1] sujeito nulo é recusado na fábrica");
@@ -230,6 +232,8 @@ void test_complexidade() {
   const Expression flat = add({X(), Y(), N(1)});
   const Expression nested = pow(add({X(), Y()}), 3);
   check(evaluate_cost(by_nodes, flat) > evaluate_cost(by_nodes, X()), "custo cresce com a árvore");
+  // REVIEW(contract)[likely]: one nested example does not prove node_count ≡ leaf_count (the flat
+  // case and deeper trees are unchecked); the generalization is asserted, not established.
   check(evaluate_cost(by_nodes, nested) == evaluate_cost(by_leaves, nested),
         "hoje node_count_cost ≡ leaf_count_cost (declarado no código)");
   const ComplexityFunction penalized = with_penalty(by_nodes,
@@ -329,6 +333,8 @@ void test_shc024_bijecao_nome_kind() {
   bool covers_all = corpus.size() == emitted.size();
   for (const auto& entry : corpus)
     if (fn_kind_of(fn_kind_name(entry.first)) != entry.first) covers_all = false;
+  // REVIEW(contract)[likely]: size equality plus per-entry round-trip does not prove distinctness:
+  // a duplicated Sin entry with Cos missing still passes. Expected a set-equality/coverage check.
   check(covers_all, "[SHC-024] corpus tem UMA amostra por nome emitido — cobertura total, não interseção");
   // Fora do catálogo segue recusado: sec/cot são açúcar DEC-06=B, não nomes do catálogo.
   check(fn_kind_of("sec") == FnKind::None && fn_kind_of("cot") == FnKind::None &&
@@ -386,6 +392,8 @@ void test_shc024_roundtrip_format_impresso() {
     if (head != name || fn_kind_of(head) != entry.first || !expr_equal(rebuilt, entry.second))
       roundtrip_ok = false;
   }
+  // REVIEW(contract)[likely]: one aggregated bool hides which entry fails, and "24 nomes" is
+  // stale (catalog now has 37). Expected per-entry checks and the current catalog count.
   check(roundtrip_ok,
         "[SHC-024] format → token de cabeçalho → fn_kind_of → make_fn recomposição idêntica"
         " para os 24 nomes medidos no catálogo");

@@ -468,6 +468,7 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
   }
   result.rule_verified = all_matched && checked == budget;
   result.terms_checked = checked;
+  // REVIEW(contract)[likely]: verdict is Solved even when rule_verified is false; expected Solved only when verification closed, else a distinct unverified verdict.
   result.verdict = RecurrenceVerdict::Solved;
   result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
                                        : (period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified);
@@ -613,6 +614,7 @@ std::optional<RecurrenceSolutionResult> solve_complex_pair(
   }
   result.rule_verified = all_matched && checked == budget;
   result.terms_checked = checked;
+  // REVIEW(contract)[likely]: verdict is Solved even when rule_verified is false; expected Solved only when verification closed, else a distinct unverified verdict.
   result.verdict = RecurrenceVerdict::Solved;
   result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
                                        : (period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified);
@@ -776,6 +778,7 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_residual(
   }
   result.rule_verified = all_matched && checked == budget;
   result.terms_checked = checked;
+  // REVIEW(contract)[likely]: verdict is Solved even when rule_verified is false; expected Solved only when verification closed, else a distinct unverified verdict.
   result.verdict = RecurrenceVerdict::Solved;
   result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
                                        : (period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified);
@@ -958,6 +961,7 @@ std::optional<RecurrenceSolutionResult> solve_order3_complex_residual(
   }
   result.rule_verified = all_matched && checked == budget;
   result.terms_checked = checked;
+  // REVIEW(contract)[likely]: verdict is Solved even when rule_verified is false; expected Solved only when verification closed, else a distinct unverified verdict.
   result.verdict = RecurrenceVerdict::Solved;
   result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
                                        : (period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified);
@@ -1224,6 +1228,7 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   }
   result.rule_verified = all_matched && checked == verification_budget;
   result.terms_checked = checked;
+  // REVIEW(contract)[likely]: verdict is Solved even when rule_verified is false; expected Solved only when verification closed, else a distinct unverified verdict.
   result.verdict = RecurrenceVerdict::Solved;
   result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
                                        : (period ? ProofOrigin::ExhaustiveEnumeration

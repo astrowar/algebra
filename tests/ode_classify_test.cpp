@@ -201,6 +201,7 @@ void suite_ode_classify_special_families() {
     const OdeClassificationResult r = classify_ode_equation(
         eq_of(derivative_term(make_mul({make_pow(X(), number(2)), D1()}), {1}), number(0)),
         Y(), X());
+    // REVIEW(contract)[CONFIRMED]: Leibniz D(x^2*y')=0 -> only coeffs[1],coeffs[2] checked (probe coeffs=[0,2,1]); expected coeffs[0]==0 and a solve/residual check, otherwise a wrong leading coefficient passes.
     check(r.ok && r.reason == OdeClassificationReason::CauchyEuler &&
               r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[1], number(2)) &&
               expr_equal(r.spec.coeffs[2], number(1)),
@@ -216,6 +217,7 @@ void suite_ode_classify_special_families() {
     check(r.ok && r.reason == OdeClassificationReason::HermiteEigenfunction &&
               r.spec.kind == OdeClass::HermiteEigenfunction,
           "[CONTRACT] y''+(1-x^2)y=0 -> hermite-eigenfunction");
+    // REVIEW(contract)[LIKELY]: Hermite classification -> only coeffs[0] checked (probe coeffs=[1-x^2,0,1], qx null); expected size==3, coeffs[1]==0, coeffs[2]==1 and qx null.
     check(equivalent(r.spec.coeffs[0], make_add({number(1), make_mul({number(-1), make_pow(X(), number(2))})})),
           "[CONTRACT] coeffs[0] preserva (1-x^2) original");
   });
@@ -289,6 +291,7 @@ void suite_ode_classify_special_families() {
     check(ode_solve_exact(sym.spec).failure == FailureKind::None,
           "[BESSEL] spec nu simbolico resolve (J_nu/Y_nu)");
     // 1 - 2/x^2: -scaled = 2 nao e quadrado racional -> recusa preservada.
+    // REVIEW(contract)[CONFIRMED]: Bessel nu^2=2 -> only !ok checked; probe reason is CoefficientUnsupportedForm (16); expected reason asserted, otherwise any refusal passes.
     check(!classify_ode_equation(bessel_eq(number(2)), Y(), X()).ok,
           "[BESSEL] 1-2/x^2 (nu^2 nao-quadrado): nao classificado");
   });
@@ -638,6 +641,7 @@ void suite_ode_classify_euler_metamorphic() {
           base, "base-all-to-one-side");
     }
 
+    // REVIEW(contract)[LIKELY]: Euler metamorphic multiplies by h=sin(x), (x^2-1), (x+1)/(x-1) but asserts only family equality, no domain condition; expected conditions.has_nonzero(h) / singular-h domain pin, otherwise equivalence at h=0 or poles passes.
     const std::vector<std::pair<std::string, Expression>> hs = {
         {"7", number(7)},
         {"x^5", make_pow(X(), number(5))},

@@ -503,6 +503,7 @@ Node::Node(NodeIdentity node_type) : type(node_type) {
 Node::Node(const Node& other)
     : type(other.type), depth(other.depth), arg_count_(other.arg_count_),
       args(other.args, other.arg_count_) {
+  // REVIEW(defect)[likely]: node_construct_payload placement-news the payload, then the switch below placement-news it again over the live object without destroying it first (same in Node(Node&&)); expected destroy-or-skip-first-construction.
   node_construct_payload(this, type);
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (type.family) {

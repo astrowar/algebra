@@ -149,6 +149,7 @@ std::optional<SquaredPair> match_squared_pair(const Expression& left, const Expr
  * @details Colapsa pares sin²/cos² e sinh²/cosh² em um vetor de termos, preservando a ordem dos demais.
  * @return Novo vetor de termos, ou std::nullopt se nenhum par colapsou.
  */
+// REVIEW(defect)[likely]: apos apagar j e i e empurrar o resultado, o loop continua com ++i e salta o elemento que deslocou para i; expected reiniciar/ajustar i (par de quadrados seguinte pode ficar sem colapso nesta chamada).
 std::optional<std::vector<Expression>> collapse_terms(std::vector<Expression> terms,
                                                       CanonBudget& budget) {
   for (std::size_t i = 0; i < terms.size(); ++i)

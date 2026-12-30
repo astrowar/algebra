@@ -297,6 +297,7 @@ PatternSearchOutcome run_pattern_search(const Expression& objective,
   state.options = options;
   state.budget = options.limits.max_evaluations;
   state.constraints = constraints;
+  // REVIEW(unhandled)[LIKELY]: duplicate variables in `starts` are silently accepted (each gets its own point/step, but subst_points substitutes the variable once per Replacement entry, so the first duplicate coordinate has no effect); expected a duplicate-variable refusal like the roots/ODE diagonal checks.
   for (const StartPoint& start : starts) {
     const auto value = start.start.try_rational();
     if (!value) return PatternSearchOutcome{};           // partida não racional: ausência declarada
@@ -331,6 +332,7 @@ PatternSearchOutcome run_pattern_search(const Expression& objective,
       accepted_start = true;
       break;
     }
+    // REVIEW(contract)[LIKELY]: saw_unevaluable/saw_infeasible are accumulated across different start-scan candidates, so a candidate with an unevaluable constraint plus another with an infeasible one returns NoFeasibleStart; expected per-candidate precedence or a documented global-flag rule.
     if (!accepted_start) {
       if (saw_unevaluable && !saw_infeasible)
         return PatternSearchOutcome{std::nullopt, FailureDetail::ConstraintNotEvaluable};
@@ -349,6 +351,7 @@ PatternSearchOutcome run_pattern_search(const Expression& objective,
  * @details Monta a testemunha complexa de uma coordenada racional.
  * @return ComplexApproximation com parte real Estimated e parte imaginária exata zero.
  */
+// REVIEW(defect)[CONFIRMED]: coordinate_witness publishes a pattern-search point (steps halved only until < 10^-7) with error = decimal_unit(15) = 1e-15; expected an error reflecting the final step/resolution floor (~1e-7), not the digitization unit.
 ComplexApproximation coordinate_witness(const Rational& value, long long digits) {
   const Approximation re{value, num_detail::decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
   const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
@@ -365,6 +368,7 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
   OptimizationResult result;
   const long long digits = num_detail::effective_digits(state.options);
   const auto value = rational_of_double(state.best, digits);
+  // REVIEW(defect)[CONFIRMED]: assemble_result with |best| >= 1e12 (e.g. minimize x^2 + 1e13) -> rational_of_double returns nullopt, result.value becomes the default zero Approximation, yet status/failure are set from `converged` alone; expected GoalNotReached/ResourceLimit (or a value path that does not drop the magnitude) instead of Converged with a zero magic value.
   result.value = value ? Approximation{*value, num_detail::decimal_unit(digits), BoundKind::Estimated}
                        : Approximation{};
   // Estimativa SEM prova: o aviso viaja como DADO (§princípio 4), nunca silêncio nem impressão.

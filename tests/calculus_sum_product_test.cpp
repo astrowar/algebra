@@ -74,6 +74,7 @@ static int symmath_suite_calculus_sum_product() {
     check(!is_sum_node(make_product(K(), K(), number(1), N())) &&
               is_product_node(make_product(K(), K(), number(1), N())),
           "make_product: discriminador distinto de Sum");
+    // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT(make_sum null upper) -> harness macro discards the statement and check(true); expected a Result/err face check.
     EXPECT_REJECT(make_sum(K(), K(), number(1), Expression()), "make_sum: limite nulo rejeitado");
   });
 
@@ -129,6 +130,7 @@ static int symmath_suite_calculus_sum_product() {
                                N(), 3, Rational(11, 24)),
           "Σ_{k=2}^n 1/(k²−1) = 3/4 − (2n+1)/(2n(n+1)) (G&R 0.133; n=3 ⇒ 11/24)");
     const SumOutcome fact_sum = evaluate_sum(make_mul({K(), gamma(make_add({K(), number(1)}))}), K(), number(1), N());
+    // REVIEW(defect)[LIKELY]: Σ k·k! -> only substrings gamma(add(2,n))/gamma(2) in format, no coefficient/value check; expected equivalence to Γ(n+2)-Γ(2).
     check(fact_sum.resolved() && format(fact_sum.value).find("gamma(add(2,n))") != std::string::npos &&
               format(fact_sum.value).find("gamma(2)") != std::string::npos,
           "Σ k·k! = Γ(n+2) − Γ(2) (G&R 0.125)");
@@ -137,6 +139,7 @@ static int symmath_suite_calculus_sum_product() {
   scenario("somas_binomiais", [] {
     check(eq_val(evaluate_sum(value_of(binomial(N(), K())), K(), number(0), N()), make_pow(number(2), N())),
           "Σ_{k=0}^n C(n,k) = 2^n");
+    // REVIEW(defect)[CONFIRMED]: Σ_{k=0}^n (-1)^k C(n,k) -> no resolved() guard and Rational() default is 0, so rational_value()==0 passes even on null/unresolved; also false at n=0 (probe: engine returns 0, expected 1); expected resolved check + n>=1 restriction/concrete n=0 pin.
     check(evaluate_sum(make_mul({make_pow(number(-1), K()), value_of(binomial(N(), K()))}), K(), number(0), N())
               .value.rational_value() == Rational(0),
           "Σ_{k=0}^n (−1)^k C(n,k) = 0");
@@ -220,6 +223,7 @@ static int symmath_suite_calculus_sum_product() {
   scenario("somas_digamma", [] {
     {
       const SumOutcome r = evaluate_sum(make_pow(make_add({K(), number(1)}), number(-1)), K(), number(1), N());
+      // REVIEW(defect)[CONFIRMED]: digamma sum -> only substring "polygamma(0,2" (also matches polygamma(0,20)) and no digamma; expected exact equivalence ψ(n+2)-ψ(2) as probed.
       check(r.resolved() && format(r.value).find("polygamma(0,2") != std::string::npos &&
                 format(r.value).find("digamma") == std::string::npos,
             "Σ 1/(k+1) = ψ(n+2) − ψ(2) (polo linear via apart)");
@@ -487,6 +491,7 @@ static int symmath_suite_calculus_sum_product() {
               equivalent(xk.radius, number(1)) && std::string(xk.decided_by_name) == "ratio_test" &&
               xk.failure == FailureKind::None,
           "series_convergence(x^k, k, x): R=1 pela razão");
+    // REVIEW(defect)[CONFIRMED]: series_convergence e^x case uses x^k/Γ(k) (not Γ(k+1)=k!), comment claims e^x family; radius ∞ still holds in probe, so wrong integrand is masked; expected pow(Gamma, {K()+1}) or rename.
     const ConvergenceReport exp_series =
         series_convergence(make_mul({pow(X(), K()), make_pow(make_fn(FnKind::Gamma, {K()}), number(-1))}), K(), X());
     check(exp_series.verdict == SeriesConvergenceVerdict::ConvergesAbsolutely &&

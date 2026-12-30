@@ -102,6 +102,7 @@ bool is_pending(const char* name) {
 }
 
 /* contagem viva para diagnóstico: a pendência tem de ENCOLHER a cada fase (regra da missão) */
+// REVIEW(defect)[LIKELY]: pending_count() is defined but never called, and kPending is empty, so the claimed "pendencia tem de encolher" is not enforced; expected assert pending_count() == 0 in the guard.
 unsigned pending_count() { return static_cast<unsigned>(kPending.size()); }
 
 bool is_expr_only(const char* name) {
@@ -111,6 +112,7 @@ bool is_expr_only(const char* name) {
   return false;
 }
 
+// REVIEW(contract)[LIKELY]: this guard checks only name presence in the catalog and expr-op tables, not evaluability, so a command present by name but refusing at runtime passes; expected smoke-evaluate one expression per command, or document the guard as name-only.
 void guard_every_command_has_expression_form() {
   int orphans = 0;
   for (unsigned i = 0; i < sm_command_count(); i++) {
@@ -200,6 +202,7 @@ void pin_solve_nested_intg_ftc_param() {
   sm_result out{};
   const char* argv[2] = {"intg(u^2,u,0,x)==9", "x"};
   HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_SOLVE, argv, 2, &out) == SYM_OP_OK);
+  // REVIEW(defect)[LIKELY]: strstr(out.text, "x=3") also matches "x=30"/"x=3.5" and does not check uniqueness; expected assert the exact solution text for this FTC-param case.
   HT_CHECK(std::strstr(out.text, "x=3") != nullptr);
   /* [FASE-4] a rota EXPRESSÃO pura ('solve(...)' como função dentro de eval) entra quando a
    * família SOLVER fechar; o pin ABSOLUTO da missão (intg aninhável sob solve) já vale pela rota
@@ -210,6 +213,7 @@ void pin_solve_nested_intg_ftc_param() {
 void pin_calculus_family() {
   sm_result ev{};
   /* intg indefinido como subárvore: 2*intg(x,x) vale x^2 */
+  // REVIEW(defect)[LIKELY]: only invoke_eval status + printf, no text assertion; the actual text is mul(2, add(mul(1/2,pow(x,2)), C)) = x^2+2C, not x^2 as the comment claims; expected assert the exact text.
   HT_CHECK(invoke_eval("2*intg(x,x)", &ev));
   printf("2*intg(x,x) = [%s]\n", ev.text);
   /* intg(sin(u),u,0,x) DENTRO de outra expressão (diretriz da missão) */
@@ -265,6 +269,7 @@ void pin_owner_solve_value_pipeline() {
    * equivalência com {3,3} é algébrica e hand-checkável (INDEX.md justifica por caso). */
   HT_CHECK(invoke_eval("at(x^2+1,solve(x^2-2==0,x))", &ev));
   printf("at(x^2+1,solve(x^2-2==0,x)) = [%s]\n", ev.text);
+  // REVIEW(defect)[LIKELY]: only the "list(" prefix is asserted, not the values; the actual text is list(3,3), so a wrong list(4,4) would pass; expected HT_CHECK_STR(ev.text, "list(3,3)").
   HT_CHECK(std::strncmp(ev.text, "list(", 5) == 0);
   /* rota CMD (açúcar): at(e,sol) transporta argv textual pela MESMA lógica eval_at_core */
   sm_result cmd{};
@@ -364,6 +369,7 @@ void pin_fix_constants_family() {
     printf("fix C1*x+C2 = [%s]\n", ev.text);
     HT_CHECK(std::strstr(ev.text, "x") != nullptr);
     HT_CHECK(std::strstr(ev.text, "C1") == nullptr && std::strstr(ev.text, "C2") == nullptr);
+    // REVIEW(defect)[LIKELY]: checking only that digits "3" and "2" occur passes for the swapped 2*x+3, despite fix(...,0,2,3) requiring 3*x+2; expected assert the exact text add(mul(3,x),2).
     HT_CHECK(std::strstr(ev.text, "3") != nullptr && std::strstr(ev.text, "2") != nullptr);
   }
   /* aninhado (forma-expressão): diff(fix(...), x) -> -sin(x) */
@@ -421,6 +427,7 @@ void pin_numeric_family() {
   printf("roots(x^2-4,x) = [%s]\n", ev.text);
   HT_CHECK(std::strstr(ev.text, "list(") == ev.text);
   /* n_sum Rigorous (soma direta): 1+2+3+4 = 10 exato */
+  // REVIEW(defect)[LIKELY]: only invoke_eval status + printf, the comment's exact value 10 is never asserted; expected HT_CHECK_STR(ev.text, "10").
   HT_CHECK(invoke_eval("n_sum(k,k,1,4)", &ev));
   printf("n_sum(k,k,1,4) = [%s]\n", ev.text);
   /* find_root com bordas racionais: testemunha da bisseção é um RACIONAL exato (cota rigorosa
@@ -476,6 +483,7 @@ void pin_linalg_geometry_family() {
   sm_result ev{};
   HT_CHECK(invoke_eval("cross([2,0,0],[1,3/2,0])", &ev));
   printf("cross Ex 1.29 = [%s]\n", ev.text);
+  // REVIEW(defect)[LIKELY]: strstr(ev.text, "3") passes for list(3,0,0) or list(13,0,0), despite the Ex 1.29 result being (0,0,3); expected HT_CHECK_STR(ev.text, "list(0,0,3)").
   HT_CHECK(std::strstr(ev.text, "3") != nullptr);
   HT_CHECK(invoke_eval("norm([3,4])", &ev));
   printf("norm((3,4)) = [%s]\n", ev.text);
@@ -488,6 +496,7 @@ void pin_linalg_geometry_family() {
   HT_CHECK(std::strcmp(ev.text, "3/5") == 0);
   HT_CHECK(invoke_eval("project_onto([1,3],[2,1])", &ev));
   printf("project_onto Ex 10.23 = [%s]\n", ev.text);
+  // REVIEW(defect)[LIKELY]: only the "list(" prefix is asserted, not the Ex 10.23 value; expected HT_CHECK_STR(ev.text, "list(2,1)").
   HT_CHECK(std::strncmp(ev.text, "list(", 5) == 0);
   /* aninhamento livre (diretriz 'tudo eh expressao'): a norma entra em aritmética e fecha em 0 */
   HT_CHECK(invoke_eval("simplify(norm([3,4])-5)", &ev));
@@ -776,6 +785,7 @@ void pin_multivar_faces_family() {
       {"classify_critical_point(x^2+y^2,x,[x,y])", "classify_point_not_a_vector"},
       {"scalar_curl(abs(x),y^3,x,y)", "scalar_curl_absent"}, /* ausência honesta ∂ₓ| x | fora das regras */
   };
+  // REVIEW(defect)[LIKELY]: this border loop discards the invoke status and checks only the qualifier, unlike the matrix border loop; expected also assert status == SYM_OP_INVALID_ARG.
   for (const Border& b : borders) {
     sm_result br{};
     std::memset(&br, 0, sizeof(br));
@@ -838,6 +848,7 @@ void pin_uiwave_e6_numeric_faces_family() {
       {"n_integrate(x*y,[x,0])", "n_integrate_range_shape_invalid"},
       {"diff(x,x,x)", "diff_order_not_positive_int"},              /* paridade CMD≡expr ([UIW/G1]) */
   };
+  // REVIEW(defect)[LIKELY]: this border loop discards the invoke status and checks only the qualifier; expected also assert status == SYM_OP_INVALID_ARG.
   for (const Border& b : borders) {
     sm_result br{};
     std::memset(&br, 0, sizeof(br));
@@ -855,6 +866,7 @@ void pin_uiwave_e6_numeric_faces_family() {
   const char* inv_expr[1] = {"intg(x*y,[y,0,x],[x,0,1])"};
   g_engine.invoke(g_engine.user, SYM_OP_EVAL, inv_expr, 1, &expr_ev);
   printf("CMD inverted qual=[%s] expr qual=[%s]\n", cmd_ev.qualifier, expr_ev.qualifier);
+  // REVIEW(defect)[LIKELY]: both invokes' statuses are discarded and only qualifiers are compared, so two successful calls (both qualifiers "") would pass; expected assert both statuses are the refusal and then compare qualifiers.
   HT_CHECK(std::strcmp(cmd_ev.qualifier, expr_ev.qualifier) == 0);
 }
 

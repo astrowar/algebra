@@ -89,6 +89,7 @@ void test_expand_distributivo_e6() {
 void test_expand_potencias_zero_e_um() {
   // [FIXED-BUG-DAS-01] expand dobra base^0 -> 1 nesta camada (exceto 0^0);
   // a guarda DEC-09=A vive na camada canônica (poly_canon), não aqui.
+// REVIEW(unhandled)[CONFIRMED]: 0^0 is mentioned as the exception to (x+1)^0 -> 1 but is never pinned; probe shows expand(pow(0,0)) stays pow(0,0); expected an explicit DEC-13 pin for 0^0.
   check(expand(pow(add({X(), N(1)}), N(0))) == number(1),
         "FIXED-BUG-DAS-01: (x+1)^0 dobra para 1 em expand");
   const Expression base_sum = add({X(), N(1)});
@@ -334,6 +335,7 @@ void test_factor_irredutiveis_degenerados() {
         "x^2-2 permanece irredutível (discriminante 8 não é quadrado perfeito)");
   const std::vector<FactorEntry> stuck = factor_list(irrational_roots);
   check(stuck.size() == 1 && stuck[0].exponent == 1, "x^2-2: um único fator primitivo");
+// REVIEW(contract)[CONFIRMED]: only != the (wrong) complex factorization is asserted, so any other form (including garbage) passes; probe returns add(pow(x,2),1); expected an equality pin that x^2+1 stays unfactored over Q.
   check(factor(add({pow(X(), 2), N(1)})) != mul({add({X(), N(1)}), sub(X(), N(1))}),
         "x^2+1 não finge fatoração complexa");
 }
@@ -346,6 +348,7 @@ void test_factor_degenerados_exactos() {
         "coeficiente negativo não perde o sinal");
   check(equivalent(factor(mul({N(-6), add({X(), N(2)})})), mul({N(-6), add({X(), N(2)})})),
         "factor(-6(x+2)) preserva o valor");
+// REVIEW(contract)[CONFIRMED]: size() >= 1 accepts any non-empty list; probe shows factor_list(6x^2) is [{6,1},{x^2,1}]; expected has_entry pins for the coefficient and the x^2 factor.
   check(factor_list(mul({N(6), pow(X(), 2)})).size() >= 1, "6x^2 tem lista não vazia");
   const Expression linear = add({mul({N(3), X()}), N(-7)});
   check(has_entry(factor_list(linear), linear, 1), "3x-7 permanece fator linear único");
@@ -487,6 +490,7 @@ void test_factor_list_report_typed_failure_t20() {
             report.reason == FailureDetail::DegreeCeilingExceeded,
         "T-20: factor_list_report(x^600-1) é Incomplete + degree_ceiling_exceeded (motivo real)");
   const std::vector<FactorEntry> pure = factor_list(degree_case);
+// REVIEW(contract)[LIKELY]: report.entries.size() == pure.size() does not compare the entries themselves, unlike the D-06 test; expected element-wise exponent and base comparison.
   check(report.entries.size() == pure.size() && !report.entries.empty(),
         "T-20: factor_list() delega as mesmas entradas na parcial de domínio");
   // E o factor() puro cai na identidade fiel em vez de publicar a parcial como completa.
@@ -907,6 +911,7 @@ void shc231_cross_stage_work_ceiling_contract() {
       make_mul({make_add({number(-1), X()}), make_add({number(1), X()})});
   // Comparação CANÔNICA (expand), não estrutural: a ordem dos operandos de
   // add(x,-1) vs add(-1,x) muda com a canonicalização, sem mudar o valor.
+// REVIEW(contract)[LIKELY]: the check passes when factor returns the input unchanged (the second disjunct), so it does not prove factorization completed; expected a has_entry pin for (x-1) and (x+1) or removal of the identity disjunct.
   check(!completed.is_null() && (expand(completed) == expand(expected_pair) ||
                                  expr_equal(completed, pow(X(), 2) - number(1))),
         "[CHARACTERIZATION drift zero] x^2-1 still completes to its honest assembled form "

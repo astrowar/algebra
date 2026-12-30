@@ -37,6 +37,8 @@ void test_format_into_sem_alocacao() {
         "conteúdo idêntico ao dump canônico e terminado em NUL");
   check(format_into(expression, nullptr, 0) == required, "capacidade zero serve para sondar");
   char tight[4];                                              // NOLINT(cppcoreguidelines-pro-bounds-*)
+  // REVIEW(unhandled)[likely]: only the return value is asserted; tight-buffer contents are
+  // unchecked, so a partial write returning > capacity would still pass. Expected a sentinel check.
   check(format_into(expression, tight, sizeof(tight)) > sizeof(tight),
         "capacity menor não produz output parcial silencioso");
 }
@@ -184,6 +186,8 @@ void test_shc186_guard_d6() {
         "valor falso na fronteira exata");
   // Shared by BOTH former profiles (measured identical): the exact-ceiling value still runs through the
   // integer arithmetic path, so this pin keeps its original byte-exact digits.
+  // REVIEW(defect)[confirmed]: 18446744073709.0 is an exact integer double, so to_string(6) should
+  // be "18446744073709.000000"; the pinned ".000704" is a binary-scaling artifact, not honest digits.
   check(Numeric{18446744073709.0}.to_string(6) == "18446744073709.000704",
         "[SHC-186 borda] x=teto-exato SEGUE pelo caminho exato (produto+0.5 < 2^64): artefato "
         "double honesto registrado como medido, NÃO colapso");
