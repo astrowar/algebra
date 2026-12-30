@@ -376,9 +376,9 @@ std::optional<Mat03Canon> mat03_canonicalize(const Matrix& matrix) {
   for (long long row = 0; row < rows; ++row) {
     std::vector<CanonPoly> line;
     for (long long column = 0; column < rows; ++column) {
-      const Expression entry = matrix.try_at(row + 1, column + 1).value_or(Expression());
-      if (!mat03_allowed_entry(entry)) return std::nullopt;
-      const auto cell = canon_polynomial(entry, Assumptions{}, canon.budget, &canon.atoms);
+      const auto entry = matrix.try_at(row + 1, column + 1);
+      if (!entry || !mat03_allowed_entry(*entry)) return std::nullopt;
+      const auto cell = canon_polynomial(*entry, Assumptions{}, canon.budget, &canon.atoms);
       if (!cell) return std::nullopt;
       line.push_back(std::move(*cell));
     }
@@ -456,15 +456,15 @@ std::optional<Matrix> mat03_formal_inverse(Mat03Canon& canon, const Expression& 
  */
 Expression mat03_product_entry(const Matrix& matrix, const Matrix& inverse,
                               std::size_t row, std::size_t column) {
-  Expression accumulator;
+  std::optional<Expression> accumulator;   // vazio = nenhum termo somado ainda (não Expression() nula)
   const auto width = static_cast<std::size_t>(matrix.cols());
   for (std::size_t index = 0; index < width; ++index) {
     const Expression term =
         value_of(matrix.at(static_cast<long long>(row + 1), static_cast<long long>(index + 1))) *
         value_of(inverse.at(static_cast<long long>(index + 1), static_cast<long long>(column + 1)));
-    accumulator = accumulator.is_null() ? term : accumulator + term;
+    accumulator = accumulator ? *accumulator + term : term;
   }
-  return accumulator;
+  return accumulator.value_or(number(0));   // largura 0: soma vazia é zero exato, não nula
 }
 
 /**

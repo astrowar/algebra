@@ -1872,8 +1872,8 @@ StrictInequalitySystemDecision decide_strict_inequality_system(
   FailureDetail first_undecided_reason = FailureDetail::None;
   for (const InequalityConstraint& constraint : system.constraints) {
     // Normaliza para lhs < rhs.
-    const Expression& lo_side = constraint.relation == Relation::Less ? constraint.lhs : constraint.rhs;
-    const Expression& hi_side = constraint.relation == Relation::Less ? constraint.rhs : constraint.lhs;
+    const Expression& lo_side = constraint.relation == Relation::Less ? *constraint.lhs : *constraint.rhs;
+    const Expression& hi_side = constraint.relation == Relation::Less ? *constraint.rhs : *constraint.lhs;
     StrictInequalityDecision atom = decide_strict_inequality(lo_side, hi_side, assumptions);
     if (atom.verdict == RelationVerdict::Undecided) {
       // Fatia de intervalos univariados: só promove se TODAS as células

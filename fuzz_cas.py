@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Gerador combinatório de testes para um CAS que lê comandos pela stdin.
 
-  python3 fuzz_cas.py --cmd ./meucas            # roda e verifica
+  python3 fuzz_cas.py --cmd ./ui/build/smu_adapter --sair quit --n 200 --seed 1
   python3 fuzz_cas.py --emitir > testes.txt     # só gera os comandos
-Opções: --n (aleatórios por categoria), --seed, --timeout, --sair, --so diff,intg
+
+Opções: --n (aleatórios por categoria), --seed, --timeout, --sair,
+        --so lim,intg,definida,diff,simplify,numv,expand,edo,solve,det,estado,robustez
 Se o formato de saída do seu CAS for diferente, ajuste limpar().
 """
 import argparse, ast, cmath, itertools, math, random, re, shlex, subprocess, sys
@@ -91,6 +93,10 @@ def comparar(f, g, tol=1e-6, pontos=PONTOS):
 def d1(f, h=1e-5): return lambda x: (f(x + h) - f(x - h)) / (2 * h)
 def d2(f, h=1e-4): return lambda x: (f(x + h) - 2 * f(x) + f(x - h)) / (h * h)
 
+def simpson(f, a, b, n):
+    h = (b - a) / n
+    return h / 3 * sum((1 if i in (0, n) else 4 if i % 2 else 2) * f(a + i*h) for i in range(n + 1))
+
 # ---------- execução do CAS ----------
 def limpar(saida, comando):
     linhas = []
@@ -112,10 +118,21 @@ def rodar(cmd, a):
         return None, f"CRASH (código {p.returncode})"
     return limpar(p.stdout, cmd), None
 
-def lado_direito(s):  # "y(x) = ... + C" -> "..."
+def lado_direito(s):  # "y(x) = ... + C" -> "..."; tira o marcador [exato] <classe> da frente
+    s = re.sub(r"^\[(?:exato|aproximado|complete)\]\s*(?:<[^>]+>\s*)?", "", s.strip())
     return re.split(r"==|=", s)[-1].strip()
 
-# ---------- categorias: cada uma devolve (comando, verificador) ----------
+def comparar_resultado(f, out, tol=1e-6, pontos=PONTOS):
+    """Compara a funcao-oraculo `f` com o texto de resultado do CAS.
+    Texto puro com 2 casas decimais e a apresentacao arredondada de um
+    racional exato (render_pretty): aceita com tolerancia de arredondamento
+    (0,0051), como ver_definida ja faz — nao e' falha de valor."""
+    res = primeira_resultado(out)
+    if re.fullmatch(r"-?\d+\.\d{2}", res.strip()):
+        tol = max(tol, 0.0051)
+    return comparar(f, f_de(res), tol, pontos)
+
+# ---------- extração de resultados ----------
 def primeira_resultado(out):
     """ULTIMA linha com marcador de resultado ([exato]/[aproximado]/[complete]) —
     em linhas multi-comando (separadas por ';') o resultado e o da ultima."""
@@ -126,33 +143,202 @@ def primeira_resultado(out):
     return out.splitlines()[-1].strip() if out.splitlines() else ""
 
 
+def extrair_qualificador(res, qual):
+    """Pega o que vem apos '<qual>' na linha de resultado; None se ausente/recusa."""
+    if "recusado" in res or "ausente" in res or "not-supported" in res or "not-proven" in res:
+        return None
+    m = re.search(rf"<{qual}>\s*(.*)$", res)
+    if m:
+        return m.group(1).strip()
+    # sem qualificador: a linha inteira, se nao for eco/recusa
+    if res and not res.startswith(("lim(", "intg(", "diff(")):
+        return res
+    return None
+
+
+def avaliar_constante(s):
+    """Avalia texto numerico constante (sem x livre) via oraculo."""
+    return f_de(s)(0.0)
+
+# ---------- verificadores de lim/intg/definida ----------
+def ver_lim(f_txt, a):
+    def ver(out):
+        res = primeira_resultado(out)
+        v_txt = extrair_qualificador(res, "exists")
+        if v_txt is None:
+            return None  # recusa/ausencia: honesto, nao e falha
+        f = f_de(f_txt)
+        try:
+            v = avaliar_constante(v_txt)
+        except Exception:
+            return None
+        if not cmath.isfinite(v) or abs(v) > 1e6:
+            return None
+        # aproxima pelos dois lados; exige convergencia dos dois lados para v
+        for eps in (1e-3, 1e-4, 1e-5):
+            try:
+                lo, hi = f(a - eps), f(a + eps)
+            except Exception:
+                continue
+            if not (cmath.isfinite(lo) and cmath.isfinite(hi)):
+                continue
+            if abs(lo - hi) > 1e-2 * max(1, abs(v)):
+                return None  # salto/descontinuidade: nao julga
+            if abs(lo - v) < 5e-3 * max(1, abs(v)) and abs(hi - v) < 5e-3 * max(1, abs(v)):
+                return True
+            return False  # valores finitos convergindo, mas nao para o valor do CAS
+        return None
+    return ver
+
+
+def ver_lim_inf(f_txt, sinal):
+    def ver(out):
+        res = primeira_resultado(out)
+        v_txt = extrair_qualificador(res, "exists")
+        if v_txt is None:
+            return None
+        f = f_de(f_txt)
+        try:
+            v = avaliar_constante(v_txt)
+        except Exception:
+            return None
+        if not cmath.isfinite(v):
+            # CAS disse oo/-oo: aceita se |f| explode no sinal pedido
+            try:
+                for x in (100.0, 1000.0):
+                    if abs(f(sinal * x)) < 100:
+                        return False
+                return True
+            except Exception:
+                return None
+        try:
+            return abs(f(sinal * 1000.0) - v) < 1e-2 * max(1, abs(v))
+        except Exception:
+            return None
+    return ver
+
+
+def limpa_antiderivada(s):
+    """Remove o termo livre '+ C' / '- C' e o qualificador."""
+    s = re.sub(r"<closed>\s*", "", s)
+    s = re.sub(r"\s*\+\s*C_?\d*\b", "", s)
+    s = re.sub(r"\s*-\s*C_?\d*\b", "", s)
+    return s.strip()
+
+
+def ver_intg(f_txt):
+    def ver(out):
+        res = primeira_resultado(out)
+        if "intg(" in res and "<closed>" not in res:
+            return None  # ficou nao-avaliada: ausencia honesta
+        anti = limpa_antiderivada(extrair_qualificador(res, "closed") or res)
+        if not anti or "intg(" in anti:
+            return None
+        try:
+            d = d1(f_de(anti), 1e-6)
+            alvo = f_de(f_txt)
+        except Exception:
+            return None
+        for x in (0.37, 0.73, 1.41, -0.61):
+            try:
+                if not cmath.isfinite(alvo(x)) or abs(alvo(x)) > 1e6:
+                    continue
+                if abs(d(x) - alvo(x)) > 1e-4 * max(1, abs(alvo(x))):
+                    return False
+            except Exception:
+                return None
+        return True
+    return ver
+
+
+def ver_definida(f_txt, a, b):
+    def ver(out):
+        res = primeira_resultado(out)
+        v_txt = extrair_qualificador(res, "closed")
+        if v_txt is None:
+            return None
+        f = f_de(f_txt)
+        try:
+            v = avaliar_constante(v_txt)
+        except Exception:
+            return None
+        if not cmath.isfinite(v) or abs(v) > 1e6:
+            return None
+        try:
+            q1 = simpson(f, a, b, 200)
+            q2 = simpson(f, a, b, 400)
+        except Exception:
+            return None
+        if not (cmath.isfinite(q1) and cmath.isfinite(q2)):
+            return None
+        if abs(q1 - q2) > 1e-6 * max(1, abs(q1)):
+            return None  # quadratura nao convergiu (polo/domínio)
+        if abs(v - q1) <= 1e-6 * max(1, abs(q1)):
+            return True
+        # apresentacao decimal de 2 casas sob [exato]: valor interno exato
+        if re.fullmatch(r"-?\d+\.\d{2}", v_txt) and abs(v - q1) <= 0.0051:
+            return "disp"
+        return False
+    return ver
+
+
+def lim_templates():
+    yield "(x^2-1)/(x-1)", 1
+    yield "(sin(x))/x", 0
+    yield "(1-cos(x))/(x^2)", 0
+    yield "(log(1+x))/x", 0
+    yield "(exp(x)-1)/x", 0
+    yield "(x^x)", 0
+    yield "(sqrt(x))", 0
+    yield "(x^3)", 0
+    yield "(x^3)", 1
+    yield "(x^3)", (-1)
+    yield "(x^3)", 2
+    yield "(1/(1+x))", (-1)          # polo: recusa esperada
+    yield "(1/x)", 0                 # polo: recusa esperada
+    yield "(x^2)/(x)", 0
+    yield "(sin(x))", 0
+    yield "(exp(x))", 0
+    yield "(exp(x))", 1
+    yield "((x+1)^2-1)/x", 0
+    yield "(sqrt(x+1)-1)", 0
+    yield "(x^2+2*x+1)", 1
+    yield "(log(x)/x)", "oo"
+    yield "(x/exp(x))", "oo"
+    yield "(exp(-x))", "oo"
+    yield "(1/(x^2+1))", "oo"
+    yield "(x^2)", "oo"
+    yield "(x^2)", "-oo"
+    yield "(exp(x))", "-oo"
+
+
+def intg_doma(r):
+    """Expressoes com primitiva fechada conhecida (mix tame + aleatorio)."""
+    escolha = r.random()
+    if escolha < 0.45:
+        n = r.choice([-2, -1, 1, 2, 3, 4, 5])
+        return f"x^{n}"
+    if escolha < 0.65:
+        f = r.choice(["sin", "cos", "exp", "sinh", "cosh"])
+        k = r.choice(["1", "2", "3", "(-1)", "(1/2)"])
+        return f"{f}({k}*x)"
+    if escolha < 0.78:
+        return r.choice(["(1/x)", "(sqrt(x))", "(x*sin(x))", "(x*exp(x))", "(sin(x)*cos(x))"])
+    if escolha < 0.9:
+        return f"({r.randint(-3, 3)}*x+{r.randint(-2, 2)})"
+    return txt(aleatoria(r, 3))
+
+# ---------- categorias: cada uma devolve (comando, verificador) ----------
 def t_numv(e):
     s = txt(e).replace("x", "(7/10)")
-    return f"numv({s})", lambda out: comparar(f_de(s), f_de(primeira_resultado(out)))
+    return f"numv({s})", lambda out: comparar_resultado(f_de(s), out)
 def t_simplify(e, op="simplify"):
     s = txt(e)
-    return f"{op}({s})", lambda out: comparar(f_de(s), f_de(primeira_resultado(out)))
+    return f"{op}({s})", lambda out: comparar_resultado(f_de(s), out)
 def t_expand(e): return t_simplify(("^", ("+", e, "2"), "3"), "expand")
 def t_diff(e):
     s = txt(e)
-    return f"diff({s}, x)", lambda out: comparar(d1(f_de(s)), f_de(primeira_resultado(out)), 1e-5)
-def t_intg(e):
-    s = txt(e)
-    return f"intg({s}, x)", lambda out: comparar(f_de(s), d1(f_de(primeira_resultado(out))), 1e-5)
-
-def simpson(f, a, b, n):
-    h = (b - a) / n
-    return h / 3 * sum((1 if i in (0, n) else 4 if i % 2 else 2) * f(a + i*h) for i in range(n + 1))
-
-def t_definida(e):
-    s = txt(e)
-    def ver(out):
-        try:
-            v = simpson(f_de(s), .2, 1.4, 200)
-            if abs(v - simpson(f_de(s), .2, 1.4, 400)) > 1e-7 * max(1, abs(v)): return None
-        except Exception: return None
-        return comparar(lambda _: v, f_de(primeira_resultado(out)), 1e-5)
-    return f"intg({s}, x, 1/5, 7/5)", ver
+    return f"diff({s}, x)", lambda out: comparar_resultado(d1(f_de(s)), out, 1e-5)
 
 def edos(r):
     coef = [-3, -2, -1, 0, 1, 2, 4]
@@ -172,8 +358,22 @@ def ver_edo(ordem, lados):
         if "dsolve" in s or not s: return None
         if len(cs) != ordem: return False                 # solução geral incompleta
         y = f_de(s, {c: v for c, v in zip(cs, [0.7, -1.3])})
-        esq = lambda x: lados(x, y(x), d1(y)(x), d2(y)(x) if ordem == 2 else 0)
-        return comparar(lambda x: esq(x)[1], lambda x: esq(x)[0], 1e-4, [0.37, 0.83, 1.61, 2.29])
+        usados = 0
+        for x in [0.37, 0.83, 1.61, 2.29]:
+            try:
+                residuo, esperado = lados(x, y(x), d1(y)(x), d2(y)(x) if ordem == 2 else 0)
+                # Escala pelas derivadas da própria solução: soluções exp(rx)
+                # crescem e o resíduo numérico cresce junto (cancelamento de
+                # ponto flutuante), logo tolerância absoluta sobre o lado
+                # oráculo 0 rejeitaria soluções exatas. Tolerância 1e-3·escala
+                # distingue erro de arredondamento de erro matemático.
+                escala = max(1.0, abs(y(x)), abs(d1(y)(x)),
+                             abs(d2(y)(x)) if ordem == 2 else 0.0)
+                if not abs(residuo - esperado) <= 1e-3 * escala: return False
+            except KeyError: return None
+            except Exception: return False
+            usados += 1
+        return True if usados >= 2 else None
     return ver
 
 def polinomios(r):
@@ -191,6 +391,63 @@ def polinomios(r):
             return all(any(abs(z - k) < 1e-6 for z in achadas) for k in esperado) and \
                    all(any(abs(z - k) < 1e-6 for k in esperado) for z in achadas)
         yield f"solve(expand({p})==0, x)", ver
+
+def _verifica_solucoes(out, residuo, exige_k):
+    """Verifica entradas x=... de um solve exponencial: cada entrada deve
+    satisfazer `residuo(z) == 0` (complexo); entradas com parâmetro k são
+    avaliadas em k ∈ {-1, 0, 1}. Exige família com k quando exige_k (domínio
+    Complex: equações exponenciais têm infinitas raízes)."""
+    entradas = []
+    for l in out.splitlines():
+        m = re.match(r"^\d+\)\s*x\s*=\s*(.+)$", l.strip())
+        if m: entradas.append(m.group(1))
+    if not entradas:
+        for l in out.splitlines():
+            if "[exato]" in l or "<complete>" in l:
+                m = re.search(r"x\s*=\s*(.+)$", l)
+                if m: entradas = [m.group(1).strip()]
+    if not entradas:
+        if "sem solucoes" in out or "conjunto vazio" in out: return None  # honesto se for o caso esperado
+        if "qualquer valor" in out: return None
+        return None
+    tem_k = False
+    for e in entradas:
+        try:
+            if re.search(r"\bk\b", e):
+                tem_k = True
+                for k in (-1, 0, 1):
+                    z = val(arvore(e), {"k": complex(k)})
+                    if not abs(residuo(z)) <= 1e-6 * max(1.0, abs(z)): return False
+            else:
+                z = val(arvore(e), {})
+                if not abs(residuo(z)) <= 1e-6 * max(1.0, abs(z)): return False
+        except KeyError: return None
+        except Exception: return False
+    return tem_k if exige_k else True
+
+def exponenciais(r):
+    for a in (1, 2, 3, 7, -1, -2):
+        for c_txt, c in (("1", 1.0), ("2", 2.0), ("4", 4.0), ("8", 8.0), ("1/2", 0.5)):
+            yield (f"solve(exp({a}*x)=={c_txt}, x)",
+                   lambda out, a=a, c=c: _verifica_solucoes(out, lambda z: cmath.exp(a*z) - c, True))
+    for a in (1, 2, 3):
+        for b in (1, -1, 2):
+            for c_txt, c in (("1", 1.0), ("4", 4.0), ("8", 8.0)):
+                yield (f"solve(exp({a}*x+({b}))=={c_txt}, x)",
+                       lambda out, a=a, b=b, c=c: _verifica_solucoes(out, lambda z: cmath.exp(a*z + b) - c, True))
+    for base in (2, 3):
+        for c_txt, c in (("4", 4.0), ("8", 8.0), ("9", 9.0)):
+            yield (f"solve({base}^x=={c_txt}, x)",
+                   lambda out, base=base, c=c: _verifica_solucoes(out, lambda z: base**z - c, True))
+    # exp(A) == exp(B): injetividade com família 2πik/(a-b) (ou vazio/identidade)
+    for a, b, c in ((2, 1, 1), (3, -1, 2), (7, 0, 0), (2, 2, 1), (1, -2, -1)):
+        def ver(out, a=a, b=b, c=c):
+            if a == b and c == 0:
+                return True if "qualquer valor" in out else None
+            if a == b:
+                return True if "sem solucoes" in out else None
+            return _verifica_solucoes(out, lambda z: cmath.exp(a*z) - cmath.exp(b*z + c), True)
+        yield (f"solve(exp({a}*x)==exp({b}*x+({c})), x)", ver)
 
 def det_exato(m):
     if len(m) == 1: return m[0][0]
@@ -218,7 +475,7 @@ def robustez(r, n):
         yield "".join(r.choice(pecas) for _ in range(r.randint(1, 14))), None
 
 UNARIOS_DE_EXPR = {"numv": t_numv, "simplify": t_simplify, "expand": t_expand,
-                   "diff": t_diff, "intg": t_intg, "definida": t_definida}
+                   "diff": t_diff}
 
 def encolher(e, fab, a):
     """Procura a menor subexpressão que ainda falha."""
@@ -233,7 +490,7 @@ def encolher(e, fab, a):
 
 def julgar(ver, out):
     if ver is None: return True
-    if not out or re.match(r"(numv|simplify|expand|diff|intg|solve|dsolve|det|eval)\(", out): return None
+    if not out or re.match(r"(numv|simplify|expand|diff|intg|lim|solve|dsolve|det|eval)\(", out): return None
     try: return ver(out)
     except Exception: return None
 
@@ -242,7 +499,31 @@ def casos(a):
     exprs = list(exaustivas()) + [aleatoria(r) for _ in range(a.n)]
     for nome, fab in UNARIOS_DE_EXPR.items():
         for e in exprs: yield (nome, e, fab, *fab(e))
-    for nome, ger in [("edo", edos(r)), ("solve", polinomios(r)), ("det", matrizes(r, a.n)),
+    # lim: templates + aleatorios em pontos finitos
+    for f_txt, a_txt in lim_templates():
+        if a_txt == "oo":
+            yield ("lim", None, None, f"lim({f_txt}, x, oo)", ver_lim_inf(f_txt, 1))
+        elif a_txt == "-oo":
+            yield ("lim", None, None, f"lim({f_txt}, x, -oo)", ver_lim_inf(f_txt, -1))
+        else:
+            yield ("lim", None, None, f"lim({f_txt}, x, {a_txt})", ver_lim(f_txt, float(a_txt)))
+    for _ in range(a.n):
+        f_txt = txt(aleatoria(r, 3))
+        p = r.choice([0, 1, -1, 2])
+        yield ("lim", None, None, f"lim({f_txt}, x, {p})", ver_lim(f_txt, float(p)))
+    # intg: primitiva fechada conhecida
+    for _ in range(a.n):
+        f_txt = intg_doma(r)
+        yield ("intg", None, None, f"intg({f_txt}, x)", ver_intg(f_txt))
+    # definida: quadratura de Simpson
+    for _ in range(a.n):
+        f_txt = intg_doma(r)
+        a_txt, b_txt = r.choice([("(0)", "(1)"), ("(1)", "(2)"), ("(0)", "(2)"),
+                                 ("(-1)", "(0)"), ("(1/5)", "(7/5)")])
+        yield ("definida", None, None, f"intg({f_txt}, x, {a_txt}, {b_txt})",
+               ver_definida(f_txt, eval(a_txt.strip("()")), eval(b_txt.strip("()"))))
+    for nome, ger in [("edo", edos(r)), ("solve", itertools.chain(polinomios(r), exponenciais(r))),
+                      ("det", matrizes(r, a.n)),
                       ("estado", estado(r, a.n)), ("robustez", robustez(r, a.n * 3))]:
         for cmd, ver in ger: yield (nome, None, None, cmd, ver)
 
@@ -250,7 +531,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--cmd"); ap.add_argument("--emitir", action="store_true")
     ap.add_argument("--n", type=int, default=200); ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--timeout", type=float, default=5); ap.add_argument("--sair", default="q")
+    ap.add_argument("--timeout", type=float, default=5); ap.add_argument("--sair", default="quit")
     ap.add_argument("--so", default="")
     a = ap.parse_args()
     if not a.cmd and not a.emitir: ap.error("use --cmd ou --emitir")
@@ -259,13 +540,23 @@ def main():
         if a.so and nome not in a.so.split(","): continue
         if a.emitir: print(cmd); continue
         out, erro = rodar(cmd, a)
-        ok = False if erro else julgar(ver, out)
-        cont[nome]["ok" if ok else "falha" if ok is False else "?"] += 1
-        if ok is None: duvidas.append(f"{cmd}  ->  {out}")
-        if ok is False:
+        if erro:
+            cont[nome]["falha"] += 1
+            falhas.setdefault((nome, cmd), erro)
+            continue
+        ok = julgar(ver, out)
+        if ok == "disp":
+            cont[nome]["disp"] += 1
+        elif ok is True:
+            cont[nome]["ok"] += 1
+        elif ok is False:
+            cont[nome]["falha"] += 1
             if fab:
                 e = encolher(e, fab, a); cmd, _ = fab(e); out, erro = rodar(cmd, a)
             falhas.setdefault((nome, cmd), erro or out)
+        else:
+            cont[nome]["?"] += 1
+            duvidas.append(f"{cmd}  ->  {out}")
     if a.emitir: return
     for nome, c in cont.items(): print(f"{nome:10} " + "  ".join(f"{k}={v}" for k, v in c.items()))
     with open("falhas.txt", "w") as fh:

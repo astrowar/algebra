@@ -189,11 +189,11 @@ bool is_literal_rational_zero(const Expression& value) {
  * @details Lê uma entrada por índices 0-based.
  * @param row Linha, base 0.
  * @param column Coluna, base 0.
- * @return Entrada, ou Expression() nulo fora do alcance.
+ * @return Entrada, ou nullopt fora do alcance / entrada nula guardada — nunca
+ * Expression() nula vazando para aritmética.
  */
-Expression entry_at(const Matrix& matrix, std::size_t row, std::size_t column) {
-  return matrix.try_at(static_cast<long long>(row + 1), static_cast<long long>(column + 1))
-      .value_or(Expression());
+std::optional<Expression> entry_at(const Matrix& matrix, std::size_t row, std::size_t column) {
+  return matrix.try_at(static_cast<long long>(row + 1), static_cast<long long>(column + 1));
 }
 
 /**
@@ -294,19 +294,18 @@ bool is_half_power(const Expression& node) {
 
 /**
  * @details Encontra o primeiro radical (Pow de expoente 1/2) na árvore.
- * @return Nó radical, ou Expression() nulo se nenhum existir.
+ * @return Nó radical, ou nullopt se nenhum existir.
  */
-Expression first_radical(const Expression& node) {
+std::optional<Expression> first_radical(const Expression& node) {
   if (is_half_power(node)) return node;
   for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
-    const Expression found = first_radical(ast_arg_at(node, i));
-    if (!found.is_null()) return found;
+    if (const auto found = first_radical(ast_arg_at(node, i))) return found;
   }
-  return Expression();
+  return std::nullopt;
 }
 
 struct SquareProof {
-  Expression radical;           // nulo quando lambda nao traz radical (canal de igualdade direta)
+  std::optional<Expression> radical;   // vazio quando lambda nao traz radical (canal de igualdade direta)
   CanonPoly disc;               // radicando canonizado (preenchido somente com radical)
   AtomKey radical_key{};         // chave-átom (AtomId) do nó radical na forma canônica
   CanonBudget budget{4096};
@@ -320,11 +319,11 @@ struct SquareProof {
 std::optional<SquareProof> square_proof(const Expression& lambda) {
   SquareProof proof;
   proof.radical = first_radical(lambda);
-  if (proof.radical.is_null()) return proof;
-  const auto key = atom_key_of(proof.radical, proof.budget);
+  if (!proof.radical) return proof;
+  const auto key = atom_key_of(*proof.radical, proof.budget);
   if (!key) return std::nullopt;
   proof.radical_key = *key;
-  const auto radicand = canon_polynomial(ast_arg_at(proof.radical, 0), Assumptions{}, proof.budget);
+  const auto radicand = canon_polynomial(ast_arg_at(*proof.radical, 0), Assumptions{}, proof.budget);
   if (!radicand) return std::nullopt;
   proof.disc = *radicand;
   for (const auto& entry : proof.disc)   // radical aninhado no radicando: fail-closed
@@ -399,7 +398,7 @@ ResidualOutcome reduce_modulo_square(CanonPoly poly, const AtomKey& atom, const 
  * Refuted/BudgetExhausted vêm da redução modular.
  */
 ResidualOutcome residual_proven_zero(const Expression& residual, SquareProof& proof) {
-  if (proof.radical.is_null())
+  if (!proof.radical)
     return canon_rat_functions_equal(residual, number(0), Assumptions{}, proof.budget)
                ? ResidualOutcome::Proven
                : ResidualOutcome::Undecided;
@@ -414,13 +413,13 @@ ResidualOutcome residual_proven_zero(const Expression& residual, SquareProof& pr
  * @return Soma dos produtos da linha com o vetor.
  */
 Expression row_dot(const Matrix& matrix, std::size_t row, const Vector& vector) {
-  Expression accumulator;
+  std::optional<Expression> accumulator;   // vazio = nenhum termo somado ainda (não Expression() nula)
   const auto& line = matrix.rows_data()[row];
   for (std::size_t column = 0; column < line.size(); ++column) {
     const Expression term = line[column] * vector[column];
-    accumulator = accumulator.is_null() ? term : accumulator + term;
+    accumulator = accumulator ? *accumulator + term : term;
   }
-  return accumulator;
+  return accumulator.value_or(number(0));   // linha vazia: soma vazia é zero exato, não nula
 }
 
 /**
@@ -492,10 +491,15 @@ std::optional<EigenResult> assemble_pairs(const Matrix& matrix, std::vector<Eige
  * @return Resultado verificado, ou nullopt se não diagonal ou se a prova falhar.
  */
 std::optional<EigenResult> parametric_diagonal(const Matrix& matrix) {
-  if (!is_literal_rational_zero(entry_at(matrix, 0, 1)) || !is_literal_rational_zero(entry_at(matrix, 1, 0)))
+  const auto off_diagonal_1 = entry_at(matrix, 0, 1);
+  const auto off_diagonal_2 = entry_at(matrix, 1, 0);
+  const auto first_opt = entry_at(matrix, 0, 0);
+  const auto second_opt = entry_at(matrix, 1, 1);
+  if (!off_diagonal_1 || !off_diagonal_2 || !first_opt || !second_opt) return std::nullopt;
+  if (!is_literal_rational_zero(*off_diagonal_1) || !is_literal_rational_zero(*off_diagonal_2))
     return std::nullopt;
-  const Expression first = entry_at(matrix, 0, 0);
-  const Expression second = entry_at(matrix, 1, 1);
+  const Expression first = *first_opt;
+  const Expression second = *second_opt;
   CanonBudget budget{4096};
   std::vector<Eigenpair> pairs;
   if (canonically_same(first, second, budget)) {
@@ -513,13 +517,18 @@ std::optional<EigenResult> parametric_diagonal(const Matrix& matrix) {
  * @return Resultado verificado, ou nullopt se não triangular.
  */
 std::optional<EigenResult> parametric_triangular(const Matrix& matrix) {
-  const Expression b = entry_at(matrix, 0, 1);
-  const Expression c = entry_at(matrix, 1, 0);
+  const auto b_opt = entry_at(matrix, 0, 1);
+  const auto c_opt = entry_at(matrix, 1, 0);
+  const auto first_opt = entry_at(matrix, 0, 0);
+  const auto second_opt = entry_at(matrix, 1, 1);
+  if (!b_opt || !c_opt || !first_opt || !second_opt) return std::nullopt;
+  const Expression b = *b_opt;
+  const Expression c = *c_opt;
   const bool upper = !is_literal_rational_zero(b) && is_literal_rational_zero(c);
   const bool lower = is_literal_rational_zero(b) && !is_literal_rational_zero(c);
   if (!upper && !lower) return std::nullopt;
-  const Expression first = entry_at(matrix, 0, 0);
-  const Expression second = entry_at(matrix, 1, 1);
+  const Expression first = *first_opt;
+  const Expression second = *second_opt;
   CanonBudget budget{4096};
   const bool repeated = canonically_same(first, second, budget);
   // Eixos pertencem ao valor da diagonalia correspondente; fora do eixo usa a construcao clas-
@@ -544,10 +553,14 @@ std::optional<EigenResult> parametric_triangular(const Matrix& matrix) {
  * @details Monta x² − tr(x) + det(x) de uma matriz 2×2 paramétrica.
  * @return Polinômio característico como árvore.
  */
-Expression parametric_charpoly(const Matrix& matrix, const Expression& variable) {
-  const Expression trace = entry_at(matrix, 0, 0) + entry_at(matrix, 1, 1);
-  const Expression det = entry_at(matrix, 0, 0) * entry_at(matrix, 1, 1)
-                       - entry_at(matrix, 0, 1) * entry_at(matrix, 1, 0);
+std::optional<Expression> parametric_charpoly(const Matrix& matrix, const Expression& variable) {
+  const auto a_opt = entry_at(matrix, 0, 0);
+  const auto b_opt = entry_at(matrix, 0, 1);
+  const auto c_opt = entry_at(matrix, 1, 0);
+  const auto d_opt = entry_at(matrix, 1, 1);
+  if (!a_opt || !b_opt || !c_opt || !d_opt) return std::nullopt;
+  const Expression trace = *a_opt + *d_opt;
+  const Expression det = *a_opt * *d_opt - *b_opt * *c_opt;
   return variable * variable - trace * variable + det;
 }
 
@@ -556,11 +569,16 @@ Expression parametric_charpoly(const Matrix& matrix, const Expression& variable)
  * @return Vetor verificado, ou nullopt se diagonal pura ou se a prova falhar.
  */
 std::optional<Vector> proven_candidate(const Matrix& matrix, const Expression& lambda) {
-  const Expression b = entry_at(matrix, 0, 1);
-  const Expression c = entry_at(matrix, 1, 0);
+  const auto b_opt = entry_at(matrix, 0, 1);
+  const auto c_opt = entry_at(matrix, 1, 0);
+  const auto a_opt = entry_at(matrix, 0, 0);
+  const auto d_opt = entry_at(matrix, 1, 1);
+  if (!b_opt || !c_opt || !a_opt || !d_opt) return std::nullopt;
+  const Expression b = *b_opt;
+  const Expression c = *c_opt;
   std::optional<Vector> candidate;
-  if (!is_literal_rational_zero(b)) candidate = Vector{b, lambda - entry_at(matrix, 0, 0)};
-  else if (!is_literal_rational_zero(c)) candidate = Vector{lambda - entry_at(matrix, 1, 1), c};
+  if (!is_literal_rational_zero(b)) candidate = Vector{b, lambda - *a_opt};
+  else if (!is_literal_rational_zero(c)) candidate = Vector{lambda - *d_opt, c};
   if (!candidate) return std::nullopt;   // diagonais puras sao caso proprio
   return verified_vector(matrix, lambda, *candidate);
 }
@@ -572,10 +590,13 @@ std::optional<Vector> proven_candidate(const Matrix& matrix, const Expression& l
 std::optional<EigenResult> parametric_general(const Matrix& matrix) {
   const Expression variable = symbol("__mat05_charvar__");
   for (std::size_t row = 0; row < 2; ++row)
-    for (std::size_t column = 0; column < 2; ++column)
-      if (entry_at(matrix, row, column) == variable) return std::nullopt;   // colisao: ausencia
-  const auto roots = solver_detail::parametric_quadratic_roots(
-      parametric_charpoly(matrix, variable), variable);
+    for (std::size_t column = 0; column < 2; ++column) {
+      const auto entry = entry_at(matrix, row, column);
+      if (!entry || *entry == variable) return std::nullopt;   // colisao/ausencia: ausencia
+    }
+  const auto charpoly = parametric_charpoly(matrix, variable);
+  if (!charpoly) return std::nullopt;
+  const auto roots = solver_detail::parametric_quadratic_roots(*charpoly, variable);
   if (!roots || roots->size() != 2) return std::nullopt;
   CanonBudget budget{4096};
   const bool repeated = canonically_same((*roots)[0], (*roots)[1], budget);
@@ -594,7 +615,9 @@ std::optional<EigenResult> parametric_general(const Matrix& matrix) {
  * @return Resultado verificado, ou nullopt se a prova falhar.
  */
 std::optional<EigenResult> parametric_one_by_one(const Matrix& matrix) {
-  return assemble_pairs(matrix, {pair_for(entry_at(matrix, 0, 0), 1,
+  const auto entry = entry_at(matrix, 0, 0);
+  if (!entry) return std::nullopt;
+  return assemble_pairs(matrix, {pair_for(*entry, 1,
                                             std::vector<Vector>{Vector{number(1)}})});
 }
 
@@ -604,8 +627,10 @@ std::optional<EigenResult> parametric_one_by_one(const Matrix& matrix) {
  */
 EigenResult parametric_fallback(const Matrix& matrix) {
   for (std::size_t row = 0; row < static_cast<std::size_t>(matrix.rows()); ++row)
-    for (std::size_t column = 0; column < static_cast<std::size_t>(matrix.cols()); ++column)
-      if (!entry_is_parameter(entry_at(matrix, row, column))) return unsupported();
+    for (std::size_t column = 0; column < static_cast<std::size_t>(matrix.cols()); ++column) {
+      const auto entry = entry_at(matrix, row, column);
+      if (!entry || !entry_is_parameter(*entry)) return unsupported();
+    }
   if (matrix.rows() == 1) return parametric_one_by_one(matrix).value_or(not_proven());
   if (matrix.rows() != 2) return unsupported();
   const std::optional<EigenResult> diagonal = parametric_diagonal(matrix);

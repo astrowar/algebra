@@ -736,7 +736,9 @@ bool alpha_impl(const Expression& left, const Expression& right,
     case NodeFamily::Algebraic:
       switch (static_cast<AlgebraicNodeType>(left.type().subtype)) {
         case AlgebraicNodeType::RootOf:  // polinômio interno é átomo opaco (dummy ligada); só o índice conta.
-          return ast_arg_count(left) == ast_arg_count(right) &&
+          // Aridade ≠ 2 (ex.: RootOf com 0/1 arg) daria dois nulos em ast_arg_at(...,1) e
+          // alpha_impl(null, null) == true — malformado nunca é equivalente.
+          return ast_arg_count(left) == 2 && ast_arg_count(right) == 2 &&
                  alpha_impl(ast_arg_at(left, 1), ast_arg_at(right, 1), bindings);
         case AlgebraicNodeType::Add:
         case AlgebraicNodeType::Mul:

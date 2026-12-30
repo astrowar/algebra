@@ -431,27 +431,50 @@ bool pv_leading_is_rational(const PVoly& poly) {
  * @param variable Variável da divisão.
  * @return Par com quociente e resto quando ambos canonicalizam e o líder do divisor é racional; par vazio de optionais fora do domínio.
  */
-std::pair<std::optional<Expression>, std::optional<Expression>> divide_full(
-    const Expression& numerator, const Expression& denominator, const Expression& variable) {
+// Desfecho tipado da divisão euclidiana: quociente/resto por optional e a espécie
+// da recusa (divisor zero / variável não atômica / entrada nula = InvalidArgument;
+// fora do domínio polinomial = NotSupported). A face pura projeta value_or(Expression()).
+struct DivideOutcome {
+  std::optional<Expression> quotient;
+  std::optional<Expression> remainder;
+  FailureKind failure = FailureKind::None;
+  FailureDetail reason = FailureDetail::None;
+};
+
+DivideOutcome divide_full_report(const Expression& numerator, const Expression& denominator,
+                                 const Expression& variable) {
+  if (numerator.is_null() || denominator.is_null() || variable.is_null())
+    return {.failure = FailureKind::InvalidArgument, .reason = FailureDetail::NullExpression};
   const auto key = atom_of(variable);
+  if (!key) return {.failure = FailureKind::InvalidArgument, .reason = FailureDetail::OutsidePolynomialDomain};
   const auto lhs = canonicalize(numerator);
   const auto rhs = canonicalize(denominator);
-  if (!key || !lhs || !rhs || canon_is_zero(rhs->poly)) return {};
+  if (!lhs || !rhs) return {.failure = FailureKind::NotSupported, .reason = FailureDetail::None};
+  if (canon_is_zero(rhs->poly))
+    return {.failure = FailureKind::InvalidArgument, .reason = FailureDetail::OutsidePolynomialDomain};
   // Funções elementares (sin, ...): fora do domínio polinomial declarado — mesmo pin da P05.
-  if (has_elementary_fn(numerator) || has_elementary_fn(denominator)) return {};
+  if (has_elementary_fn(numerator) || has_elementary_fn(denominator))
+    return {.failure = FailureKind::NotSupported, .reason = FailureDetail::None};
   CanonBudget budget{kWorkBudget};
   // Átomos != variável viram coeficientes em Frac(CanonPoly); outros símbolos são permitidos.
   const auto left = pv_split(lhs->poly, *key, budget);
   const auto right = pv_split(rhs->poly, *key, budget);
-  if (!left || !right || !pv_leading_is_rational(*right)) return {};
+  if (!left || !right || !pv_leading_is_rational(*right))
+    return {.failure = FailureKind::NotSupported, .reason = FailureDetail::None};
   const auto result = pv_divrem(*left, *right, budget);
-  if (!result) return {};
+  if (!result) return {.failure = FailureKind::NotSupported, .reason = FailureDetail::None};
   AtomMap atoms = lhs->atoms;
   for (const auto& [atom_key, expr] : rhs->atoms) atoms.emplace(atom_key, expr);
   const auto quotient = pv_render(result->first, *key, atoms, budget);
   const auto remainder = pv_render(result->second, *key, atoms, budget);
-  if (!quotient || !remainder) return {};
-  return {quotient, remainder};
+  if (!quotient || !remainder) return {.failure = FailureKind::NotSupported, .reason = FailureDetail::None};
+  return {.quotient = quotient, .remainder = remainder};
+}
+
+std::pair<std::optional<Expression>, std::optional<Expression>> divide_full(
+    const Expression& numerator, const Expression& denominator, const Expression& variable) {
+  const DivideOutcome outcome = divide_full_report(numerator, denominator, variable);
+  return {outcome.quotient, outcome.remainder};
 }
 
 }  // namespace
@@ -755,7 +778,23 @@ DegreeResult degree(const Expression& expression, const Expression& variable) {
  */
 Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
                                const Expression& variable) {
-  return divide_full(numerator, denominator, variable).first.value_or(Expression());
+  return divide_full_report(numerator, denominator, variable).quotient.value_or(Expression());
+}
+
+/**
+ * @details Relata o quociente da divisão polinomial sobre Q[v] com a espécie da recusa.
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return FrontierReport com o quociente em sucesso; sob recusa, ecoa o dividendo e nomeia
+ * entrada nula, variável não atômica, divisor zero ou domínio polinomial.
+ */
+FrontierReport polynomial_quotient_report(const Expression& numerator, const Expression& denominator,
+                                          const Expression& variable) {
+  const DivideOutcome outcome = divide_full_report(numerator, denominator, variable);
+  if (outcome.failure != FailureKind::None)
+    return FrontierReport{numerator, outcome.failure, outcome.reason};
+  return FrontierReport{*outcome.quotient, FailureKind::None, FailureDetail::None};
 }
 
 /**
@@ -767,7 +806,23 @@ Expression polynomial_quotient(const Expression& numerator, const Expression& de
  */
 Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
                                 const Expression& variable) {
-  return divide_full(numerator, denominator, variable).second.value_or(Expression());
+  return divide_full_report(numerator, denominator, variable).remainder.value_or(Expression());
+}
+
+/**
+ * @details Relata o resto da divisão polinomial sobre Q[v] com a espécie da recusa.
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return FrontierReport com o resto em sucesso; sob recusa, ecoa o dividendo e nomeia
+ * entrada nula, variável não atômica, divisor zero ou domínio polinomial.
+ */
+FrontierReport polynomial_remainder_report(const Expression& numerator, const Expression& denominator,
+                                           const Expression& variable) {
+  const DivideOutcome outcome = divide_full_report(numerator, denominator, variable);
+  if (outcome.failure != FailureKind::None)
+    return FrontierReport{numerator, outcome.failure, outcome.reason};
+  return FrontierReport{*outcome.remainder, FailureKind::None, FailureDetail::None};
 }
 
 namespace {
@@ -776,7 +831,7 @@ namespace {
 // deste mesmo corpo — a API antiga preserva seu contrato EXATO (ausência = Expression nulo) e o canal
 // adjunto nomeia cada frente. Mesma disciplina de CollectResult logo acima neste TU.
 struct GcdResult {
-  Expression gcd;                                // MESMO valor da face pura (nulo quando não publicado)
+  std::optional<Expression> gcd;   // vazio quando não publicado (face pura converte p/ Expression() nula)
   FailureKind failure = FailureKind::None;
   FailureDetail reason = FailureDetail::None;
 };
@@ -915,18 +970,16 @@ GcdResult gcd_internal(const Expression& a, const Expression& b) {
     result.reason = FailureDetail::OutsidePolynomialDomain;
     return result;
   }
-  // Os helpers devolvem a forma por optional e escrevem o MOTIVO em `out`: o valor publicado é
-  // exatamente o `value_or(Expression())` da face pura anterior — ausência segue sendo Expression nulo.
-  const std::optional<Expression> decided =
-      parametric_domain(lhs->poly, rhs->poly) ? parametric_gcd(*lhs, *rhs, result)
-                                              : shared_atom_gcd(*lhs, *rhs, result);
-  result.gcd = decided.value_or(Expression());
+  // Os helpers devolvem a forma por optional e escrevem o MOTIVO em `out`: o valor publicado
+  // fica como optional aqui; só a face pura converte ausência em Expression() nula.
+  result.gcd = parametric_domain(lhs->poly, rhs->poly) ? parametric_gcd(*lhs, *rhs, result)
+                                                       : shared_atom_gcd(*lhs, *rhs, result);
   return result;
 }
 
 }  // namespace
 
-Expression polynomial_gcd(const Expression& a, const Expression& b) { return gcd_internal(a, b).gcd; }
+Expression polynomial_gcd(const Expression& a, const Expression& b) { return gcd_internal(a, b).gcd.value_or(Expression()); }
 
 /**
  * @details Relata o MDC polinomial com o mesmo corpo da face pura.
@@ -942,7 +995,7 @@ FrontierReport polynomial_gcd_report(const Expression& a, const Expression& b) {
     return FrontierReport{a, result.failure == FailureKind::None ? FailureKind::InvalidArgument
                                                                 : result.failure,
                           result.reason};
-  return FrontierReport{result.gcd, FailureKind::None, FailureDetail::None};
+  return FrontierReport{result.gcd.value_or(Expression()), FailureKind::None, FailureDetail::None};
 }
 
 // --- [ROAD-008..010] Fundamentos algébricos sobre Q[x] ------------------------------------------

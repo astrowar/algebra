@@ -186,6 +186,16 @@ static int symmath_suite_calculus_vector_ops() {
   Expression sc0 = scalar_curl_2d(make_pow(x, number(2)), make_pow(y, number(3)), x, y);
   check(!sc0.is_null() && equivalent(expand(sc0), number(0)),
         "scalar_curl_2d(x²,y³) ≡ 0 (campo gradiente — GT Wolfram 0 medido gt_out_c.txt)");
+  // Face *_checked: derivada fora das regras vira Error tipado, não Expression() nula.
+  const auto checked_ok = scalar_curl_2d_checked(make_pow(y, number(2)), make_pow(x, number(3)), x, y);
+  check(ok(checked_ok) && equivalent(expand(value_of(checked_ok)),
+                                     expand(make_add({make_mul({number(3), make_pow(x, number(2))}),
+                                                      make_mul({number(-2), y})}))),
+        "scalar_curl_2d_checked(y²,x³) ≡ 3x²−2y em Result");
+  const auto checked_bad =
+      scalar_curl_2d_checked(x, make_fn(FnKind::Gamma, {x}), x, y);   // ∂ₓ Γ(x) fora das regras
+  check(!ok(checked_bad) && error_of(checked_bad).kind == FailureKind::NotSupported,
+        "scalar_curl_2d_checked: derivada de Γ fora das regras é Error NotSupported");
   });
 
   scenario("n10_classify_ex_7_3_e_trio_degenerado", [] {

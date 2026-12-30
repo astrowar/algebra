@@ -404,6 +404,11 @@ Expression numerator(const Expression& expression) {
   return parts ? parts->first : Expression();
 }
 
+std::optional<Expression> try_numerator(const Expression& expression) {
+  const auto parts = split_fraction(expression);
+  return parts ? std::optional<Expression>{parts->first} : std::nullopt;
+}
+
 /**
  * @details Obtém o denominador da fração canônica de uma expressão.
  * @param expression Expressão consultada.
@@ -412,6 +417,11 @@ Expression numerator(const Expression& expression) {
 Expression denominator(const Expression& expression) {
   const auto parts = split_fraction(expression);
   return parts ? parts->second : Expression();
+}
+
+std::optional<Expression> try_denominator(const Expression& expression) {
+  const auto parts = split_fraction(expression);
+  return parts ? std::optional<Expression>{parts->second} : std::nullopt;
 }
 
 /**
@@ -682,23 +692,35 @@ bool linear_approximate_step(bool is_add, bool& approx_mode, Rational& exact_acc
   return true;
 }
 
+// Tri-estado da dobra numérica: antes, `std::optional<Expression>` com nulo
+// engajado (overflow / divisão por zero / domínio) vs nullopt (fora da tabela)
+// — distinguível só por quem conhecia a convenção. FoldResult torna os três
+// desfechos explícitos; Absent vira ausência honesta na fronteira n_evaluate,
+// NotApplicable reconstrói o nó com os filhos avaliados.
+struct FoldResult {
+  enum class Kind { Value, Absent, NotApplicable } kind;
+  Expression value;   // significativo só quando kind == Kind::Value
+};
+
 /**
  * @details Dobra uma soma ou produto de filhos já avaliados.
  * @param is_add Flag de soma em vez de produto.
  * @param children Filhos avaliados.
- * @return Valor dobrado exato ou aproximado; nullopt quando nenhum filho dobra; Expression nula para overflow do double.
+ * @return Value com o dobrado exato ou aproximado; NotApplicable quando nenhum
+ * filho dobra; Absent para overflow do double.
  */
-std::optional<Expression> fold_linear(bool is_add, const std::vector<Expression>& children) {
-  if (children.empty()) return std::nullopt;
+FoldResult fold_linear(bool is_add, const std::vector<Expression>& children) {
+  if (children.empty()) return {FoldResult::Kind::NotApplicable, Expression()};
   Rational exact_acc{};                 // neutro aditivo/multiplicativo (0 / 1)
   if (!is_add) exact_acc = Rational{Integer{1}};
   double approx_acc = is_add ? 0.0 : 1.0;
   bool approx_mode = false;
   for (const Expression& child : children)
-    if (!linear_approximate_step(is_add, approx_mode, exact_acc, approx_acc, child)) return std::nullopt;
-  if (!approx_mode) return canon_rat_expr(exact_acc);
-  if (!std::isfinite(approx_acc)) return Expression();   // overflow IEEE -> ausência
-  return approximate(Numeric{approx_acc});
+    if (!linear_approximate_step(is_add, approx_mode, exact_acc, approx_acc, child))
+      return {FoldResult::Kind::NotApplicable, Expression()};
+  if (!approx_mode) return {FoldResult::Kind::Value, canon_rat_expr(exact_acc)};
+  if (!std::isfinite(approx_acc)) return {FoldResult::Kind::Absent, Expression()};   // overflow IEEE
+  return {FoldResult::Kind::Value, approximate(Numeric{approx_acc})};
 }
 
 /**
@@ -707,18 +729,20 @@ std::optional<Expression> fold_linear(bool is_add, const std::vector<Expression>
  * @param expo Expoente inteiro.
  * @return Potência exata; nullopt para 0^0 ou magnitude acima de 8191.
  */
-std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational& expo) {
-  if (expo.is_zero()) return base.is_zero() ? std::nullopt : std::optional<Expression>{number(1)};
+FoldResult fold_rat_int_pow(const Rational& base, const Rational& expo) {
+  if (expo.is_zero())
+    return base.is_zero() ? FoldResult{FoldResult::Kind::NotApplicable, Expression()}
+                          : FoldResult{FoldResult::Kind::Value, number(1)};
   const Integer& magnitude = expo.numerator().abs();
-  if (magnitude.bit_length() > 13) return std::nullopt;  // |n| <= 8191
+  if (magnitude.bit_length() > 13) return {FoldResult::Kind::NotApplicable, Expression()};  // |n| <= 8191
   const unsigned exp = static_cast<unsigned>(magnitude.to_long_long());
   const Integer num = base.numerator().pow(exp);
   const Integer den = base.denominator().pow(exp);
   if (expo.is_negative()) {
-    if (base.is_zero()) return Expression();               // divisão por zero -> ausência
-    return canon_rat_expr(Rational{den, num});             // (n/d)^-m = d^m/n^m
+    if (base.is_zero()) return {FoldResult::Kind::Absent, Expression()};   // divisão por zero
+    return {FoldResult::Kind::Value, canon_rat_expr(Rational{den, num})};  // (n/d)^-m = d^m/n^m
   }
-  return canon_rat_expr(Rational{num, den});
+  return {FoldResult::Kind::Value, canon_rat_expr(Rational{num, den})};
 }
 
 /**
@@ -727,7 +751,7 @@ std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational&
  * @param expo Expoente avaliado.
  * @return Potência exata para base racional e expoente inteiro; aproximada via double em domínio real finito; Expression nula para resultado não finito.
  */
-std::optional<Expression> fold_pow(const Expression& base, const Expression& expo) {
+FoldResult fold_pow(const Expression& base, const Expression& expo) {
   const auto integral = expo.try_rational();
   if (integral && integral->is_zero() && !is_extended(base)) {
     // a^0 -> 1 para base não-zero (convenção CAS; 0^0 e bases estendidas
@@ -749,7 +773,7 @@ std::optional<Expression> fold_pow(const Expression& base, const Expression& exp
       }
       return false;
     };
-    if (!is_zero_base()) return std::optional<Expression>{number(1)};
+    if (!is_zero_base()) return {FoldResult::Kind::Value, number(1)};
   }
   if (base.type() == identity_of(NumericNodeType::Rational) && integral && integral->is_integer())
     return fold_rat_int_pow(base.rational_value(), *integral);
@@ -771,15 +795,15 @@ std::optional<Expression> fold_pow(const Expression& base, const Expression& exp
       };
       base_zero = re && im && part_zero(*re) && part_zero(*im);
     }
-    if (base_zero) return std::optional<Expression>{number(0)};
+    if (base_zero) return {FoldResult::Kind::Value, number(0)};
   }
   const DoubleView b = as_approximate_double(base);
   const DoubleView x = as_approximate_double(expo);
-  if (!b.ok || !x.ok) return std::nullopt;
-  if (b.value == 0.0 && x.value == 0.0) return std::nullopt;   // 0^0 segue a política exata
+  if (!b.ok || !x.ok) return {FoldResult::Kind::NotApplicable, Expression()};
+  if (b.value == 0.0 && x.value == 0.0) return {FoldResult::Kind::NotApplicable, Expression()};   // 0^0 segue a política exata
   const double result = std::pow(b.value, x.value);
-  if (!std::isfinite(result)) return Expression();        // NaN/Inf -> ausência honesta
-  return approximate(Numeric{result});
+  if (!std::isfinite(result)) return {FoldResult::Kind::Absent, Expression()};   // NaN/Inf -> ausência honesta
+  return {FoldResult::Kind::Value, approximate(Numeric{result})};
 }
 
 /**
@@ -889,16 +913,19 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
  * @param arg Argumento avaliado.
  * @return Aproximação double; Expression nula para domínio violado ou resultado não finito; nullopt para espécie fora da tabela.
  */
-std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
+FoldResult fold_fn_trans(FnKind kind, const Expression& arg) {
   const DoubleView v = as_approximate_double(arg);
-  if (!v.ok) return std::nullopt;
+  if (!v.ok) return {FoldResult::Kind::NotApplicable, Expression()};
   const num_detail::FnDigitization digitized = num_detail::digitize_fn(kind, v.value);
   switch (digitized.status) {
-    case num_detail::FnDigitization::Status::Value: return approximate(Numeric{digitized.value});
-    case num_detail::FnDigitization::Status::DomainError: return Expression();
-    case num_detail::FnDigitization::Status::Unsupported: return std::nullopt;
+    case num_detail::FnDigitization::Status::Value:
+      return {FoldResult::Kind::Value, approximate(Numeric{digitized.value})};
+    case num_detail::FnDigitization::Status::DomainError:
+      return {FoldResult::Kind::Absent, Expression()};
+    case num_detail::FnDigitization::Status::Unsupported:
+      return {FoldResult::Kind::NotApplicable, Expression()};
   }
-  return std::nullopt;
+  return {FoldResult::Kind::NotApplicable, Expression()};
 }
 
 /**
@@ -906,7 +933,7 @@ std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
  * @param expression Nó avaliado.
  * @return Nó avaliado para Add, Mul, Pow, Fn e Complex; entrada preservada para os demais tipos.
  */
-Expression eval_numeric_node(const Expression& expression);
+std::optional<Expression> eval_numeric_node(const Expression& expression);
 
 /**
  * @details Avalia recursivamente os filhos de um nó bottom-up registrando se houve mudança.
@@ -919,10 +946,10 @@ std::optional<std::pair<std::vector<Expression>, bool>> eval_children(
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(source); ++i) {
     const Expression child = ast_arg_at(source, i);
-    const Expression evaluated = eval_numeric_node(child);
-    if (evaluated.is_null()) return std::nullopt;
-    changed = changed || !(evaluated == child);
-    children.push_back(evaluated);
+    const auto evaluated = eval_numeric_node(child);
+    if (!evaluated) return std::nullopt;
+    changed = changed || !(*evaluated == child);
+    children.push_back(*evaluated);
   }
   return std::make_pair(std::move(children), changed);
 }
@@ -932,12 +959,15 @@ std::optional<std::pair<std::vector<Expression>, bool>> eval_children(
  * @param source Nó Add ou Mul avaliado.
  * @return Forma dobrada ou nó reconstruído com os filhos avaliados; Expression nula quando um filho é ausência.
  */
-Expression eval_add_or_mul(const Expression& source) {
+std::optional<Expression> eval_add_or_mul(const Expression& source) {
   const auto evaluated = eval_children(source);
-  if (!evaluated) return Expression();
+  if (!evaluated) return std::nullopt;
   const auto& [children, changed] = *evaluated;
-  if (auto folded = fold_linear(source.type() == identity_of(AlgebraicNodeType::Add), children)) return *folded;
-  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
+  const FoldResult folded = fold_linear(source.type() == identity_of(AlgebraicNodeType::Add), children);
+  if (folded.kind == FoldResult::Kind::Absent) return std::nullopt;
+  if (folded.kind == FoldResult::Kind::Value) return folded.value;
+  return changed ? std::optional<Expression>{Expression(rebuild_node(source, children, "n_evaluate"))}
+                 : std::optional<Expression>{source};
 }
 
 /**
@@ -945,14 +975,17 @@ Expression eval_add_or_mul(const Expression& source) {
  * @param source Nó Pow avaliado.
  * @return Potência dobrada ou nó reconstruído com os filhos avaliados; Expression nula quando um filho é ausência.
  */
-Expression eval_pow_node(const Expression& source) {
+std::optional<Expression> eval_pow_node(const Expression& source) {
   const auto evaluated = eval_children(source);
-  if (!evaluated) return Expression();
+  if (!evaluated) return std::nullopt;
   const auto& [children, changed] = *evaluated;
   if (children.size() == 2) {
-    if (auto folded = fold_pow(children[0], children[1])) return *folded;
+    const FoldResult folded = fold_pow(children[0], children[1]);
+    if (folded.kind == FoldResult::Kind::Absent) return std::nullopt;
+    if (folded.kind == FoldResult::Kind::Value) return folded.value;
   }
-  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
+  return changed ? std::optional<Expression>{Expression(rebuild_node(source, children, "n_evaluate"))}
+                 : std::optional<Expression>{source};
 }
 
 /**
@@ -960,9 +993,9 @@ Expression eval_pow_node(const Expression& source) {
  * @param source Nó Fn avaliado.
  * @return Valor dobrado ou nó reconstruído com os filhos avaliados; Expression nula quando um filho é ausência.
  */
-Expression eval_fn_node(const Expression& source) {
+std::optional<Expression> eval_fn_node(const Expression& source) {
   const auto evaluated = eval_children(source);
-  if (!evaluated) return Expression();
+  if (!evaluated) return std::nullopt;
   const auto& [children, changed] = *evaluated;
   const auto kind = source.try_fn_kind();
   /* [NODE-UNION] identity só existe em nó Fn: o portão por tipo agora é OBRIGATÓRIO (antes a
@@ -970,10 +1003,13 @@ Expression eval_fn_node(const Expression& source) {
    * implica Fn; fora disso "builtin" é falso e a condição abaixo nem chega em *kind. */
   const bool builtin = kind.has_value() && source.node()->fn_payload_ref().identity.empty();   // fn custom: forma opaca
   if (kind && children.size() == 1 && builtin && *kind != FnKind::None) {
-    if (auto folded = fold_fn_exact(*kind, children[0])) return *folded;
-    if (auto folded = fold_fn_trans(*kind, children[0])) return *folded;
+    if (auto folded = fold_fn_exact(*kind, children[0])) return folded;
+    const FoldResult trans = fold_fn_trans(*kind, children[0]);
+    if (trans.kind == FoldResult::Kind::Absent) return std::nullopt;
+    if (trans.kind == FoldResult::Kind::Value) return trans.value;
   }
-  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
+  return changed ? std::optional<Expression>{Expression(rebuild_node(source, children, "n_evaluate"))}
+                 : std::optional<Expression>{source};
 }
 
 /**
@@ -981,12 +1017,13 @@ Expression eval_fn_node(const Expression& source) {
  * @param source Nó Complex avaliado.
  * @return Nó reconstruído com as partes avaliadas; Expression nula quando uma parte é ausência.
  */
-Expression eval_complex_node(const Expression& source) {
+std::optional<Expression> eval_complex_node(const Expression& source) {
   const auto evaluated = eval_children(source);
-  if (!evaluated) return Expression();
+  if (!evaluated) return std::nullopt;
   const auto& [children, changed] = *evaluated;
   // Sem aritmética ENTRE Complex (gap registrado): só as partes internas dobram.
-  return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
+  return changed ? std::optional<Expression>{Expression(rebuild_node(source, children, "n_evaluate"))}
+                 : std::optional<Expression>{source};
 }
 
 /**
@@ -994,7 +1031,7 @@ Expression eval_complex_node(const Expression& source) {
  * @param expression Nó avaliado.
  * @return Nó avaliado para Add, Mul, Pow, Fn e Complex; entrada preservada para os demais tipos.
  */
-Expression eval_numeric_node(const Expression& expression) {
+std::optional<Expression> eval_numeric_node(const Expression& expression) {
   
     
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
@@ -1098,7 +1135,7 @@ Expression eval_numeric_node(const Expression& expression) {
       break;
     case NodeFamily::Count: break;
   }
-  return expression;  // demais tipos: entrada preservada (documentado no doc-comment)  return expression;  // demais tipos: entrada preservada (documentado no doc-comment)
+  return expression;  // demais tipos: entrada preservada (documentado no doc-comment)
 }
 
 }  // namespace
@@ -1114,7 +1151,8 @@ Expression n_evaluate(const Expression& expression) {
   if (has_free_symbol(expression)) return expression;
   // Literal puro: dobra bottom-up; Expression() = AUSÊNCIA honesta de resultado numérico
   // (divisão por zero, domínio violado, overflow) — nunca exceção, nunca palpite.
-  return eval_numeric_node(expression);
+  // Fronteira: nullopt interno vira Expression() nula só aqui, na face pública.
+  return eval_numeric_node(expression).value_or(Expression());
 }
 
 /**
@@ -1125,6 +1163,24 @@ Expression n_evaluate(const Expression& expression) {
  */
 Expression n_evaluate(const Expression& expression, const Assumptions&) {
   return n_evaluate(expression);
+}
+
+FrontierReport n_evaluate_report(const Expression& expression) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
+  const Expression value = n_evaluate(expression);
+  if (value.is_null())
+    return FrontierReport{expression, FailureKind::NotSupported, FailureDetail::None};
+  return FrontierReport{value, FailureKind::None, FailureDetail::None};
+}
+
+FrontierReport n_evaluate_report(const Expression& expression, const Assumptions& assumptions) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::NullExpression};
+  const Expression value = n_evaluate(expression, assumptions);
+  if (value.is_null())
+    return FrontierReport{expression, FailureKind::NotSupported, FailureDetail::None};
+  return FrontierReport{value, FailureKind::None, FailureDetail::None};
 }
 
 }  // namespace symmath

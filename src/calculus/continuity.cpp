@@ -73,11 +73,14 @@ ContinuityClass classify_from_sides(const LimitResult& from_below,
       from_below.accum_bounds.has_value() && from_above.accum_bounds.has_value()) {
     return ContinuityClass::Oscillatory;
   }
-  const Expression below_publication =
-      from_below.status == LimitStatus::Exists ? from_below.value : Expression();
-  const Expression above_publication =
-      from_above.status == LimitStatus::Exists ? from_above.value : Expression();
-  return classify_from_sides(below_publication, above_publication, value_at_point);
+  const std::optional<Expression> below_publication =
+      from_below.status == LimitStatus::Exists ? std::optional<Expression>{from_below.value}
+                                               : std::nullopt;
+  const std::optional<Expression> above_publication =
+      from_above.status == LimitStatus::Exists ? std::optional<Expression>{from_above.value}
+                                               : std::nullopt;
+  return classify_from_sides(below_publication.value_or(Expression()),
+                             above_publication.value_or(Expression()), value_at_point);
 }
 
 ContinuityReport classify_continuity_at(const Expression& f, const Expression& variable,

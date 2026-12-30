@@ -761,13 +761,18 @@ const char* special_function_name(SpecialFunction kind) {
 
 Expression special_function(SpecialFunction kind, const Expression& order,
                             const Expression& argument) {
+  return try_special_function(kind, order, argument).value_or(Expression());
+}
+
+std::optional<Expression> try_special_function(SpecialFunction kind, const Expression& order,
+                                               const Expression& argument) {
   if (kind == SpecialFunction::ParabolicCylindrical) {
-    if (order.is_null() || argument.is_null()) return Expression();
+    if (order.is_null() || argument.is_null()) return std::nullopt;
     return custom_function(Identifier{"ParabolicCylindrical", Identifier::Origin::User},
                            {order, argument});
   }
   const int index = rule_index_of(kind);
-  if (index < 0 || order.is_null() || argument.is_null()) return Expression();
+  if (index < 0 || order.is_null() || argument.is_null()) return std::nullopt;
   const Identifier name{family_token(index), Identifier::Origin::User};
   return custom_function(name, {order, argument});
 }
@@ -775,8 +780,12 @@ Expression special_function(SpecialFunction kind, const Expression& order,
 // quântico-1d (ITEM-2a): fábrica AIRY de aridade 1 — SOMENTE AiryAi/AiryBi; demais kinds e
 // argumento nulo devolvem Expressão nula (ausência tipada, nunca palpite).
 Expression airy_function(SpecialFunction kind, const Expression& argument) {
+  return try_airy_function(kind, argument).value_or(Expression());
+}
+
+std::optional<Expression> try_airy_function(SpecialFunction kind, const Expression& argument) {
   const auto token = airy_token(kind);
-  if (token.empty() || argument.is_null()) return Expression();
+  if (token.empty() || argument.is_null()) return std::nullopt;
   return custom_function(Identifier(token, Identifier::Origin::User), {argument});
 }
 
@@ -1235,12 +1244,12 @@ struct AiryBucketKeyLess {
  * @param order ordem da derivada
  * @return derivada de ordem order; nula quando alguma derivada falha.
  */
-Expression nth_special_power(const Expression& family, const Expression& variable,
+std::optional<Expression> nth_special_power(const Expression& family, const Expression& variable,
                             long long order) {
   Expression current = family;
   for (long long k = 0; k < order; ++k) {
     const auto next = special_derivative(current, variable);
-    if (!next) return Expression();   // ausência tipada no canal Expression do chamador
+    if (!next) return std::nullopt;   // ausência tipada, propagada como nullopt
     current = *next;
   }
   return current;
@@ -1362,9 +1371,9 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
   std::vector<Expression> residual_terms;
   for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
     if (coefficient_is_provably_zero(spec.coeffs[k])) continue;
-    const Expression derived = nth_special_power(family, variable, static_cast<long long>(k));
-    if (derived.is_null()) return false;
-    residual_terms.push_back(make_mul({spec.coeffs[k], derived}));
+    const auto derived = nth_special_power(family, variable, static_cast<long long>(k));
+    if (!derived) return false;
+    residual_terms.push_back(make_mul({spec.coeffs[k], *derived}));
   }
   /* EXPANSÃO DISTRIBUTIVA PRÉVIA (identidade pura do anel): o distribute_sum local deixa somas
    * aninhadas dentro de Mul como fatores opacos (medido em y''+xy: o termo d²[Ai(−x)] chegava

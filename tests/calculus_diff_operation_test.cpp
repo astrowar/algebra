@@ -39,6 +39,13 @@ int suite() {
   check(format(differentiate(make_mul({k, x, y}), x)) == "mul(k,y)",
         "d/dx(k*x*y)=k*y SEM hyp");
   check(differentiate(dy, x).is_null(), "átomo só-de-ordens SEM hyp permanece ausente");
+  // Face *_checked (aditiva): mesma derivada em Result; fora das regras vira Error, não nulo.
+  const auto checked = differentiate_checked(make_pow(x, number(2)), x, RewriteTable{});
+  check(ok(checked) && format(value_of(checked)) == "mul(2,x)",
+        "differentiate_checked(x², x, {}) == 2*x em Result");
+  const auto checked_bad = differentiate_checked(dy, x, RewriteTable{});
+  check(!ok(checked_bad) && error_of(checked_bad).kind == FailureKind::NotSupported,
+        "differentiate_checked: átomo só-de-ordens SEM hyp é Error NotSupported");
   check(differentiate(make_mul({x, dy}), x).is_null(),
         "produto com átomo SEM hyp permanece ausente (não vira palpite)");
 

@@ -844,6 +844,7 @@ SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& 
   Expression residual = nth_derivative(result.family, variable, spec.order) - spec.fx;
   if (!residual_is_zero(residual)) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;   // "nao provei" — nunca palpite publicado
     return result;
   }
@@ -1254,6 +1255,7 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
       result.family = presented;   // mesma matemática, spelling que o oráculo canonicaliza
     } else {
       result.family = Expression();
+      result.constants.clear();   // família não publicada: constantes não viajam
       result.failure = FailureKind::ResourceLimit;   // sem prova, sem publicação
       return result;
     }
@@ -2350,6 +2352,50 @@ struct VariationPrimitives {
  * @param variable variável independente
  * @return primitivas J₁ e J₂ quando ambos os lados fecham; falha nomeada caso contrário.
  */
+// Fatora um exp(S) comum de uma soma de termos r_i·exp(S_i) com os S_i iguais
+// após full_simplify (ex.: wronskiano exp(r₁x)·r₂·exp(r₂x) − exp(r₂x)·r₁·exp(r₁x),
+// cuja forma canônica soma dois exp(r₁x+r₂x) sem fatorar). Só propõe quando
+// muda a forma; o oráculo de resíduo confirma a família no topo.
+Expression factor_common_exp(const Expression& w, const Expression& variable) {
+  (void)variable;
+  if (w.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(w) < 2) return w;
+  std::vector<Expression> coeff_terms;
+  std::optional<Expression> common_arg;
+  for (std::size_t i = 0; i < ast_arg_count(w); ++i) {
+    const Expression term = ast_arg_at(w, i);
+    std::vector<Expression> factors;
+    const auto flatten_mul = [&](const Expression& node, auto&& self) -> void {
+      if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
+        for (std::size_t j = 0; j < ast_arg_count(node); ++j) self(ast_arg_at(node, j), self);
+      } else {
+        factors.push_back(node);
+      }
+    };
+    flatten_mul(term, flatten_mul);
+    std::vector<Expression> coeff_factors;
+    std::optional<Expression> exp_arg;
+    for (const Expression& factor : factors) {
+      if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Exp &&
+          ast_arg_count(factor) == 1) {
+        if (exp_arg) return w;  // dois exp no mesmo termo: fora do padrão
+        exp_arg = ast_arg_at(factor, 0);
+      } else {
+        coeff_factors.push_back(factor);
+      }
+    }
+    if (!exp_arg) return w;
+    const Expression normalized = full_simplify(*exp_arg);
+    if (!common_arg) common_arg = normalized;
+    else if (!expr_equal(normalized, *common_arg)) return w;
+    coeff_terms.push_back(coeff_factors.empty() ? number(1) : make_mul(coeff_factors));
+  }
+  if (!common_arg) return w;
+  const Expression coeff_sum =
+      coeff_terms.size() == 1 ? coeff_terms.front() : make_add(coeff_terms);
+  const Expression factored = make_mul({coeff_sum, make_fn(FnKind::Exp, {*common_arg})});
+  return expr_equal(factored, w) ? w : factored;
+}
+
 VariationPrimitives variation_primitives(const OdeSpec& spec,
                                          const HomogeneousBasis& homogeneous,
                                          const Expression& variable) {
@@ -2361,8 +2407,8 @@ VariationPrimitives variation_primitives(const OdeSpec& spec,
   }
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
-  const Expression wronskian = collapse_add_pythagorean(
-      full_simplify(wronskian_of_pair(homogeneous.basis[0], homogeneous.basis[1], variable)));
+  const Expression wronskian = factor_common_exp(collapse_add_pythagorean(
+      full_simplify(wronskian_of_pair(homogeneous.basis[0], homogeneous.basis[1], variable))), variable);
   for (const Expression& form : forcing.candidates) {
     const IntegrationResult j_first =
         integrate(make_mul({homogeneous.basis[1], form}) / wronskian, variable, Assumptions{}, options);
@@ -2390,6 +2436,46 @@ VariationPrimitives variation_primitives(const OdeSpec& spec,
  * @param variable variável independente
  * @return true somente quando o resíduo fecha.
  */
+// Combina fatores exp(A)·exp(B) de cada termo de uma soma em exp(A+B)
+// (identidade de anel). O resíduo da variação de parâmetros carrega
+// exp(r₁x)·exp(r₂x) onde o wronskiano simplificado carrega exp(r₁x+r₂x) —
+// sem a combinação, os coeficientes de átomos distintos não cancelam.
+Expression combine_exp_terms(const Expression& residual) {
+  if (residual.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(residual) < 2)
+    return residual;
+  std::vector<Expression> rewritten;
+  for (std::size_t i = 0; i < ast_arg_count(residual); ++i) {
+    const Expression term = ast_arg_at(residual, i);
+    std::vector<Expression> factors;
+    const auto flatten_mul = [&](const Expression& node, auto&& self) -> void {
+      if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
+        for (std::size_t j = 0; j < ast_arg_count(node); ++j) self(ast_arg_at(node, j), self);
+      } else {
+        factors.push_back(node);
+      }
+    };
+    flatten_mul(term, flatten_mul);
+    std::vector<Expression> exp_args;
+    std::vector<Expression> others;
+    for (const Expression& factor : factors) {
+      if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Exp &&
+          ast_arg_count(factor) == 1) {
+        exp_args.push_back(ast_arg_at(factor, 0));
+      } else {
+        others.push_back(factor);
+      }
+    }
+    if (exp_args.size() < 2) {
+      rewritten.push_back(term);
+      continue;
+    }
+    const Expression sum = make_add(exp_args);
+    others.push_back(make_fn(FnKind::Exp, {sum}));
+    rewritten.push_back(others.size() == 1 ? others.front() : make_mul(others));
+  }
+  return make_add(rewritten);
+}
+
 bool nonhomogeneous_residual_proven(const OdeSpec& spec, const Expression& family,
                                     const Expression& variable) {
   std::vector<Expression> residual_terms;
@@ -2398,7 +2484,15 @@ bool nonhomogeneous_residual_proven(const OdeSpec& spec, const Expression& famil
                                       nth_derivative(family, variable,
                                                      static_cast<long long>(k))}));
   residual_terms.push_back(make_mul({number(-1), spec.qx}));
-  return residual_is_zero(make_add(residual_terms));
+  const Expression residual = make_add(residual_terms);
+  if (residual_is_zero(residual)) return true;
+  const Expression expanded = expand(residual);
+  if (!expanded.is_null() && residual_is_zero(expanded)) return true;
+  const Expression combined = combine_exp_terms(residual);
+  if (!expr_equal(combined, residual) && residual_is_zero(combined)) return true;
+  const Expression combined_expanded = expand(combined);
+  return !combined_expanded.is_null() && !expr_equal(combined_expanded, combined) &&
+         residual_is_zero(combined_expanded);
 }
 
 /**
@@ -2485,7 +2579,7 @@ HighOrderVariation high_order_variation(const OdeSpec& spec,
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
   const auto rows = wronskian_rows(homogeneous.basis, variable);
-  const Expression wronskian = collapse_add_pythagorean(full_simplify(local_determinant(rows)));
+  const Expression wronskian = factor_common_exp(collapse_add_pythagorean(full_simplify(local_determinant(rows))), variable);
   const CleanForcing forcing = clean_forcing(spec.qx);
   if (!forcing.ok) {
     built.failure = FailureKind::ResourceLimit;   // reescrita sem prova ⇒ ausência tipada
@@ -2539,8 +2633,22 @@ SymbolicOdeResult publish_variation(SymbolicOdeResult result, const OdeSpec& spe
   const ConstantFamily assembled = assemble_constant_family(spec, homogeneous.basis);
   result.constants.insert(result.constants.end(), assembled.names.begin(), assembled.names.end());
   result.family = make_add({assembled.family, particular});
-  if (!nonhomogeneous_residual_proven(spec, result.family, variable)) {
+  // Prova dividida por linearidade: a base homogênea satisfaz a equação
+  // homogênea (constant_coeffs_residual_proven, com fallback de expand) e o
+  // particular satisfaz a equação completa — cada resíduo é mais simples que
+  // o resíduo da família combinada, onde exp(r₁x)·exp(r₂x) não canonicaliza.
+  const bool homog_ok = constant_coeffs_residual_proven(spec, assembled.family, variable);
+  const Expression simplified_particular = full_simplify(particular);
+  const Expression combined_particular = full_simplify(combine_exp_terms(particular));
+  const bool part_ok = nonhomogeneous_residual_proven(spec, particular, variable) ||
+                       (!expr_equal(simplified_particular, particular) &&
+                        nonhomogeneous_residual_proven(spec, simplified_particular, variable)) ||
+                       (!expr_equal(combined_particular, particular) &&
+                        nonhomogeneous_residual_proven(spec, combined_particular, variable));
+  const bool split_proven = homog_ok && part_ok;
+  if (!split_proven && !nonhomogeneous_residual_proven(spec, result.family, variable)) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
@@ -3133,6 +3241,7 @@ SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& vari
   // (qx ausente/nulo-de-fato: o termo é omitido, como na rota homogênea).
   if (!euler_residual_proven(spec, base_info.base, result.family, variable, homogeneous)) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
@@ -3163,6 +3272,7 @@ SymbolicOdeResult solve_clairaut(const OdeSpec& spec, const Expression& variable
       make_mul({number(-1), substitute(spec.fx, {{slope_symbol, slope}})})});
   if (!residual_is_zero(residual)) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
@@ -3257,6 +3367,7 @@ SymbolicOdeResult solve_riccati(const OdeSpec& spec, const Expression& variable)
   result.constants = w_result.constants;
   if (!residual_is_zero(riccati_residual_of(result.family))) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;   // apresentação aninhada que não canonicaliza
     return result;
   }
@@ -3602,7 +3713,7 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
           candidate.status = SolveStatus::Generic;   // mesma completude conservadora da classe raiz
           return candidate;
         }
-        candidate.family = Expression();             // sem prova: nada publicado, segue a cadeia
+        // sem prova: nada publicado — candidate é local descartado, segue a cadeia.
       }
     }
   }

@@ -12,6 +12,8 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
+#include <optional>
+
 #include "symmath/linalg/matrix.hpp"
 #include "symmath/linalg/solve.hpp"   // LinalgOptions
 
@@ -21,8 +23,8 @@ enum class ConstraintSense { AtLeast, Equal, AtMost };
 
 struct VariableBounds {
   long long variable_index = 0;   // 1-based, coerente com Index e Matrix::at
-  Expression lower;               // Expression() nulo = sem limite inferior
-  Expression upper;               // Expression() nulo = sem limite superior
+  std::optional<Expression> lower;   // nullopt = sem limite inferior (zero é number(0) explícito)
+  std::optional<Expression> upper;   // nullopt = sem limite superior
 };
 
 struct LinearProgram {

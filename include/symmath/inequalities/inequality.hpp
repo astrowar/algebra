@@ -20,6 +20,8 @@
 #pragma once
 #include "symmath/core/api.hpp"
 
+#include <optional>
+
 #include <string_view>
 #include <vector>
 
@@ -75,11 +77,13 @@ SYMMATH_API Relation relation_reverse(Relation relation);
  */
 SYMMATH_API Relation relation_negate(Relation relation);
 
-/// Uma desigualdade atômica: lhs R rhs (§10). Pré-condição das fábricas: lados não-nulos.
+/// Uma desigualdade atômica: lhs R rhs (§10). Lados como `std::optional`:
+/// nullopt = lado ausente (make_constraint engaja os dois; is_valid_constraint
+/// distingue ausência de valor — nunca Expression() nulo como sentinela).
 struct InequalityConstraint {
-  Expression lhs = Expression();
+  std::optional<Expression> lhs;
   Relation relation = Relation::Equal;
-  Expression rhs = Expression();
+  std::optional<Expression> rhs;
 };
 
 /**

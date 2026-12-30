@@ -98,6 +98,8 @@ void scenario_gamma_stirling_accum_bounds() {
         "[C-F04] gamma(2x+1) em -oo: Unknown sem accum_bounds (polos atravessados)");
   // Oscilação sin/cos: Bounded com faixa exata [-1, 1], em ±∞ e em alvo finito.
   const LimitResult osc_inf = limit(sin(X()), limit_point(X(), inf));
+  check(!osc_inf.resolved(),
+        "[C-F04] Bounded não é resolved mesmo com faixa provada (status != Exists)");
   check(osc_inf.status == LimitStatus::Bounded && osc_inf.accum_bounds.has_value() &&
             expr_equal(osc_inf.accum_bounds->first, number(-1)) &&
             expr_equal(osc_inf.accum_bounds->second, number(1)),

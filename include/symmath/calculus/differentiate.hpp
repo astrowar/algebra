@@ -84,7 +84,7 @@ SYMMATH_API Expression differentiate_with_reason(const Expression& expression,
                          FailureDetail* reason = nullptr);
 
 /**
- * @details Ordem explícita: 0 devolve a entrada (identidade); negativa é entrada inválida — Result<Expression>: Error{InvalidArgument, reason} em vez de trap (uniforme com a ausência das ordens fracionárias/simbólicas, que devolvem Expression()).
+ * @details Ordem explícita: 0 devolve a entrada (identidade); negativa é entrada inválida — Result<Expression>: Error{InvalidArgument, reason} em vez de trap (uniforme com a ausência das ordens fracionárias/simbólicas, que devolvem Error{NotSupported}).
  * @return Result com o valor ou Error com falha estrutural.
  */
 SYMMATH_API Result<Expression> differentiate(const Expression& expression, const Expression& variable,
@@ -102,6 +102,16 @@ SYMMATH_API Result<Expression> differentiate(const Expression& expression, std::
  */
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
                          const RewriteTable& user_rules);
+/**
+ * @details Versão `Result` (`*_checked`) da sobrecarga com regras do usuário: recusa
+ * da reescrita propaga `outcome.failure`; derivada fora das regras vira
+ * `Error{NotSupported, …}` (mesma classificação da sobrecarga de ordem), em vez de
+ * Expression() nula.
+ * @return Result com a derivada ou Error com a recusa nomeada.
+ */
+SYMMATH_API Result<Expression> differentiate_checked(const Expression& expression,
+                                                     const Expression& variable,
+                                                     const RewriteTable& user_rules);
 
 // --- canal componente-a-componente (decisao N4 = OPCAO_A) ---------------------------------
 //
@@ -215,7 +225,7 @@ SYMMATH_API ExprFunction operator_form(const Expression& operator_expression);  
 /**
  * @details O Derivative canonico guarda SO ordens: ∂³f/∂x²∂y colapsava em derivative(f,list(2,1)) sem saber quanto a quê — as variáveis do DiffVar perdiam-se (COR-06).
  * @return Result com o valor ou Error com falha estrutural.
- * @note Este canal ADITIVO preserva a informação reusando o nó EXISTENTE com forma autodescritiva: Derivative[f, list(list(x, 2), list(y, 1))]   (= ∂³f/∂x²∂y) pares (variável, ordem) na lista canônica; ZERO mudança de representação de nó (DES-01/LONG-03 intocados; precedente da fábrica dedicada: BUG-07 `989d2fe`). Política de ordens espelha as sobrecargas irmãs de differentiate(expr, initializer_list<DiffVar>): negativa = Error {InvalidArgument}; fracionária/simbólica/fora-do-intervalo = AUSÊNCIA honesta (Expression()); todas zero ou lista vazia = identidade por construção. Variável repetida é legítima (parciais iteradas); domínio sintático não se verifica aqui — operador é syntático.
+ * @note Este canal ADITIVO preserva a informação reusando o nó EXISTENTE com forma autodescritiva: Derivative[f, list(list(x, 2), list(y, 1))]   (= ∂³f/∂x²∂y) pares (variável, ordem) na lista canônica; ZERO mudança de representação de nó (DES-01/LONG-03 intocados; precedente da fábrica dedicada: BUG-07 `989d2fe`). Política de ordens espelha as sobrecargas irmãs de differentiate(expr, initializer_list<DiffVar>): negativa = Error {InvalidArgument}; fracionária/simbólica/fora-do-intervalo = Error {NotSupported}; todas zero ou lista vazia = identidade por construção. Variável repetida é legítima (parciais iteradas); domínio sintático não se verifica aqui — operador é syntático.
  */
 SYMMATH_API Result<Expression> mixed_partial_of(const Expression& function_term,
                                         const std::vector<DiffVar>& entries);

@@ -45,12 +45,13 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
  * @details Acumula uma soma com fold (racionais somam exatos).
  * @return Acumulado.
  */
-Expression accumulate_folded(const Expression& accumulator, const Expression& term) {   // [CONSTREF] só lê o acumulado
-  if (accumulator.is_null()) return term;
-  const auto av = exact_rational(accumulator);
+Expression accumulate_folded(const std::optional<Expression>& accumulator,
+                             const Expression& term) {   // [CONSTREF] só lê o acumulado
+  if (!accumulator) return term;   // sem termos ainda: ausência é optional, não Expression() nula
+  const auto av = exact_rational(*accumulator);
   const auto tv = exact_rational(term);
   if (av && tv) return canon_rat_expr(canon_rat_add(*av, *tv));
-  return add({accumulator, term});
+  return add({*accumulator, term});
 }
 
 /**
@@ -60,12 +61,16 @@ Expression accumulate_folded(const Expression& accumulator, const Expression& te
 bool require_dimensions(long long rows, long long cols) { return rows > 0 && cols > 0; }
 
 /**
- * @details Lê uma entrada por coordenadas 1-based.
+ * @details Lê uma entrada por coordenadas 1-based, SEM verificação de limites:
+ * todos os chamadores pré-validam a forma (at/try_at conferem o alcance antes;
+ * laços de construção/matriz iteram dentro de rows_×cols_). O nome antigo,
+ * `entry_or_null`, mentia — esta função nunca devolve nula por fora de alcance;
+ * só devolve Expression() se uma entrada nula já tiver sido guardada em data.
  * @param row Linha, base 1.
  * @param column Coluna, base 1.
  * @return Entrada na posição (row, column).
  */
-Expression entry_or_null(const std::vector<Vector>& data, long long row, long long column) {
+Expression entry_at_unchecked(const std::vector<Vector>& data, long long row, long long column) {
   return data[static_cast<std::size_t>(row - 1)][static_cast<std::size_t>(column - 1)];
 }
 
@@ -142,12 +147,14 @@ Result<Expression> Matrix::at(long long row, long long column) const {
   if (row < 1 || column < 1 || row > rows_ || column > cols_)
     return Error{FailureKind::InvalidArgument,
                  FailureDetail::MatrixAtCoordenadaForaDoAlcanceIndiceEBase1};
-  return entry_or_null(data_, row, column);
+  return entry_at_unchecked(data_, row, column);
 }
 
 std::optional<Expression> Matrix::try_at(long long row, long long column) const {
   if (row < 1 || column < 1 || row > rows_ || column > cols_) return std::nullopt;
-  const Expression entry = entry_or_null(data_, row, column);
+  const Expression entry = entry_at_unchecked(data_, row, column);
+  // O alcance já foi conferido acima: nullopt aqui só significa entrada nula
+  // já guardada em data_ — não confunda com fora de alcance.
   return entry.is_null() ? std::nullopt : std::optional<Expression>{entry};
 }
 
@@ -196,7 +203,7 @@ Result<Matrix> Matrix::block(const Index& rows, const Index& columns) const {
   for (const auto row : selected_rows) {
     Vector line;
     for (const auto column : selected_columns)
-      line.push_back(entry_or_null(data_, row, column));
+      line.push_back(entry_at_unchecked(data_, row, column));
     block_data.push_back(std::move(line));
   }
   return from_rows(block_data);
@@ -209,7 +216,7 @@ Matrix Matrix::transpose() const {
   matrix.data_.resize(static_cast<std::size_t>(cols_));
   for (long long row = 1; row <= rows_; ++row)
     for (long long column = 1; column <= cols_; ++column)
-      matrix.data_[static_cast<std::size_t>(column - 1)].push_back(entry_or_null(data_, row, column));
+      matrix.data_[static_cast<std::size_t>(column - 1)].push_back(entry_at_unchecked(data_, row, column));
   return matrix;
 }
 
@@ -288,15 +295,15 @@ Result<Matrix> matmul(const Matrix& left, const Matrix& right) {
     return Error{FailureKind::InvalidArgument,
                  FailureDetail::MatmulColunasDoLadoEsquerdoPrecisamIgualarLinhasDoLadoDireito};
   return build_function(left.rows(), right.cols(), [&](long long row, long long column) {
-    Expression accumulator;
+    std::optional<Expression> accumulator;   // vazio = nenhum termo somado ainda (não Expression() nula)
     for (long long k = 1; k <= left.cols(); ++k) {
-      const Expression term = fold_product(entry_or_null(left.rows_data(), row, k),
-                                           entry_or_null(right.rows_data(), k, column));
+      const Expression term = fold_product(entry_at_unchecked(left.rows_data(), row, k),
+                                           entry_at_unchecked(right.rows_data(), k, column));
       const auto tv = exact_rational(term);
       if (tv && tv->is_zero()) continue;                    // termo nulo não entra na soma
       accumulator = accumulate_folded(accumulator, term);
     }
-    return accumulator.is_null() ? number(0) : accumulator;
+    return accumulator.value_or(number(0));   // soma vazia (toda coluna zero) é zero exato
   });
 }
 
@@ -307,13 +314,13 @@ Result<Vector> matvec(const Matrix& matrix, const Vector& vector) {
   Vector result;
   result.reserve(vector.size());
   for (long long row = 1; row <= matrix.rows(); ++row) {
-    Expression accumulator;
+    std::optional<Expression> accumulator;   // vazio = nenhum termo somado ainda (não Expression() nula)
     for (std::size_t column = 0; column < vector.size(); ++column) {
       const Expression term =
-          entry_or_null(matrix.rows_data(), row, static_cast<long long>(column + 1)) * vector[column];
-      accumulator = accumulator.is_null() ? term : accumulator + term;
+          entry_at_unchecked(matrix.rows_data(), row, static_cast<long long>(column + 1)) * vector[column];
+      accumulator = accumulator ? *accumulator + term : term;
     }
-    result.push_back(accumulator.is_null() ? number(0) : accumulator);
+    result.push_back(accumulator.value_or(number(0)));
   }
   return result;
 }
@@ -322,23 +329,23 @@ Result<Expression> dot(const Vector& left, const Vector& right) {
   if (left.size() != right.size())
     return Error{FailureKind::InvalidArgument,
                  FailureDetail::DotVetoresDeTamanhosDiferentesNaoTemProdutoInternoDefinido};
-  Expression accumulator;
+  std::optional<Expression> accumulator;   // vazio = nenhum termo somado ainda (não Expression() nula)
   for (std::size_t index = 0; index < left.size(); ++index) {
     const Expression term = left[index] * right[index];
-    accumulator = accumulator.is_null() ? term : accumulator + term;
+    accumulator = accumulator ? *accumulator + term : term;
   }
-  return accumulator.is_null() ? number(0) : accumulator;
+  return accumulator.value_or(number(0));   // produto interno de vetores vazios é zero exato
 }
 
 Result<Expression> trace(const Matrix& matrix) {
   if (matrix.rows() != matrix.cols())
     return Error{FailureKind::InvalidArgument, FailureDetail::TraceSoMatricesQuadradasTemTraco};
-  Expression accumulator;
+  std::optional<Expression> accumulator;   // vazio = nenhum termo somado ainda (não Expression() nula)
   for (long long index = 1; index <= matrix.rows(); ++index) {
-    const Expression term = entry_or_null(matrix.rows_data(), index, index);
-    accumulator = accumulator.is_null() ? term : accumulator + term;
+    const Expression term = entry_at_unchecked(matrix.rows_data(), index, index);
+    accumulator = accumulator ? *accumulator + term : term;
   }
-  return accumulator.is_null() ? number(0) : accumulator;
+  return accumulator.value_or(number(0));   // traço de matriz 0×0 é zero exato
 }
 
 Result<Matrix> matrix_power(const Matrix& matrix, long long exponent) {
@@ -394,7 +401,7 @@ Expression fold_sum(const Expression& left_term, const Expression& right_term) {
   const auto rv = exact_rational(right_term);
   if (lv && lv->is_zero()) return right_term;
   if (rv && rv->is_zero()) return left_term;
-  return accumulate_folded(left_term, right_term);
+  return accumulate_folded(std::optional<Expression>{left_term}, right_term);
 }
 
 /**
@@ -415,8 +422,8 @@ Matrix map_pair(const Matrix& left, const Matrix& right,
                 const std::function<Expression(Expression, Expression)>& combine) {
   if (left.empty() || right.empty()) return Matrix{};
   return build_function(left.rows(), left.cols(), [&](long long row, long long column) {
-    return combine(entry_or_null(left.rows_data(), row, column),
-                   entry_or_null(right.rows_data(), row, column));
+    return combine(entry_at_unchecked(left.rows_data(), row, column),
+                   entry_at_unchecked(right.rows_data(), row, column));
   });
 }
 
@@ -443,7 +450,7 @@ Result<Matrix> matrix_scale(const Expression& scalar, const Matrix& matrix) {
     return Error{FailureKind::InvalidArgument, FailureDetail::MatrixScaleEscalarAusenteNaoMultiplicaMatriz};
   if (matrix.empty()) return Matrix{};
   return build_function(matrix.rows(), matrix.cols(), [&](long long row, long long column) {
-    return fold_product(scalar, entry_or_null(matrix.rows_data(), row, column));
+    return fold_product(scalar, entry_at_unchecked(matrix.rows_data(), row, column));
   });
 }
 
@@ -451,7 +458,7 @@ Result<Matrix> matrix_negate(const Matrix& matrix) {
   if (matrix.empty()) return Matrix{};
   return build_function(matrix.rows(), matrix.cols(),
                         [&](long long row, long long column) {
-                          return negate_entry(entry_or_null(matrix.rows_data(), row, column));
+                          return negate_entry(entry_at_unchecked(matrix.rows_data(), row, column));
                         });
 }
 

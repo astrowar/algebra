@@ -209,15 +209,15 @@ std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominat
   for (const ef::FactorPiece& piece : factored->pieces) {
     if (piece.exponent != 1) return std::nullopt;             // polo multiplo: fora da dobra
     CanonPoly factor_poly = piece.poly;
-    Expression factor = ef::rebuild(factor_poly, atoms);
+    auto factor = ef::rebuild(factor_poly, atoms);
     if (!content_dobrado && !factored->content.is_one()) {
       factor_poly = ef::scale_poly(factor_poly, factored->content);
       factor = ef::rebuild(factor_poly, atoms);
     }
     content_dobrado = true;
     const auto form = as_linear(factor_poly, var, variable);   // exige slope != 0 em `var`
-    if (!form || factor.is_null()) return std::nullopt;
-    shape.factors.push_back(factor);
+    if (!form || !factor) return std::nullopt;
+    shape.factors.push_back(*factor);
     shape.forms.push_back(*form);
   }
   return shape;

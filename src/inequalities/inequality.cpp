@@ -80,20 +80,21 @@ Relation relation_negate(Relation relation) {
 }
 
 bool is_valid_constraint(const InequalityConstraint& constraint) {
-  return !constraint.lhs.is_null() && !constraint.rhs.is_null();
+  return constraint.lhs && constraint.rhs;
 }
 
 InequalityConstraint make_constraint(const Expression& lhs, Relation relation,
                                     const Expression& rhs) {
   InequalityConstraint constraint;
-  constraint.lhs = lhs;
+  constraint.lhs = lhs.is_null() ? std::nullopt : std::optional<Expression>{lhs};
   constraint.relation = relation;
-  constraint.rhs = rhs;
+  constraint.rhs = rhs.is_null() ? std::nullopt : std::optional<Expression>{rhs};
   return constraint;
 }
 
 std::optional<Expression> constraint_to_expression(const InequalityConstraint& constraint) {
-  return relation_to_expression(constraint.relation, constraint.lhs, constraint.rhs);
+  if (!constraint.lhs || !constraint.rhs) return std::nullopt;
+  return relation_to_expression(constraint.relation, *constraint.lhs, *constraint.rhs);
 }
 
 std::optional<InequalityConstraint> constraint_from_expression(const Expression& expression) {

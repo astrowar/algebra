@@ -48,7 +48,7 @@ std::optional<NormalizedPolynomial> normalize(const Expression& expr, const Assu
  * @param atoms Registro de átomos.
  * @return Expressão reconstruída; Expression nula quando uma chave de átomo não está no registro.
  */
-Expression rebuild(const CanonPoly& poly, const CanonAtoms& atoms);
+std::optional<Expression> rebuild(const CanonPoly& poly, const CanonAtoms& atoms);
 
 /**
  * @details Calcula o conteúdo de Gauss de um polinômio canônico.

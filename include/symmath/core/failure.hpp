@@ -2,8 +2,10 @@
 //
 // Nao se deve transformar qualquer falha em Expression nula. As situacoes sao:
 //
-//   ausencia de resultado matematico   -> Expression() (is_null())
-//   entrada invalida                   -> excecao (std::domain_error) na construcao
+//   ausencia de resultado matematico   -> std::optional / Result<Expression> com Error
+//                                         (is_null() só nas faces legadas `Expression`)
+//   entrada invalida                   -> Error tipado (Result<Expression>) ou recusa
+//                                         nomeada; nunca exceção de fluxo
 //   limite computacional atingido      -> resultado estruturado com motivo
 //
 // Este modulo fornece apenas a enumeracao e o diagnostico dos motivos; quem produz

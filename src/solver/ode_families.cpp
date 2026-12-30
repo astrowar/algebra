@@ -252,6 +252,7 @@ SymbolicOdeResult solve_exact_differential(const OdeExactSpec& spec) {
       residual_zero(differentiate(construction, y_variable) - spec.nx);
   if (!canonical_proven && !construction_proven) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
@@ -335,6 +336,7 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
   const SymbolicOdeResult general = ode_solve_exact(separated);
   if (!general.residual_verified || general.family.is_null()) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = general.failure != FailureKind::None ? general.failure : FailureKind::NotSupported;
     result.conditions = general.conditions;
     return result;
@@ -346,12 +348,14 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
   const Expression raw_relation = substitute(general.family, back);
   if (!relation_proven(raw_relation, slope, x_variable, y_variable)) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;   // prova local nao fechou: nada publicado
     return result;
   }
   const Expression relation = full_simplify(raw_relation);
   if (!relation_proven(relation, slope, x_variable, y_variable)) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
@@ -401,8 +405,8 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
  * @param right segundo fator
  * @return produto normalizado; nulo quando um fator é nulo.
  */
-Expression folded_product(const Expression& left, const Expression& right) {
-  if (left.is_null() || right.is_null()) return Expression();
+std::optional<Expression> folded_product(const Expression& left, const Expression& right) {
+  if (left.is_null() || right.is_null()) return std::nullopt;
   const Expression simplified_left = full_simplify(left);
   const Expression simplified_right = full_simplify(right);
   if (expr_equal(simplified_left, number(0)) || expr_equal(simplified_right, number(0)))
@@ -448,15 +452,18 @@ SymbolicOdeResult solve_bernoulli(const OdeBernoulliSpec& spec) {
   }
 
   // Regime geral: reduz pelo fator (1−n) e resolve a lineare JA VERIFICADA do nucleo.
-  reduced.px = folded_product(m, spec.px);
-  reduced.qx = folded_product(m, spec.qx);
-  if (reduced.px.is_null() || reduced.qx.is_null()) {
+  const auto px = folded_product(m, spec.px);
+  const auto qx = folded_product(m, spec.qx);
+  if (!px || !qx) {
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
+  reduced.px = *px;
+  reduced.qx = *qx;
   const SymbolicOdeResult linear = ode_solve_exact(reduced);
   if (!linear.residual_verified || linear.family.is_null()) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = linear.failure != FailureKind::None ? linear.failure : FailureKind::NotSupported;
     result.conditions = linear.conditions;
     return result;
@@ -466,11 +473,13 @@ SymbolicOdeResult solve_bernoulli(const OdeBernoulliSpec& spec) {
   // oraculo nao fecha (hoje: Pow aninhado + potencias de potencias), a resposta e ausencia honesta.
   const Expression power =
       full_simplify(make_pow(full_simplify(linear.family), full_simplify(number(1) / m)));
+  const auto px_term = folded_product(spec.px, power);
+  const auto qx_term = folded_product(spec.qx, make_pow(power, n));
   const Expression residual =
-      differentiate(power, x_variable) + folded_product(spec.px, power) -
-      folded_product(spec.qx, make_pow(power, n));
-  if (!residual_zero(residual)) {
+      px_term && qx_term ? differentiate(power, x_variable) + *px_term - *qx_term : Expression();
+  if (residual.is_null() || !residual_zero(residual)) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = FailureKind::ResourceLimit;   // reducao valida, prova nao fechou
     return result;
   }
@@ -639,7 +648,7 @@ SymbolicSeriesSolution solve_power_series(const OdePowerSeriesSpec& spec) {
   solution.recurrence_verified = verified && checked == spec.terms - order && spec.terms > order;
   solution.conditions = Assumptions{};
   if (!verified) {                                     // corpo que nao reproduz seus proprios dados
-    solution.series = Expression();
+    solution = SymbolicSeriesSolution{};   // limpa derivative_values/order/terms junto com series
     solution.failure = FailureKind::ResourceLimit;
     solution.recurrence_verified = false;
   }
@@ -1295,6 +1304,7 @@ SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
   // Plano B honesto: relação IMPLÍCITA verificada do núcleo + equilíbrios provados.
   if (!general.residual_verified || general.family.is_null()) {
     result.family = Expression();
+    result.constants.clear();   // família não publicada: constantes não viajam
     result.failure = general.failure != FailureKind::None ? general.failure : FailureKind::NotSupported;
     result.conditions = general.conditions;
     return result;

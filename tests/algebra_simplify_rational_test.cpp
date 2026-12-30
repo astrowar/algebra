@@ -221,6 +221,24 @@ void test_divisao_polimonial() {
         "divisor não-polinomial: par null consistente (ausência, nunca lixo)");
   check(polynomial_quotient(pow(X(), 2), number(0), X()).is_null(),
         "divisão por zero polinomial declara ausência");
+  // try_apply_rewrite: functor ausente é nullopt tipado; a face Expression segue nula.
+  const RewriteFunctor empty_functor;
+  check(!try_apply_rewrite(empty_functor, X()) && apply_rewrite(empty_functor, X()).is_null(),
+        "try_apply_rewrite/apply_rewrite: functor vazio -> nullopt / Expression() nulo");
+  // Canal tipado aditivo: a face pura segue nula, o *_report nomeia a espécie.
+  const FrontierReport qrep = polynomial_quotient_report(pow(X(), 3), X(), X());
+  check(!qrep.failed() && equivalent(qrep.expression, pow(X(), 2)),
+        "polynomial_quotient_report: x^3/x == x^2 em sucesso");
+  const FrontierReport zrep = polynomial_quotient_report(pow(X(), 2), number(0), X());
+  check(zrep.failed() && zrep.failure == FailureKind::InvalidArgument,
+        "polynomial_quotient_report: divisor zero é InvalidArgument, não ausência muda");
+  const FrontierReport nrep = polynomial_remainder_report(sin(X()), X(), X());
+  check(nrep.failed() && nrep.failure == FailureKind::NotSupported,
+        "polynomial_remainder_report: não-polinomial é NotSupported");
+  const FrontierReport nullrep = polynomial_remainder_report(Expression(), X(), X());
+  check(nullrep.failed() && nullrep.failure == FailureKind::InvalidArgument &&
+            nullrep.reason == FailureDetail::NullExpression,
+        "polynomial_remainder_report: entrada nula é InvalidArgument/NullExpression");
 }
 
 void test_gcd_poly() {

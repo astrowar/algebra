@@ -19,6 +19,8 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+
+#include <optional>
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
@@ -279,6 +281,13 @@ SYMMATH_API const char* special_function_name(SpecialFunction kind);
 
 SYMMATH_API Expression special_function(SpecialFunction kind, const Expression& order,
                                         const Expression& argument);
+/**
+ * @details Versão `optional` de special_function: nullopt para família fora da tabela
+ * ou ordem/argumento nulos (a face `Expression` devolve Expression() nulo no mesmo caso).
+ */
+SYMMATH_API std::optional<Expression> try_special_function(SpecialFunction kind,
+                                                            const Expression& order,
+                                                            const Expression& argument);
 
 /**
  * @details Constrói uma função de Airy de aridade um, Ai ou Bi, como nó custom de sua EDO canônica.
@@ -288,6 +297,12 @@ SYMMATH_API Expression special_function(SpecialFunction kind, const Expression& 
  * @note Sem face de avaliação numérica: nenhum valor numérico é publicado.
  */
 SYMMATH_API Expression airy_function(SpecialFunction kind, const Expression& argument);
+/**
+ * @details Versão `optional` de airy_function: nullopt para família fora de Ai/Bi
+ * ou argumento nulo (a face `Expression` devolve Expression() nulo no mesmo caso).
+ */
+SYMMATH_API std::optional<Expression> try_airy_function(SpecialFunction kind,
+                                                        const Expression& argument);
 /**
  * @details Indica se uma expressão é um termo de função especial registrada.
  * @param expression expressão a testar

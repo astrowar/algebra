@@ -220,15 +220,15 @@ std::optional<Expression> polynomial_sum(const Expression& term, const Expressio
                                          const Expression& lo, const Expression& hi) {
   const auto decomp = decompose_polynomial(term, index);
   if (!decomp) return std::nullopt;
-  Expression acc;
+  std::optional<Expression> acc;   // vazio = nenhum termo somado ainda (não Expression() nula)
   for (const auto& [p, coeff] : *decomp) {
     if (p > 7) return std::nullopt;
     const Expression range = fold_exact(make_add({faulhaber(p, hi),
                                                   make_mul({number(-1), faulhaber(p, shift_expr(lo, -1))})}));
     const Expression piece = fold_exact(make_mul({coeff, range}));
-    acc = acc.is_null() ? piece : fold_exact(make_add({acc, piece}));
+    acc = acc ? fold_exact(make_add({*acc, piece})) : piece;
   }
-  return acc.is_null() ? Expression(number(0)) : acc;
+  return acc.value_or(number(0));   // decomposição vazia: soma vazia é zero exato, não nula
 }
 
 // --- Leitura geométrica a·r^{shift + scale·k} (com peso linear opcional k) --------
@@ -1731,8 +1731,8 @@ bool range_node(const Expression& node, CalculusNodeType kind) {
  * @param which 0 índice, 1 inferior, 2 superior.
  * @return Expressão lida, ou Expression() quando malformado.
  */
-Expression range_part(const Expression& node, CalculusNodeType kind, std::size_t which) {
-  if (!range_node(node, kind)) return Expression();
+std::optional<Expression> range_part(const Expression& node, CalculusNodeType kind, std::size_t which) {
+  if (!range_node(node, kind)) return std::nullopt;
   return ast_arg_at(ast_arg_at(node, 1), which);
 }
 
@@ -1745,13 +1745,13 @@ bool is_binomial(const Expression& expression) {
          ast_arg_count(expression) == 2;
 }
 Expression sum_term(const Expression& node) { return is_sum_node(node) ? ast_arg_at(node, 0) : Expression(); }
-Expression sum_index(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 0); }
-Expression sum_lower(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 1); }
-Expression sum_upper(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 2); }
+Expression sum_index(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 0).value_or(Expression()); }
+Expression sum_lower(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 1).value_or(Expression()); }
+Expression sum_upper(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 2).value_or(Expression()); }
 Expression product_term(const Expression& node) { return is_product_node(node) ? ast_arg_at(node, 0) : Expression(); }
-Expression product_index(const Expression& node) { return range_part(node, CalculusNodeType::Product, 0); }
-Expression product_lower(const Expression& node) { return range_part(node, CalculusNodeType::Product, 1); }
-Expression product_upper(const Expression& node) { return range_part(node, CalculusNodeType::Product, 2); }
+Expression product_index(const Expression& node) { return range_part(node, CalculusNodeType::Product, 0).value_or(Expression()); }
+Expression product_lower(const Expression& node) { return range_part(node, CalculusNodeType::Product, 1).value_or(Expression()); }
+Expression product_upper(const Expression& node) { return range_part(node, CalculusNodeType::Product, 2).value_or(Expression()); }
 
 // --- evaluate_sum ---------------------------------------------------------------
 SumOutcome evaluate_sum(const Expression& term, const Expression& index, const Expression& lower,
@@ -1858,10 +1858,10 @@ SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange
     Expression eff_upper = ranges[level].upper;
     // [C-F13] step != 1: reindexa k -> lower + (k-1)*step (k = 1..contagem)
     // apenas com passo e limites inteiros literais; senão, recusa nomeada.
-    if (!ranges[level].step.is_null() &&
-        !(ranges[level].step.try_rational() && ranges[level].step.try_rational()->is_one())) {
+    if (ranges[level].step &&
+        !(ranges[level].step->try_rational() && ranges[level].step->try_rational()->is_one())) {
       long long step_v = 0, lo_v = 0, hi_v = 0;
-      const auto step_rat = ranges[level].step.try_rational();
+      const auto step_rat = ranges[level].step->try_rational();
       if (!step_rat || !step_rat->is_integer() || step_rat->numerator().to_long_long() < 1 ||
           !int_literal(ranges[level].lower, lo_v) || !int_literal(ranges[level].upper, hi_v)) {
         SumOutcome refused;
@@ -2970,13 +2970,15 @@ GosperOutcome gosper(const Expression& term, const Expression& index) {
     return outcome;
   }
   const Expression ratio_expr = fold_exact(make_mul({r_num_expr, make_pow(r_den_expr, number(-1))}));
-  const Expression s_expr = ratio_expr.is_null() ? Expression() : fold_exact(make_mul({ratio_expr, folded}));
-  if (ratio_expr.is_null() || s_expr.is_null()) {
+  const auto s_expr = ratio_expr.is_null()
+                          ? std::nullopt
+                          : std::optional<Expression>{fold_exact(make_mul({ratio_expr, folded}))};
+  if (ratio_expr.is_null() || !s_expr || s_expr->is_null()) {
     outcome.failure = FailureKind::NotSupported;
     outcome.reason = FailureDetail::GosperVerificationFailed;
     return outcome;
   }
-  outcome.value = s_expr;
+  outcome.value = *s_expr;
   outcome.ratio = ratio_expr;
   outcome.verified = true;
   outcome.failure = FailureKind::None;

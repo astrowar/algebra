@@ -167,10 +167,10 @@ Expression symbolic_rhs(const std::vector<Expression>& rest) {
  */
 std::vector<Expression> published_data(const std::vector<Expression>& rest,
                                        const Expression& value,
-                                       const Expression& offset) {
+                                       const std::optional<Expression>& offset) {
   std::vector<Expression> data{rest.begin(), rest.end()};
   data.push_back(value);
-  if (!offset.is_null()) data.push_back(offset);
+  if (offset) data.push_back(*offset);
   return data;
 }
 
@@ -475,12 +475,14 @@ std::optional<SolutionSet> trig_family_folder(const Expression& difference,
   // BUG-13: parâmetro FRESCO — sem captura da incógnita nem de símbolos dos dados publicados;
   // offset concreta entra no cheque de colisão na dobra afim.
   const auto param = family_parameter(
-      unknown, published_data(rest, value_ref, affine ? affine->offset : Expression()));
+      unknown, published_data(rest, value_ref,
+                              affine ? std::optional<Expression>{affine->offset} : std::nullopt));
   if (!param) return std::nullopt;   // ambos capturados: ausência honesta, jamais fabricar
   // Período é da FAMÍLIA, não da dobra: π para tan (período pinado prep §3 linha 6),
   // 2π para sin/cos — mesma escolha declarada nas duas dobras fundidas aqui.
   const Expression shift = kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
-  const Expression scale = affine ? canon_rat_expr(*inverse) : Expression();
+  const std::optional<Expression> scale =
+      affine ? std::optional<Expression>{canon_rat_expr(*inverse)} : std::nullopt;
   std::vector<std::vector<Replacement>> generators;
   for (const Expression& angle : base_angles(kind, value_ref, shift)) {
     if (!affine) {
@@ -490,7 +492,7 @@ std::optional<SolutionSet> trig_family_folder(const Expression& difference,
     // b ausente (offset nulo) NÃO entra na construção — push_operand rejeita operando nulo
     // (regra da casa); sem b o ramo é apenas a escala do ângulo-base.
     const Expression shifted = affine->offset.is_null() ? angle : angle - affine->offset;
-    generators.push_back({Replacement{unknown, shifted * scale}});
+    generators.push_back({Replacement{unknown, shifted * *scale}});
   }
   return gated_rational_family(difference, value_ref, *param, std::move(generators), stage,
                       k_complete_note, k_branch_note);
@@ -596,12 +598,13 @@ std::optional<HarmonicRead> read_add_harmonic(const Expression& difference) {
  * @param affine forma afim do argumento
  * @return numerador do gerador; nulo quando a razão não fecha.
  */
-Expression harmonic_numerator(const Expression& param, const HarmonicPair& pair,
+std::optional<Expression> harmonic_numerator(const Expression& param, const HarmonicPair& pair,
                               const AffineArgument& affine) {
   const auto ratio = canon_rat_div(canon_rat_neg(pair.cosine), pair.sine);   // −B/A em Q exato
-  if (!ratio) return Expression();   // inalcançável após o gate ≠0; ausência > palpite
+  if (!ratio) return std::nullopt;   // inalcançável após o gate ≠0; ausência > palpite
   Expression numerator = arctan(canon_rat_expr(*ratio)) + pi() * param;
-  return affine.offset.is_null() ? numerator : numerator - affine.offset;
+  return affine.offset.is_null() ? std::optional<Expression>{numerator}
+                                 : numerator - affine.offset;
 }
 
 /**
@@ -632,8 +635,9 @@ std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& differen
   if (!affine->offset.is_null()) data.push_back(affine->offset);
   const auto param = family_parameter(unknown, data);
   if (!param) return std::nullopt;                       // binder capturado: ausência honesta
-  Expression generator = harmonic_numerator(*param, read->pair, *affine);
-  if (generator.is_null()) return std::nullopt;
+  const auto generator_opt = harmonic_numerator(*param, read->pair, *affine);
+  if (!generator_opt) return std::nullopt;
+  Expression generator = *generator_opt;
   if (!affine->coefficient.is_one()) {                   // escala por 1/a ∈ Q exato (a≠0)
     const auto inverse = canon_rat_div(Rational{1}, affine->coefficient);
     if (!inverse) return std::nullopt;

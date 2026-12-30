@@ -238,6 +238,12 @@ void suite_quantico_airy() {
     // Fábrica Airy rejeita kinds que não são Airy (ausência tipada).
     check(airy_function(SpecialFunction::BesselJ, X()).is_null(),
           "[CONTRACT] airy_function(BesselJ) devolve ausência (kind fora da fábrica)");
+    check(try_airy_function(SpecialFunction::AiryAi, X()).has_value() &&
+              !try_airy_function(SpecialFunction::BesselJ, X()).has_value(),
+          "try_airy_function: AiryAi engaja; kind fora da fábrica -> nullopt");
+    check(try_special_function(SpecialFunction::BesselJ, number(0), X()).has_value() &&
+              !try_special_function(SpecialFunction::BesselJ, Expression(), X()).has_value(),
+          "try_special_function: ordem presente engaja; ordem nula -> nullopt");
   });
 }
 

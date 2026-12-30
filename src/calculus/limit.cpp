@@ -84,37 +84,38 @@ Assumptions conditions_for(const Expression& variable, const Expression& target,
  */
 LimitResult apply_point(const Expression& expression, const LimitPoint& point,
                         ConditionPolicy policy, CanonBudget& budget) {
+  if (!point.target) return make_unknown();   // alvo ausente: ausência honesta (defensivo; limit() já guarda)
   const DirectionKind direction = point.direction.kind;
   if (direction == DirectionKind::Complex || direction == DirectionKind::Angle) {
     TRACE_STEP("limit/direction_unsupported", expression, Expression(),
                "direcao Complex/Angle sem algoritmo aqui: Unknown honesto, nunca palpite");
     return make_unknown();   // modos sem algoritmo aqui: ausencia honesta
   }
-  if (limit_detail::is_negative_infinity_bound(point.target))
+  if (limit_detail::is_negative_infinity_bound(*point.target))
     return from_point(limit_detail::infinite_limit(expression, point.variable,
                                                    ExtendedKind::NegInfinity, budget));
-  if (is_extended(point.target)) {
-    const ExtendedKind kind = extended_kind_of(point.target);
+  if (is_extended(*point.target)) {
+    const ExtendedKind kind = extended_kind_of(*point.target);
     if (kind != ExtendedKind::PosInfinity)
       return make_unknown();
     return from_point(limit_detail::infinite_limit(expression, point.variable, kind, budget));
   }
-  const auto target = point.target.try_rational();
+  const auto target = point.target->try_rational();
   if (!target) {
     // Alvo FINITO SIMBÓLICO (não-racional): número real exato (√2, π, e), variável/parâmetro,
     // constante, raiz (RootOf) ou função customizada. Continuidade simbólica + 0/0 por
     // divisão sintética por (var − target); sem decisão ⇒ Unknown honesto (nunca palpite).
     const auto point_result = limit_detail::symbolic_finite_limit(
-        expression, point.variable, point.target, direction, budget);
+        expression, point.variable, *point.target, direction, budget);
     LimitResult result = from_point(point_result);
-    result.conditions = conditions_for(point.variable, point.target,
+    result.conditions = conditions_for(point.variable, *point.target,
                                        point_result.used_cancellation, policy);
     return result;
   }
   const auto point_result =
       limit_detail::finite_limit(expression, point.variable, *target, direction, budget);
   LimitResult result = from_point(point_result);
-  result.conditions = conditions_for(point.variable, point.target, point_result.used_cancellation,
+  result.conditions = conditions_for(point.variable, *point.target, point_result.used_cancellation,
                                      policy);
   if (result.status == LimitStatus::Unknown && result.failure == FailureKind::None)
     TRACE_STEP("limit/status_decision", expression, result.value,
@@ -160,14 +161,19 @@ bool limit_detail_carries_duplicate_literal_invalid_log(const Expression& expres
 LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions&, const LimitOptions& options) {
   LimitPoint effective = point;
+  if (!effective.target) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
   // Forma-equação de alvo: lim(f, x, x == a) ≡ lim(f, x, a) (regra de aproximação); vale
   // também com os lados trocados. Alvo x == x vira x — auto-referente, recusado abaixo.
-  if (relation_kind_of(effective.target) == RelationKind::Equal &&
-      ast_arg_count(effective.target) == 2) {
-    if (expr_equal(ast_arg_at(effective.target, 0), effective.variable))
-      effective.target = ast_arg_at(effective.target, 1);
-    else if (expr_equal(ast_arg_at(effective.target, 1), effective.variable))
-      effective.target = ast_arg_at(effective.target, 0);
+  if (relation_kind_of(*effective.target) == RelationKind::Equal &&
+      ast_arg_count(*effective.target) == 2) {
+    if (expr_equal(ast_arg_at(*effective.target, 0), effective.variable))
+      effective.target = ast_arg_at(*effective.target, 1);
+    else if (expr_equal(ast_arg_at(*effective.target, 1), effective.variable))
+      effective.target = ast_arg_at(*effective.target, 0);
   }
   if (expression.is_null() || effective.variable.type() != identity_of(AtomicNodeType::Symbol)) {
     LimitResult result;
@@ -192,10 +198,10 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
   // para argumento genuinamente ilimitado — a pré-checagem incondicional roubava os
   // casos de argumento limitado.
   const bool infinite_target =
-      limit_detail::is_negative_infinity_bound(effective.target) ||
-      (is_extended(effective.target) &&
-       (extended_kind_of(effective.target) == ExtendedKind::PosInfinity ||
-        extended_kind_of(effective.target) == ExtendedKind::NegInfinity));
+      limit_detail::is_negative_infinity_bound(*effective.target) ||
+      (is_extended(*effective.target) &&
+       (extended_kind_of(*effective.target) == ExtendedKind::PosInfinity ||
+        extended_kind_of(*effective.target) == ExtendedKind::NegInfinity));
   if (!infinite_target && limit_detail::oscillatory(expression, effective.variable)) {
     TRACE_STEP("limit/oscillatory_bounded", expression, Expression(),
                "oscilacao detectada SINTATICAMENTE (sin/cos de argumento nao limitado): Bounded");

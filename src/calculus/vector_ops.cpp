@@ -381,6 +381,15 @@ Expression scalar_curl_2d(const Expression& p, const Expression& q,
   return make_add({dq_dx, make_mul({number(-1), dp_dy})});
 }
 
+Result<Expression> scalar_curl_2d_checked(const Expression& p, const Expression& q,
+                                          const Expression& x, const Expression& y) {
+  const Expression dq_dx = differentiate(q, x);
+  const Expression dp_dy = differentiate(p, y);
+  if (dq_dx.is_null() || dp_dy.is_null())
+    return Error{FailureKind::NotSupported, FailureDetail::DifferentiateOutsideRules};
+  return make_add({dq_dx, make_mul({number(-1), dp_dy})});
+}
+
 namespace {
 
 /**

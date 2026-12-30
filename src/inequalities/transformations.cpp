@@ -91,18 +91,18 @@ RuleOutcome transitive_chain(const InequalityConstraint& first, const Inequality
   if (!is_valid_constraint(first) || !is_valid_constraint(second))
     return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, first);
   // O meio precisa COINCIDIR estruturalmente: a RHS do primeiro é a LHS do segundo.
-  if (first.rhs != second.lhs)
+  if (*first.rhs != *second.lhs)
     return refused(FailureKind::InvalidArgument, FailureDetail::MiddleTermMismatch, first);
   const Relation r1 = first.relation;
   const Relation r2 = second.relation;
   // igualdade é identidade passante no elo: a=R b, b=c ⇒ a R c.
-  if (r1 == Relation::Equal) return accepted(make_constraint(first.lhs, r2, second.rhs), "transitivity");
-  if (r2 == Relation::Equal) return accepted(make_constraint(first.lhs, r1, second.rhs), "transitivity");
+  if (r1 == Relation::Equal) return accepted(make_constraint(*first.lhs, r2, *second.rhs), "transitivity");
+  if (r2 == Relation::Equal) return accepted(make_constraint(*first.lhs, r1, *second.rhs), "transitivity");
   // Orientações opostas (< ... > ) NÃO encadeiam: ausência, jamais palpite.
   if (points_up(r1) && points_up(r2))
-    return accepted(make_constraint(first.lhs, weakest_of(r1, r2), second.rhs), "transitivity");
+    return accepted(make_constraint(*first.lhs, weakest_of(r1, r2), *second.rhs), "transitivity");
   if (points_down(r1) && points_down(r2))
-    return accepted(make_constraint(first.lhs, weakest_of(r1, r2), second.rhs), "transitivity");
+    return accepted(make_constraint(*first.lhs, weakest_of(r1, r2), *second.rhs), "transitivity");
   return refused(FailureKind::NotSupported, FailureDetail::ChainDirectionConflict, first);
 }
 
@@ -113,8 +113,8 @@ RuleOutcome add_both_sides(const InequalityConstraint& constraint, const Express
     return refused(FailureKind::InvalidArgument, FailureDetail::AddendAbsent, constraint);
   // §3: a<b ⇔ a+c<b+c em ℝ para TODO c — sem verificação de sinal (prova aditiva).
   const InequalityConstraint result =
-      make_constraint(make_add({constraint.lhs, value}), constraint.relation,
-                      make_add({constraint.rhs, value}));
+      make_constraint(make_add({*constraint.lhs, value}), constraint.relation,
+                      make_add({*constraint.rhs, value}));
   return accepted(result, "add_both_sides");
 }
 
@@ -170,8 +170,8 @@ RuleOutcome scale_both_sides(const InequalityConstraint& constraint, const Expre
                      constraint);
   }
   const InequalityConstraint result =
-      make_constraint(make_mul({constraint.lhs, factor}), relation,
-                      make_mul({constraint.rhs, factor}));
+      make_constraint(make_mul({*constraint.lhs, factor}), relation,
+                      make_mul({*constraint.rhs, factor}));
   return accepted(result,
                   kind == ScaleKind::Multiply ? "multiply_both_sides" : "divide_both_sides",
                   std::move(conditions));
@@ -201,8 +201,8 @@ RuleOutcome combine_additive(const InequalityConstraint& first, const Inequality
     return refused(FailureKind::NotSupported, FailureDetail::OrientationMismatch, first);
   Relation relation = weakest_of(first.relation, second.relation);
   const InequalityConstraint result =
-      make_constraint(make_add({first.lhs, second.lhs}), relation,
-                      make_add({first.rhs, second.rhs}));
+      make_constraint(make_add({*first.lhs, *second.lhs}), relation,
+                      make_add({*first.rhs, *second.rhs}));
   return accepted(result, "additive_combine");
 }
 
@@ -217,8 +217,8 @@ RuleOutcome combine_multiplicative(const InequalityConstraint& first, const Ineq
   const bool both_down = points_down(first.relation) && points_down(second.relation);
   if (!both_up && !both_down)
     return refused(FailureKind::NotSupported, FailureDetail::OrientationMismatch, first);
-  const Sign small_first = both_up ? sign_of(first.lhs, hypotheses) : sign_of(first.rhs, hypotheses);
-  const Sign small_second = both_up ? sign_of(second.lhs, hypotheses) : sign_of(second.rhs, hypotheses);
+  const Sign small_first = both_up ? sign_of(*first.lhs, hypotheses) : sign_of(*first.rhs, hypotheses);
+  const Sign small_second = both_up ? sign_of(*second.lhs, hypotheses) : sign_of(*second.rhs, hypotheses);
   if (!(sign_implies(small_first, Sign::NonNegative) && sign_implies(small_second, Sign::NonNegative)))
     return refused(FailureKind::NotSupported, FailureDetail::SignPremiseMissing, first);
   const bool strict = relation_is_strict(first.relation) || relation_is_strict(second.relation);
@@ -226,15 +226,15 @@ RuleOutcome combine_multiplicative(const InequalityConstraint& first, const Ineq
       both_down ? (strict ? Relation::Greater : Relation::GreaterEqual)
                 : (strict ? Relation::Less : Relation::LessEqual);
   const InequalityConstraint result =
-      make_constraint(make_mul({first.lhs, second.lhs}), relation,
-                      make_mul({first.rhs, second.rhs}));
+      make_constraint(make_mul({*first.lhs, *second.lhs}), relation,
+                      make_mul({*first.rhs, *second.rhs}));
   // Condições suficientes publicadas: onde o sinal estabelecido é ESTRITO, publicamos positive(...);
   // NonNegative puro não tem predicado próprio em Assumptions hoje (gap documentado — candidato
   // append-only futuro `nonnegative(...)`, registrado em docs/desigualdades.md).
   Assumptions conditions;
   std::vector<Assumption> items;
-  if (sign_implies(small_first, Sign::Positive)) items.push_back(positive(both_up ? first.lhs : first.rhs));
-  if (sign_implies(small_second, Sign::Positive)) items.push_back(positive(both_up ? second.lhs : second.rhs));
+  if (sign_implies(small_first, Sign::Positive)) items.push_back(positive(both_up ? *first.lhs : *first.rhs));
+  if (sign_implies(small_second, Sign::Positive)) items.push_back(positive(both_up ? *second.lhs : *second.rhs));
   if (!items.empty()) conditions = Assumptions(std::move(items));
   return accepted(result, "multiplicative_combine", std::move(conditions));
 }
@@ -259,11 +259,11 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
     return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   if (var.is_null() || var.type() != identity_of(AtomicNodeType::Symbol))
     return refused(FailureKind::InvalidArgument, FailureDetail::VariableNotPresent, constraint);
-  if (!mentions(constraint.lhs, var) && !mentions(constraint.rhs, var))
+  if (!mentions(*constraint.lhs, var) && !mentions(*constraint.rhs, var))
     return refused(FailureKind::InvalidArgument, FailureDetail::VariableNotPresent, constraint);
   // Leitor afim canônico (dono único): D = L − Rr = A·v + B com A,B Expressões (nulo = zero).
-  const auto left = internal::linear_form(constraint.lhs, var);
-  const auto right = internal::linear_form(constraint.rhs, var);
+  const auto left = internal::linear_form(*constraint.lhs, var);
+  const auto right = internal::linear_form(*constraint.rhs, var);
   if (!left || !right)
     return refused(FailureKind::NotSupported, FailureDetail::NonAffineInVariable, constraint);
   Expression coefficient;
@@ -385,7 +385,7 @@ RuleOutcome power_odd_exponent(const InequalityConstraint& constraint, long long
   // sobrevive). Bijetiva ⇒ preserva = e ≠ também. Consequência: relação INTACTA,
   // sem condições (domínio ℝ declarado; complexos fora — rota Complex não herda, spec §2).
   const InequalityConstraint result = make_constraint(
-      pow(constraint.lhs, exponent), constraint.relation, pow(constraint.rhs, exponent));
+      pow(*constraint.lhs, exponent), constraint.relation, pow(*constraint.rhs, exponent));
   return accepted(result, "power_odd_exponent");
 }
 
@@ -402,22 +402,22 @@ RuleOutcome power_even_exponent(const InequalityConstraint& constraint, long lon
   const Expression lower =
       relation_is_strict(constraint.relation) || constraint.relation == Relation::Less ||
               constraint.relation == Relation::LessEqual
-          ? constraint.lhs
-          : constraint.rhs;
+          ? *constraint.lhs
+          : *constraint.rhs;
   const Sign lower_sign = sign_of(lower, hypotheses);
-  const Sign other_sign = sign_of(lower == constraint.lhs ? constraint.rhs : constraint.lhs, hypotheses);
+  const Sign other_sign = sign_of(lower == *constraint.lhs ? *constraint.rhs : *constraint.lhs, hypotheses);
   if (!(sign_implies(lower_sign, Sign::NonNegative) &&
         sign_implies(other_sign, Sign::NonNegative)))
     return refused(FailureKind::NotSupported, FailureDetail::PowerEvenRequiresNonnegative, constraint);
   const InequalityConstraint result = make_constraint(
-      pow(constraint.lhs, exponent), constraint.relation, pow(constraint.rhs, exponent));
+      pow(*constraint.lhs, exponent), constraint.relation, pow(*constraint.rhs, exponent));
   // Condição publicada quando o NonNegative veio de hipótese estrita (positive): gap do
   // vocabulário nonnegative registrado em docs/desigualdades.md.
   Assumptions conditions;
   std::vector<Assumption> items;
   if (sign_implies(lower_sign, Sign::Positive)) items.push_back(positive(lower));
   if (sign_implies(other_sign, Sign::Positive))
-    items.push_back(positive(lower == constraint.lhs ? constraint.rhs : constraint.lhs));
+    items.push_back(positive(lower == *constraint.lhs ? *constraint.rhs : *constraint.lhs));
   if (!items.empty()) conditions = Assumptions(std::move(items));
   return accepted(result, "power_even_exponent", std::move(conditions));
 }
@@ -426,14 +426,14 @@ RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
                                  const Assumptions& hypotheses) {
   if (!is_valid_constraint(constraint))
     return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
-  const Sign left_sign = sign_of(constraint.lhs, hypotheses);
-  const Sign right_sign = sign_of(constraint.rhs, hypotheses);
+  const Sign left_sign = sign_of(*constraint.lhs, hypotheses);
+  const Sign right_sign = sign_of(*constraint.rhs, hypotheses);
   if (constraint.relation == Relation::Equal) {
     // a=b ⇒ 1/a=1/b (ambos não-nulos bastam; a hipótese Positive cobre o domínio).
     if (!(sign_implies(left_sign, Sign::NonZero) && sign_implies(right_sign, Sign::NonZero)))
       return refused(FailureKind::NotSupported, FailureDetail::ReciprocalSignPremiseMissing, constraint);
     const InequalityConstraint result = make_constraint(
-        pow(constraint.lhs, -1LL), Relation::Equal, pow(constraint.rhs, -1LL));
+        pow(*constraint.lhs, -1LL), Relation::Equal, pow(*constraint.rhs, -1LL));
     return accepted(result, "reciprocal_transform");
   }
   // §6: decrescente EM cada componente — exige Positive (não basta NonZero: cruzar o zero
@@ -441,9 +441,9 @@ RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
   if (!(sign_implies(left_sign, Sign::Positive) && sign_implies(right_sign, Sign::Positive)))
     return refused(FailureKind::NotSupported, FailureDetail::ReciprocalSignPremiseMissing, constraint);
   const InequalityConstraint result = make_constraint(
-      pow(constraint.lhs, -1LL), relation_reverse(constraint.relation),
-      pow(constraint.rhs, -1LL));
-  Assumptions conditions = assumptions({positive(constraint.lhs), positive(constraint.rhs)});
+      pow(*constraint.lhs, -1LL), relation_reverse(constraint.relation),
+      pow(*constraint.rhs, -1LL));
+  Assumptions conditions = assumptions({positive(*constraint.lhs), positive(*constraint.rhs)});
   return accepted(result, "reciprocal_transform", std::move(conditions));
 }
 
@@ -453,7 +453,7 @@ RuleOutcome exp_monotone(const InequalityConstraint& constraint) {
   // §7 catálogo: eˣ é estritamente crescente E injetora em ℝ (derivada eˣ > 0 sempre —
   // eˣ>0 já está no SignAnalysis da casa). Preserva toda relação, incondicional.
   const InequalityConstraint result = make_constraint(
-      exp(constraint.lhs), constraint.relation, exp(constraint.rhs));
+      exp(*constraint.lhs), constraint.relation, exp(*constraint.rhs));
   return accepted(result, "exp_monotone");
 }
 
@@ -462,12 +462,12 @@ RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
   if (!is_valid_constraint(constraint))
     return refused(FailureKind::InvalidArgument, FailureDetail::ConstraintInvalid, constraint);
   // Padrão: Fn(Abs,{arg}) R q. Qualquer outro padrão => recusa nomeada (porta fechada).
-  const Expression& lhs = constraint.lhs;
+  const Expression& lhs = *constraint.lhs;
   if (lhs.is_null() || lhs.type() != identity_of(FunctionalNodeType::Fn) || lhs.fn_kind() != FnKind::Abs ||
       ast_arg_count(lhs) != 1)
     return refused(FailureKind::InvalidArgument, FailureDetail::AbsPatternExpected, constraint);
   const Expression arg = ast_arg_at(lhs, 0);
-  const Expression radius = constraint.rhs;
+  const Expression radius = *constraint.rhs;
   // Raio negativo canônico: literal dobra em-Q (-3 limpo, não mul(-1,3)); simbólico segue
   // como negação estrutural (ausência de dobra nunca é fingida).
   Expression neg_radius;

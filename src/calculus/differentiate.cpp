@@ -250,6 +250,20 @@ Expression differentiate(const Expression& expression, const Expression& variabl
   return or_null(diff_core(outcome.expression, variable, Assumptions{}));
 }
 
+Result<Expression> differentiate_checked(const Expression& expression, const Expression& variable,
+                                         const RewriteTable& user_rules) {
+  const RewriteOutcome outcome = rewrite(expression, user_rules);
+  if (outcome.failed())
+    return Error{outcome.failure, FailureDetail::None};
+  if (outcome.expression.is_null())
+    return Error{FailureKind::InvalidArgument, FailureDetail::None};
+  const auto result = diff_core(outcome.expression, variable, Assumptions{});
+  if (!result)
+    return refusal_error(FailureKind::NotSupported,
+                         classify_differentiation_failure(outcome.expression, variable));
+  return *result;
+}
+
 Result<Expression> derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
   for (const long long order : orders)
     if (order < 0)

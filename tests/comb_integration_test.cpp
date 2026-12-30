@@ -273,6 +273,47 @@ void suite_comb_c1_cc_reais() {
   });
 }
 
+void suite_comb_c1_cc_irracional_nao_homogenea() {
+  group("comb_c1_cc_irracional_nao_homogenea");
+  // Medido no fuzz (dsolve y''-3y'-3y=1): variação de parâmetros com raízes
+  // irracionais recusava — wronskiano não fatorava exp(3x), primitivas de
+  // exp(k·x) irracional não fechavam e a prova de resíduo da família
+  // combinada não canonicalizava exp(r1x)·exp(r2x). Correção pinada aqui:
+  // fatoração do exp comum no wronskiano + prova dividida por linearidade.
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {number(-3), number(-3), number(1)};  // a0, a1, a2
+    spec.qx = number(1);
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.failure == FailureKind::None && r.residual_verified && r.constants.size() == 2u,
+          "[FIXED-FUZZ-01] y''-3y'-3y=1 publica família com 2 constantes e resíduo provado");
+    const double worst = worst_abs(fix_constants(linear_residue(r, spec), r.constants),
+                                   {-0.5, 0.37, 0.83});
+    check(worst <= 1e-6,
+          ("[FIXED-FUZZ-01] witness: max|resíduo| = " + num(worst) +
+           " <= 1e-6 (derivadas exatas, C#=1)").c_str());
+  });
+
+  run([] {
+    // Forçante exp(x): particular por variação com raízes irracionais.
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {number(-3), number(-3), number(1)};
+    spec.qx = make_fn(FnKind::Exp, {xv});
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.failure == FailureKind::None && r.residual_verified && r.constants.size() == 2u,
+          "[FIXED-FUZZ-01] y''-3y'-3y=exp(x) publica família com 2 constantes e resíduo provado");
+    const double worst = worst_abs(fix_constants(linear_residue(r, spec), r.constants),
+                                   {-0.5, 0.37, 0.83});
+    check(worst <= 1e-6,
+          ("[FIXED-FUZZ-01] witness exp(x): max|resíduo| = " + num(worst) +
+           " <= 1e-6").c_str());
+  });
+}
+
 void suite_comb_c1_cc_trig() {
   group("comb_c1_cc_trig");
   run([] {
@@ -1182,6 +1223,7 @@ int symmath_suite_comb_integration() {
   using namespace symmath::testing;
   // C1 [DERIVA×DSOLVE] — fase atual; C2/C3 acrescentadas nos commits seguintes (append-only).
   suite_comb_c1_cc_reais();
+  suite_comb_c1_cc_irracional_nao_homogenea();
   suite_comb_c1_cc_trig();
   suite_comb_c1_parametrico();
   suite_comb_c1_euler();

@@ -791,8 +791,8 @@ Expression expand(const Expression& expression, const Assumptions& assumptions) 
   }
   const auto normalized = ef::normalize(expression, assumptions);
   if (normalized) {
-    const Expression rebuilt = ef::rebuild(normalized->poly, normalized->atoms);
-    if (!rebuilt.is_null()) return combine_powers(rebuilt, assumptions);
+    const auto rebuilt = ef::rebuild(normalized->poly, normalized->atoms);
+    if (rebuilt) return combine_powers(*rebuilt, assumptions);
   }
   return combine_powers(expand_children(expression, assumptions), assumptions);
 }
@@ -1037,7 +1037,7 @@ namespace {
 
 struct PwCase {
   bool has_condition = false;
-  Expression condition;
+  std::optional<Expression> condition;   // vazio quando !has_condition (caso padrão)
   Expression value;
 };
 
@@ -1055,9 +1055,10 @@ std::optional<std::vector<PwCase>> split_piecewise(const Expression& expression)
   if (pair_count == 0u) return std::nullopt;
   std::vector<PwCase> cases;
   for (std::size_t i = 0; i < pair_count; i += 2u)
-    cases.push_back(PwCase{true, ast_arg_at(expression, i), ast_arg_at(expression, i + 1u)});
+    cases.push_back(PwCase{true, std::optional<Expression>{ast_arg_at(expression, i)},
+                           ast_arg_at(expression, i + 1u)});
   if (arg_count % 2u == 1u)
-    cases.push_back(PwCase{false, Expression(), ast_arg_at(expression, arg_count - 1)});
+    cases.push_back(PwCase{false, std::nullopt, ast_arg_at(expression, arg_count - 1)});
   return cases;
 }
 
@@ -1070,8 +1071,8 @@ Expression rebuild_piecewise(const std::vector<PwCase>& cases) {
   std::vector<Expression> pairs;
   Expression otherwise;
   for (const PwCase& c : cases) {
-    if (c.has_condition) {
-      pairs.push_back(c.condition);
+    if (c.has_condition && c.condition) {
+      pairs.push_back(*c.condition);
       pairs.push_back(c.value);
     } else {
       otherwise = c.value;
@@ -1173,9 +1174,9 @@ std::vector<PwCase> combine_piecewise(const std::vector<PwCase>& left,
     for (const PwCase& b : right) {
       PwCase merged;
       merged.has_condition = a.has_condition || b.has_condition;
-      merged.condition = a.has_condition && b.has_condition
-                             ? cond_and({a.condition, b.condition})
-                             : (a.has_condition ? a.condition : b.condition);
+      merged.condition = (a.has_condition && b.has_condition && a.condition && b.condition)
+                             ? std::optional<Expression>{cond_and({*a.condition, *b.condition})}
+                             : (a.condition ? a.condition : b.condition);
       merged.value = mul({a.value, b.value});
       out.push_back(std::move(merged));
     }

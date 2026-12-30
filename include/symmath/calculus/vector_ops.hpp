@@ -236,6 +236,13 @@ SYMMATH_API VectorFieldOutcome curl(const Expression& field, const std::vector<D
  */
 SYMMATH_API Expression scalar_curl_2d(const Expression& p, const Expression& q,
                                       const Expression& x, const Expression& y);
+/**
+ * @details Versão `Result` (`*_checked`) de scalar_curl_2d: derivada fora das regras
+ * vira `Error{NotSupported, DifferentiateOutsideRules}`, em vez de Expression() nula.
+ * @return Result com ∂ₓq − ∂ᵧp ou Error com a recusa nomeada.
+ */
+SYMMATH_API Result<Expression> scalar_curl_2d_checked(const Expression& p, const Expression& q,
+                                                      const Expression& x, const Expression& y);
 
 // --- N10: classify_critical_point --------------------------------------------
 

@@ -287,6 +287,7 @@ std::optional<Expression> integrate_node(const Expression& e, const Expression& 
 Expression collapse_tower(const Expression& node);
 std::optional<Expression> row_exponent_mul_combine(const Expression& e, const Expression& x, int depth,
                                                const calc_integ::IntegrationTrail& trail, const IntegRun& options);
+std::optional<Expression> combine_exp_factors(const Expression& e, const Expression& x);
 std::optional<Expression> row_affine_power_mul_reduce(const Expression& e, const Expression& x, int depth,
                                                  const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
@@ -2739,6 +2740,11 @@ std::optional<Expression> row_arctan_over_sqrt_cubed(const Expression& e, const 
 std::optional<Expression> integrate_mul_row(const Expression& e, const Expression& x, int depth,
                                             const calc_integ::IntegrationTrail& trail,
                                             const IntegRun& options) {
+  if (const auto combined_exp = combine_exp_factors(e, x)) {
+    calc_integ::IntegrationTrail deeper = trail;
+    deeper.push_back(e);
+    return integrate_node(*combined_exp, x, depth + 1, deeper, options);
+  }
   if (const auto combined = row_exponent_mul_combine(e, x, depth, trail, options)) return combined;
   if (const auto reduced = row_affine_power_mul_reduce(e, x, depth, trail, options)) return reduced;
   if (const auto composite = row_mul_composite(e, x, options.assumptions)) return composite;
@@ -2919,7 +2925,14 @@ std::optional<Expression> integrate_fn_row(const Expression& e, const Expression
         const Expression jacobian = differentiate(fn_arg, x);
         if (jacobian.is_null()) return std::nullopt;
         const auto scale = proportional_scale_expr(number(1), jacobian, x);
-        return scale ? std::optional<Expression>{scale_by(*scale, *body)} : std::nullopt;
+        if (scale) return std::optional<Expression>{scale_by(*scale, *body)};
+        // Jacobiana constante livre de x (ex.: sqrt(2)·x, (3/2 + sqrt(21)/2)·x):
+        // canon_polynomial recusa coeficientes irracionais, mas a escala é 1/g′
+        // por construção — o oráculo confirma (g′ == 0 só com fn_arg constante,
+        // já barrado por free_of(e, x); proposta espúria é rejeitada por ele).
+        if (calc_detail::free_of(jacobian, x))
+          return std::optional<Expression>{scale_by(make_pow(jacobian, number(-1)), *body)};
+        return std::nullopt;
       }
       return scale_by(canon_rat_expr(one_over(affine->slope)), *body);
 }
@@ -3070,6 +3083,61 @@ Expression collapse_tower(const Expression& node) {
  * @note Delegação ao dono único calc_detail::merge_same_base_powers (expoentes GERAIS: x^I·x^(2I) →
  * x^(3I) ⇒ linha de potência geral; antes só racionais e o produto recusava).
  */
+// Combina fatores exp(A)·exp(B) e pow(exp(A), n∈ℤ) em exp(A+B) (identidade de
+// anel, sem corte de ramo: exp é inteira). Cobre o integrando da variação de
+// parâmetros y₂·q/W com W = c·exp(b·x): exp(a·x)/(c·exp(b·x)) vira
+// exp((a−b)·x)/c, que a linha de jacobiana constante fecha. pow(Mul, n∈ℤ) é
+// distribuído antes de procurar os fatores exp. Só propõe quando muda a forma;
+// o oráculo confirma no topo (verified_primitive).
+std::optional<Expression> combine_exp_factors(const Expression& e, const Expression& x) {
+  (void)x;
+  std::vector<Expression> raw;
+  canon_flatten(e, identity_of(AlgebraicNodeType::Mul), raw);
+  std::vector<Expression> factors;
+  for (const Expression& factor : raw) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Mul)) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long()) {
+        std::vector<Expression> base_parts;
+        canon_flatten(ast_arg_at(factor, 0), identity_of(AlgebraicNodeType::Mul), base_parts);
+        const long long n = exponent->numerator().to_long_long();
+        for (const Expression& part : base_parts)
+          factors.push_back(n == 1 ? part : make_pow(part, number(n)));
+        continue;
+      }
+    }
+    factors.push_back(factor);
+  }
+  std::vector<Expression> exp_args;
+  std::vector<Expression> others;
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Exp &&
+        ast_arg_count(factor) == 1) {
+      exp_args.push_back(ast_arg_at(factor, 0));
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               ast_arg_at(factor, 0).type() == identity_of(FunctionalNodeType::Fn) &&
+               ast_arg_at(factor, 0).fn_kind() == FnKind::Exp && ast_arg_count(ast_arg_at(factor, 0)) == 1) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+        return std::nullopt;
+      const long long n = exponent->numerator().to_long_long();
+      const Expression arg = ast_arg_at(ast_arg_at(factor, 0), 0);
+      exp_args.push_back(n == 1 ? arg : calc_detail::fold_exact(make_mul({number(n), arg})));
+    } else {
+      others.push_back(factor);
+    }
+  }
+  if (exp_args.size() < 2) return std::nullopt;
+  const Expression sum = exp_args.size() == 1 ? exp_args.front()
+                                             : calc_detail::fold_exact(make_add(exp_args));
+  if (sum.is_null()) return std::nullopt;
+  others.push_back(make_fn(FnKind::Exp, {sum}));
+  const Expression combined = calc_detail::fold_exact(make_mul(others));
+  if (combined.is_null() || expr_equal(combined, e)) return std::nullopt;
+  return combined;
+}
+
 std::optional<Expression> row_exponent_mul_combine(const Expression& e, const Expression& x, int depth,
                                                const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
@@ -3420,6 +3488,17 @@ VerifiedPrimitiveOutcome verified_primitive_outcome(const Expression& e, const E
     if (!expr_equal(*symbolic, e) && confirms_antiderivative(*symbolic, *candidate, x)) {
       TRACE_STEP("integrate/oracle_confirm", e, *candidate,
                  "oraculo confirmou contra a forma expandida (binomial simbólico)");
+      return succeed(*candidate);
+    }
+  }
+  // Quarta perna: forma combinada exp(A)·exp(B) → exp(A+B) (identidade de anel,
+  // mesma reescrita que integrate_mul_row propõe — expand() não dobra expoentes
+  // simbólicos, logo a derivada em forma combinada não equivale sintaticamente
+  // ao quociente original exp(A)/exp(B)).
+  if (const auto combined = combine_exp_factors(e, x)) {
+    if (confirms_antiderivative(*combined, *candidate, x)) {
+      TRACE_STEP("integrate/oracle_confirm", e, *candidate,
+                 "oraculo confirmou contra a forma combinada de exponenciais");
       return succeed(*candidate);
     }
   }
@@ -3978,7 +4057,7 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
                       make_pow(fn_at(FnKind::Sin, at), number(-1))});
     return fold_exact(raw);
   };
-  const auto single_face_f = [&](bool is_sec, long long order, const Rational& at) -> Expression {
+  const auto single_face_f = [&](bool is_sec, long long order, const Rational& at) -> std::optional<Expression> {
     std::vector<Expression> terms;
     const auto add_coeff_term = [&](const Rational& coeff, const Expression& factor) {
       if (coeff == Rational{1}) terms.push_back(factor);
@@ -3988,18 +4067,19 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
     Rational ratio{1};
     for (long long m = order; m >= 3; m -= 2) {
       const auto coeff = canon_rat_div(ratio, Rational{m - 1});
-      if (!coeff) return Expression();
+      if (!coeff) return std::nullopt;
       if (is_sec)
         add_coeff_term(*coeff, make_mul({pow_at(FnKind::Cos, -(m - 2), at), fn_at(FnKind::Tan, at)}));
       else
         add_coeff_term(canon_rat_neg(*coeff),
                        make_mul({pow_at(FnKind::Sin, -(m - 2), at), pow_at(FnKind::Tan, -1, at)}));
       const auto next = canon_rat_div(canon_rat_mul(ratio, Rational{m - 2}), Rational{m - 1});
-      if (!next) return Expression();
+      if (!next) return std::nullopt;
       ratio = *next;
     }
     add_coeff_term(ratio, log_abs(body_at(is_sec, at)));
-    return fold_exact(terms.size() == 1u ? terms[0] : make_add(terms));
+    const Expression folded = fold_exact(terms.size() == 1u ? terms[0] : make_add(terms));
+    return folded.is_null() ? std::nullopt : std::optional<Expression>{folded};
   };
   // --- Linear reduction for single-lattice sin^p*cos^q (p,q>0) ---
   // [L-DEC-FUT-05 residual] The branching f_at recursion below doubles
@@ -4073,8 +4153,7 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
       if (base == -qq) {
         current = tan_f(base, at);  // sin*cos^-1 = tan (only when -qq == 1)
       } else if (base == 0) {
-        const Expression f = single_face_f(true, -qq, at);
-        current = f.is_null() ? std::nullopt : std::optional<Expression>{f};
+        current = single_face_f(true, -qq, at);
       } else {
         const auto coeff = canon_rat_div(Rational{-1}, Rational{qq + 1});
         if (!coeff) return std::nullopt;
@@ -4113,8 +4192,7 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
       if (base == -pp) {
         current = cot_f(base, at);  // cos*sin^-1 = cot (only when -pp == 1)
       } else if (base == 0) {
-        const Expression f = single_face_f(false, -pp, at);
-        current = f.is_null() ? std::nullopt : std::optional<Expression>{f};
+        current = single_face_f(false, -pp, at);
       } else {
         const auto coeff = canon_rat_div(Rational{1}, Rational{pp + 1});
         if (!coeff) return std::nullopt;
@@ -4175,12 +4253,10 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
       return make_mul({canon_rat_expr(coeff), factor});
     };
     if (pp == 0 && qq < 0) {
-      const Expression f = single_face_f(true, -qq, at);
-      return f.is_null() ? std::nullopt : std::optional<Expression>{f};
+      return single_face_f(true, -qq, at);
     }
     if (qq == 0 && pp < 0) {
-      const Expression f = single_face_f(false, -pp, at);
-      return f.is_null() ? std::nullopt : std::optional<Expression>{f};
+      return single_face_f(false, -pp, at);
     }
     if (pp == 1 && qq == -1) return make_mul({number(-1), log_abs(fn_at(FnKind::Cos, at))});
     if (qq == 1 && pp == -1) return log_abs(fn_at(FnKind::Sin, at));
@@ -4384,7 +4460,7 @@ PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const E
     return value.is_null() ? unsupported : PvTransOutcome{PvTransOutcome::Kind::Value, value};
   }
   // Orders >= 3 (odd): unroll the reduction recurrences into F(u) = algebraic + c*log|body(u)|.
-  const auto build_f = [&](const Rational& at) -> Expression {
+  const auto build_f = [&](const Rational& at) -> std::optional<Expression> {
     const auto pow_at = [&](FnKind kind, long long exp) { return make_pow(fn_at(kind, at), number(exp)); };
     std::vector<Expression> terms;
     const auto add_coeff_term = [&](const Rational& coeff, const Expression& factor) {
@@ -4402,10 +4478,10 @@ PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const E
       Rational ratio{1};
       for (long long m = parsed.order; m >= 3; m -= 2) {
         const auto coeff = canon_rat_div(ratio, Rational{m - 1});
-        if (!coeff) return Expression();
+        if (!coeff) return std::nullopt;
         add_coeff_term(*coeff, make_mul({pow_at(FnKind::Cos, -(m - 2)), fn_at(FnKind::Tan, at)}));
         const auto next = canon_rat_div(canon_rat_mul(ratio, Rational{m - 2}), Rational{m - 1});
-        if (!next) return Expression();
+        if (!next) return std::nullopt;
         ratio = *next;
       }
       add_coeff_term(ratio, log_abs(body_at(at)));
@@ -4413,11 +4489,11 @@ PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const E
       Rational ratio{1};
       for (long long m = parsed.order; m >= 3; m -= 2) {
         const auto coeff = canon_rat_div(ratio, Rational{m - 1});
-        if (!coeff) return Expression();
+        if (!coeff) return std::nullopt;
         add_coeff_term(canon_rat_neg(*coeff),
                        make_mul({pow_at(FnKind::Sin, -(m - 2)), pow_at(FnKind::Tan, -1)}));
         const auto next = canon_rat_div(canon_rat_mul(ratio, Rational{m - 2}), Rational{m - 1});
-        if (!next) return Expression();
+        if (!next) return std::nullopt;
         ratio = *next;
       }
       add_coeff_term(ratio, log_abs(body_at(at)));
@@ -4428,12 +4504,13 @@ PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const E
       }
       add_coeff_term(Rational{((parsed.order - 1) / 2) % 2 == 0 ? 1LL : -1LL, 1LL}, log_abs(body_at(at)));
     }
-    return fold_exact(terms.size() == 1 ? terms[0] : make_add(terms));
+    const Expression folded = fold_exact(terms.size() == 1 ? terms[0] : make_add(terms));
+    return folded.is_null() ? std::nullopt : std::optional<Expression>{folded};
   };
-  const Expression f_hi = build_f(arg_hi);
-  const Expression f_lo = build_f(arg_lo);
-  if (f_hi.is_null() || f_lo.is_null()) return unsupported;
-  const Expression diff = make_add({f_hi, make_mul({number(-1), f_lo})});
+  const auto f_hi = build_f(arg_hi);
+  const auto f_lo = build_f(arg_lo);
+  if (!f_hi || !f_lo) return unsupported;
+  const Expression diff = make_add({*f_hi, make_mul({number(-1), *f_lo})});
   Expression value = *total_scale == Rational{1} ? fold_exact(diff)
                                                   : fold_exact(make_mul({canon_rat_expr(*total_scale), diff}));
   return value.is_null() ? unsupported : PvTransOutcome{PvTransOutcome::Kind::Value, value};

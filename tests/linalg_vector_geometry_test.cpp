@@ -167,6 +167,21 @@ static int symmath_suite_linalg_vector_geometry() {
         "gram_schmidt dimensão mista: gs_dimension_mismatch");
   });
 
+  // Somas vazias (acumulador interno): zero exato, NUNCA Expression() nula vazando
+  // como "ausência" — o acumulador privado passou a ser std::optional<Expression>
+  // (matrix.cpp/vector_geometry.cpp/eigen.cpp/solve.cpp/sum_product.cpp).
+  scenario("somas_vazias_zero_exato_nao_nula", [] {
+    const auto empty_dot = dot(Vector{}, Vector{});
+    check(ok(empty_dot) && !value_of(empty_dot).is_null() && value_of(empty_dot) == number(0),
+          "dot({},{}) == 0 exato, não Expression() nula");
+    const auto empty_trace = trace(Matrix{});
+    check(ok(empty_trace) && !value_of(empty_trace).is_null() && value_of(empty_trace) == number(0),
+          "trace(0x0) == 0 exato, não Expression() nula");
+    const auto empty_mv = matvec(Matrix{}, Vector{});
+    check(ok(empty_mv) && value_of(empty_mv).empty(), "matvec(0x0, {}) == vetor vazio");
+    check(!ok(norm_sq(Vector{})), "norm_sq({}) segue recusa nomeada (vazio não é zero aqui)");
+  });
+
   return report("geometria de vetores (cross/norm/angle_cos/project_onto/gram_schmidt) valida");
 }
 

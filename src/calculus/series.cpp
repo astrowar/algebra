@@ -667,11 +667,12 @@ SeriesData series(const Expression& expression, const Expression& variable, long
                   const Expression& expansion_point) {
   SeriesData data;
   data.variable = variable;
-  data.expansion_point = expansion_point.is_null() ? number(0) : expansion_point;
+  data.expansion_point = expansion_point.is_null() ? std::optional<Expression>{number(0)}
+                                                  : std::optional<Expression>{expansion_point};
   data.order = order;                       // metadado da consulta: primeiro expoente OMITIDO
   if (order < 0) { data.failure = FailureKind::InvalidArgument; return data; }
   if (order > kMaxOrder) { data.failure = FailureKind::ResourceLimit; return data; }
-  if (data.at_infinity() || is_extended(data.expansion_point)) {
+  if (data.at_infinity() || is_extended(*data.expansion_point)) {
     data.failure = FailureKind::NotSupported;   // gap documentado: expansão em ponto estendido
     return data;
   }
@@ -681,24 +682,24 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   // series returned only the O(x^3) residual). Counting invalid-domain logarithm atoms here places the
   // refusal before any folding path; the per-coefficient gate inside derivative_rational_terms stays as second
   // line of defense for derived trees.
-  if (carries_duplicate_invalid_fn_log(expression, variable, data.expansion_point)) {
+  if (carries_duplicate_invalid_fn_log(expression, variable, *data.expansion_point)) {
     data.failure = FailureKind::InvalidArgument;
     return data;
   }
   // CANAL LAURENT tem precedência quando há forma de quociente (polo ou removível): a rota de
   // Taylor pode até dobrar em formas degeneradas, mas só a divisão de séries dá a expansão certa.
   std::optional<std::vector<Expression>> terms = laurent_terms(expression, variable,
-                                                               data.expansion_point, order);
+                                                               *data.expansion_point, order);
   if (terms)
     TRACE_STEP("series/terms", expression, list(*terms),
                "canal LAURENT: divisao de series de potencias em Q exato apos valoration de h");
-  if (!terms) terms = build_rational_terms(expression, variable, data.expansion_point, order);
+  if (!terms) terms = build_rational_terms(expression, variable, *data.expansion_point, order);
   if (!terms) {
     data.failure = FailureKind::NotSupported;   // avaliação inexata no ponto: ausência honesta
     return data;
   }
   std::vector<Expression> all = *terms;
-  const auto residuum = big_o(shift_term(variable, data.expansion_point), order);
+  const auto residuum = big_o(shift_term(variable, *data.expansion_point), order);
   if (!ok(residuum)) { data.failure = error_of(residuum).kind; return data; }
   all.push_back(value_of(residuum));
   // Montagem SEM fold_exact: a dobra distribuía (x−x0)^k em potências de x (medido:
@@ -748,23 +749,24 @@ std::optional<ResidualInfo> find_residual(const Expression& expression) {
 
 /**
  * @details Remove nós BigO recursivamente em contêineres aditivos/multiplicativos (onde resíduos de série vivem); outras formas são devolvidas intactas — reconstruir Ali sem payload perderia fn_kind, e ausência conservadora é melhor que árvore mutilada.
- * @return Expression produzido pela operação.
+ * @return Forma sem resíduos, ou nullopt quando o termo é descartado (BigO) ou todos os filhos caíram.
  */
-Expression strip_residual(const Expression& expression) {
-  if (expression.is_null()) return expression;
-  if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::BigO) return Expression();
+std::optional<Expression> strip_residual(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;   // entrada nula: descartada, não sentinela
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::BigO)
+    return std::nullopt;   // BigO: descarte tipado (não Expression() nula)
   if (expression.type() != identity_of(AlgebraicNodeType::Add) && expression.type() != identity_of(AlgebraicNodeType::Mul))
     return expression;
   std::vector<Expression> kept;
   bool changed = false;
   const std::size_t arg_count = ast_arg_count(expression);
   for (std::size_t i = 0; i < arg_count; ++i) {
-    const Expression child = strip_residual(ast_arg_at(expression, i));
-    changed = changed || child.is_null();
-    if (!child.is_null()) kept.push_back(child);
+    const auto child = strip_residual(ast_arg_at(expression, i));
+    changed = changed || !child;
+    if (child) kept.push_back(*child);
   }
   if (!changed) return expression;
-  if (kept.empty()) return Expression();
+  if (kept.empty()) return std::nullopt;   // todos descartados: vazio tipado
   return kept.size() == 1 ? kept.front()
                           : rebuild(expression.type(), kept);
 }
@@ -774,8 +776,7 @@ Expression strip_residual(const Expression& expression) {
  * @return Expression produzido pela operação.
  */
 Expression known_body(const Expression& expression) {
-  const Expression stripped = strip_residual(expression);
-  return stripped.is_null() ? number(0) : stripped;
+  return strip_residual(expression).value_or(number(0));
 }
 
 // --- [SER-CROSS-I] integração termo-a-termo em Q ---------------------------------------
@@ -875,8 +876,7 @@ std::optional<Expression> differentiate_monomial(const MonoTerm& term, const Exp
 
 Expression normal_series(const SeriesData& data) {
   if (data.expression.is_null()) return Expression();
-  const Expression normal = strip_residual(data.expression);
-  return normal.is_null() ? number(0) : normal;   // só-residual vira polinômio zero
+  return strip_residual(data.expression).value_or(number(0));   // só-residual vira polinômio zero
 }
 
 // Truncamento com residual tipado: mantém monômios de grau-em-x Estritamente menor que order e
@@ -936,7 +936,7 @@ SeriesData integrate_series(const SeriesData& data) {
   result.variable = data.variable;
   result.expansion_point = data.expansion_point;
   result.failure = data.failure;   // entrada já recusada propaga o motivo tipado
-  if (data.at_infinity() || is_extended(data.expansion_point)) {
+  if (data.at_infinity() || is_extended(*data.expansion_point)) {
     result.failure = FailureKind::NotSupported;   // gap do infinito
     return result;
   }
@@ -979,7 +979,7 @@ SeriesData differentiate_series(const SeriesData& data) {
   result.variable = data.variable;
   result.expansion_point = data.expansion_point;
   result.failure = data.failure;   // entrada já recusada propaga o motivo tipado
-  if (data.at_infinity() || is_extended(data.expansion_point)) {
+  if (data.at_infinity() || is_extended(*data.expansion_point)) {
     result.failure = FailureKind::NotSupported;   // gap do infinito
     return result;
   }
@@ -1028,18 +1028,19 @@ SeriesData antiderivative_series(const Expression& expression, const Expression&
                                 long long order, const Expression& expansion_point) {
   SeriesData result;
   result.variable = variable;
-  result.expansion_point = expansion_point.is_null() ? number(0) : expansion_point;
+  result.expansion_point = expansion_point.is_null() ? std::optional<Expression>{number(0)}
+                                                    : std::optional<Expression>{expansion_point};
   result.order = order;
   if (order < 0) { result.failure = FailureKind::InvalidArgument; return result; }
-  if (result.at_infinity() || is_extended(result.expansion_point)) {
+  if (result.at_infinity() || is_extended(*result.expansion_point)) {
     result.failure = FailureKind::NotSupported;   // ponto estendido: série pertence ao engine de limites
     return result;
   }
-  const SeriesData expanded = series(expression, variable, order, result.expansion_point);
+  const SeriesData expanded = series(expression, variable, order, *result.expansion_point);
   if (expanded.failure != FailureKind::None) { result.failure = expanded.failure; return result; }
   if (expanded.expression.is_null()) {
     // order == 0: expansão legítima vazia — a antiderivada é só o residual O(u^1).
-    const auto residuum = big_o(shift_term(variable, result.expansion_point), 1);
+    const auto residuum = big_o(shift_term(variable, *result.expansion_point), 1);
     if (!ok(residuum)) { result.failure = error_of(residuum).kind; return result; }
     result.expression = value_of(residuum);
     result.order = 1;

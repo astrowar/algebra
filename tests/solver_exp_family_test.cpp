@@ -56,12 +56,62 @@ void scenario_quadratic_affine() {
         "[B3] exp(x)=exp(1): rede x=1+2πik");
 }
 
+// exp(A)=c (exp_value_route): família completa sob Complex — x=(log(c)-a0+2πik)/a1.
+// Medido no fuzz (ex.: exp(7x)=1 saía só x=0 em <unknown> antes da correção).
+void scenario_exp_value_family() {
+  const SolutionSet seven = solve(
+      std::vector<Expression>{cond_equal(make_fn(FnKind::Exp, {make_mul({number(7), X()})}),
+                                         number(1))},
+      {X()});
+  check(seven.status == SolveStatus::Complete && seven.solutions.size() == 1u &&
+            has_integer_k(seven),
+        "[EXP-VAL] exp(7x)=1: família 2πik/7 completa sob Complex");
+  check(simplify(substitute(seven.solutions[0][0].to, {{K(), number(0)}})) == number(0),
+        "[EXP-VAL] exp(7x)=1: k=0 recupera x=0");
+
+  const SolutionSet two = solve(
+      std::vector<Expression>{cond_equal(make_fn(FnKind::Exp, {X()}), number(2))}, {X()});
+  check(two.status == SolveStatus::Complete && has_integer_k(two),
+        "[EXP-VAL] exp(x)=2: família log(2)+2πik completa");
+  check(expr_equal(simplify(substitute(two.solutions[0][0].to, {{K(), number(0)}})),
+                   make_fn(FnKind::Log, {number(2)})),
+        "[EXP-VAL] exp(x)=2: k=0 recupera log(2)");
+
+  const SolutionSet affine = solve(
+      std::vector<Expression>{
+          cond_equal(make_fn(FnKind::Exp, {make_add({make_mul({number(2), X()}), number(1)})}),
+                     number(4))},
+      {X()});
+  check(affine.status == SolveStatus::Complete && has_integer_k(affine),
+        "[EXP-VAL] exp(2x+1)=4: família completa com intercepto afim");
+}
+
+// a^x=c (power_value_route): família (log(c)-a0+2πik)/(a1·log(a)) sob Complex.
+// Medido no fuzz: 2^x=8 saía só log(8)/log(2) em <unknown> antes da correção.
+void scenario_power_value_family() {
+  const SolutionSet two_pow = solve(
+      std::vector<Expression>{cond_equal(make_pow(number(2), X()), number(8))}, {X()});
+  check(two_pow.status == SolveStatus::Complete && has_integer_k(two_pow),
+        "[POW-VAL] 2^x=8: família (log(8)+2πik)/log(2) completa sob Complex");
+  check(expr_equal(simplify(substitute(two_pow.solutions[0][0].to, {{K(), number(0)}})),
+                   make_fn(FnKind::Log, {number(8)}) / make_fn(FnKind::Log, {number(2)})),
+        "[POW-VAL] 2^x=8: k=0 recupera log(8)/log(2)");
+
+  const SolutionSet three_pow = solve(
+      std::vector<Expression>{cond_equal(make_pow(number(3), make_mul({number(2), X()})), number(9))},
+      {X()});
+  check(three_pow.status == SolveStatus::Complete && has_integer_k(three_pow),
+        "[POW-VAL] 3^(2x)=9: família completa com expoente afim");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_exp_family() {
   std::cout << "SymMath — SOLVER-EXP-FAMILY (injetividade exp em rede period·ℤ)\n";
   scenario("cubic_p0", scenario_cubic_p0);
   scenario("quadratic_affine", scenario_quadratic_affine);
+  scenario("exp_value_family", scenario_exp_value_family);
+  scenario("power_value_family", scenario_power_value_family);
   return report("solver_exp_family valida as famílias afim/quadrática/cúbica-p0 de exp");
 }
 

@@ -729,7 +729,7 @@ std::optional<Rational> literal_rational_exponent(const Expression& node) {
   if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
     canon_flatten(node, identity_of(AlgebraicNodeType::Mul), factors);
-    const Expression non_rational = [&] {
+    const std::optional<Expression> non_rational = [&] {
       const Expression* only = nullptr;
       Rational product(1);
       for (const Expression& factor : factors) {
@@ -738,12 +738,12 @@ std::optional<Rational> literal_rational_exponent(const Expression& node) {
         } else if (only == nullptr) {
           only = &factor;
         } else {
-          return Expression();
+          return std::optional<Expression>{};
         }
       }
-      return (!only || !product.is_one()) ? Expression() : *only;
+      return (!only || !product.is_one()) ? std::optional<Expression>{} : std::optional<Expression>{*only};
     }();
-    if (!non_rational.is_null()) return literal_rational_exponent(non_rational);
+    if (non_rational) return literal_rational_exponent(*non_rational);
     return std::nullopt;
   }
   if (node.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(node) != 2) return std::nullopt;
@@ -1417,6 +1417,28 @@ std::optional<SolutionSet> exp_value_route(const Expression& equation, const Exp
         equation,
         "SOLV-F3: exp(A)=c com c SIMBOLICO sem positive(c) declarado: sinal indecidivel => "
         "ausencia nomeada (nunca valor silencioso sob hypothese nao declarada)");
+  if (domain != SolveDomain::Real) {
+    // Família completa sobre ℂ: A afim a1·x + a0 (a1, a0 ∈ ℚ, a1 ≠ 0) ⇒
+    // x = (log(c) − a0 + 2πi·k)/a1, k ∈ ℤ — exp(log(c)+2πik) = c enumera
+    // TODAS as raízes (mesmo padrão de exp_sum_route/injetividade).
+    const auto coeffs = solver_detail::univariate_coeffs(arg, var, Assumptions{});
+    if (coeffs && coeffs->size() == 2 && !(*coeffs)[1].is_zero()) {
+      const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
+      const Expression period = number(2) * pi() * imaginary_unit() * param;
+      SolutionSet family;
+      family.solutions = wrap(var, {(make_fn(FnKind::Log, {folded_value}) -
+                                     canon_rat_expr((*coeffs)[0]) + period) /
+                                    canon_rat_expr((*coeffs)[1])});
+      family.conditions = Assumptions{}.with(integer(param));
+      if (!literal)
+        family.conditions = merge_travel_conditions(
+            family.conditions, traveling_symbol_hypotheses(assumptions, folded_value));
+      family.status = SolveStatus::Complete;
+      TRACE_STEP("solve/exp_value_route", equation, list({family.solutions.front()[0].to}),
+                 "SOLV-F3 R1/Complex: exp(a1·x+a0)=c ⇒ (log(c)−a0+2πik)/a1, k∈ℤ (família completa)");
+      return family;
+    }
+  }
   auto solved = affine_target_set(arg - make_fn(FnKind::Log, {folded_value}), var);
   if (!solved) return std::nullopt;
   if (!literal)
@@ -1908,6 +1930,27 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
         "nomeada (contrato DEC-28; nenhuma inferencia de nonzero/real puros)");
   }
   if (const auto decided = power_rhs_decision(equation, rhs, assumptions)) return *decided;
+  if (options.domain != SolveDomain::Real) {
+    // Família completa sobre ℂ: expoente afim a1·x+a0 (a1 ∈ ℚ≠0) e c literal
+    // positivo ⇒ x = (log(c)−a0+2πik)/ (a1·log(a)) — exp(log(c)+2πik)=c
+    // enumera todas as raízes (mesmo padrão de exp_value_route).
+    const auto rhs_literal = rhs.try_rational();
+    const auto coeffs = solver_detail::univariate_coeffs(exponent, var, Assumptions{});
+    if (rhs_literal && rhs_literal->sign() > 0 && coeffs && coeffs->size() == 2 &&
+        !(*coeffs)[1].is_zero()) {
+      const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
+      const Expression period = number(2) * pi() * imaginary_unit() * param;
+      SolutionSet family;
+      family.solutions = wrap(var, {(make_fn(FnKind::Log, {rhs}) - canon_rat_expr((*coeffs)[0]) +
+                                     period) /
+                                    (canon_rat_expr((*coeffs)[1]) * make_fn(FnKind::Log, {base}))});
+      family.conditions = Assumptions{}.with(integer(param));
+      family.status = SolveStatus::Complete;
+      TRACE_STEP("solve/power_value_route", equation, list({family.solutions.front()[0].to}),
+                 "SOLV-F3 fatia-2/Complex: a^(a1·x+a0)=c ⇒ família (log(c)−a0+2πik)/(a1·log(a)), k∈ℤ");
+      return family;
+    }
+  }
   const Expression target = make_fn(FnKind::Log, {rhs}) / make_fn(FnKind::Log, {base});
   auto solved = affine_target_set(exponent - target, var);
   if (!solved) return std::nullopt;   // leitura paramétrica fora do grau-1: fluxo legado intacto
@@ -2595,14 +2638,15 @@ Expression fold_relations(const std::vector<Expression>& terms, bool disjunctive
  * @param unknowns incógnitas do sistema
  * @return declaração lógica; nula quando não há projeção bem formada.
  */
-Expression build_statement(const SolutionSet& solved, const std::vector<Expression>& unknowns) {
+std::optional<Expression> build_statement(const SolutionSet& solved,
+                                          const std::vector<Expression>& unknowns) {
   if (unknowns.size() == 1) {
     std::vector<Expression> terms;
     for (const std::vector<Replacement>& bindings : solved.solutions)
       if (!bindings.empty()) terms.push_back(cond_equal(unknowns[0], bindings.front().to));
     return fold_relations(terms, true);
   }
-  if (solved.solutions.size() != 1) return Expression();
+  if (solved.solutions.size() != 1) return std::nullopt;
   std::vector<Expression> terms;
   for (const Replacement& binding : solved.solutions[0])
     terms.push_back(cond_equal(binding.from, binding.to));
@@ -2886,7 +2930,13 @@ ReductionResult reduce_equations(const std::vector<Expression>& equations,
     result.failure = solved.failure;
     return result;
   }
-  result.statement = build_statement(solved, unknowns);
+  const auto statement = build_statement(solved, unknowns);
+  if (!statement) {
+    result.statement = Expression();   // fronteira do canal público: ausência vira Expression() nula
+    result.failure = FailureKind::NotSupported;   // disjuncao vazia nao tem nó-falso no nucleo
+    return result;
+  }
+  result.statement = *statement;
   if (result.statement.is_null()) {
     result.failure = FailureKind::NotSupported;   // disjuncao vazia nao tem nó-falso no nucleo
     return result;

@@ -1796,14 +1796,14 @@ std::optional<ScaledReciprocal> match_scaled_reciprocal(const Expression& integr
  * @param upper limite superior.
  * @return Valor PV, ou expressão nula quando a razão de valores lineares falha.
  */
-Expression build_pv_value(const ScaledReciprocal& slice, const Rational& lower,
+std::optional<Expression> build_pv_value(const ScaledReciprocal& slice, const Rational& lower,
                           const Rational& upper) {
   const auto lin_hi = canon_rat_add(canon_rat_mul(slice.slope, upper), slice.shift);
   const auto lin_lo = canon_rat_add(canon_rat_mul(slice.slope, lower), slice.shift);
   const auto ratio = canon_rat_div(detail::rat_abs(lin_hi), detail::rat_abs(lin_lo));
-  if (!ratio) return Expression();   // lin_lo anula em uma borda: já barrado pela auditoria
+  if (!ratio) return std::nullopt;   // lin_lo anula em uma borda: já barrado pela auditoria
   const auto scale_total = canon_rat_div(slice.scale, slice.slope);
-  if (!scale_total) return Expression();
+  if (!scale_total) return std::nullopt;
   if (*ratio == Rational(1)) return number(0);   // PV nulo por simetria (log 1 = 0)
   const Expression logarithm = make_fn(FnKind::Log, {canon_rat_expr(*ratio)});
   if (*scale_total == Rational(1)) return logarithm;
@@ -1822,8 +1822,8 @@ std::optional<Expression> principal_value_form(const Expression& integrand,
   const auto pole = canon_rat_div(canon_rat_neg(slice->shift), slice->slope);
   if (!pole || audit.interior.size() != 1 || !(audit.interior[0].first == *pole))
     return std::nullopt;
-  const Expression value = build_pv_value(*slice, lower, upper);
-  if (value.is_null()) return std::nullopt;
+  const auto value = build_pv_value(*slice, lower, upper);
+  if (!value) return std::nullopt;
   TRACE_STEP("integrate/principal_value", integrand, value,
              "polo simples interior; PV=(c/a)*log(|L(hi)|/|L(lo)|) por cancelamento simetrico");
   return value;

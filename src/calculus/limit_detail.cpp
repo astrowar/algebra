@@ -1432,12 +1432,33 @@ std::pair<Expression, Expression> split_num_den(const Expression& expr) {
 }
 
 /**
+ * @details Denominador que some no alvo em QUALQUER profundidade: algum Pow(u, -k) (expoente racional negativo) cuja base u avaliada no alvo é racional zero. A guarda anterior olhava só o denominador de topo (split_num_den): Add/Fn escondiam 0/0 interior — sin(x)/x − 2e/(3−x) publicava −2e/3 (o termo sin(x)/x colapsava a 0) e exp(e⁻¹·(x/x)) publicava 1 (x/x colapsava a 0). fold_exact colapsa 0·0⁻¹ → 0 ANTES de publishable_value ver o valor, então a sonda precisa ser na expressão ORIGINAL.
+ * @return True quando algum denominador interior some no alvo; False caso contrário.
+ */
+bool vanishing_denominator_at(const Expression& expr, const Expression& variable,
+                              const Expression& target) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    if (const auto exp = ast_arg_at(expr, 1).try_rational()) {
+      if (exp->is_negative()) {
+        const Expression base_at = calc_detail::eval_at(ast_arg_at(expr, 0), variable, target);
+        if (const auto base_rat = base_at.try_rational())
+          if (base_rat->is_zero()) return true;
+      }
+    }
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (vanishing_denominator_at(ast_arg_at(expr, i), variable, target)) return true;
+  return false;
+}
+
+/**
  * @details Continuidade simbólica: eval_at (substituição + fold_exact) PUBLICADO somente se o denominador não some no alvo (0/0 ou polo: fold_exact colapsa 0·0⁻¹ → 0 e esconde a singularidade) e o valor é publicável (livre da variável, sem risco de domínio).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<Expression> symbolic_continuity(const Expression& expression,
                                               const Expression& variable,
                                               const Expression& target) {
+  if (vanishing_denominator_at(expression, variable, target)) return std::nullopt;
   const auto split = split_num_den(expression);
   const Expression den_at = calc_detail::eval_at(split.second, variable, target);
   if (const auto den_rat = den_at.try_rational()) {
@@ -1571,6 +1592,26 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   if (const auto log_exp = log_exp_power_limit(expression, variable, target, direction, budget,
                                                lhopital_depth))
     return *log_exp;
+  // [ADD-SPLIT] Soma: limite de cada termo recursivamente; publica a soma somente
+  // quando TODOS os termos resolvem (sin(x)/x - 2e/(3-x) em 0: cada termo cai numa
+  // estrategia propria; um termo Unknown deixa o pipeline inteiro tentar o todo).
+  if (lhopital_depth < 3 && expression.type() == identity_of(AlgebraicNodeType::Add) &&
+      ast_arg_count(expression) >= 2) {
+    std::vector<Expression> parts;
+    bool all_exists = true;
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+      const PointResult term =
+          finite_limit(ast_arg_at(expression, i), variable, target, direction, budget, lhopital_depth + 1);
+      if (term.status != LimitStatus::Exists || !term.value) { all_exists = false; break; }
+      parts.push_back(*term.value);
+    }
+    if (all_exists && !parts.empty()) {
+      PointResult decided;
+      decided.status = LimitStatus::Exists;
+      decided.value = parts.size() == 1u ? parts[0] : calc_detail::fold_exact(make_add(parts));
+      return decided;
+    }
+  }
   // L'Hôpital: 0/0 com derivadas computáveis (num'/den') — fecha 0/0 transcendentais em
   // pontos não-notáveis que cancel/squeeze/leading não cobrem. nullopt = segue o pipeline.
   if (const auto lhopital = lhopital_rational(expression, variable, target, direction, budget,
@@ -1637,6 +1678,17 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
                  inner.status == LimitStatus::DoesNotExist) {
         PointResult decided;
         decided.status = LimitStatus::DoesNotExist;
+        return decided;
+      } else if (inner.status == LimitStatus::Exists && inner.value &&
+                 calc_detail::free_of(*inner.value, variable) &&
+                 (expression.fn_kind() == FnKind::Exp ||
+                  (expression.fn_kind() == FnKind::Log && provably_positive_core(*inner.value)))) {
+        /* Continuidade interior: u -> v finito livre da variavel e f continua em v
+         * (exp em todo R; log em v > 0 provado) => lim f(u) = f(v). Sem isto,
+         * exp(x/x) em 0 caia em split_rat/pole_route (Fn nao e racional) -> Unknown. */
+        PointResult decided;
+        decided.status = LimitStatus::Exists;
+        decided.value = calc_detail::fold_exact(make_fn(expression.fn_kind(), {*inner.value}));
         return decided;
       } else if (expression.fn_kind() == FnKind::Log && inner.status == LimitStatus::Exists &&
                  inner.value && inner.value->try_rational().has_value() &&

@@ -469,6 +469,7 @@ std::optional<RationalForm> split_rational_form(const Expression& f) {
  * Indeterminate não têm ordem total: fora daqui (recusa nomeada mais abaixo). */
 std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality_solve_extended_boundary(
     const InequalityConstraint& constraint, Relation relation, const Expression& variable) {
+  if (!constraint.lhs || !constraint.rhs) return std::nullopt;
   InequalityReductionResult result;
   auto neg_infinity_bound = [](const Expression& bound) {
     if (is_extended(bound)) return extended_kind_of(bound) == ExtendedKind::NegInfinity;
@@ -507,8 +508,8 @@ std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality
     if (side_is_finite(side)) return 1;
     return -1;   // ComplexInfinity / Indeterminate / Extended aninhado
   };
-  const int lhs_rank = extended_rank(constraint.lhs);
-  const int rhs_rank = extended_rank(constraint.rhs);
+  const int lhs_rank = extended_rank(*constraint.lhs);
+  const int rhs_rank = extended_rank(*constraint.rhs);
   // Pega quando há fronteira estendida ordenável (-∞ ou +∞) de um lado e o
   // outro lado é finito ou estendido ordenável; rank -1 (ComplexInfinity/
   // Indeterminate) ou dois lados finitos ficam fora (caminho normal/recusa).
@@ -532,7 +533,7 @@ std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality
     }
     return result;
   }
-  if (is_extended(constraint.lhs) || is_extended(constraint.rhs))
+  if (is_extended(*constraint.lhs) || is_extended(*constraint.rhs))
     return std::variant<InequalityReductionResult, FailureDetail>(FailureDetail::NonPolynomialInequality);
   return std::nullopt;
 }
@@ -545,6 +546,7 @@ std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality
 std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality_solve_constant_boundary(
     const Expression& relation_node, const InequalityConstraint& constraint, Relation relation,
     const Expression& variable) {
+  if (!constraint.lhs || !constraint.rhs) return std::nullopt;
   InequalityReductionResult result;
   auto has_variable_impl = [](const Expression& side, const Expression& var, auto&& self) -> bool {
     if (expr_equal(side, var)) return true;
@@ -555,11 +557,11 @@ std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality
   auto has_variable = [&](const Expression& side) {
     return has_variable_impl(side, variable, has_variable_impl);
   };
-  if (expr_equal(constraint.lhs, variable) && !has_variable(constraint.rhs)) {
+  if (expr_equal(*constraint.lhs, variable) && !has_variable(*constraint.rhs)) {
     result.pieces.push_back(relation_node);
     return result;
   }
-  if (expr_equal(constraint.rhs, variable) && !has_variable(constraint.lhs)) {
+  if (expr_equal(*constraint.rhs, variable) && !has_variable(*constraint.lhs)) {
     // Inverte a relação para a forma canônica (variável à esquerda).
     Relation flipped = Relation::Less;
     switch (relation) {
@@ -573,7 +575,7 @@ std::optional<std::variant<InequalityReductionResult, FailureDetail>> inequality
       case Relation::NotEqual:
       default: flipped = Relation::Less; break;
     }
-    const auto normalized = relation_to_expression(flipped, variable, constraint.lhs);
+    const auto normalized = relation_to_expression(flipped, variable, *constraint.lhs);
     if (!normalized) return std::variant<InequalityReductionResult, FailureDetail>(FailureDetail::RelationFormLost);
     result.pieces.push_back(*normalized);
     return result;
@@ -646,7 +648,7 @@ std::variant<InequalityReductionResult, FailureDetail> inequality_solve_impl(
   /* Passo 1: f = together(lhs - rhs). SEM simplify: simplify cancela fatores
    * comuns (x/x -> 1) e apaga descontinuidades; together coleta para uma
    * fracao unica SEM cancelar. */
-  Expression f = together(add({constraint.lhs, mul({number(-1), constraint.rhs})}));
+  Expression f = together(add({*constraint.lhs, mul({number(-1), *constraint.rhs})}));
   if (f.is_null()) {
     return FailureDetail::RelationFormLost;
   }

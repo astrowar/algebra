@@ -3382,7 +3382,6 @@ ItemRewrite expand_item(const Assumption& item) {
   using Kind = PredicateKind;
   auto keep = [&]() { return ItemRewrite{false, {item}}; };
   auto drop_true = [&]() { return ItemRewrite{false, {}}; };
-  auto make_unary = [&](Kind kind, const Expression& subject) { return ItemRewrite{false, {Assumption{kind, subject, Expression(), Expression()}}}; };
   switch (item.kind) {
     case Kind::Positive:
     case Kind::Nonnegative:

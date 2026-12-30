@@ -116,12 +116,13 @@ std::string dump_parenthesized_mul(const Expression& expression) {
 std::string dump_complex_node(const Expression& expression) {
   Buffer out;
   const std::size_t part_count = ast_arg_count(expression);
-  if (part_count > 2) {   // [DEC-52/SHC-073] re+im+extra não tem notação: recusa-nomeada
+  if (part_count != 2) {   // [DEC-52/SHC-073] re+im (nem mais, nem menos) é a única forma
+                           // legível: aridade ≠ 2 é recusa-nomeada, nunca ast_arg_at nulo
+                           // seguido de type() sobre Expression() (trap).
     out.view(view_arity_rejection(expression.type(), part_count));
     return out.take();
   }
-  // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. (Malformado com
-  // < 2 partes devolve nulo via ast_arg_at, como em dump_two_operand_call.) Só colapsamos com
+  // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. Só colapsamos com
   // literais conhecidos; inferir zero de expressão genérica exigiria prova (D28).
   const Expression re = ast_arg_at(expression, 0);
   const Expression im = ast_arg_at(expression, 1);
@@ -705,9 +706,9 @@ std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression&
  * @param roots Raízes coletadas.
  * @return true quando todas as partes são afins no mesmo símbolo.
  */
-std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_roots(
+std::optional<std::pair<std::optional<Expression>, std::vector<Rational>>> collect_nonzero_roots(
     const Expression& e, bool allow_factor) {
-  if (e.try_rational()) return std::make_pair(Expression(), std::vector<Rational>{});  /* fator constante: não restringe */
+  if (e.try_rational()) return std::make_pair(std::nullopt, std::vector<Rational>{});  /* fator constante: não restringe */
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (e.type().family) {
     case NodeFamily::Atomic:
@@ -722,18 +723,18 @@ std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_root
       switch (static_cast<AlgebraicNodeType>(e.type().subtype)) {
         case AlgebraicNodeType::Mul: {
     const std::vector<Expression> factors = flat_mul_factors(e);
-    Expression merged_symbol;
+    std::optional<Expression> merged_symbol;
     std::vector<Rational> merged_roots;
     for (const Expression& f : factors) {
       const auto part = collect_nonzero_roots(f, allow_factor);
       if (!part) return std::nullopt;
-      if (!part->first.is_null()) {
-        if (!merged_symbol.is_null() && !expr_equal(part->first, merged_symbol)) return std::nullopt;
+      if (part->first) {
+        if (merged_symbol && !expr_equal(*part->first, *merged_symbol)) return std::nullopt;
         merged_symbol = part->first;
       }
       merged_roots.insert(merged_roots.end(), part->second.begin(), part->second.end());
     }
-    return std::make_pair(merged_symbol, std::move(merged_roots));
+    return std::make_pair(std::move(merged_symbol), std::move(merged_roots));
         }
         case AlgebraicNodeType::Pow:
           if (ast_arg_count(e) == 2u) {
@@ -829,9 +830,9 @@ std::optional<std::string> try_format_nonzero_inequality(const Assumption& assum
       assumption.subject.type() == identity_of(AtomicNodeType::Symbol) || assumption.subject.try_rational())
     return std::nullopt;  /* símbolo puro e constante pura seguem `nonzero(...)` */
   const auto collected = collect_nonzero_roots(assumption.subject, /*allow_factor=*/true);
-  if (!collected || collected->second.empty() || collected->first.is_null()) return std::nullopt;
+  if (!collected || collected->second.empty() || !collected->first) return std::nullopt;
   Buffer out;
-  const Expression& symbol = collected->first;
+  const Expression& symbol = *collected->first;
   const std::vector<Rational>& roots = collected->second;
   std::vector<Rational> distinct;
   for (const Rational& r : roots) {

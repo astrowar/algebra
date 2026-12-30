@@ -171,8 +171,8 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
     InequalityConstraint constraint;
     if (constraint_from_expression(e, &constraint)) {
       std::vector<Expression> symbols;
-      collect_free_symbols(constraint.lhs, symbols);
-      collect_free_symbols(constraint.rhs, symbols);
+      if (constraint.lhs) collect_free_symbols(*constraint.lhs, symbols);
+      if (constraint.rhs) collect_free_symbols(*constraint.rhs, symbols);
       if (symbols.empty()) {
         /* [L-G2G3] Relação FECHADA (1<2, 2>1, 1<1...): veredito exato via
          * verify_relation da lib (camada ℚ), publicado na convenção do `==`
@@ -1801,7 +1801,7 @@ sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
   if (eqs.size() == 1u && unk.size() == 1u) {
     InequalityConstraint identity;
     if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal &&
-        equivalent(identity.lhs, identity.rhs)) {
+        identity.lhs && identity.rhs && equivalent(*identity.lhs, *identity.rhs)) {
       out->n_entries = 1;
       out->exact = true;
       copy_capped(solve_status_name(SolveStatus::Complete), out->qualifier, sizeof(out->qualifier),
@@ -1954,7 +1954,7 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
     InequalityConstraint identity;
     if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal) {
 
-        if (equivalent(identity.lhs, identity.rhs)) {
+        if (identity.lhs && identity.rhs && equivalent(*identity.lhs, *identity.rhs)) {
           std::size_t need = format_into(unk[0], nullptr, 0);
           std::string var(need + 1u, '\0');
           format_into(unk[0], var.data(), var.size());

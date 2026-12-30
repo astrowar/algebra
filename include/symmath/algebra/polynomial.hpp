@@ -135,6 +135,17 @@ SYMMATH_API DegreeResult degree(const Expression& expression, const Expression& 
 SYMMATH_API Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
                                const Expression& variable);
 /**
+ * @details Relata o quociente da divisão polinomial sobre Q[v] com a espécie da recusa.
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return FrontierReport com o quociente em sucesso; sob recusa, ecoa o dividendo e nomeia
+ * entrada nula, variável não atômica, divisor zero ou domínio polinomial.
+ */
+SYMMATH_API FrontierReport polynomial_quotient_report(const Expression& numerator,
+                                                      const Expression& denominator,
+                                                      const Expression& variable);
+/**
  * @details Calcula o resto da divisão polinomial sobre Q[v].
  * @param numerator Dividendo.
  * @param denominator Divisor.
@@ -143,6 +154,17 @@ SYMMATH_API Expression polynomial_quotient(const Expression& numerator, const Ex
  */
 SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
                                 const Expression& variable);
+/**
+ * @details Relata o resto da divisão polinomial sobre Q[v] com a espécie da recusa.
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return FrontierReport com o resto em sucesso; sob recusa, ecoa o dividendo e nomeia
+ * entrada nula, variável não atômica, divisor zero ou domínio polinomial.
+ */
+SYMMATH_API FrontierReport polynomial_remainder_report(const Expression& numerator,
+                                                       const Expression& denominator,
+                                                       const Expression& variable);
 /**
  * @details Calcula o MDC polinomial de dois polinômios sobre Q[v].
  * @param a Primeiro polinômio.

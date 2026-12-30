@@ -801,8 +801,11 @@ Expression choose_best(const Expression& expr, const ComplexityFunction& cost,
  * @param cost Função de complexidade.
  * @return Melhor candidata quando a busca concluiu; Expression nula quando truncada ou sem formas.
  */
-Expression choose_searched(const CandidateSearch& search, const ComplexityFunction& cost) {
-  if (search.truncated || search.forms.empty()) return Expression();
+std::optional<Expression> choose_searched(const CandidateSearch& search,
+                                          const ComplexityFunction& cost) {
+  if (search.truncated) return std::nullopt;   // corte de orçamento: ausência (COR-02)
+  // Sem formas (só entrada nula, forms vazio): choose_best devolve a origem intacta,
+  // igual ao comportamento anterior de apply_choice com vetor vazio.
   return choose_best(search.origin, cost, search.forms);
 }
 
@@ -830,8 +833,14 @@ std::vector<RewriteFunctor> default_rewrite_functors(TransformationScope scope) 
  * @return Resultado do functor; Expression nulo quando call é nulo.
  */
 Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expression) {
-  if (!functor.call) return Expression();     // ausencia nomeada, nunca um palpite
-  return functor.call(expression, functor.context);
+  return try_apply_rewrite(functor, expression).value_or(Expression());
+}
+
+std::optional<Expression> try_apply_rewrite(const RewriteFunctor& functor,
+                                            const Expression& expression) {
+  if (!functor.call) return std::nullopt;     // ausencia nomeada, nunca um palpite
+  const Expression result = functor.call(expression, functor.context);
+  return result.is_null() ? std::nullopt : std::optional<Expression>{result};
 }
 
 /**
@@ -875,7 +884,8 @@ std::vector<Expression> candidate_forms(const Expression& expression,
  */
 Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
                           const SimplifyOptions& options) {
-  return choose_searched(build_candidates(expression, assumptions, options), options.cost);
+  return choose_searched(build_candidates(expression, assumptions, options), options.cost)
+      .value_or(Expression());   // fronteira pública: truncamento vira Expression() nula (COR-02)
 }
 
 namespace {

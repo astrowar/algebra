@@ -748,11 +748,10 @@ std::optional<NormalizedPolynomial> normalize(const Expression& expr, const Assu
  * @param atoms Registro de átomos.
  * @return Expressão reconstruída; Expression nula quando uma chave de átomo não está no registro.
  */
-Expression rebuild(const CanonPoly& poly, const CanonAtoms& atoms) {
+std::optional<Expression> rebuild(const CanonPoly& poly, const CanonAtoms& atoms) {
   // Renderização canônica por GRAU DECRESCENTE (prioridade): sin^3 antes de sin^2,
   // x^2 + 2*x + 1 — a forma que o matcher/unify e a leitura humana esperam.
-  const std::optional<Expression> rendered = canon_render(poly, atoms, CanonRenderOrder::DegreeDesc);
-  return rendered ? *rendered : Expression();
+  return canon_render(poly, atoms, CanonRenderOrder::DegreeDesc);
 }
 
 /**

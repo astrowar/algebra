@@ -16,14 +16,16 @@
 //   position(n), n >= 1     parte n-esima; n == 0 e INVALIDO (indice base 1)
 //   position(n), n <= -1    invalido: use from_end(-n); ambiguidade evitada por tipo
 //   from_end(n), n >= 1     contada a partir do fim; from_end(0) e INVALIDO
-//   all()                   todas as partes em ordem; em no atomico -> Expression()
+//   all()                   todas as partes em ordem; em no atomico -> Error tipado
 //   span(a, b)              intervalo INCLUSIVO; a > b produz selecao VAZIA (nao erro)
-//   qualquer indice fora dos limites                 -> Expression() (ausencia)
+//   qualquer indice fora dos limites                 -> Error tipado (Result<Expression>,
+//                                                       faces part/first/last/part_path)
 //
 // Politicas adotadas: indice invalido por construcao = trap de plataforma (abort, sem
 // unwinding) via reject() — ver core/trap.hpp; exception-free em todo perfil.
-// indice valido porem fora do alvo = ausencia estruturada (Expression()), nunca zero,
-// lista vazia nem silencio. A escolha fica registrada aqui antes da implementacao.
+// indice valido porem fora do alvo = ausencia estruturada via Error tipado
+// (Result<Expression>), nunca zero, lista vazia nem silencio. A escolha fica registrada
+// aqui antes da implementacao.
 #pragma once
 #include "symmath/core/api.hpp"
 

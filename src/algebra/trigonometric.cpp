@@ -1130,9 +1130,9 @@ std::vector<Expression> push_factored_pieces(const std::vector<ef::FactorPiece>&
                                              const CanonAtoms& atoms) {
   std::vector<Expression> parts;
   for (const ef::FactorPiece& piece : pieces) {
-    const Expression base = ef::rebuild(piece.poly, atoms);
-    if (base.is_null() || base == number(1)) continue;   // unidade: não aparece no produto
-    parts.push_back(piece.exponent > 1 ? make_pow(base, number(piece.exponent)) : base);
+    const auto base = ef::rebuild(piece.poly, atoms);
+    if (!base || *base == number(1)) continue;   // unidade: não aparece no produto
+    parts.push_back(piece.exponent > 1 ? make_pow(*base, number(piece.exponent)) : *base);
   }
   return parts;
 }
@@ -1150,7 +1150,8 @@ std::vector<Expression> collect_trig_factors(const ef::FactorResult& factored,
   const Rational unit(static_cast<long long>(1));
   if (!(factored.content == unit)) parts.push_back(canon_rat_expr(factored.content));
   if (!common.empty())
-    parts.push_back(ef::rebuild(CanonPoly{{common, unit}}, atoms));
+    if (const auto common_factor = ef::rebuild(CanonPoly{{common, unit}}, atoms))
+      parts.push_back(*common_factor);
   const auto pieces = push_factored_pieces(factored.pieces, atoms);
   parts.insert(parts.end(), pieces.begin(), pieces.end());
   return parts;

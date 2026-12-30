@@ -23,7 +23,7 @@ namespace symmath {
 struct SeriesData {
   Expression expression;      // termos conhecidos + residual O(...)^order
   Expression variable;
-  Expression expansion_point; // Expression() == 0; pode ser positive_infinity()
+  std::optional<Expression> expansion_point;   // nullopt = 0 (Maclaurin); pode ser positive_infinity()
   long long order = 0;        // primeiro expoente omitido (limite exclusivo)
   // [LOTE-2] Canal tipado de ausência: ponto estendido, log inválido duplicado ou avaliação
   // inexata no ponto nomeiam-se aqui em vez de colapsar em `expression` nulo. `order == 0` é
@@ -32,7 +32,7 @@ struct SeriesData {
 
   SYMMATH_API bool resolved() const { return !expression.is_null() && failure == FailureKind::None; }
   /// True somente quando o ponto de expansão é `+∞` (Extended::PosInfinity).
-  SYMMATH_API bool at_infinity() const { return is_extended(expansion_point) && extended_kind_of(expansion_point) == ExtendedKind::PosInfinity; }
+  SYMMATH_API bool at_infinity() const { return expansion_point && is_extended(*expansion_point) && extended_kind_of(*expansion_point) == ExtendedKind::PosInfinity; }
 };
 
 /**
@@ -66,8 +66,8 @@ SYMMATH_API Result<Expression> compose_series(const Expression& outer_series, co
 /**
  * @details Trunca numa ordem dada, acrescentando o residual tipado O(x^n).
  * @return Result com o valor ou Error com falha estrutural.
- * @note Ordem negativa é entrada inválida: ausência honesta (Expression()); com `err`, a recusa é
- * coletada (FailureKind::InvalidArgument + reason) em vez de trap.
+ * @note Ordem negativa é entrada inválida: Error{InvalidArgument, reason} (sem parâmetro `err` —
+ * a recusa já viaja no Result).
  */
 SYMMATH_API Result<Expression> truncate_to_order(const Expression& expression, const Expression& variable,
                             long long order);
@@ -75,7 +75,7 @@ SYMMATH_API Result<Expression> truncate_to_order(const Expression& expression, c
 /**
  * @details Termo residual O(termo)^ordem como nó Fn (FnKind::BigO) — truncamento visível na árvore.
  * @return Result com o valor ou Error com falha estrutural.
- * @note Ordem negativa: ausência honesta; com `err`, recusa coletada.
+ * @note Ordem negativa: Error{InvalidArgument, reason} no Result.
  */
 SYMMATH_API Result<Expression> big_o(const Expression& term, long long order);
 

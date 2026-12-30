@@ -48,9 +48,9 @@ Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& a
   if (!(factored.content == Rational(static_cast<long long>(1))))
     factors.push_back(content_expression(factored.content));
   for (const auto& piece : factored.pieces) {
-    const Expression base = ef::rebuild(piece.poly, atoms);
-    if (base.is_null() || base == number(1)) continue;   // unit: never appears in the product
-    factors.push_back(piece.exponent > 1 ? make_pow(base, number(piece.exponent)) : base);
+    const auto base = ef::rebuild(piece.poly, atoms);
+    if (!base || *base == number(1)) continue;   // unit: never appears in the product
+    factors.push_back(piece.exponent > 1 ? make_pow(*base, number(piece.exponent)) : *base);
   }
   return assemble(factors);
 }
@@ -191,13 +191,15 @@ Expression factor_terms_impl(const Expression& expression, const Expression& var
     CanonPoly var_mono;
     var_mono.emplace(MonoKey{{*atom, static_cast<std::uint32_t>(power)}},
                      Rational(static_cast<long long>(1)));   // [POLÍTICA-STRINGS] id direto
-    factors.push_back(ef::rebuild(var_mono, normalized->atoms));
+    const auto var_factor = ef::rebuild(var_mono, normalized->atoms);
+    if (!var_factor) return expression;   // sem reconstrução: entrada intacta, como nas demais recusas
+    factors.push_back(*var_factor);
   }
   const CanonPoly rest = strip_var_power(normalized->poly, *atom, power, content);
   if (!rest.empty()) {
-    const Expression rest_expr = ef::rebuild(rest, normalized->atoms);
-    if (rest_expr.is_null() || rest_expr == number(1)) return assemble(factors);
-    factors.push_back(rest_expr);
+    const auto rest_expr = ef::rebuild(rest, normalized->atoms);
+    if (!rest_expr || *rest_expr == number(1)) return assemble(factors);
+    factors.push_back(*rest_expr);
   }
   return assemble(factors);
 }
@@ -307,9 +309,9 @@ FactorListReport factor_list_report(const Expression& expression) {
   if (!(outcome.result->content == Rational(static_cast<long long>(1))))
     entries.push_back({content_expression(outcome.result->content), 1});
   for (const auto& piece : outcome.result->pieces) {
-    const Expression base = ef::rebuild(piece.poly, normalized->atoms);
-    if (base.is_null() || base == number(1)) continue;
-    entries.push_back({base, piece.exponent});
+    const auto base = ef::rebuild(piece.poly, normalized->atoms);
+    if (!base || *base == number(1)) continue;
+    entries.push_back({*base, piece.exponent});
   }
   if (!outcome.complete)
     // Parcial de domínio: factorize_outcome publicou a forma remanescente como
@@ -342,9 +344,10 @@ FactorTermsResult factor_content_and_primitive(const Expression& expression) {
   // Divisão sem convenção de sinal: conteúdo positivo de Gauss; o sinal vive na parte primitiva.
   const Rational content = ef::content_of(normalized->poly);
   result.content = content_expression(content);
-  result.primitive_part =
-      ef::rebuild(ef::scale_poly(normalized->poly, ef::reciprocal(content)), normalized->atoms);
-  if (result.primitive_part.is_null()) result = FactorTermsResult{};
+  const auto primitive = ef::rebuild(ef::scale_poly(normalized->poly, ef::reciprocal(content)),
+                                     normalized->atoms);
+  result.primitive_part = primitive.value_or(Expression());
+  if (!primitive) result = FactorTermsResult{};
   return result;
 }
 

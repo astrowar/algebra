@@ -26,6 +26,7 @@
 #include "symmath/core/api.hpp"
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "symmath/algebra/rational.hpp"
@@ -58,6 +59,15 @@ struct RewriteFunctor {
  * @return Resultado do functor; Expression nulo quando o functor está ausente.
  */
 SYMMATH_API Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expression);
+/**
+ * @details Versão `optional` de apply_rewrite: nullopt quando o functor está ausente
+ * ou devolve Expression() nula (a face `Expression` devolve nulo no mesmo caso).
+ * @param functor Functor aplicado.
+ * @param expression Expressão reescrita.
+ * @return Resultado do functor, ou nullopt para ausência.
+ */
+SYMMATH_API std::optional<Expression> try_apply_rewrite(const RewriteFunctor& functor,
+                                                         const Expression& expression);
 
 /**
  * @details Lista as transformações predefinidas por escopo na representação leve.

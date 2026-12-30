@@ -15,6 +15,8 @@
 // limites simbólicos são aceitos (sup = símbolo n, sup = ∞ via positive_infinity()).
 #pragma once
 #include "symmath/core/api.hpp"
+
+#include <optional>
 #include "symmath/core/failure_detail.hpp"
 
 #include <vector>
@@ -32,10 +34,10 @@ struct SumRange {
   Expression index;
   Expression lower;
   Expression upper;
-  // [C-F13] APPEND-ONLY: passo entre termos. Nulo (default) = 1, forma atual
+  // [C-F13] APPEND-ONLY: passo entre termos. nullopt (default) = 1, forma atual
   // byte-a-byte. Só inteiro literal >= 1 com limites inteiros é reindexado
   // em evaluate_sum_multi; demais formas são recusa nomeada (ausência honesta).
-  Expression step;
+  std::optional<Expression> step;
 };
 
 /**

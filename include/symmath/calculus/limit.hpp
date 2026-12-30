@@ -39,14 +39,14 @@ struct Direction {
 struct LimitPoint {
   Expression variable;             // variavel como Expressao: comparacao estrutural, coerente
                                    // com series/solve e com D[f, f[x]] das paginas
-  Expression target;      // Expression() para limites no infinito
+  std::optional<Expression> target;   // nullopt = alvo não fornecido (recusa nomeada, nunca ∞)
   Direction direction;
 };
 
 /**
  * @details Monta um ponto de limite a partir de variável, alvo e direção, usando direção bilateral por padrão.
  * @param variable variável tendendo ao alvo
- * @param target alvo do limite (nulo para infinito)
+ * @param target alvo do limite (engajado; infinity é nó Extended, não nulo)
  * @param direction lado de aproximação; padrão bilateral
  * @return LimitPoint montado.
  */
@@ -77,9 +77,13 @@ struct LimitResult {
 
 /**
  * @details Indica se o resultado de limite contém um valor publicado.
- * @note True quando value não é nula.
+ * @note True somente quando status == Exists, failure == None e value não é nula:
+ * um valor publicado sob Bounded/DoesNotExist/Unknown, ou com failure, não é
+ * “resolvido” (mesma régua de SeriesData::resolved()).
  */
-  SYMMATH_API bool resolved() const { return !value.is_null(); }
+  SYMMATH_API bool resolved() const {
+    return status == LimitStatus::Exists && failure == FailureKind::None && !value.is_null();
+  }
 /**
  * @details Indica se o resultado de limite gerou condições de validade.
  * @note True quando conditions não está vazia.

@@ -266,12 +266,13 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
  * @details Acumula uma soma com fold racional.
  * @return Acumulado.
  */
-Expression accumulate_folded(Expression accumulator, const Expression& term) {
-  if (accumulator.is_null()) return term;
-  const auto av = rational_tree_value(accumulator);
+Expression accumulate_folded(const std::optional<Expression>& accumulator,
+                             const Expression& term) {
+  if (!accumulator) return term;   // sem termos ainda: ausência é optional, não Expression() nula
+  const auto av = rational_tree_value(*accumulator);
   const auto tv = rational_tree_value(term);
   if (av && tv) return canon_rat_expr(canon_rat_add(*av, *tv));
-  return add({accumulator, term});
+  return add({*accumulator, term});
 }
 
 /**
@@ -315,11 +316,14 @@ Expression fold_quotient(const Expression& numerator, const Expression& denomina
  * @return Produto interno.
  */
 Expression folded_dot(const Vector& a, const Vector& b) {
-  Expression acc;
+  std::optional<Expression> acc;   // vazio = nenhum termo somado ainda (não Expression() nula)
   for (std::size_t i = 0; i < a.size(); ++i) {
     acc = accumulate_folded(acc, fold_product(a[i], b[i]));
   }
-  return acc;
+  // Antes: devolvia Expression() nula para vetores vazios, que vazava para
+  // fold_quotient como numerador nulo e recusava em push_operand. Chamadores
+  // conferem não-vazio; o zero vazio agora é explícito e inofensivo.
+  return acc.value_or(number(0));
 }
 
 /**
@@ -422,7 +426,7 @@ Result<Vector> vector_add(const Vector& a, const Vector& b) {
   Vector value;
   value.reserve(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) {
-    value.push_back(accumulate_folded(a[i], b[i]));
+    value.push_back(accumulate_folded(std::optional<Expression>{a[i]}, b[i]));
   }
   return value;
 }

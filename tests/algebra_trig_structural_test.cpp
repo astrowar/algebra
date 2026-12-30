@@ -524,6 +524,22 @@ void test_partes_estruturais() {
         "sin(x)+1 fora do domínio de fração -> NULL honesto (F3c), não identidade");
   check(numerator(X() / Y()) == X() && denominator(X() / Y()) == Y(),
         "golden: numerator(x/y)==x e denominator(x/y)==y (fatores reais)");
+  // Faces `optional` aditivas: nullopt exatamente onde a face Expression devolve nulo.
+  check(try_numerator(X() / Y()).has_value() && *try_numerator(X() / Y()) == X() &&
+            try_denominator(X() / Y()).has_value() && *try_denominator(X() / Y()) == Y(),
+        "try_numerator/try_denominator: fração presente sai como optional engajado");
+  check(!try_numerator(sin(X()) + 1) && !try_denominator(sin(X()) + 1),
+        "try_numerator/try_denominator: fora do domínio -> nullopt");
+  // n_evaluate_report: sucesso, ausência de trajetória e entrada nula têm espécies distintas.
+  const FrontierReport ev_ok = n_evaluate_report(add({N(1), N(1)}));
+  check(!ev_ok.failed() && ev_ok.expression == N(2), "n_evaluate_report: 1+1 == 2 em sucesso");
+  const FrontierReport ev_div0 = n_evaluate_report(make_pow(N(0), N(-1)));
+  check(ev_div0.failed() && ev_div0.failure == FailureKind::NotSupported,
+        "n_evaluate_report: 0^-1 (domínio) é NotSupported, não palpite");
+  const FrontierReport ev_null = n_evaluate_report(Expression());
+  check(ev_null.failed() && ev_null.failure == FailureKind::InvalidArgument &&
+            ev_null.reason == FailureDetail::NullExpression,
+        "n_evaluate_report: entrada nula é InvalidArgument/NullExpression");
   test_extracao_fracao_goldens();
 }
 

@@ -175,10 +175,13 @@ RationalShapeReport analyze_rational(const Expression& numerator,
     (void)total_mult;
     if (horner(p_orig, root).is_zero()) {
       // BURACO (Thm 11.12): altura = p1(a)/q1(a) EXATO na forma reduzida.
+      // Sem altura provável (canon_rat_div sem valor) o buraco não é publicado:
+      // height nulo num vector público seria ausência disfarçada de valor.
+      const std::optional<Rational> height = canon_rat_div(horner(p1, root), horner(q1, root));
+      if (!height) continue;
       Hole hole;
       hole.location = canon_rat_expr(root);
-      const std::optional<Rational> height = canon_rat_div(horner(p1, root), horner(q1, root));
-      hole.height = height ? canon_rat_expr(*height) : Expression();
+      hole.height = canon_rat_expr(*height);
       report.holes.push_back(hole);
     } else {
       // ASSÍNTOTA VERTICAL (Thm 11.8).

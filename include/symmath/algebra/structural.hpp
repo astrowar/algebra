@@ -1,7 +1,9 @@
 // Operacoes estruturais REAIS (extracao de partes, substituição profunda, leitura numérica).
-// Contratos gerais: puramente funcional (C1); extração fora do alcance devolve Expression()
-// nulo (ausência estruturada, nunca zero/neutro mágico); coordenada inválida por construção
-// é entrada inválida (reject(), core/trap.hpp).
+// Contratos gerais: puramente funcional (C1); extração fora do alcance devolve
+// Result<Expression> com Error tipado nas faces `part`/`first`/`last`/`part_path`, e
+// Expression() nulo nas consultas puras (`numerator`/`denominator`, ausência estruturada,
+// nunca zero/neutro mágico); coordenada inválida por construção é entrada inválida
+// (reject(), core/trap.hpp).
 #pragma once
 #include "symmath/core/api.hpp"
 
@@ -11,6 +13,7 @@
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (indice fora de alcance)
+#include "symmath/core/failure.hpp"       // FrontierReport (n_evaluate_report)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/index.hpp"
 
@@ -23,11 +26,25 @@ namespace symmath {
  */
 SYMMATH_API Expression numerator(const Expression& expression);
 /**
+ * @details Versão `optional` de numerator: nullopt quando a forma não é fração reconhecível
+ * (a face `Expression` devolve Expression() nulo no mesmo caso).
+ * @param expression Expressão de fração.
+ * @return Numerador, ou nullopt quando não há fração canônica.
+ */
+SYMMATH_API std::optional<Expression> try_numerator(const Expression& expression);
+/**
  * @details Extrai o denominador de uma fração reconhecível.
  * @param expression Expressão de fração.
  * @return Denominador quando a forma é Rational ou quociente polinomial; Expression nulo para qualquer outra forma.
  */
 SYMMATH_API Expression denominator(const Expression& expression);
+/**
+ * @details Versão `optional` de denominator: nullopt quando a forma não é fração reconhecível
+ * (a face `Expression` devolve Expression() nulo no mesmo caso).
+ * @param expression Expressão de fração.
+ * @return Denominador, ou nullopt quando não há fração canônica.
+ */
+SYMMATH_API std::optional<Expression> try_denominator(const Expression& expression);
 
 /**
  * @details Extrai uma parte de uma expressão segundo um índice.
@@ -158,5 +175,20 @@ SYMMATH_API Expression n_evaluate(const Expression& expression);
  * @return Forma com nós numéricos exatamente avaliáveis dobrados.
  */
 SYMMATH_API Expression n_evaluate(const Expression& expression, const Assumptions& assumptions);
+/**
+ * @details Relata a avaliação numérica de n_evaluate com a espécie da recusa.
+ * @param expression Expressão avaliada.
+ * @return FrontierReport com o valor dobrado em sucesso; sob recusa, ecoa a entrada e nomeia
+ * entrada nula (InvalidArgument) ou ausência de trajetória exata (NotSupported).
+ */
+SYMMATH_API FrontierReport n_evaluate_report(const Expression& expression);
+/**
+ * @details Variante com hipóteses de n_evaluate_report.
+ * @param expression Expressão avaliada.
+ * @param assumptions Hipóteses aceitas por compatibilidade.
+ * @return FrontierReport com o valor dobrado em sucesso; sob recusa, ecoa a entrada e nomeia a recusa.
+ */
+SYMMATH_API FrontierReport n_evaluate_report(const Expression& expression,
+                                             const Assumptions& assumptions);
 
 }  // namespace symmath

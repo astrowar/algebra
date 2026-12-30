@@ -957,7 +957,7 @@ static bool op_reduce(const std::string& name, const sm_parse_ctx& pc,
     if (eqs.size() == 1u && unk.size() == 1u) {
       InequalityConstraint identity;
       if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal &&
-          equivalent(identity.lhs, identity.rhs)) {
+          identity.lhs && identity.rhs && equivalent(*identity.lhs, *identity.rhs)) {
         *out = cond_and({cond_greater(unk[0], negative_infinity()),
                          cond_less(unk[0], positive_infinity())});
         return true;

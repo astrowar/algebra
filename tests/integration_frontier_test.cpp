@@ -137,7 +137,18 @@ void fronteira_cob_bugs() {
   // Causa RL2 — radical linear no numerador sobre x:
   checa_recusa_atual({"rl2001", "sqrt(2*x+1)/x"}, "[BUG-COB-34] sqrt(ax+b)/x");
   // Causa EX4 — folds de produtos/potências de exponenciais:
-  checa_recusa_atual({"ex4003", "exp(-x/2)*exp(x/2)"}, "[BUG-COB-08] fold exp^(soma)");
+  // [BUG-COB-08 INVERTIDO] combine_exp_factors funde exp(A)·exp(B) em exp(A+B)
+  // (oráculo confirma contra a forma combinada) — primitiva + prova de resíduo.
+  checa_passa_provado({"ex4003", "exp(-x/2)*exp(x/2)"});
+  // [FUZZ-EXP-IRRACIONAL] exp afim com coeficiente irracional (raízes de
+  // y''-3y'-3y=0): jacobiana constante livre de x escala por 1/g' (antes,
+  // affine_shape só via coeficientes racionais e canon_polynomial recusava).
+  checa_passa_provado({"ex_irr1", "exp(sqrt(2)*x)"});
+  checa_passa_provado({"ex_irr2", "exp((3/2 + 1/2*sqrt(21))*x)"});
+  // Forma-quociente exp(r2x)/(c·exp(3x)) (integrando da variação de
+  // parâmetros) fecha em integrate(), mas a prova do harness via
+  // confirms_antiderivative direto não tem a perna de combinação de
+  // exponenciais — o caminho é pinado no teste de dsolve (comb_integration).
   checa_recusa_atual({"ex4004", "(exp(2*x))^2"}, "[BUG-COB-09] fold (exp)^n");
   // Causa PRODUTO→SOMA — frequências distintas sem identidade prévia:
   checa_recusa_atual({"tg3006", "sin(1*x+0)*cos(3*x+1)"}, "[BUG-COB-66] produto freq. distinta");

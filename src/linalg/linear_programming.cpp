@@ -208,9 +208,9 @@ std::optional<BoundSet> resolve_bounds(const LinearProgram& program, ParsedProgr
   resolved.upper.assign(count, std::nullopt);
   if (program.assume_nonnegative)
     for (auto& entry : resolved.lower) entry = Rational{0};
-  auto absorb = [&](const Expression& side, std::optional<Rational>& slot) -> bool {
-    if (side.is_null()) return true;              // null: mantem o default (ou ausencia)
-    const auto value = rational_of_entry(side, parsed);
+  auto absorb = [&](const std::optional<Expression>& side, std::optional<Rational>& slot) -> bool {
+    if (!side) return true;                       // nullopt: mantem o default (ou ausência)
+    const auto value = rational_of_entry(*side, parsed);
     if (!value) return false;                     // MAT-02: símbolo/opaco no bound => ausencia
     slot = *value;
     return true;
