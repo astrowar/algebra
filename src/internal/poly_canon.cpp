@@ -20,6 +20,21 @@
 #include "internal/small_sort.hpp"
 
 namespace symmath {
+// Overloads BudgetLease: uso so neste TU (removidas do header).
+bool canon_budget_spend(BudgetLease& lease, std::size_t units);
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions, BudgetLease& lease);
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions, BudgetLease& lease, CanonAtoms* registry);
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions, BudgetLease& lease, CanonAtoms* registry, bool radical_powers_as_atoms);
+std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right, BudgetLease& lease);
+std::optional<std::string> canon_atom_key(const Expression& atom, BudgetLease& lease);
+std::optional<std::pair<CanonPoly, CanonPoly>> canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, BudgetLease& lease);
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr, const Assumptions& assumptions, BudgetLease& lease);
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr, const Assumptions& assumptions, BudgetLease& lease, CanonAtoms* registry);
+bool canon_rat_functions_equal(const Expression& left, const Expression& right, const Assumptions& assumptions, BudgetLease& lease);
+std::optional<CanonRatForm> canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, BudgetLease& lease);
+std::optional<CanonRatForm> canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, BudgetLease& lease);
+std::optional<CanonRatForm> canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right, BudgetLease& lease);
+
 
 /**
  * @details Desconta unidades do orçamento de trabalho canônico.
@@ -1989,6 +2004,50 @@ std::vector<Expression> flatten_mul(const Expression& expr) {
 // --- [ALLOC-R1] Interner de átomos: IMPLEMENTAÇÃO ÚNICA (declaração em internal/atom_intern.hpp;
 // política de identidade/ciclo de vida documentada lá).
 namespace symmath {
+// AtomInterner: uso so neste TU (classe movida do header; wrappers abaixo ficam em symmath).
+namespace {
+class AtomInterner {
+ public:
+  /**
+   * @details Devolve a instância global do interner de átomos.
+   * @return Instância única compartilhada por todo o processo.
+   */
+  static AtomInterner& global();
+
+  /**
+   * @details Interne a chave, inserindo-a se ausente, e devolve seu identificador estável.
+   * @param key Chave a internar.
+   * @return Identificador estável da chave.
+   * @note Contrato single-thread: uso concorrente é proibido.
+   */
+  AtomId intern(std::string_view key);
+
+  /**
+   * @details Busca o identificador de uma chave sem inserí-la.
+   * @param key Chave buscada.
+   * @return Identificador da chave, ou std::nullopt se ela nunca foi internada.
+   */
+  std::optional<AtomId> find(std::string_view key) const;
+
+  /**
+   * @details Devolve o texto da chave correspondente a um identificador.
+   * @param id Identificador internado.
+   * @return Texto da chave associada a `id`.
+   * @note Lança fora do domínio de identificadores internados.
+   */
+  const std::string& key_of(AtomId id) const;
+
+  /**
+   * @details Compara dois identificadores pela ordem léxica de suas chaves.
+   * @return Verdadeiro quando a chave de `left` precede a de `right` na ordem léxica de std::string.
+   */
+  bool atom_less(AtomId left, AtomId right) const;
+
+ private:
+  flat_hash_map<AtomId> index_;
+  std::deque<std::string> keys_;                       // append-only: referências estáveis
+};
+
 
 /**
  * @details Devolve a instância global do interner de átomos.
@@ -2051,6 +2110,8 @@ bool AtomInterner::atom_less(AtomId left, AtomId right) const {
  * @param key Chave a internar.
  * @return Identificador estável da chave.
  */
+}  // namespace (AtomInterner)
+
 AtomId atom_intern(std::string_view key) { return AtomInterner::global().intern(key); }
 
 /**

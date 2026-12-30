@@ -4,6 +4,13 @@
 // differentiate(Complex / Integral definida), Sum/Product −∞, Or em
 // reduce_inequality_system, groebner sin(x)^0, sign_of, definite_integral.
 #include "harness.hpp"
+#include "symmath/calculus/series.hpp"
+#include "symmath/core/logic.hpp"
+#include "symmath/core/node/node_descriptor.hpp"
+#include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/node/node_properties.hpp"
+#include "symmath/core/head.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "symmath/algebra/expand.hpp"   // [Q-04] probe de expand da matriz gerada
 #include "symmath/algebra/groebner.hpp"

@@ -4,6 +4,9 @@
 // hash consistente com expr_equal, ordem estrutural antissimétrica e
 // substituição de símbolo ausente como identidade.
 #include "harness.hpp"
+#include "symmath/core/free_symbols.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <cstdint>
 #include <string>

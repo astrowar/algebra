@@ -25,6 +25,13 @@
 #include <vector>
 
 namespace symmath {
+// Declaracoes locais (uso so neste TU; removidas do header publico).
+ExprFunction apply_term(const Expression& function_term);
+CompositionOutcome apply_term_report(const Expression& function_term, const Expression& argument);
+Expression fixed_point(const Expression& expression, ExprFunction function);
+std::optional<Expression> map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels);
+bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expression>& operand_lists, std::vector<Expression>& results, FrontierReport& report);
+
 
 namespace {
 

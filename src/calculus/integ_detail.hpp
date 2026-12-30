@@ -117,13 +117,13 @@ std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const
 // de qualquer base ([INT-01/SR-86]: antes √(base) caía em nullopt e abortava a seleção).
 // O posto só ORDENA fatores para a escolha de u; a primitiva de v sai pelas linhas existentes.
 // nullopt apenas quando o fator não é classificável (ausência honesta preservada).
-enum PartsRank { Log = 0, InverseTrig = 1, Algebraic = 2, Radicate = 3, Trig = 4, Exponential = 5 };
 /**
  * @details Classifica um fator pela ordem LIATE (Log, InvoTrig, Algebraic, Radicate, Trig, Exponential) para a escolha determinística de u em integração por partes.
  * @param factor fator a classificar.
  * @param var variável.
  * @return Posto menor-igual; nullopt apenas quando o fator não é classificável.
  */
+enum PartsRank { Log = 0, InverseTrig = 1, Algebraic = 2, Radicate = 3, Trig = 4, Exponential = 5 };
 std::optional<int> liate_rank(const Expression& factor, const Expression& var);
 
 /**
@@ -250,21 +250,6 @@ using ExprPoly = std::vector<Expression>;
  */
 std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var);
 
-/**
- * @details Reconstrói a Expressão soma_k coef_k·var^k (zeros omitidos; lista vazia => número zero).
- * @return Expression produzido pela operação.
- */
-Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var);
-
-/**
- * @details Divisão euclidiana sobre ExprPoly: num = q·den + r com a identidade PROVADA via expand.
- * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
- * @note Resto sem grau menor que den (coeficiente dominante não invertível) => nullopt honesto.
- */
-std::optional<ImproperSplit> param_divide(const ExprPoly& numerator,
-                                          const ExprPoly& denominator,
-                                          const Expression& var);
-
 // --- [DEC-FUT-01] Deflacao de raizes RACIONAIS (consumida pelo gate de polos da FTC) ------------
 // CONTRATO: extrai TODAS as raizes racionais de um polinomio sobre Q por teorema das raizes
 // racionais + Ruffini (as mesmas primitivas READ-ONLY de solver_detail e o mesmo sondador interno
@@ -285,13 +270,6 @@ struct RationalRootDeflation {
  * @return Raízes com multiplicidade, residual e flag de orçamento esgotado.
  */
 RationalRootDeflation deflate_rational_roots(const std::vector<Rational>& poly);
-
-/**
- * @details Raiz quadrada SIMBÓLICA estrutural: devolve E com E² ≡ radicand (PROVADO por expand) para os padrões c·∏u_i^{2n} (c racional quadrado perfeito; expoentes pares).
- * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
- * @note Senão nullopt — nunca aproximação float.
- */
-std::optional<Expression> symbolic_square_root(const Expression& radicand);
 
 // Quadrática paramétrica A·x²+B·x+C (coeficientes livres de var) cujo discriminante B²−4AC é um
 // quadrado estrutural E²: raízes r± = (−B±E)/(2A) prontas para parciais/log-form.

@@ -42,7 +42,7 @@
 #include <vector>
 
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/proof_origin.hpp"       // [SPRINT-2/F1] origem da validação
 #include "symmath/core/rational_value.hpp"
 

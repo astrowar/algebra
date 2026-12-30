@@ -7,7 +7,6 @@
 #include "symmath/core/constants.hpp"
 
 #include "symmath/algebra/expand.hpp"  // completing-the-square: expand (x+y)^2 etc. before parsing
-#include "symmath/core/trap.hpp"   // [ABSTRACT-S2F] reject() nas fabricas de paridade/periodicidade
 
 #include <algorithm>
 #include <array>

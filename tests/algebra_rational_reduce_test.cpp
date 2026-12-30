@@ -26,6 +26,7 @@
 // de procedência completo (M3/A5) — por isso não há EXPECT_REJECT aqui; o macro cobre lançamento,
 // e este contrato publica motivo por FrontierReport{failure,reason}.
 #include "harness.hpp"
+#include "symmath/core/constants.hpp"
 
 #include <symmath/algebra/rational.hpp>
 #include <symmath/algebra/structural.hpp>

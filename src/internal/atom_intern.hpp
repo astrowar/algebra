@@ -49,47 +49,6 @@ namespace symmath {
 
 using AtomId = std::uint32_t;
 
-class AtomInterner {
- public:
-  /**
-   * @details Devolve a instância global do interner de átomos.
-   * @return Instância única compartilhada por todo o processo.
-   */
-  static AtomInterner& global();
-
-  /**
-   * @details Interne a chave, inserindo-a se ausente, e devolve seu identificador estável.
-   * @param key Chave a internar.
-   * @return Identificador estável da chave.
-   * @note Contrato single-thread: uso concorrente é proibido.
-   */
-  AtomId intern(std::string_view key);
-
-  /**
-   * @details Busca o identificador de uma chave sem inserí-la.
-   * @param key Chave buscada.
-   * @return Identificador da chave, ou std::nullopt se ela nunca foi internada.
-   */
-  std::optional<AtomId> find(std::string_view key) const;
-
-  /**
-   * @details Devolve o texto da chave correspondente a um identificador.
-   * @param id Identificador internado.
-   * @return Texto da chave associada a `id`.
-   * @note Lança fora do domínio de identificadores internados.
-   */
-  const std::string& key_of(AtomId id) const;
-
-  /**
-   * @details Compara dois identificadores pela ordem léxica de suas chaves.
-   * @return Verdadeiro quando a chave de `left` precede a de `right` na ordem léxica de std::string.
-   */
-  bool atom_less(AtomId left, AtomId right) const;
-
- private:
-  flat_hash_map<AtomId> index_;
-  std::deque<std::string> keys_;                       // append-only: referências estáveis
-};
 
 /**
  * @details Interne a chave na instância global e devolve seu identificador estável.

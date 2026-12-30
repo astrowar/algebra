@@ -34,7 +34,7 @@
 #include <vector>
 
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 
 namespace symmath {
 

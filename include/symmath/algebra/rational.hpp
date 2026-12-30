@@ -8,7 +8,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/frontier_report.hpp"
 
 namespace symmath {
 

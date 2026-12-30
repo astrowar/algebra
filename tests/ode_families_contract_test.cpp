@@ -11,6 +11,7 @@
 // Rotulagem DIR-2: cada verificacao diz se é [CONTRACT] (promessa ao usuario, do header) ou
 // [CHARACTERIZATION] (retrato do estado medido hoje — podavel por correcao de sonoridade).
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
 
 #include <symmath/solver/ode_families.hpp>
 #include <symmath/solver/ode_exact.hpp>

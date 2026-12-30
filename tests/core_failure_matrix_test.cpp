@@ -17,6 +17,8 @@
 // Metodologia: tests/CONVENTIONS.md M3 (recusa é afirmação: canal completo failure+reason, nunca só
 // valor), A5 (status/procedência antes de valor) e R6 (descrições pt-BR nomeando a decisão).
 #include "harness.hpp"
+#include "symmath/algebra/polynomial.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "symmath/core/failure_matrix.hpp"
 #include "symmath/engine/patterns.hpp"  // [DEC-FUT-03] paridade da face seletora por padrao

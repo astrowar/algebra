@@ -23,6 +23,8 @@
 // file pins the DOMAIN-HOLE reading of the same contracts, the hypothesis-enabled counterparts and
 // the sampled witness evidence. Language: new prose is English per docs/INDEX.md ("Language policy").
 #include "harness.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <cmath>
 

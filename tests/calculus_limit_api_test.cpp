@@ -2,6 +2,7 @@
 // nomes de DirectionKind/LimitStatus, guardas de entrada, forma-equação de alvo
 // (ambos os lados), política Always de condições e limit_nested vazio.
 #include "harness.hpp"
+#include "symmath/core/constants.hpp"
 
 #include <symmath/calculus/limit.hpp>
 #include <symmath/core/assumptions.hpp>

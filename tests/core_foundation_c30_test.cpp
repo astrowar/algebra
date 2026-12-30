@@ -8,6 +8,9 @@
 // NaN-reflexivo/comparadores F1 → core_expression (aqui só o delta-de-BITS).
 // Nota R2: o registro ctest é 'core_cases_c30' (nome ≠ filename).
 #include "harness.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <cstdint>
 #include <cstring>

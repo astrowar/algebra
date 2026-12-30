@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <string>
 
 #include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"            // canon_rat_* — aritmetica canonica em Q
@@ -20,7 +19,6 @@
 #include "symmath/core/equivalence.hpp"      // equivalent — prova, nunca palpite
 #include "symmath/core/index.hpp"            // span — menores-lideres por block()
 #include "symmath/core/rational_value.hpp"   // Rational::sign/is_zero — decisao exata em Q
-#include "symmath/core/trap.hpp"             // reject — entrada invalida e trap de plataforma
 #include "symmath/linalg/eigen.hpp"         // eigensystem — assinatura de Indefinite (autovalores racionais)
 #include "symmath/linalg/solve.hpp"          // determinant/Bareiss + LinalgOptions
 #include "symmath/solver/solve.hpp"          // solve_one — eliminacao univariada exata (Lagrange quadratico)

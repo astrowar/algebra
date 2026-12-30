@@ -31,7 +31,6 @@ using AtomMap = CanonAtoms;
  */
 std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget);
 
-
 /**
  * @details Converte um polinômio canônico em expressão usando o registro de átomos.
  * @param poly Polinômio canônico renderizado.
@@ -39,21 +38,6 @@ std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget
  * @return Expressão renderizada; nullopt quando algum átomo não está no registro.
  */
 std::optional<Expression> render_poly(const CanonPoly& poly, const AtomMap& atoms);
-
-/**
- * @details Testa se um monômio menciona um átomo.
- * @param mono Monômio consultado.
- * @param atom Átomo pesquisado.
- * @return true se algum fator do monômio usa o átomo.
- */
-bool mono_mentions(const MonoKey& mono, AtomId atom);
-/**
- * @details Obtém o expoente de um átomo em um monômio.
- * @param mono Monômio consultado.
- * @param atom Átomo cuja ocorrência é medida.
- * @return Expoente do átomo; -1 quando ausente.
- */
-long long degree_in(const MonoKey& mono, AtomId atom);   // -1 quando ausente
 
 /**
  * @details Testa se um polinômio é univariado em um átomo.
@@ -104,44 +88,6 @@ struct RatFn {
  */
 std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget);
-/**
- * @details Soma duas razões de polinômios canônicos.
- * @param left Primeira razão.
- * @param right Segunda razão.
- * @param budget Orçamento consumido pela soma.
- * @return Razão soma quando possível; nullopt sob esgotamento do orçamento.
- */
-std::optional<RatFn> rf_add(const RatFn& left, const RatFn& right, CanonBudget& budget);
-/**
- * @details Multiplica duas razões de polinômios canônicos.
- * @param left Primeira razão.
- * @param right Segunda razão.
- * @param budget Orçamento consumido pelo produto.
- * @return Razão produto quando possível; nullopt sob esgotamento do orçamento.
- */
-std::optional<RatFn> rf_mul(const RatFn& left, const RatFn& right, CanonBudget& budget);
-/**
- * @details Calcula o recíproco de uma razão de polinômios canônicos.
- * @param fn Razão invertida.
- * @param budget Orçamento consumido pela inversão.
- * @return Razão com numerador e denominador trocados quando possível; nullopt sob esgotamento do orçamento.
- * @note Pré-condição: o numerador de fn não é zero.
- */
-std::optional<RatFn> rf_reciprocal(const RatFn& fn, CanonBudget& budget);   // exige num != 0
-/**
- * @details Eleva uma razão de polinômios canônicos a um expoente inteiro.
- * @param fn Razão elevada.
- * @param exponent Expoente inteiro aplicado.
- * @param budget Orçamento consumido pela potência.
- * @return Razão elevada quando possível; nullopt sob esgotamento do orçamento.
- */
-std::optional<RatFn> rf_pow(const RatFn& fn, long long exponent, CanonBudget& budget);
-/**
- * @details Testa se o denominador de uma razão de polinômios é o polinômio unitário.
- * @param fn Razão consultada.
- * @return true somente quando o denominador é 1.
- */
-bool rf_den_is_one(const RatFn& fn);
 /**
  * @details Cancela fatores comuns entre numerador e denominador de uma razão.
  * @param fn Razão reduzida.

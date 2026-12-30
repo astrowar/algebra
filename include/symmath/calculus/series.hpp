@@ -16,7 +16,7 @@
 #include "symmath/core/assumptions.hpp"   // [SER-SUM] Assumptions viaja como conditions do outcome
 #include "symmath/core/error.hpp"        // ErrorInfo (parâmetro err das faces de retorno nu)
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"       // [SER-SUM] FailureKind nomeia a recusa
+#include "symmath/core/failure_enums.hpp"       // [SER-SUM] FailureKind nomeia a recusa
 
 namespace symmath {
 

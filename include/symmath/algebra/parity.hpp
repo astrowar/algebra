@@ -23,7 +23,7 @@
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/assumptions.hpp"   // Assumption even()/odd() — a ponte declaration↔proof
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 
 namespace symmath {
 

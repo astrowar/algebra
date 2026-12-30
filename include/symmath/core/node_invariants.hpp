@@ -8,7 +8,7 @@
 #pragma once
 #include "symmath/core/api.hpp"
 
-#include "symmath/core/expression.hpp"
+#include "symmath/core/fwd.hpp"  // so declaracoes: const Expression&
 
 namespace symmath {
 

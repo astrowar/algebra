@@ -12,6 +12,7 @@
 // Fora da fatia declarada (grau>3, r simbólico, sin(k)) é NotSupported. Os dois
 // canais são distinguidos de propósito.
 #include "harness.hpp"
+#include "symmath/calculus/series.hpp"
 
 #include "internal/ast_args.hpp"  // ast_arg_at/ast_arg_count: detecção genérica de polo
 #include "calculus/calc_detail.hpp"  // calc_detail::fold_exact: oráculo de força bruta

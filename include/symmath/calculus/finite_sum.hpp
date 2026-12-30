@@ -22,7 +22,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 
 namespace symmath {
 

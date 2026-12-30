@@ -31,61 +31,11 @@
 //      nascer em src/**; familias com canal TIPADO (solver/calculus) ficam registradas la como
 //      linhas `reason == nullptr`, que é justamente a norma "nao inventar literal aqui".
 #pragma once
-#include "symmath/core/api.hpp"
+// Re-export de compatibilidade: failure_enums (FailureKind/FailureFamily +
+// failure_kind_name/is_failure) + failure_detail + FrontierReport.
+// Headers novos devem incluir o header especifico (failure_enums.hpp,
+// failure_detail.hpp ou frontier_report.hpp) em vez deste, para nao pagar
+// o parse de Expression + failure_detail sem uso.
 #include "symmath/core/failure_enums.hpp"
 #include "symmath/core/failure_detail.hpp"
-
-#include "symmath/core/expression.hpp"
-
-namespace symmath {
-
-// FailureKind e FailureFamily vivem em failure_enums.hpp (header folha, sem
-// dependencia de FailureDetail) — ver include/symmath/core/failure_enums.hpp.
-
-/**
- * @details Retorna o nome diagnóstico canônico de um FailureKind.
- * @param kind Tipo de falha consultado.
- * @return Literal ASCII do tipo; "?" para valor fora do enum.
- */
-SYMMATH_API const char* failure_kind_name(FailureKind kind);
-
-/**
- * @details Testa se um FailureKind representa falha.
- * @param kind Tipo de falha consultado.
- * @return true quando o tipo não é FailureKind::None.
- */
-SYMMATH_API bool is_failure(FailureKind kind);
-
-// [DES12-F] Canal ADJUNTO de recusa ESTRUTURADA na fronteira algébrica (decisão D5
-// SUPERADA PARCIALMENTE, docs/archive/questionario_decisoes.md §PACOTE PÓS-QUESTIONÁRIO): as APIs de manipulação
-// que hoje devolvem a própria entrada como recusa silenciosa ganham irmãs `*_report` que retornam
-// esta struct rica. Additive-only: nenhuma assinatura existente muda; o contrato R/A/L antigo
-// permanece vivo e pinado enquanto as APIs puras viverem.
-//
-// REGRA DE PRECEDÊNCIA (mesma do TransformResult/RewriteOutcome, D14): quando `failed()` é true,
-// apenas `failure`+`reason` são significativos — `expression` ecoa a entrada RECEBIDA para que o
-// consumidor recupere a árvore sem recompor, mas NUNCA interprete `.expression` como resultado
-// matemático sob recusa. Em sucesso (`failure == None`), `expression` é a forma transformada;
-// identidade legítima (classe-L: "procurei e nada mudou") permanece None — não é erro.
-// Mapeamento: InvalidArgument = fora do domínio esperado da operação (antiga recusa-classe-R/A);
-// ResourceLimit = orçamento cortou o trabalho (ex.: truncamento em simplify, COR-02).
-// `reason` nomeia o sítio de recusa com literal diagnóstico ASCII (ausência NAMED, precedente
-// failure_kind_name/stop_reason_name) ou nullptr quando não há recusa.
-struct FrontierReport {
-  Expression expression;
-  FailureKind failure = FailureKind::None;
-  FailureDetail reason = FailureDetail::None;
-  // APPEND-ONLY (S-12 / include-others.md §1): sinal maquina-legivel de que a face `*_report`
-  // consultou o parametro `Assumptions` recebido. Default false: faces sem `Assumptions` e
-  // chamadas pre-existentes (3 campos) nao afirmam consulta; `complex_expand_report(...,
-  // assumptions)` marca true porque o percurso de `walk` avalia as hipoteses (revalidacao:
-  // o overload nao e mais compatibilidade sem efeito).
-  bool assumptions_consulted = false;
-  /**
-   * @details Testa se o relatório carrega falha.
-   * @return true quando failure não é FailureKind::None.
-   */
-  SYMMATH_API bool failed() const { return is_failure(failure); }
-};
-
-}  // namespace symmath
+#include "symmath/core/frontier_report.hpp"

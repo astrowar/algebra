@@ -102,15 +102,6 @@ enum class FactorRefusal {
                   // publicada como irredutível em `result`, mas `complete == false`
 };
 
-/**
- * @details Mapeia um FactorRefusal para o FailureKind normativo (E-01).
- * @param refusal Recusa de fatoração mapeada.
- * @return None para busca completa; NotSupported para NotApplicable; BudgetExhausted
- * para corte de orçamento; Incomplete para parcial de domínio (resultado presente,
- * completude não estabelecida).
- */
-FailureKind failure_kind_of(FactorRefusal refusal);
-
 // Outcome tipado de factorize: o resultado (quando presente) carrega sua própria
 // completude e recusa, em vez de o chamador recuperar a distinção de um nullopt
 // reinterpretado. `reason` é o primeiro motivo nomeado de abort (nullptr em busca

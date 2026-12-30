@@ -45,7 +45,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"             // FailureKind
+#include "symmath/core/failure_enums.hpp"             // FailureKind
 #include "symmath/linalg/matrix.hpp"            // Matrix/Vector
 
 namespace symmath {

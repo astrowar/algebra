@@ -6,7 +6,9 @@
 // nunca em static_cast presumido.
 #pragma once
 #include "symmath/core/api.hpp"
-#include "symmath/core/expression.hpp"
+#include "symmath/core/fwd.hpp"  // so declaracoes: const Expression&
+#include "symmath/core/node/node_family.hpp"
+#include "symmath/core/node/node_identity_fwd.hpp"
 
 #include <cstddef>
 #include <string>

@@ -5,7 +5,7 @@
 
 #include <string_view>
 
-#include "symmath/core/expression.hpp"
+#include "symmath/core/fwd.hpp"  // so declaracoes: const Expression&
 #include "symmath/core/identifier.hpp"
 
 namespace symmath {

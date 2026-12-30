@@ -23,8 +23,9 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/rational_value.hpp"  // Rational usado diretamente
 #include "symmath/core/error.hpp"        // ErrorInfo (parâmetro err das faces de retorno nu)
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/integer.hpp"
 #include "symmath/core/proof_origin.hpp"
 
@@ -40,22 +41,6 @@ struct SumRange {
   std::optional<Expression> step;
 };
 
-/**
- * @details Construtores de nó (sem avaliação): o termo fica intacto até evaluate_sum/evaluate_product.
- * @return Result com o valor ou Error com falha estrutural.
- */
-SYMMATH_API Result<Expression> sum_node(const Expression& term, const Expression& index,
-                                const Expression& lower, const Expression& upper);
-/**
- * @details Constrói o nó de produtório Π term(index) sem avaliar.
- * @param term termo em função do índice
- * @param index símbolo do produtório
- * @param lower limite inferior
- * @param upper limite superior
- * @return Result com o nó construído ou recusa nomeada de entrada inválida.
- */
-SYMMATH_API Result<Expression> product_node(const Expression& term, const Expression& index,
-                                    const Expression& lower, const Expression& upper);
 /**
  * @details Coeficiente binomial C(n, k) como átomo tipado FnKind::Binomial (sem avaliação).
  * @return Result com o valor ou Error com falha estrutural.
@@ -370,30 +355,6 @@ SYMMATH_API Expression sum_lower(const Expression& node);
  * @return Expressão lida; nula quando o nó está malformado.
  */
 SYMMATH_API Expression sum_upper(const Expression& node);
-/**
- * @details Lê o termo de um nó de produtório.
- * @param node nó de somatório/produtório
- * @return Expressão lida; nula quando o nó está malformado.
- */
-SYMMATH_API Expression product_term(const Expression& node);
-/**
- * @details Lê o índice de um nó de produtório.
- * @param node nó de somatório/produtório
- * @return Expressão lida; nula quando o nó está malformado.
- */
-SYMMATH_API Expression product_index(const Expression& node);
-/**
- * @details Lê o limite inferior de um nó de produtório.
- * @param node nó de somatório/produtório
- * @return Expressão lida; nula quando o nó está malformado.
- */
-SYMMATH_API Expression product_lower(const Expression& node);
-/**
- * @details Lê o limite superior de um nó de produtório.
- * @param node nó de somatório/produtório
- * @return Expressão lida; nula quando o nó está malformado.
- */
-SYMMATH_API Expression product_upper(const Expression& node);
 
 enum class SumStatus { Evaluated, UnevaluatedPreserved, Divergent, RefusedOutOfFamily };
 

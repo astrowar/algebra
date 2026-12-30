@@ -4,6 +4,10 @@
 // daqui é a fronteira texto↔semântica: nomes escritos à mão com '#' são RECUSADOS nos dois
 // portões; o gerador é o único dono do marcador. Regras: tests/CONVENTIONS.md.
 #include "harness.hpp"
+#include "symmath/core/symbol.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <string>
 #include <vector>

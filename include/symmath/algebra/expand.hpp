@@ -17,9 +17,9 @@
 #pragma once
 #include "symmath/core/api.hpp"
 
-#include "symmath/core/assumptions.hpp"
-#include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/assumptions_fwd.hpp"  // so declaracoes: const Assumptions&
+#include "symmath/core/fwd.hpp"  // so declaracoes: const Expression& (FrontierReport vem de frontier_report.hpp)
+#include "symmath/core/frontier_report.hpp"
 
 namespace symmath {
 

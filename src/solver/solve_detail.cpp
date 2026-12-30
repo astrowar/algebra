@@ -14,6 +14,17 @@
 
 namespace symmath {
 namespace solver_detail {
+// RootOfParts + root_of_parts: uso so neste TU (removidos do header).
+struct RootOfParts {
+  Expression polynomial;
+  long long index = 0;
+};
+
+std::optional<RootOfParts> root_of_parts(const Expression& node);
+
+// Declaracoes locais (uso so neste TU; removidas do header de detalhe).
+Integer isqrt_floor(const Integer& value);
+
 
 // [D6-move] isqrt_floor/exact_sqrt implementations relocated verbatim to src/internal/sqrt_detail.cpp
 // (forwarding inline aliases remain in solve_detail.hpp for legacy callers).
@@ -997,23 +1008,7 @@ std::optional<Expression> single_free_symbol(const Expression& polynomial) {
 
 }  // namespace
 
-std::optional<long long> root_of_degree(const Expression& node) {
-  const auto parts = root_of_parts(node);
-  if (!parts) return std::nullopt;
-  const auto var = single_free_symbol(parts->polynomial);
-  if (!var) return std::nullopt;
-  const auto coeffs = univariate_coeffs(parts->polynomial, *var, Assumptions{});
-  if (!coeffs || coeffs->empty()) return std::nullopt;
-  return static_cast<long long>(coeffs->size()) - 1;
-}
 
-PolynomialResidue rational_residual_status(const Expression& expr, const Expression& var,
-                                           const Rational& candidate) {
-  const auto coeffs = univariate_coeffs(expr, var, Assumptions{});
-  if (!coeffs) return PolynomialResidue::Undecided;
-  return poly_value(*coeffs, candidate).is_zero() ? PolynomialResidue::IsZero
-                                                  : PolynomialResidue::IsNonZero;
-}
 
 RootOfComparison compare_root_of_families(const Expression& left, const Expression& right) {
   const auto lhs = root_of_parts(left);

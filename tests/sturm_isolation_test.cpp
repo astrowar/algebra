@@ -17,6 +17,7 @@
 // RED-FIRST: antes deste card a API isolate_real_roots NÃO existia (o TU nem linkava) — estado
 // prévio medido em evidence/sturm_progress.md + corpus 226 (<critical_points_not_rational>).
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
 
 #include <symmath/solver/root_isolation.hpp>
 

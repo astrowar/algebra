@@ -28,7 +28,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/identifier.hpp"
 #include "symmath/solver/ode_exact.hpp"   // OdeSpec/SymbolicOdeResult/SymbolicIvResult reusados
 

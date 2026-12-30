@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"  // FailureKind/FrontierReport — canal BUG-11
+#include "symmath/core/frontier_report.hpp"  // FailureKind/FrontierReport — canal BUG-11
 #include "symmath/engine/patterns.hpp"  // Pattern/MatchResult — casamento REAL da face DEC-FUT-03
 #include "symmath/engine/traversal.hpp"  // LevelSpec
 
@@ -41,15 +41,6 @@ SYMMATH_API using ExprBinary = std::function<Expression(const Expression&, const
 SYMMATH_API using ExprMultiFunction = std::function<Expression(const std::vector<Expression>&)>;
 
 /**
- * @details Embrulha um termo simbólico como função executável em C++.
- * @param function_term Termo simbólico, tipicamente um Lambda, a aplicar.
- * @return Função que aplica o termo ao argumento dado, reduzindo a beta localmente.
- * @note Acima do teto interno de rodadas beta, a função devolve Expression nulo; use apply_term_report() para o motivo nomeado.
- */
-SYMMATH_API ExprFunction apply_term(const Expression& function_term);
-
-
-/**
  * @details Aplica uma função a cada termo da AST.
  * @param expression Expressão percorrida.
  * @param function Função aplicada a cada termo.
@@ -57,15 +48,6 @@ SYMMATH_API ExprFunction apply_term(const Expression& function_term);
  * @note A propagação de ausência interrompe a rota inteira, sem publicar vizinhos não mapeados.
  */
 SYMMATH_API std::optional<Expression> map_terms(const Expression& expression, ExprFunction function);
-
-/**
- * @details Aplica uma função somente nos níveis endereçados por uma especificação de níveis.
- * @param expression Expressão percorrida.
- * @param function Função aplicada nos níveis endereçados.
- * @param levels Níveis a visitar.
- * @return Árvore reconstruída nos níveis endereçados, ou nullopt em ausência ou passo nulo.
- */
-SYMMATH_API std::optional<Expression> map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels);
 
 /**
  * @details Encadeia passos à esquerda, aplicando cada passo ao resultado anterior.
@@ -128,15 +110,6 @@ SYMMATH_API Expression fold_left(const Expression& initial, const std::vector<Ex
                      ExprBinary operation);
 
 /**
- * @details Itera uma função até estabilizar em um ponto fixo ou esgotar os tetos.
- * @param expression Expressão inicial.
- * @param function Função iterada.
- * @return Última forma observada ao parar.
- * @note Use fixed_point_report() para convergência, teto e motivo nomeados.
- */
-SYMMATH_API Expression fixed_point(const Expression& expression, ExprFunction function);
-
-/**
  * @details Filtra as subexpressões que satisfazem um predicado, em pré-ordem.
  * @param expression Expressão percorrida.
  * @param predicate Predicado de seleção.
@@ -196,19 +169,6 @@ SYMMATH_API CompositionOutcome fixed_point_report(const Expression& expression,
 SYMMATH_API CompositionOutcome nest_while_report(const Expression& expression,
                                                        ExpressionPredicate keep_going,
                                                        ExprFunction function);
-
-/**
- * @details Aplica uma função nas posições correspondentes de várias listas com canal nomeado.
- * @param function Função aplicada a cada tupla de elementos correspondentes.
- * @param operand_lists Listas zipadas por posição.
- * @param results Resultados por posição, limpos em recusa.
- * @param report Relatório de sucesso ou recusa nomeada.
- * @return true quando todas as listas têm o mesmo comprimento; false com report nomeado em caso contrário.
- * @note Lista vazia alinhada é sucesso legítimo com results vazio.
- */
-SYMMATH_API bool try_map_thread(ExprMultiFunction function,
-                                const std::initializer_list<Expression>& operand_lists,
-                                std::vector<Expression>& results, FrontierReport& report);
 
 /**
  * @details Filtra subexpressões por predicado com canal nomeado de recusa.
@@ -329,16 +289,6 @@ SYMMATH_API CompositionOutcome compose_report(const Expression& expression,
  */
 SYMMATH_API CompositionOutcome nest_list_report(const Expression& expression, long long times,
                     ExprFunction function, std::vector<Expression>& history);
-/**
- * @details Aplica um termo simbólico a um argumento com canal nomeado de teto beta.
- * @param function_term Termo simbólico, tipicamente um Lambda.
- * @param argument Argumento aplicado ao termo.
- * @return CompositionOutcome com a última forma observável, rodadas usadas e motivo de parada, se houver.
- * @note Abaixo do teto interno, o resultado coincide com apply_term; acima dele, converged é falso e failure é ResourceLimit.
- */
-SYMMATH_API CompositionOutcome apply_term_report(const Expression& function_term,
-                                                      const Expression& argument);
-
 
 /**
  * @details Acumula elementos com uma operação binária e canal nomeado de recusa.

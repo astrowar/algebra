@@ -4,6 +4,8 @@
 // Comparacao GF(p): o motor devolve representantes canonicos em [0,p); os esperados
 // abaixo ja estao escritos nessa forma (ex.: -1 em GF(5) e a constante 4).
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/groebner.hpp"
 
 #include <algorithm>
 #include <string>

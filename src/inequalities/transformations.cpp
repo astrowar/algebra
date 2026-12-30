@@ -15,6 +15,9 @@
 #include "internal/trace.hpp"            // traço de prova das descargas internas (descarga registrada)
 
 namespace symmath {
+// Declaracoes locais (uso so neste TU; removidas do header publico).
+RuleOutcome combine_multiplicative(const InequalityConstraint& first, const InequalityConstraint& second, const Assumptions& hypotheses = {});
+
 
 namespace {
 

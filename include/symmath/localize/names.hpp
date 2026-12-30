@@ -5,7 +5,51 @@
 // trocar ESTE modulo (ou o equivalente da UI), sem tocar na lib. As
 // declaracoes mantem o namespace symmath para compatibilidade de chamadas.
 #pragma once
-#include "symmath/symmath.hpp"  // todos os enums publicos das declaracoes abaixo
+// Headers especificos dos tipos das declaracoes abaixo (sem o guarda-chuva:
+// cada tipo vive em um unico header; ~30 em vez de 99).
+#include "symmath/algebra/groebner.hpp"
+#include "symmath/algebra/parity.hpp"
+#include "symmath/algebra/simplify.hpp"
+#include "symmath/calculus/continuity.hpp"
+#include "symmath/calculus/differentiate.hpp"
+#include "symmath/calculus/finite_sum.hpp"
+#include "symmath/calculus/integrate.hpp"
+#include "symmath/calculus/limit.hpp"
+#include "symmath/calculus/rational_shape.hpp"
+#include "symmath/calculus/sum_product.hpp"
+#include "symmath/calculus/vector_ops.hpp"
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/attributes.hpp"
+#include "symmath/core/equivalence.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/expression_enums.hpp"
+#include "symmath/core/failure_detail.hpp"
+#include "symmath/core/index.hpp"
+#include "symmath/core/interval.hpp"
+#include "symmath/core/numeric_core.hpp"
+#include "symmath/core/numeric_facade.hpp"
+#include "symmath/core/proof_origin.hpp"
+#include "symmath/core/rational_value.hpp"
+#include "symmath/core/serialization.hpp"
+#include "symmath/engine/definitions.hpp"
+#include "symmath/engine/patterns.hpp"
+#include "symmath/engine/rules.hpp"
+#include "symmath/inequalities/analysis.hpp"
+#include "symmath/linalg/eigen.hpp"
+#include "symmath/linalg/linear_programming.hpp"
+#include "symmath/linalg/solve.hpp"
+#include "symmath/numeric/ode.hpp"
+#include "symmath/numeric/ode_advanced.hpp"
+#include "symmath/numeric/optimize.hpp"
+#include "symmath/numeric/result.hpp"
+#include "symmath/numeric/sum.hpp"
+#include "symmath/numeric/value.hpp"
+#include "symmath/solver/algebraic.hpp"
+#include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/ode_families.hpp"
+#include "symmath/solver/recurrence.hpp"
+#include "symmath/solver/root_isolation.hpp"
+#include "symmath/solver/solve.hpp"
 
 namespace symmath {
 

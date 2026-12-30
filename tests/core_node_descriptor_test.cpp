@@ -4,6 +4,10 @@
 // e da cobertura total: toda identidade válida tem descritor único, nomeado
 // e com propriedades válidas.
 #include "harness.hpp"
+#include "symmath/core/node/node_descriptor.hpp"
+#include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/node/node_properties.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <set>
 #include <string>

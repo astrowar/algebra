@@ -52,13 +52,6 @@ bool band_declared(const Expression& ratio, const Assumptions& hypotheses);
 long long count_literal_invalid_log_nodes(const Expression& root);
 
 /**
- * @details Normalizador de PROVA (não-canônico): combina potências da MESMA base somando os expoentes — b^e1·b^e2 → b^(e1+e2) e (b^e)^m → b^(e·m) para m inteiro.
- * @return Expression produzido pela operação.
- * @note Sob a convenção log-principal da casa (pow(b,z) = exp(z·ln b)) a soma de expoentes vale sem restrição de ramo; a torre só colapsa com expoente externo inteiro (produto iterado). expand()/fold_exact só combinam expoentes INTEIROS — esta função existe para código de PROVA (confirms_antiderivative e demais verificadores), nunca para formas publicadas: aplicar em expand/simplify mudaria ortografia canônica e quebraria a disciplina de domínio D01/D04 (x/x ≠ 1 sem nonzero(x)).
- */
-Expression combine_same_base_powers(const Expression& expression);
-
-/**
  * @details Verificação independente de primitiva (critério oficial da spec): deriva o candidato com o differentiate() PÚBLICO e compara com o integrando via expand()+equivalent().
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  * @note Sem isso passar, nenhum chamador publica Closed — a tabela propõe, a derivação confirma.

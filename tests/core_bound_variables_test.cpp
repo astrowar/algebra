@@ -3,6 +3,8 @@
 // expr_equal, substitute sem captura, ligantes invisíveis para free-symbol
 // analysis, e limites/ponto de expansão tratados como livres.
 #include "harness.hpp"
+#include "symmath/core/free_symbols.hpp"
+#include "symmath/engine/status.hpp"
 
 using namespace symmath;
 using namespace symmath::testing;

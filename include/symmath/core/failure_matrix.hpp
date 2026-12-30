@@ -58,7 +58,7 @@
 
 #include "symmath/core/api.hpp"
 #include "symmath/core/failure_detail.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 
 namespace symmath {
 

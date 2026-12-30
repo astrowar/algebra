@@ -17,6 +17,7 @@
 // that is pinned AS absence (M3) and labelled a completeness gap, never softened into an aspirational
 // value. Tolerances come only from harness.hpp (M2). One intent per assert.
 #include "harness.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <symmath/calculus/integrate.hpp>
 #include <symmath/calculus/limit.hpp>

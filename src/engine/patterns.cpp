@@ -54,6 +54,9 @@
 #include <vector>
 
 namespace symmath {
+// Declaracoes locais (uso so neste TU; removidas do header publico).
+Pattern sequence(Pattern element, long long min_count, long long max_count, Identifier name = {}, bool longest = true);
+
 
 Pattern any() {
   Pattern pattern;

@@ -9,8 +9,6 @@
 // Contratos:
 //   * int_literal devolve nullopt (nunca trunca nem lança) quando a expressão não é um
 //     Rational inteiro que caiba em long long;
-//   * int_literal_in_range devolve nullopt fora de [lo, hi] (hi < lo = sem teto);
-//   * require_* rejeitam via trap com a mensagem do chamador (primeiro erro vence).
 #pragma once
 
 #include <optional>
@@ -26,25 +24,7 @@ namespace symmath {
  */
 std::optional<long long> int_literal(const Expression& expression);
 
-/**
- * @details Lê um literal inteiro dentro de um intervalo.
- * @param lo Limite inferior.
- * @param hi Limite superior; quando hi < lo, não há teto.
- * @return Valor inteiro dentro de [lo, hi], ou std::nullopt fora dele ou sem literal inteiro.
- */
-std::optional<long long> int_literal_in_range(const Expression& expression,
-                                                     long long lo, long long hi);
 
-/**
- * @details Rejeita uma expressão nula pela mensagem do chamador.
- * @param what Mensagem de recusa.
- */
-void require_non_null(const Expression& expression, const char* what);
 
-/**
- * @details Rejeita uma expressão que não seja um símbolo pela mensagem do chamador.
- * @param what Mensagem de recusa.
- */
-void require_symbol(const Expression& expression, const char* what);
 
 }  // namespace symmath

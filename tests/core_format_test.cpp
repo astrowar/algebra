@@ -6,6 +6,10 @@
 // e o guard-no-dump DEC-52/SHC-073 (excedente de aridade nunca descartado em silêncio).
 // Regras: tests/CONVENTIONS.md.
 #include "harness.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <string>
 #include <vector>

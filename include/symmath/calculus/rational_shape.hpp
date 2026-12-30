@@ -25,7 +25,7 @@
 
 #include "symmath/core/assumptions.hpp"        // Assumptions viaja com o resultado
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"            // FailureKind em todo resultado estruturado
+#include "symmath/core/failure_enums.hpp"            // FailureKind em todo resultado estruturado
 #include "symmath/core/proof_origin.hpp"       // [SPRINT-2/F1] origem da validação
 
 namespace symmath {

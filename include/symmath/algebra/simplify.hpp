@@ -33,7 +33,7 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/complexity.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/frontier_report.hpp"
 #include "symmath/engine/composition.hpp"  // ExprFunction
 #include "symmath/engine/limits.hpp"       // ResourceLimits
 

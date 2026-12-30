@@ -19,7 +19,7 @@
 #include <vector>
 
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/identifier.hpp"
 #include "symmath/engine/limits.hpp"     // [MEM-BUDGET] kDefaultMemoryBudgetBytes do campo por-operação
 #include "symmath/engine/patterns.hpp"

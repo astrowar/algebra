@@ -15,6 +15,9 @@
 
 namespace symmath {
 namespace num_detail {
+// Declaracoes locais (uso so neste TU; removidas do header de detalhe).
+std::optional<double> trigamma_real(double z);
+
 
 namespace {
 

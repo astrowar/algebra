@@ -21,7 +21,7 @@
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (dimensao errada = erro previsível)
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/linalg/matrix.hpp"   // Vector
 #include "symmath/linalg/solve.hpp"    // LinalgOptions/ZeroTest — o pivô é decidido, nunca adivinhado
 

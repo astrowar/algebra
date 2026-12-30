@@ -1,5 +1,6 @@
 // ESQUELETO: classificacao de nos por tipo — funcoes puras, sem estado nem texto.
 #include "symmath/core/symbol.hpp"
+#include "symmath/core/expression.hpp"  // Expression completo + tipos de no (o header publico usa fwd.hpp)
 
 namespace symmath {
 

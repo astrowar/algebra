@@ -27,6 +27,9 @@
 
 namespace symmath {
 namespace calc_detail {
+// Declaracoes locais (uso so neste TU; removidas do header de detalhe).
+Expression combine_same_base_powers(const Expression& expression);
+
 
 // O núcleo de dobra exata (fold_exact/fold_sum/fold_product/fold_pow, subst_var, eval_at,
 // scale_by, merge_same_base_powers, normalize_container, free_of) vive em

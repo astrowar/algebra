@@ -24,7 +24,7 @@
 #include "symmath/algebra/structural.hpp"   // Replacement {from, to}
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/proof_origin.hpp"  // [SPRINT-2/F1] ProofOrigin append-only nos Results
 #include "symmath/engine/limits.hpp"
 

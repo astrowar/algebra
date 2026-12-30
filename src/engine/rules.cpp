@@ -28,6 +28,9 @@
 #include <vector>
 
 namespace symmath {
+// Declaracoes locais (uso so neste TU; removidas do header publico).
+RuleSet union_of(const RuleSet& left, const RuleSet& right);
+
 
 namespace {
 

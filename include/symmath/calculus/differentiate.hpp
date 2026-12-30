@@ -36,7 +36,8 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/error.hpp"        // ErrorInfo (parâmetro err da face de ordem)
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"       // FailureKind no resultado estruturado (N4=A)
+#include "symmath/core/failure_detail.hpp"
+#include "symmath/core/failure_enums.hpp"       // FailureKind no resultado estruturado (N4=A)
 #include "symmath/engine/composition.hpp"    // ExprFunction
 #include "symmath/engine/definitions.hpp"    // RewriteTable (regras do usuario)
 
@@ -186,28 +187,12 @@ enum class DifferentiateRefusal {
 SYMMATH_API Result<Expression> derivative_of(const Expression& function_term, const std::vector<long long>& orders);
 
 /**
- * @details True quando o nó é o operador de derivação (Derivative).
- * @return True quando a condição descrita é satisfeita; False caso contrário.
- * @note Predicado puro.
- */
-SYMMATH_API bool is_derivative_operator(const Expression& expression);
-/**
  * @details Lê as ordens cruas do operador.
  * @return Vetor produzido pela operação.
  * @note Leitura LEGADA silenciosa: elementos não-Rational são pegados pelo numerador sem verificar — para recusa NOMEADA use try_derivative_orders().
  */
 SYMMATH_API std::vector<long long> derivative_orders(const Expression& expression);
 
-/**
- * @details [BUG-05b/DEC-24(3)] Leitura de ordens com canal de falha NOMEADO (adição pura: a API antiga segue intacta e silenciosa por contrato). true + orders preenchidas + failure None = leitura exata (paridade com derivative_orders, incluindo ordens negativas e zero legítimas).
- * @return True quando a condição descrita é satisfeita; False caso contrário.
- * @note false + orders vazias + failure InvalidArgument quando qualquer elemento da lista de ordens:
- * não é Rational (ex.: símbolo 'n'), tem denominador ≠ 1 (fracionária — a API antiga pegava o
- * numerador sem conferir) ou não cabe em long long (fora-do-intervalo); também invalid para um
- * Derivative malformado (lista de ordens ilegível). Sem palpite: nada é truncado nem ignorado.
- */
-SYMMATH_API bool try_derivative_orders(const Expression& expression,
-                                       std::vector<long long>& orders, FailureKind& failure);
 /**
  * @details Soma das ordens do operador (ordem total da diferenciação).
  * @return long long produzido pela operação.

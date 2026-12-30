@@ -3,6 +3,8 @@
 // (identidade desconhecida/reservada, payload ausente/incompatível,
 // aridade inválida, lixo trailing). Nome estável, nunca valor de enum.
 #include "harness.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <cstdint>
 #include <string>

@@ -35,7 +35,7 @@
 #include "symmath/core/assumptions.hpp"          // ConditionPolicy, Assumptions
 #include "symmath/core/expression.hpp"
 #include "symmath/core/identifier.hpp"
-#include "symmath/core/failure.hpp"               // FailureKind em todo resultado estruturado
+#include "symmath/core/failure_enums.hpp"               // FailureKind em todo resultado estruturado
 #include "symmath/core/proof_origin.hpp"          // [SPRINT-2/F1] ProofOrigin append-only
 #include "symmath/core/identifier_generator.hpp" // constante deterministica, sem estado global
 #include "symmath/engine/limits.hpp"

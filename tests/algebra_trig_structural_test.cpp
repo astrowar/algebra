@@ -5,6 +5,11 @@
 // tolerância convivem: inteiro/racional sempre EXATO; decimal/trig tol_decimal (M2); componentes
 // complexas via close_1e6 sobre tol_complex. Regras: tests/CONVENTIONS.md.
 #include "harness.hpp"
+#include "symmath/algebra/trigonometric.hpp"
+#include "symmath/algebra/complex.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <cmath>
 #include <complex>

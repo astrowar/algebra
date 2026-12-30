@@ -16,6 +16,7 @@
 // por d/dx(F)-f==0 (canonico via simplify/equivalent + amostragem numerica independente
 // na stdlib do host). Matriz completa: docs/reference/tabela_integracao_campanha.md.
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
 
 // expr_parser.hpp: corpus TABELADO em texto — precedente da casa (tests/net_corpus.hpp usa
 // a mesma DSL); os casos desta campanha vivem como texto porque a unidade testada É a

@@ -13,7 +13,7 @@
 #include "symmath/core/assumptions.hpp"   // Assumptions (conditions do relatório)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (erro previsível: matriz não-quadrada)
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/proof_origin.hpp"   // [SPRINT-2/F1] ProofOrigin append-only
 #include "symmath/linalg/matrix.hpp"
 #include "symmath/solver/solve.hpp"   // ClosedFormPolicy; acoplamento registrado em API.md

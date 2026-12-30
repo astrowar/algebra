@@ -9,6 +9,15 @@
 
 namespace symmath {
 namespace algebra_detail {
+// Declaracoes locais (uso so neste TU; removidas do header de detalhe).
+bool mono_mentions(const MonoKey& mono, AtomId atom);
+long long degree_in(const MonoKey& mono, AtomId atom);   // -1 quando ausente
+std::optional<RatFn> rf_add(const RatFn& left, const RatFn& right, CanonBudget& budget);
+std::optional<RatFn> rf_mul(const RatFn& left, const RatFn& right, CanonBudget& budget);
+std::optional<RatFn> rf_reciprocal(const RatFn& fn, CanonBudget& budget);   // exige num != 0
+std::optional<RatFn> rf_pow(const RatFn& fn, long long exponent, CanonBudget& budget);
+bool rf_den_is_one(const RatFn& fn);
+
 
 namespace {
 

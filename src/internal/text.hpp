@@ -102,7 +102,6 @@ bool format_fixed(double value, unsigned decimals, std::string& out);
 // (src/engine/patterns.cpp) — nenhum desses sítios inventa um segundo esquema.
 // `decode_escaped_name` é o inverso de `escape_name` apenas para a forma citada:
 // valida escapes e fecha a aspa; a forma verbatim nunca passa por ele.
-bool is_grammar_safe_name(std::string_view name);
 std::string escape_name(std::string_view name);
 bool decode_escaped_name(std::string_view quoted, std::string& decoded);
 

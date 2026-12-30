@@ -29,6 +29,9 @@
 
 namespace symmath {
 namespace ef {
+// Declaracoes locais (uso so neste TU; removidas do header de detalhe).
+FailureKind failure_kind_of(FactorRefusal refusal);
+
 namespace {
 
 // [owner request] Narrowed from `long long` to `long`: both use sites are width-insensitive

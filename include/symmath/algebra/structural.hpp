@@ -13,7 +13,7 @@
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (indice fora de alcance)
-#include "symmath/core/failure.hpp"       // FrontierReport (n_evaluate_report)
+#include "symmath/core/frontier_report.hpp"       // FrontierReport (n_evaluate_report)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/index.hpp"
 

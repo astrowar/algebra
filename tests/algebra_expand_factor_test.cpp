@@ -8,6 +8,12 @@
 // Fontes douradas: matriz FORMULA_MANIPULATION_TEST_MATRIX.csv (A01–A04), expression_expand_tests
 // (E6-01..11, R27, R29/R31) e expression_collect_factor_tests (E6-07/08/09/12, R32).
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/factor.hpp"
+#include "symmath/algebra/polynomial.hpp"
+#include "symmath/core/equivalence.hpp"
+#include "symmath/core/assumptions.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <cstdint>
 #include <string>

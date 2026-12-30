@@ -24,6 +24,7 @@
 // (`interpolate` fora dos nós / interpolante sem nós) passam por EXPECT_REJECT, que já sabe se
 // adaptar aos dois modos.
 #include "harness.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <string>
 

@@ -1,5 +1,6 @@
 // Registro central de NodeDescriptors (docs/nodes_passo2.md §4).
 #include "symmath/core/node/node_descriptor.hpp"
+#include "symmath/core/expression.hpp"  // Expression completo + tipos de no (o header publico usa fwd.hpp)
 
 #include <array>
 #include <cstdint>

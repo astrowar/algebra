@@ -13,6 +13,10 @@
 //   * Expectativas matemáticas derivadas À MÃO (M1): gcd((x+1)²−1... ) etc. — ver comentário em cada
 //     grupo; nenhum valor foi lido de volta da saída sob teste.
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/polynomial.hpp"
+#include "symmath/algebra/trigonometric.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "symmath/core/failure_matrix.hpp"
 #include "symmath/engine/patterns.hpp"  // [DEC-FUT-03] face seletora por PADRAO ESTRUTURAL

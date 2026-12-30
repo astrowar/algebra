@@ -8,6 +8,20 @@ project(symmath
 # Compilador, linker, cache de compilação, LTO e paralelismo NÃO são decididos
 # aqui: use CMakePresets.json, um toolchain file ou as variáveis padrão do CMake.
 
+# Cache de compilação: se ccache/sccache estiver instalado, usa como launcher
+# (rebuilds após tocar um header viram hits em vez de re-parse completo).
+# Sem efeito em build limpo; não instalado aqui -> no-op. Override manual:
+# -DCMAKE_CXX_COMPILER_LAUNCHER=ccache (ou sccache).
+if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
+  find_program(_symmath_cache_launcher NAMES ccache sccache)
+  if(_symmath_cache_launcher)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${_symmath_cache_launcher}" CACHE STRING
+        "Launcher de compilação (cache)" FORCE)
+    message(STATUS "symmath: usando cache de compilação ${_symmath_cache_launcher}")
+  endif()
+  unset(_symmath_cache_launcher)
+endif()
+
 if(NOT DEFINED CMAKE_CXX_EXTENSIONS)
   set(CMAKE_CXX_EXTENSIONS OFF)
 endif()
@@ -202,6 +216,7 @@ target_sources(symmath PRIVATE
   src/calculus/diff_detail.cpp
   src/calculus/vector_ops.cpp
   src/calculus/integrate.cpp
+  src/calculus/integ_non_elementary.cpp  # ne_* + decide_integral_elementarity (extraido de integrate.cpp)
   src/calculus/limit.cpp
   src/calculus/continuity.cpp
   src/calculus/rational_shape.cpp
@@ -254,9 +269,10 @@ target_sources(symmath PRIVATE
 target_compile_features(symmath PUBLIC cxx_std_23)
 target_include_directories(symmath PUBLIC
   "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
-  # Testes e exemplos ainda podem usar headers internos; não vai para o pacote.
-  "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/src>"
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+# Headers internos (src/internal, *_detail.hpp): apenas a propria lib e os
+# testes in-tree (que tem PRIVATE abaixo). Nao vaza para consumidores do pacote.
+target_include_directories(symmath PRIVATE "${PROJECT_SOURCE_DIR}/src")
 target_compile_definitions(symmath PUBLIC
   SYMMATH_NO_EXCEPTIONS
   $<$<BOOL:${SYMMATH_NO_IO}>:SYMMATH_NO_IO>
@@ -267,11 +283,26 @@ if(SYMMATH_HEAP_BUDGET_KB GREATER 0)
 endif()
 symmath_set_abi_options(symmath)
 symmath_set_warnings(symmath)
+
+# Precompiled header: expression.hpp (Node + Expression completos, ~1200 linhas
+# apos a extracao de enums/IntrusivePtr) e parseado por quase todo TU. Compila-lo
+# UMA vez e reutilizar nos testes/exemplos corta o parse repetido — o que sobra
+# e otimizacao -O3 por TU, que PCH nao remove. Desligado em cross (ESP32: o
+# toolchain xtensa nao e o caminho de build host) e em MSVC (formato proprio).
+# Desligar: -DSYMMATH_USE_PCH=OFF. Sem efeito no binario gerado.
+option(SYMMATH_USE_PCH "Precompila symmath/core/expression.hpp (host, GCC/Clang)" ON)
+set(_SYMMATH_PCH_HEADER "${PROJECT_SOURCE_DIR}/include/symmath/core/expression.hpp")
+if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+  target_precompile_headers(symmath PRIVATE "${_SYMMATH_PCH_HEADER}")
+endif()
 if(SYMMATH_OPTIMIZE_SIZE)
   symmath_set_size_options(symmath)
 endif()
 
 add_library(symmath_localize STATIC src/localize/names.cpp)
+if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+  target_precompile_headers(symmath_localize REUSE_FROM symmath)
+endif()
 add_library(symmath::localize ALIAS symmath_localize)
 set_target_properties(symmath_localize PROPERTIES EXPORT_NAME localize)
 target_link_libraries(symmath_localize PUBLIC symmath)
@@ -299,6 +330,9 @@ if(SYMMATH_BUILD_EXAMPLES)
     cmake_parse_arguments(PARSE_ARGV 1 arg "" "TEST" "")
     add_executable(${target} examples/${target}.cpp)
     target_link_libraries(${target} PRIVATE symmath::localize)
+    if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+      target_precompile_headers(${target} REUSE_FROM symmath)
+    endif()
     symmath_set_warnings(${target})
     set_property(GLOBAL APPEND PROPERTY SYMMATH_EXAMPLE_BINARIES ${target})
     if(SYMMATH_BUILD_TESTS AND arg_TEST)
@@ -311,6 +345,9 @@ if(SYMMATH_BUILD_EXAMPLES)
   # O alvo symmath_api_tour não segue o nome do arquivo.
   add_executable(symmath_api_tour examples/api_tour.cpp)
   target_link_libraries(symmath_api_tour PRIVATE symmath::localize)
+  if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+    target_precompile_headers(symmath_api_tour REUSE_FROM symmath)
+  endif()
   symmath_set_warnings(symmath_api_tour)
   set_property(GLOBAL APPEND PROPERTY SYMMATH_EXAMPLE_BINARIES symmath_api_tour)
   if(SYMMATH_BUILD_TESTS)
@@ -354,6 +391,12 @@ function(symmath_add_test_family name)
   list(TRANSFORM arg_SOURCES PREPEND "tests/")
   add_executable(symmath_${name} ${arg_SOURCES})
   target_link_libraries(symmath_${name} PRIVATE symmath::localize)
+  # Headers internos de src/ (uso pontual: calculus_pole_audit, core_expression,
+  # ode_classify) — PRIVATE, nao propagado.
+  target_include_directories(symmath_${name} PRIVATE "${PROJECT_SOURCE_DIR}/src")
+  if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+    target_precompile_headers(symmath_${name} REUSE_FROM symmath)
+  endif()
   symmath_set_warnings(symmath_${name})
   symmath_add_suite(${name} ${name} "${arg_SUITE}")
   set_property(GLOBAL APPEND PROPERTY SYMMATH_TEST_BINARIES symmath_${name})
@@ -594,6 +637,9 @@ symmath_add_suite(math_algebra_trig_structural math_algebra algebra_trig_structu
 # Substitui operator new/delete, por isso tem executável próprio.
 add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)
 target_link_libraries(symmath_alloc_stress PRIVATE symmath::symmath)
+if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+  target_precompile_headers(symmath_alloc_stress REUSE_FROM symmath)
+endif()
 symmath_set_warnings(symmath_alloc_stress)
 add_test(NAME alloc_stress COMMAND symmath_alloc_stress)
 set_property(GLOBAL APPEND PROPERTY SYMMATH_TEST_BINARIES symmath_alloc_stress)

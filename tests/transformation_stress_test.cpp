@@ -17,6 +17,7 @@
 // COORDENAÇÃO: irmão 'bugint-fix' ativo em src/calculus/integ_* GRUPOS 1-6; casos que migrarem
 // recusa→PASS durante a corrida são reclassificados 'OK-migrado-durante-campanha' na matriz final.
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
 
 #include "expr_parser.hpp"
 

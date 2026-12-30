@@ -1,7 +1,7 @@
 // Definicoes dos helpers *_name — ver include/symmath/localize/names.hpp.
 #include "symmath/localize/names.hpp"
-#include "symmath/symmath.hpp"  // enums publicos do guarda-chuva
-#include "symmath/algebra/simplify.hpp"  // TransformationScope (fora do guarda-chuva)
+#include "symmath/algebra/simplify.hpp"  // TransformationScope
+#include "symmath/core/failure_matrix.hpp"  // FailureMatrixEntry, failure_matrix_as_text
 #include "symmath/linalg/solve.hpp"      // ZeroKind (fora do guarda-chuva)
 
 namespace symmath {

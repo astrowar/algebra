@@ -3,6 +3,9 @@
 // Cada caso usa apenas fábricas públicas ou rebuild() (porta de aridade),
 // sem tocar a união de payloads diretamente.
 #include "harness.hpp"
+#include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <set>
 

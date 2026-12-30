@@ -14,8 +14,8 @@
 #include <initializer_list>
 #include <string>
 
-#include "symmath/core/assumptions.hpp"
-#include "symmath/core/expression.hpp"
+#include "symmath/core/assumptions_fwd.hpp"  // so declaracoes: const Assumptions&
+#include "symmath/core/fwd.hpp"  // so declaracoes: const Expression&
 
 namespace symmath {
 

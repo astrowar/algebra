@@ -10,6 +10,7 @@
 // não é pineada (codificar superfície em disputa como correta é proibido enquanto a direção de
 // fix não está decidida); duplicatas de suites existentes puladas com file:line registrados.
 #include "harness.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <limits>
 #include <sstream>

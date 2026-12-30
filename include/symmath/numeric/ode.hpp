@@ -18,7 +18,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (componente/ponto fora do domínio)
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/numeric_facade.hpp"   // [NDSOLVE-PARITY] NumericOrigin — rótulo canônico append-only
 #include "symmath/core/rational_value.hpp"
 #include "symmath/numeric/value.hpp"

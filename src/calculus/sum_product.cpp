@@ -15,16 +15,13 @@ inline constexpr long long kDirectRangeCap = 64;
 
 #include "calc_detail.hpp"
 #include "internal/poly_canon.hpp"
-#include "internal/trace.hpp"
 
 #include "symmath/algebra/expand.hpp"     // expand: apresentação canônica dos polinômios
-#include "symmath/algebra/polynomial.hpp"
 #include "symmath/algebra/simplify.hpp"   // simplify: razão de Gosper (precedente radius_of_convergence)
 #include "symmath/algebra/structural.hpp"  // [C-F13] substitute p/ reindexação de step
 #include "symmath/algebra/rational.hpp"
 #include "symmath/calculus/series.hpp"
 #include "symmath/core/constants.hpp"
-#include "symmath/core/trap.hpp"
 
 #include "internal/dense_rat_poly.hpp"  // [C-F19] gcd/divisão densos exatos de Gosper
 #include "limit_detail.hpp"              // [C-F19] split_rat: razão racional de Gosper
@@ -36,6 +33,14 @@ inline constexpr long long kDirectRangeCap = 64;
 #include <vector>
 
 namespace symmath {
+// Declaracoes locais (uso so neste TU; removidas do header publico).
+Result<Expression> sum_node(const Expression& term, const Expression& index, const Expression& lower, const Expression& upper);
+Result<Expression> product_node(const Expression& term, const Expression& index, const Expression& lower, const Expression& upper);
+Expression product_term(const Expression& node);
+Expression product_index(const Expression& node);
+Expression product_lower(const Expression& node);
+Expression product_upper(const Expression& node);
+
 
 namespace {
 

@@ -14,7 +14,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/frontier_report.hpp"
 #include "symmath/core/rational_value.hpp"
 #include "symmath/numeric/value.hpp"
 #include "symmath/solver/solve.hpp"   // ClosedFormPolicy; ver nota sobre direção de dependência

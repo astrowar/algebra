@@ -5,7 +5,8 @@
 // para que `tools/api_coverage.sh` e a leitura do log signifiquem a mesma coisa em ambos.
 #pragma once
 
-#include <symmath/symmath.hpp>
+#include "symmath/core/expression.hpp"  // Expression, symbol(), number()
+#include "symmath/core/format.hpp"  // format() em check_dump
 #include "localize_util.hpp"  // enum -> const char* (modulo symmath_localize)
 
 #include <iostream>

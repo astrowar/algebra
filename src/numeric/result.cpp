@@ -10,6 +10,9 @@
 #include "symmath/numeric/sum.hpp"
 
 namespace symmath {
+// Declaracoes locais (uso so neste TU; removidas do header publico).
+std::vector<NumericalResult> results_from_complex( const ComplexApproximation& witness, NumericStatus status, FailureKind failure = FailureKind::None);
+
 
 // Qualificação explícita: o membro trusted_value() ESCONDE a função livre de mesmo nome na
 // resolução de nomes — sem ::symmath:: a chamada recursaria sobre si mesma.

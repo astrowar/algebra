@@ -14,7 +14,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/engine/limits.hpp"  // [MEM-BUDGET] kDefaultMemoryBudgetBytes do campo por-operação
 
 namespace symmath {
@@ -133,14 +133,6 @@ SYMMATH_API RuleSet complex_rules();
  */
 SYMMATH_API RuleSet special_function_rules();
 
-/**
- * @details Une dois conjuntos de regras sem duplicar identidades.
- * @param left Primeiro conjunto, preservado em ordem.
- * @param right Segundo conjunto, acrescentado sem duplicar ids.
- * @return Conjunto novo com a união deduplicada por RuleId; os operandos permanecem intactos.
- * @note A deduplicação usa somente o id, pois closures não são comparáveis.
- */
-SYMMATH_API RuleSet union_of(const RuleSet& left, const RuleSet& right);
 /**
  * @details Une dois conjuntos de regras usando o operador de barra.
  * @param left Primeiro conjunto.

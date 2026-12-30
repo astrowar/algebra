@@ -26,6 +26,11 @@
 
 namespace symmath {
 namespace calc_integ {
+// Declaracoes locais (uso so neste TU; removidas do header de detalhe).
+Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var);
+std::optional<ImproperSplit> param_divide(const ExprPoly& numerator, const ExprPoly& denominator, const Expression& var);
+std::optional<Expression> symbolic_square_root(const Expression& radicand);
+
 
 using calc_detail::scale_by;
 

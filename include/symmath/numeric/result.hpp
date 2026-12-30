@@ -19,7 +19,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/numeric/value.hpp"
 
 namespace symmath {
@@ -120,16 +120,6 @@ SYMMATH_API NumericalResult result_from_optimization(const OptimizationResult& w
  * `FailureKind::NotProven` — a ausência de prova é fato tipado, não só um aviso derivado de bool.
  */
 SYMMATH_API NumericalResult result_from_n_sum(const NSumResult& witness);
-/**
- * @details Converte uma aproximação complexa em resultados por componente.
- * @param status status explícito, pois ComplexApproximation não carrega status próprio.
- * @param failure falha associada, com padrão FailureKind::None.
- * @return Um NumericalResult por componente real e imaginária, na ordem do witness.
- * @note Não inventa Converged.
- */
-SYMMATH_API std::vector<NumericalResult> results_from_complex(
-    const ComplexApproximation& witness, NumericStatus status,
-    FailureKind failure = FailureKind::None);
 /**
  * @details Converte uma aproximação genérica no contrato unificado.
  * @param status status associado à aproximação.

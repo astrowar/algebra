@@ -16,7 +16,14 @@
 // retired together with the JSON Lines gate (owner decision), so no second implementation exists.
 #pragma once
 
-#include "symmath/symmath.hpp"
+#include "symmath/core/expression.hpp"  // Expression, pow/symbol/number/abs/pi/euler/sqrt
+#include "symmath/core/constants.hpp"  // pi()/euler()
+#include "symmath/core/integer.hpp"  // Integer::from_decimal
+#include "symmath/core/rational_value.hpp"  // Rational
+#include "symmath/core/trap.hpp"  // reject()
+#include "symmath/core/node/types/numeric_node.hpp"  // NumericNodeType, identity_of
+#include "symmath/core/error.hpp"  // value_of(Result<Expression>) — zeta()
+#include "symmath/calculus/sum_product.hpp"  // zeta()
 
 #include <cctype>
 #include <cstdlib>

@@ -3,6 +3,7 @@
 // Alterar uma flag aqui muda todos os consumidores — por isso as decisões
 // "depende" viram ausência de flag.
 #include "symmath/core/node/node_properties.hpp"
+#include "symmath/core/expression.hpp"  // Expression completo + tipos de no (o header publico usa fwd.hpp)
 
 namespace symmath {
 

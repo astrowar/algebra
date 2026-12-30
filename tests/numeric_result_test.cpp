@@ -5,6 +5,7 @@
 // zero-mágico, residual nunca fabricado pela ponte, converged() exigindo as três condições juntas,
 // reuso dos enums da casa (sem segunda verdade de status) e transporte puro das pontes.
 #include "harness.hpp"
+#include "symmath/core/constants.hpp"
 
 #include <symmath/core/expression.hpp>
 #include <symmath/core/failure_matrix.hpp>  // [C-G01 KKT] canal tipado KktVerdict na norma (sem literal)

@@ -9,6 +9,7 @@
 // evidence/sprint1_wt/golden_out.txt — a composição estrutural sem-canonicalização é a nota MAT-NOTA
 // da casa (normalização continua papel do poly_canon/expand a jusante).
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
 
 #include <symmath/calculus/vector_ops.hpp>
 #include <symmath/core/failure_matrix.hpp>   // norma: todo literal publicado vive na matriz

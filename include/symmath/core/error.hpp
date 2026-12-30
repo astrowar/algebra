@@ -12,10 +12,11 @@
 // a invariantes de PROGRAMAÇÃO — nunca a entrada do usuário.
 #pragma once
 #include "symmath/core/api.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/trap.hpp"  // reject() nos helpers de pré-condição
 
+#include <optional>
 #include <variant>
 
 namespace symmath {

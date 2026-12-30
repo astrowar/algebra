@@ -231,13 +231,6 @@ inline BudgetLease CanonBudget::lease(std::size_t sub_limit) {
  * @return Falso quando o teto foi atingido (chamador deve abortar).
  */
 bool canon_budget_spend(CanonBudget& budget, std::size_t units);
-/**
- * @details Desconta unidades de uma fatia (lease) do orçamento canônico.
- * @param lease Fatia que detém a posse da unidade de trabalho.
- * @param units Unidades a descontar.
- * @return Falso quando a fatia (ou um ancestral) não cobre as unidades.
- */
-bool canon_budget_spend(BudgetLease& lease, std::size_t units);
 
 // [ALLOC-R1] Monômio = vetor ordenado de (AtomId internado, expoente). As chaves-átomo deixaram
 // de ser strings dentro da chave (internamento em internal/atom_intern.hpp — política de identidade
@@ -369,7 +362,9 @@ using CanonAtoms = flat_ordered_map<AtomId, Expression, AtomKeyLess>;
  */
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget);
-// [S-09] Sob uma fatia: todo o gasto fica na fatia (nunca no pool da raiz).
+// Sob uma fatia: todo o gasto fica na fatia (nunca no pool da raiz).
+// Usado por simplify_candidate.cpp — mantido no header (as variantes com
+// CanonAtoms* registry seguem locais a poly_canon.cpp).
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           BudgetLease& lease);
 
@@ -379,8 +374,6 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
  */
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget, CanonAtoms* registry);
-std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
-                                          BudgetLease& lease, CanonAtoms* registry);
 
 /**
  * @details Variante opt-in: potências de expoente RACIONAL não inteiro (ex.: x^(1/2), x^(-1), 2^(1/2))
@@ -391,9 +384,6 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
  */
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget, CanonAtoms* registry,
-                                          bool radical_powers_as_atoms);
-std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
-                                          BudgetLease& lease, CanonAtoms* registry,
                                           bool radical_powers_as_atoms);
 
 /**
@@ -410,6 +400,7 @@ CanonPoly canon_poly_sub(const CanonPoly& left, const CanonPoly& right);
  */
 std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right,
                                         CanonBudget& budget);
+// Sob fatia — usado por tests/core_integrity_test.cpp (mantido no header).
 std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right,
                                         BudgetLease& lease);
 
@@ -482,7 +473,6 @@ std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b);   /
  * @return Chave textual do átomo, ou std::nullopt quando o orçamento se esgota.
  */
 std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget);
-std::optional<std::string> canon_atom_key(const Expression& atom, BudgetLease& lease);
 
 /**
  * @details Lê a forma de torre (u^r)^n como o par (u, r·n) com produto exato de racionais.
@@ -549,6 +539,7 @@ std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& 
  */
 std::optional<std::pair<CanonPoly, CanonPoly>>
 canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget);
+// Sob fatia — usado por tests/core_integrity_test.cpp (mantido no header).
 std::optional<std::pair<CanonPoly, CanonPoly>>
 canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, BudgetLease& lease);
 
@@ -569,9 +560,6 @@ struct CanonRatForm {
 std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
                                                 const Assumptions& assumptions,
                                                 CanonBudget& budget);
-std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
-                                                const Assumptions& assumptions,
-                                                BudgetLease& lease);
 
 /**
  * @details Normaliza uma expressão como forma racional canônica, registrando cada átomo (inclusive opacos) quando o registro não é nulo.
@@ -580,9 +568,6 @@ std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
 std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
                                                 const Assumptions& assumptions,
                                                 CanonBudget& budget, CanonAtoms* registry);
-std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
-                                                const Assumptions& assumptions,
-                                                BudgetLease& lease, CanonAtoms* registry);
 
 /**
  * @details Prova a equivalência de duas expressões por produto cruzado de suas formas racionais normalizadas.
@@ -590,8 +575,6 @@ std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
  */
 bool canon_rat_functions_equal(const Expression& left, const Expression& right,
                                const Assumptions& assumptions, CanonBudget& budget);
-bool canon_rat_functions_equal(const Expression& left, const Expression& right,
-                               const Assumptions& assumptions, BudgetLease& lease);
 
 /**
  * @details Testa se uma forma racional canônica é identicamente zero.
@@ -609,16 +592,12 @@ CanonRatForm canon_rat_form_from_poly(const CanonPoly& numerator);   // elevaç�
  */
 std::optional<CanonRatForm>
 canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget);
-std::optional<CanonRatForm>
-canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, BudgetLease& lease);
 /**
  * @details Divide duas formas racionais canônicas.
  * @return Quociente, ou std::nullopt quando o denominador é zero ou o orçamento se esgota.
  */
 std::optional<CanonRatForm>
 canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget);
-std::optional<CanonRatForm>
-canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, BudgetLease& lease);
 /**
  * @details Subtrai duas formas racionais canônicas por produto cruzado.
  * @return Diferença, ou std::nullopt quando o orçamento se esgota.
@@ -626,9 +605,6 @@ canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, Bud
 std::optional<CanonRatForm>
 canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
                           CanonBudget& budget);
-std::optional<CanonRatForm>
-canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
-                          BudgetLease& lease);
 
 }  // namespace symmath
 

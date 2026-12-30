@@ -27,7 +27,7 @@
 
 #include "symmath/algebra/structural.hpp"  // Replacement (GroebnerSolveResult)
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"  // FailureKind (GroebnerSolveResult)
+#include "symmath/core/failure_enums.hpp"  // FailureKind (GroebnerSolveResult)
 
 namespace symmath {
 

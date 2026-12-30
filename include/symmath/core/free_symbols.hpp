@@ -6,7 +6,8 @@
 // delega, sem segunda implementação.
 #pragma once
 #include "symmath/core/api.hpp"
-#include "symmath/core/expression.hpp"
+#include "symmath/core/fwd.hpp"  // so declaracoes: const Expression&
+#include "symmath/core/identifier.hpp"  // vector<Identifier> de retorno
 
 #include <vector>
 

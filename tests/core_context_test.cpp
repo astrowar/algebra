@@ -5,6 +5,8 @@
 // Inclui o corpus diferencial de bijeção nome↔kind do card SHC-024/GAP-N. Regras:
 // tests/CONVENTIONS.md (recusas via EXPECT_REJECT; ausência afirmada explicitamente).
 #include "harness.hpp"
+#include "symmath/algebra/trigonometric.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <string>
 #include <utility>

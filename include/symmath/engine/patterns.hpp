@@ -154,17 +154,6 @@ SYMMATH_API Pattern except(Pattern exception);
  */
 SYMMATH_API Pattern except(Pattern exception, Pattern inner);
 /**
- * @details Cria um padrão de sequência com elemento, limites e ligação opcional.
- * @param element Padrão casado em cada elemento consumido.
- * @param min_count Repetições mínimas.
- * @param max_count Repetições máximas; -1 é ilimitado.
- * @param name Nome que liga um List dos elementos consumidos, quando fornecido.
- * @param longest true tenta contagens maiores primeiro; false tenta menores primeiro.
- * @return Padrão Sequence com os limites indicados.
- */
-SYMMATH_API Pattern sequence(Pattern element, long long min_count, long long max_count,
-                             Identifier name = {}, bool longest = true);
-/**
  * @details Cria um padrão de sequência de uma ou mais repetições de um elemento.
  * @param element Padrão casado em cada elemento consumido.
  * @param name Nome que liga um List dos elementos consumidos, quando fornecido.

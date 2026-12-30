@@ -5,6 +5,11 @@
 // (recusa-nomeada acima do teto, lido do canal único D4). O arquivo valida o CONTRATO do módulo
 // — forma e imutabilidade —, não matemática futura. Regras: tests/CONVENTIONS.md.
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/factor.hpp"
+#include "symmath/algebra/simplify.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "internal/stack_budget.hpp"   // canal ÚNICO do teto de profundidade (D4): leitura direta, sem espelho manual
 #include <symmath/core/logic.hpp>       // [L-VALIDATE] validate_formula sobre nós lógicos existentes

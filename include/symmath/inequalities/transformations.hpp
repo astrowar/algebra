@@ -7,7 +7,7 @@
 #include "symmath/core/failure_detail.hpp"
 
 #include "symmath/core/assumptions.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/frontier_report.hpp"
 #include "symmath/inequalities/inequality.hpp"
 
 namespace symmath {
@@ -89,17 +89,6 @@ SYMMATH_API RuleOutcome divide_both_sides(const InequalityConstraint& constraint
  */
 SYMMATH_API RuleOutcome combine_additive(const InequalityConstraint& first,
                                          const InequalityConstraint& second);
-/**
- * @details Multiplica os lados correspondentes de duas constraints.
- * @param first Primeira constraint.
- * @param second Segunda constraint.
- * @param hypotheses Hipóteses de sinal dos extremos menores.
- * @return Outcome com a constraint multiplicada e as condições publicadas, ou recusa nomeada.
- * @note Exige orientações compatíveis e NonNegative estabelecido nos dois extremos menores; sem isso recusa "sign_premise_missing".
- */
-SYMMATH_API RuleOutcome combine_multiplicative(const InequalityConstraint& first,
-                                               const InequalityConstraint& second,
-                                               const Assumptions& hypotheses = {});
 
 // --- Normalização/isolamento (§12 transformations/normalize + isolate_variable) ------------
 

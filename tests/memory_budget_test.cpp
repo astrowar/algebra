@@ -18,6 +18,8 @@
 //     (evidence/mem_budget_probe.exe): est(9)*2 passa de 262.144 B por margem pequena mas estavel sob a
 //     representacao pinada; k=8 fica abaixo => nest_list_recusa_em_steps(9) deterministico.
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/engine/rules.hpp"

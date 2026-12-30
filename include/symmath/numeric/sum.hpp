@@ -13,7 +13,7 @@
 #include "symmath/core/api.hpp"
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/numeric/value.hpp"
 
 namespace symmath {

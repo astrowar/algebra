@@ -16,6 +16,9 @@
 
 namespace symmath {
 namespace text {
+// Declaracoes locais (uso so neste TU; removidas do header de detalhe).
+bool is_grammar_safe_name(std::string_view name);
+
 
 /**
  * @details Acrescenta um inteiro de long long ao buffer em decimal.

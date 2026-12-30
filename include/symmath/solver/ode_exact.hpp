@@ -24,7 +24,7 @@
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/proof_origin.hpp"   // [SPRINT-2/F1] ProofOrigin append-only
 #include "symmath/solver/solve.hpp"   // SolveStatus reusado: mesma taxonomia de completude

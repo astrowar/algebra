@@ -23,7 +23,7 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (digits <= 0 = erro previsível)
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/rational_value.hpp"
 #include "symmath/engine/limits.hpp"
 

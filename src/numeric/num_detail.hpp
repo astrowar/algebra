@@ -58,12 +58,6 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b);
 std::optional<double> digamma_real(double z);
 
 /**
- * @details Calcula a função trigamma psi1(z) para z real fora dos polos.
- * @return Valor de psi1(z), ou std::nullopt em polo de Gamma ou argumento não finito.
- */
-std::optional<double> trigamma_real(double z);
-
-/**
  * @details Calcula a função poligama psi_m(z) (m=0..10) para z real fora dos polos de Gamma.
  * @return Valor de psi_m(z), ou std::nullopt em polo, ordem fora de 0..10 ou argumento não finito.
  */

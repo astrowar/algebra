@@ -22,7 +22,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/interval.hpp"    // RationalInterval — certificado de localização em Q
 #include "symmath/core/rational_value.hpp"
 

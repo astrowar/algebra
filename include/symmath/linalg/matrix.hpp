@@ -25,7 +25,7 @@
 #include "symmath/core/failure_detail.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (dimensao/coordenada invalida = erro previsível)
-#include "symmath/core/failure.hpp"   // FailureKind — canal de recusa nomeada [BUG-07]
+#include "symmath/core/frontier_report.hpp"   // FailureKind — canal de recusa nomeada [BUG-07]
 #include "symmath/core/index.hpp"
 
 namespace symmath {

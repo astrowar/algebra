@@ -14,6 +14,10 @@
 #include "symmath/engine/definitions.hpp"   // rewrite(expression, table)
 
 namespace symmath {
+// Declaracoes locais (uso so neste TU; removidas do header publico).
+bool is_derivative_operator(const Expression& expression);
+bool try_derivative_orders(const Expression& expression, std::vector<long long>& orders, FailureKind& failure);
+
 
 namespace {
 

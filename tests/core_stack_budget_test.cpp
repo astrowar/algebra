@@ -5,6 +5,7 @@
 // vive no consumidor (lote CORE-DEPTH-ABORT, pineada em core_expression_test.cpp) — aqui o canal
 // não pode divergir por construção.
 #include "harness.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "internal/stack_budget.hpp"   // canal ÚNICO do teto (D4): leitura direta, sem espelho manual
 

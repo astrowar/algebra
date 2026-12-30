@@ -3,6 +3,7 @@
 // geométrica, telescópios G&R 0.133/0.125). Ausência honesta é pinada junto: o que não é
 // provado preserva o nó (never palpite, never aproximação).
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
 
 #include <symmath/calculus/finite_sum.hpp>
 #include <symmath/calculus/series.hpp>

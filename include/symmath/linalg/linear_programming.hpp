@@ -11,7 +11,7 @@
 
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include <optional>
 
 #include "symmath/linalg/matrix.hpp"

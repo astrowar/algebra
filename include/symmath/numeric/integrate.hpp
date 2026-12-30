@@ -15,7 +15,7 @@
 #include "symmath/calculus/integrate.hpp"   // IteratedRange
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/core/numeric_facade.hpp"   // [SPRINT-2/L2] NumericOrigin — rótulo canônico append-only
 #include "symmath/numeric/value.hpp"
 

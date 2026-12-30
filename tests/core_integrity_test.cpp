@@ -6,6 +6,10 @@
 // racionais arbitrários) — não há epsilon porque a prova é algébrica, não numérica (M2).
 // Regras: tests/CONVENTIONS.md (recusas via EXPECT_REJECT; ausência afirmada explicitamente).
 #include "harness.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/core/head.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "internal/poly_canon.hpp"   // pin da fusão de torre na camada canônica compartilhada (legado A3: sem face pública equivalente p/ Q^{-1/2})
 

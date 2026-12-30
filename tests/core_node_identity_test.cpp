@@ -3,6 +3,9 @@
 // NodeProperties chaveada por identidade. Pins: identidades de expressões
 // reais, nomes estáveis, hash, fábricas dos novos nós e flags decididas.
 #include "harness.hpp"
+#include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/node/node_properties.hpp"
+#include "symmath/engine/status.hpp"
 
 #include <string>
 #include <unordered_set>

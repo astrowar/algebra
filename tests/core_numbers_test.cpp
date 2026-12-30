@@ -5,6 +5,8 @@
 // tolerância numérica vem dos constexpr nomeados de tests/harness.hpp (M2). Regras:
 // tests/CONVENTIONS.md.
 #include "harness.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/engine/status.hpp"
 
 #include "symmath/core/numeric_core.hpp"
 

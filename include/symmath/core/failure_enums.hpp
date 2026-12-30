@@ -34,4 +34,19 @@ enum class FailureFamily { Numeric, Algebra, Solver, Calculus, Linalg, Engine,
                            // estaveis). Nao eh uma familia; failure_family_name(Count) == "?".
                            Count };
 
+
+/**
+ * @details Retorna o nome diagnóstico canônico de um FailureKind.
+ * @param kind Tipo de falha consultado.
+ * @return Literal ASCII do tipo; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* failure_kind_name(FailureKind kind);
+
+/**
+ * @details Testa se um FailureKind representa falha.
+ * @param kind Tipo de falha consultado.
+ * @return true quando o tipo não é FailureKind::None.
+ */
+SYMMATH_API bool is_failure(FailureKind kind);
+
 }  // namespace symmath

@@ -9,7 +9,7 @@
 
 #include "symmath/algebra/structural.hpp"   // Replacement (ligações {from,to})
 #include "symmath/core/assumptions.hpp"
-#include "symmath/core/failure.hpp"
+#include "symmath/core/failure_enums.hpp"
 #include "symmath/inequalities/inequality.hpp"
 
 namespace symmath {

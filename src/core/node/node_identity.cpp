@@ -3,6 +3,7 @@
 // valida família/subtipo via node_identity_count antes de qualquer
 // static_cast para o enum da família.
 #include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/expression.hpp"  // Expression completo + tipos de no (o header publico usa fwd.hpp)
 
 #include <cstddef>
 #include <cstdint>

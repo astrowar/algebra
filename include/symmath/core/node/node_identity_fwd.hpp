@@ -1,8 +1,8 @@
 // NodeIdentity — identidade universal composta (docs/nodes.md §3).
 //
 // Declaração mínima (struct + igualdade/hash) para os headers de família;
-// a conversão validada NodeIdentity <-> NodeIdentity vive em node_identity.hpp
-// (inclui expression.hpp e, por isso, não pode ser incluída pelos tipos).
+// a consulta validada NodeIdentity <-> NodeIdentity vive em node_identity.hpp
+// (declaracoes apenas, via fwd.hpp — nao inclui expression.hpp).
 #pragma once
 #include "symmath/core/node/node_family.hpp"
 

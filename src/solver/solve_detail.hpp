@@ -44,13 +44,6 @@ struct RootFinding {
 std::optional<Rational> exact_sqrt(const Rational& value);
 
 /**
- * @details Calcula o maior inteiro cuja quadrada não excede o valor dado, para inteiros de precisão arbitrária.
- * @param value inteiro a extrair a raiz inteira
- * @return piso da raiz quadrada.
- */
-Integer isqrt_floor(const Integer& value);
-
-/**
  * @details Enumera os divisores positivos do valor absoluto de um inteiro em ordem crescente, com teto de tentativas.
  * @param value inteiro cujos divisores são enumerados
  * @param limit teto de tentativas
@@ -184,36 +177,9 @@ std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Express
 std::optional<DensePoly> normalize_monic(DensePoly poly);
 
 // Parts minimas de um no RootOf(p, k): operandos tipados com indice integral exato.
-struct RootOfParts {
-  Expression polynomial;
-  long long index = 0;
-};
-/**
- * @details Extrai as partes mínimas de um nó RootOf(p, k): polinômio e índice integral exato.
- * @param node nó RootOf a decompor
- * @return polinômio e índice, ou nullopt quando o nó não tem partes bem formadas.
- */
-std::optional<RootOfParts> root_of_parts(const Expression& node);
-
-/**
- * @details Determina o grau do polinômio sob um nó RootOf, exigindo um único átomo livre como incógnita.
- * @param node nó RootOf a inspecionar
- * @return grau do polinômio, ou nullopt para forma fora do domínio polinomial.
- */
-std::optional<long long> root_of_degree(const Expression& node);
 
 // Residuo EXATO de candidato racional: p(c) por Horner rationais decide Zero/NonZero sem
 // tolerancia; forma nao polynomializavel => Undecided (ausencia honesta).
-enum class PolynomialResidue { IsZero, IsNonZero, Undecided };
-/**
- * @details Testa exatamente se um candidato racional zera uma expressão polinomial na variável, por avaliação de Horner racional.
- * @param expr expressão a testar
- * @param var variável da expressão
- * @param candidate candidato racional
- * @return zero, não zero ou indecidido quando a forma não é polynomializável.
- */
-PolynomialResidue rational_residual_status(const Expression& expr, const Expression& var,
-                                           const Rational& candidate);
 
 // Dedup canonico entre duas familias RootOf: compara os polinominhos MONICIZADOS + aparados.
 // Identical exige tambem o mesmo indice; SamePolynomial ignora o indice (mesma familia formal);
