@@ -104,6 +104,19 @@ void scenario_power_value_family() {
         "[POW-VAL] 3^(2x)=9: família completa com expoente afim");
 }
 
+// Base Euler e (modo canônico escreve exp como e^(...)): constante positiva
+// conhecida com log(e)=1 — e^(7x)=1 publica a mesma família de exp(7x)=1.
+void scenario_euler_base_family() {
+  const SolutionSet set = solve(
+      std::vector<Expression>{cond_equal(
+          make_pow(constant("e"), make_mul({number(7), X()})), number(1))},
+      {X()});
+  check(set.status == SolveStatus::Complete && set.solutions.size() == 1u && has_integer_k(set),
+        "[EULER] e^(7x)=1: família 2πik/7 completa sob Complex (base e sem hipótese)");
+  check(simplify(substitute(set.solutions[0][0].to, {{K(), number(0)}})) == number(0),
+        "[EULER] e^(7x)=1: k=0 recupera x=0");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_exp_family() {
@@ -112,6 +125,7 @@ static int symmath_suite_solver_exp_family() {
   scenario("quadratic_affine", scenario_quadratic_affine);
   scenario("exp_value_family", scenario_exp_value_family);
   scenario("power_value_family", scenario_power_value_family);
+  scenario("euler_base_family", scenario_euler_base_family);
   return report("solver_exp_family valida as famílias afim/quadrática/cúbica-p0 de exp");
 }
 

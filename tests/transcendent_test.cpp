@@ -840,6 +840,17 @@ void test_nv14_arcsinh_arccosh() {
         "[ARCSINH/ARCCOSH] fábricas/nomes do catálogo (aridade 1)");
 }
 
+/* Expoente do PARSER '2/2' vira mul(2, pow(2, -1)) — não é nó Rational: a
+ * leitura inteira dobra via full_simplify (mesma dobra da perna fracionária),
+ * senão numv((-8)^(2/2)) recusava <non_integer_exponent> (medido no
+ * tools/repl_fuzz.py). */
+void test_nv16_expoente_racional_redutivel() {
+  const NumvEvaluated v = numv_eval(
+      make_pow(number(-8), make_mul({number(2), make_pow(number(2), number(-1))})), 16);
+  check(v.available && v.value.to_double() == std::optional<double>(-8.0),
+        "[NV16] (-8)^(2/2) == -8 (expoente racional redutível dobra para 1)");
+}
+
 int symmath_suite_transcendent() {
   group("transcendent");
   scenario("td01_numeric_origin_append_only", test_td01_numeric_origin_append_only);
@@ -870,6 +881,7 @@ int symmath_suite_transcendent() {
   scenario("nv13_numv_complexo", test_nv13_numv_complexo);
   scenario("nv14_arcsinh_arccosh", test_nv14_arcsinh_arccosh);
   scenario("nv15_erfi_taylor_ate_10", test_nv15_erfi_taylor_ate_10);
+  scenario("nv16_expoente_racional_redutivel", test_nv16_expoente_racional_redutivel);
   return report("transcendent valida");
 }
 

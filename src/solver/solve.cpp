@@ -1908,6 +1908,9 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
   // Fora da fatia: RHS com a incógnita ou expoente constante (igualdade numérica, não exponencial).
   if (mentions(rhs, var) || !mentions(exponent, var)) return std::nullopt;
   const auto base_literal = base.try_rational();
+  // Base Euler e: constante positiva conhecida (log(e)=1 por definição) —
+  // modo canônico escreve exp como e^(...); aceitar sem hipótese declarada.
+  const bool is_euler_base = is_constant_named(base, "e");
   if (base_literal) {
     if (base_literal->is_zero())
       return refuse_exp_log_route(
@@ -1921,8 +1924,8 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
           equation,
           "SOLV-F3 fatia-2: base RACIONAL NEGATIVA: (-b)^n e multivalorado fora dos inteiros "
           "(classe S1: fronteira e o sinal da base) => ausencia nomeada, jamais ramos fabricados");
-  } else if (!assumptions.has_positive(base) ||
-             !assumptions.has_nonzero(base - number(1))) {
+  } else if (!is_euler_base && (!assumptions.has_positive(base) ||
+             !assumptions.has_nonzero(base - number(1)))) {
     return refuse_exp_log_route(
         equation,
         "SOLV-F3 fatia-2: a^n=c com base SIMBOLICA exige positive(a)∧nonzero(a-1) DECLARADOS: "
@@ -1941,9 +1944,10 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
       const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
       const Expression period = number(2) * pi() * imaginary_unit() * param;
       SolutionSet family;
+      const Expression log_base = is_euler_base ? number(1) : make_fn(FnKind::Log, {base});
       family.solutions = wrap(var, {(make_fn(FnKind::Log, {rhs}) - canon_rat_expr((*coeffs)[0]) +
                                      period) /
-                                    (canon_rat_expr((*coeffs)[1]) * make_fn(FnKind::Log, {base}))});
+                                    (canon_rat_expr((*coeffs)[1]) * log_base)});
       family.conditions = Assumptions{}.with(integer(param));
       family.status = SolveStatus::Complete;
       TRACE_STEP("solve/power_value_route", equation, list({family.solutions.front()[0].to}),
@@ -1951,7 +1955,8 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
       return family;
     }
   }
-  const Expression target = make_fn(FnKind::Log, {rhs}) / make_fn(FnKind::Log, {base});
+  const Expression target = make_fn(FnKind::Log, {rhs}) /
+                             (is_euler_base ? number(1) : make_fn(FnKind::Log, {base}));
   auto solved = affine_target_set(exponent - target, var);
   if (!solved) return std::nullopt;   // leitura paramétrica fora do grau-1: fluxo legado intacto
   Assumptions traveled;

@@ -915,7 +915,11 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
  * @return Passo com expoente inteiro, ou recusa NonIntegerExponent ou ExponentBeyondCap.
  */
 NumvStep numv_integer_exponent(const Expression& exponent) {
-  const std::optional<Rational> rat = exponent.try_rational();
+  /* Expoente do PARSER ('2/2' vira mul(2,pow(2,-1))) não é nó Rational: lê-se
+   * o racional exato via full_simplify (mesma dobra da perna fracionária). */
+  const std::optional<Rational> rat = exponent.try_rational()
+                                          ? exponent.try_rational()
+                                          : full_simplify(exponent).try_rational();
   if (!rat.has_value() || !rat->is_integer())
     return numv_step_fail(NumvRefusal::NonIntegerExponent);
   if (!rat->numerator().fits_long_long()) return numv_step_fail(NumvRefusal::ExponentBeyondCap);
