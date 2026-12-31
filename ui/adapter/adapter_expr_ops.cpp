@@ -1833,16 +1833,70 @@ static bool op_numerator(const std::string& name, const sm_parse_ctx& pc,
     return true;
 }
 
+/* Grau RACIONAL generalizado (além do polinômio da lib): soma = max dos termos;
+ * produto = soma; quociente P/R = deg(P) - deg(R); potência base^r (r racional)
+ * = r * deg(base) — sqrt(P) = deg(P)/2. Funções transcendentes (exp, sin, log...)
+ * e expoentes simbólicos recusam: sem grau finito bem-definido. nullopt = sem grau. */
+std::optional<Rational> rational_degree(const Expression& e, const Expression& var) {
+  const auto rat_add = [](const Rational& a, const Rational& b) {
+    return Rational{a.numerator() * b.denominator() + b.numerator() * a.denominator(),
+                    a.denominator() * b.denominator()};
+  };
+  const auto rat_mul = [](const Rational& a, const Rational& b) {
+    return Rational{a.numerator() * b.numerator(), a.denominator() * b.denominator()};
+  };
+  if (e.is_null()) return std::nullopt;
+  if (const auto rat = e.try_rational()) return Rational{0};
+  if (e.type() == identity_of(AtomicNodeType::Symbol))
+    return expr_equal(e, var) ? std::optional<Rational>{Rational{1}} : std::optional<Rational>{Rational{0}};
+  if (e.type() == identity_of(AtomicNodeType::Constant)) return Rational{0};
+  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::optional<Rational> best;
+    for (const Expression& term : e.args()) {
+      const auto d = rational_degree(term, var);
+      if (!d) return std::nullopt;
+      if (!best || *d > *best) best = d;
+    }
+    return best;
+  }
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
+    Rational total{0};
+    for (const Expression& factor : e.args()) {
+      const auto d = rational_degree(factor, var);
+      if (!d) return std::nullopt;
+      total = rat_add(total, *d);
+    }
+    return total;
+  }
+  if (e.type() == identity_of(AlgebraicNodeType::Pow) && e.args().size() == 2u) {
+    /* Expoente '1/2' chega como mul(1, 2^(-1)): dobra para racional antes de ler. */
+    const auto exponent = expand(e.args()[1]).try_rational();
+    if (!exponent) return std::nullopt;
+    const auto base_degree = rational_degree(e.args()[0], var);
+    if (!base_degree) return std::nullopt;
+    return rat_mul(*exponent, *base_degree);
+  }
+  return std::nullopt;
+}
+
 static bool op_degree(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 2u) return conv_refuse("degree_arity");
     if (args[1].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("degree_variable_not_symbol");
     const DegreeResult r = symmath::degree(args[0], args[1]);
-    if (!r.is_polynomial) return conv_refuse("degree_not_polynomial");
-    if (r.is_zero) return conv_refuse("degree_zero_polynomial");
-    *out = number(r.degree);
-    return true;
+    if (r.is_polynomial) {
+      if (r.is_zero) return conv_refuse("degree_zero_polynomial");
+      *out = number(r.degree);
+      return true;
+    }
+    /* Não-polynomial: grau racional generalizado (P+Q -> max, P/R -> deg(P)-deg(R),
+     * sqrt(P) -> deg(P)/2). Polinômio zero continua recusa nomeada. */
+    if (const auto d = rational_degree(args[0], args[1])) {
+      *out = rational(d->numerator().to_long_long(), d->denominator().to_long_long());
+      return true;
+    }
+    return conv_refuse("degree_not_polynomial");
 }
 
 static bool op_coefficient(const std::string& name, const sm_parse_ctx& pc,
