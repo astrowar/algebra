@@ -20,9 +20,6 @@
 #include "internal/text.hpp"
 #include "symmath/core/assumptions.hpp"   // predicate_kind_name: dono único dos rótulos
 
-#ifndef SYMMATH_NO_IO
-#include <ostream>   // só quando existe stream público; o perfil embarcado não o inclui
-#endif
 
 namespace symmath {
 
@@ -925,14 +922,5 @@ std::string join(const std::initializer_list<Expression>& expressions, const std
   }
   return out.str();
 }
-
-#ifndef SYMMATH_NO_IO
-std::ostream& operator<<(std::ostream& os, const Expression& expression) {
-  // Escreve por write(): nada de formatador intermediário nem de locale no caminho do stream.
-  const std::string text = format(expression);
-  os.write(text.data(), static_cast<std::streamsize>(text.size()));
-  return os;
-}
-#endif
 
 }  // namespace symmath

@@ -27,6 +27,7 @@
 #include "symmath/algebra/polynomial.hpp"   // [SER-COEFF] coefficient() é o caminho único de leitura
 #include "symmath/algebra/expand.hpp"       // [SER-HANG] expand: base canônica antes da fusão
 #include "symmath/core/trap.hpp"
+#include "internal/trap_detail.hpp"
 #include <functional>
 
 #include <optional>

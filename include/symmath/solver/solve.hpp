@@ -245,6 +245,7 @@ struct SolveProvenance {
   ProjectionStatus status = ProjectionStatus::Partial;
   FailureKind failure = FailureKind::None;   // espelha SolutionSet::failure
   Assumptions conditions;                    // domínio paramétrico onde os valores valem
+  SolveRefusal refusal = SolveRefusal::None; // espelha SolutionSet::refusal (append-only)
 };
 
 /**

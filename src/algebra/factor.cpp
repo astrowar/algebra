@@ -6,6 +6,7 @@
 // Honestidade: o que não fatora sobre Q devolve a forma irredutível remanescente; formas fora do
 // domínio polinomial voltam intactas. Ausência ≠ palpite.
 #include "symmath/algebra/factor.hpp"
+#include "algebra/factor_detail.hpp"
 
 #include <optional>
 #include <string>

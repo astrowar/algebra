@@ -8,6 +8,7 @@
 // simplify de 1/x+1/y sem together, ∫dx/(x²+3x+1), solve(sin x)=0 só com
 // [0,π], ...) estão em FUTURE.md — não viram pin verde aqui.
 #include "harness.hpp"
+#include "algebra/expand_detail.hpp"
 #include "expr_parser.hpp"
 
 #include <symmath/algebra/expand.hpp>

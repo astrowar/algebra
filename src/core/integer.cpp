@@ -5,10 +5,10 @@
 // base ser 2^32 e não 2^16 (mais iterações) ou 2^64 (produto estouraria em 128).
 #include "symmath/core/integer.hpp"
 #include "symmath/core/trap.hpp"
+#include "internal/trap_detail.hpp"
 
 #include <algorithm>
 #include <numeric>
-#include <ostream>
 #include <string>
 
 namespace symmath {
@@ -741,12 +741,6 @@ std::size_t hash_integer(const Integer& value) noexcept {
   return seed;
 }
 
-#ifndef SYMMATH_NO_IO
-std::ostream& operator<<(std::ostream& os, const Integer& value) {
-  return os << value.to_decimal();
-}
-
-#endif  // SYMMATH_NO_IO
 
 
 

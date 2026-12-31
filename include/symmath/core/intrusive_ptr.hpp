@@ -19,6 +19,10 @@
 
 namespace symmath {
 
+// Declaração interna: definida em src/core/trap.cpp (via internal/trap_detail.hpp).
+// intrusive_ptr usa apenas o nome; trap.hpp (público) não a declara mais.
+[[noreturn]] void reject_overflow(const char* context);
+
 /* [INTRUSIVE-RC] F3 do plano docs/portabilidade_stdcpp.md (§3): o ownership da AST sai do
  * std::shared_ptr<const Node> (bloco de controle _Sp_counted_* + contadores ATÔMICOS inúteis +
  * weak count — família que travou o bridge freestanding) para REFCONTAGEM INTRUSIVA na MESMA

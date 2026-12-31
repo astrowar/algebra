@@ -27,17 +27,17 @@ class Head {
    * @details Cria um cabeçalho estrutural a partir de um tipo de nó.
    * @param type Tipo estrutural do nó.
    */
-  SYMMATH_API static Head structural(NodeIdentity type);
+  static Head structural(NodeIdentity type);
   /**
    * @details Cria um cabeçalho simbólico associado a um símbolo.
    * @param symbol Símbolo do cabeçalho.
    */
-  SYMMATH_API static Head symbolic(Identifier symbol);
+  static Head symbolic(Identifier symbol);
   /**
    * @details Cria um cabeçalho funcional a partir de um termo arbitrário.
    * @param term Termo usado como cabeçalho.
    */
-  SYMMATH_API static Head functional(const Expression& term);
+  static Head functional(const Expression& term);
 
   /**
    * @details Retorna a espécie do cabeçalho.

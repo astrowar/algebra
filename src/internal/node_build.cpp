@@ -4,6 +4,7 @@
 #include "symmath/core/node/node_identity.hpp"
 
 #include "symmath/core/trap.hpp"
+#include "internal/trap_detail.hpp"
 
 #include <string>
 #include <utility>

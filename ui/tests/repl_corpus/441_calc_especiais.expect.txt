@@ -198,19 +198,19 @@ intg(sin(1*x), x)[exato] <closed> -cos(x) + C
 intg(sin(2*x), x)[exato] <closed> -1/2 * cos(2 * x) + C
 intg(sin(pi*x), x)[exato] <closed> -pi^(-1) * cos(pi * x) + C
 intg(sin(e*x), x)[exato] <closed> -e^(-1) * cos(e * x) + C
-intg(sin(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(sin(sqrt(3)*x), x)[exato] <closed> -3^(-1/2) * cos(3^(1/2) * x) + C
 intg(sin(999*x), x)[exato] <closed> -1/999 * cos(999 * x) + C
 intg(cos(1*x), x)[exato] <closed> sin(x) + C
 intg(cos(2*x), x)[exato] <closed> 1/2 * sin(2 * x) + C
 intg(cos(pi*x), x)[exato] <closed> pi^(-1) * sin(pi * x) + C
 intg(cos(e*x), x)[exato] <closed> e^(-1) * sin(e * x) + C
-intg(cos(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(cos(sqrt(3)*x), x)[exato] <closed> 3^(-1/2) * sin(3^(1/2) * x) + C
 intg(cos(999*x), x)[exato] <closed> 1/999 * sin(999 * x) + C
 intg(exp(1*x), x)[exato] <closed> exp(x) + C
 intg(exp(2*x), x)[exato] <closed> 1/2 * exp(2 * x) + C
 intg(exp(pi*x), x)[exato] <closed> pi^(-1) * exp(pi * x) + C
 intg(exp(e*x), x)[exato] <closed> e^(-1) * exp(e * x) + C
-intg(exp(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(exp(sqrt(3)*x), x)[exato] <closed> 3^(-1/2) * exp(3^(1/2) * x) + C
 intg(exp(999*x), x)[exato] <closed> 1/999 * exp(999 * x) + C
 intg(log(1*x), x)[exato] <closed> log(x) * x - x + C
 condicoes:
@@ -240,13 +240,13 @@ intg(sinh(1*x), x)[exato] <closed> cosh(x) + C
 intg(sinh(2*x), x)[exato] <closed> 1/2 * cosh(2 * x) + C
 intg(sinh(pi*x), x)[exato] <closed> pi^(-1) * cosh(pi * x) + C
 intg(sinh(e*x), x)[exato] <closed> e^(-1) * cosh(e * x) + C
-intg(sinh(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(sinh(sqrt(3)*x), x)[exato] <closed> 3^(-1/2) * cosh(3^(1/2) * x) + C
 intg(sinh(999*x), x)[exato] <closed> 1/999 * cosh(999 * x) + C
 intg(cosh(1*x), x)[exato] <closed> sinh(x) + C
 intg(cosh(2*x), x)[exato] <closed> 1/2 * sinh(2 * x) + C
 intg(cosh(pi*x), x)[exato] <closed> pi^(-1) * sinh(pi * x) + C
 intg(cosh(e*x), x)[exato] <closed> e^(-1) * sinh(e * x) + C
-intg(cosh(sqrt(3)*x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+intg(cosh(sqrt(3)*x), x)[exato] <closed> 3^(-1/2) * sinh(3^(1/2) * x) + C
 intg(cosh(999*x), x)[exato] <closed> 1/999 * sinh(999 * x) + C
 intg(erf(1*x), x)[exato] <closed> erf(x) * x + exp(-x^2) * pi^(-1/2) + C
 intg(erf(2*x), x)[exato] <closed> 1/2 * (2 * erf(2 * x) * x + exp(-(2 * x)^2) * pi^(-1/2)) + C

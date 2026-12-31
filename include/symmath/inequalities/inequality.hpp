@@ -87,13 +87,6 @@ struct InequalityConstraint {
 };
 
 /**
- * @details Indica se uma constraint tem ambos os lados presentes.
- * @param constraint Constraint a validar.
- * @return true quando lhs e rhs não são nulos.
- * @note Não verifica sinal nem ordem matemática.
- */
-SYMMATH_API bool is_valid_constraint(const InequalityConstraint& constraint);
-/**
  * @details Compara estruturalmente duas constraints.
  * @param a Primeira constraint.
  * @param b Segunda constraint.

@@ -83,7 +83,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <random>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -957,7 +956,9 @@ void suite_comb_c2_recorrencia_amostral() {
                                      ? rr.generated_terms.size() : host.size();
     bool casas_batem_host = n_termos >= 8;
     for (std::size_t i = 0; casas_batem_host && i < n_termos; ++i) {
-      const std::string gerado = (std::ostringstream{} << rr.generated_terms[i]).str();
+      const Rational& term = rr.generated_terms[i];
+      const std::string gerado = term.is_integer() ? term.numerator().to_decimal()
+          : term.numerator().to_decimal() + "/" + term.denominator().to_decimal();
       casas_batem_host = gerado == std::to_string(host[i]);
     }
     check(casas_batem_host,

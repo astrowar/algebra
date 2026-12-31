@@ -12,6 +12,7 @@
 //   * Zero exceções: divisão por zero complexo e entrada inválida viram reject() (D8/D17).
 #include "internal/ast_args.hpp"
 #include "symmath/algebra/complex.hpp"
+#include "algebra/expand_detail.hpp"
 
 #include "internal/gauss_detail.hpp"   // DONA ÚNICA da aritmética Q(i) (Lote 1/§5.0)
 #include "internal/sqrt_detail.hpp"   // [REUSE] detail::exact_sqrt — raiz exata compartilhada

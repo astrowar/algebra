@@ -5,7 +5,6 @@
 #include "symmath/core/api.hpp"
 
 #include <functional>
-#include <iosfwd>
 #include <optional>
 
 #include "symmath/core/integer.hpp"
@@ -208,17 +207,6 @@ SYMMATH_API std::optional<Rational> exact_sqrt(const Rational& value);
  */
 SYMMATH_API std::optional<Rational> exact_sqrt(const Integer& value);
 
-#ifdef SYMMATH_NO_IO
-// Perfil embarcado: numerador/denominador ficam acessíveis; impressão é tarefa do visor.
-#else
-/**
- * @details Imprime o racional como inteiro ou fração.
- * @param os Stream de saída.
- * @param value Racional impresso.
- * @return O stream.
- */
-SYMMATH_API std::ostream& operator<<(std::ostream& os, const Rational& value);
-#endif
 
 }  // namespace symmath
 

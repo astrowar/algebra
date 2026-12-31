@@ -9,6 +9,8 @@
 // (E6-01..11, R27, R29/R31) e expression_collect_factor_tests (E6-07/08/09/12, R32).
 #include "harness.hpp"
 #include "symmath/algebra/expand.hpp"
+#include "algebra/factor_detail.hpp"
+#include "algebra/expand_detail.hpp"
 #include "symmath/algebra/factor.hpp"
 #include "symmath/algebra/polynomial.hpp"
 #include "symmath/core/equivalence.hpp"

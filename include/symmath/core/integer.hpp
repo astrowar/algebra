@@ -19,7 +19,6 @@
 #include "symmath/core/api.hpp"
 
 #include <functional>
-#include <iosfwd>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -261,7 +260,7 @@ class Integer {
    * @details Cria um inteiro não negativo a partir de um unsigned long long.
    * @param value Valor inicial (até 2^64−1, incluindo magnitudes acima de LLONG_MAX).
    */
-  SYMMATH_API static Integer from_unsigned(unsigned long long value);
+  static Integer from_unsigned(unsigned long long value);
 
   /**
    * @details Analisa um inteiro a partir de dígitos decimais com sinal opcional.
@@ -441,17 +440,6 @@ class Integer {
 };;
 
 // Impressão decimal (borda textual). Única forma de converter em string.
-#ifdef SYMMATH_NO_IO
-// Perfil embarcado: sem stream. Use to_decimal() e escreva no seu visor.
-#else
-/**
- * @details Imprime o inteiro decimal em um stream.
- * @param os Stream de saída.
- * @param value Inteiro impresso.
- * @return O stream.
- */
-SYMMATH_API std::ostream& operator<<(std::ostream& os, const Integer& value);
-#endif
 
 /**
  * @details Calcula o hash de um inteiro.

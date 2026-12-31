@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "internal/ast_args.hpp"
+#include "symmath/core/symbol.hpp"  // Symbol: comparação de nomes sem std::string
 #include "internal/complex_rules.hpp"
 #include "internal/hold_scope.hpp"
 #include "internal/fn_catalog.hpp"
@@ -679,13 +680,13 @@ bool flat_atom_is_safe(const Expression& atom) {
   return true;
 }
 
-bool flat_contains_symbol_name(const Expression& expr, const std::string& name) {
+bool flat_contains_symbol_name(const Expression& expr, const Symbol& sym) {
   if (expr.is_null()) return false;
   if (expr.type() == identity_of(AtomicNodeType::Symbol) &&
-      std::string(expr.symbol_identity().text()) == name)
+      expr.symbol_identity().text() == sym.text())
     return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (flat_contains_symbol_name(ast_arg_at(expr, i), name)) return true;
+    if (flat_contains_symbol_name(ast_arg_at(expr, i), sym)) return true;
   return false;
 }
 
@@ -731,8 +732,9 @@ bool flat_verified_by_abstraction(const Expression& base, const Expression& cand
     std::string name;
     for (long long attempt = 0;; ++attempt) {
       name = "__flat_atom_" + std::to_string(attempt);
-      if (!flat_contains_symbol_name(abstracted_base, name) &&
-          !flat_contains_symbol_name(abstracted_candidate, name))
+      const Symbol candidate(name);
+      if (!flat_contains_symbol_name(abstracted_base, candidate) &&
+          !flat_contains_symbol_name(abstracted_candidate, candidate))
         break;
     }
     const Expression fresh = symbol(name);

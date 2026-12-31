@@ -18,6 +18,7 @@
 #include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança por operação
 #include "symmath/core/failure.hpp"
 #include "symmath/core/trap.hpp"
+#include "engine/limits_detail.hpp"
 
 #include "internal/poly_canon.hpp"
 #include "internal/walk.hpp"

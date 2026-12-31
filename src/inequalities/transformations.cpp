@@ -8,6 +8,7 @@
 
 #include "symmath/core/expression.hpp"
 #include "symmath/inequalities/analysis.hpp"
+#include "inequalities/inequality_detail.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/poly_canon.hpp"   // aritmética racional canônica (kernel único da casa)
 #include "symmath/algebra/simplify.hpp"  // dobra algébrica pós-transformação (canonicalização do lado isolado)

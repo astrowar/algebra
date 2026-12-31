@@ -215,7 +215,10 @@ target_sources(symmath PRIVATE
   src/calculus/differentiate.cpp
   src/calculus/diff_detail.cpp
   src/calculus/vector_ops.cpp
+  src/calculus/vector_ops_theorems.cpp  # slices L-COV (Lagrange/Gauss/Stokes/Newton)
   src/calculus/integrate.cpp
+  src/calculus/integrate_pv.cpp  # fatia PV transcendente (extraida de integrate.cpp)
+  src/calculus/integrate_faces.cpp  # integrate_over_rectangle + laplace_transform (extraidos de integrate.cpp)
   src/calculus/integ_non_elementary.cpp  # ne_* + decide_integral_elementarity (extraido de integrate.cpp)
   src/calculus/limit.cpp
   src/calculus/continuity.cpp

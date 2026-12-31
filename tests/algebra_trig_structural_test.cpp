@@ -6,6 +6,7 @@
 // complexas via close_1e6 sobre tol_complex. Regras: tests/CONVENTIONS.md.
 #include "harness.hpp"
 #include "symmath/algebra/trigonometric.hpp"
+#include "algebra/expand_detail.hpp"
 #include "symmath/algebra/complex.hpp"
 #include "symmath/algebra/expand.hpp"
 #include "symmath/core/constants.hpp"

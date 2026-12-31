@@ -1,5 +1,6 @@
 // Implementação do ponto único de entrada inválida — ver core/trap.hpp para o racional.
 #include "symmath/core/trap.hpp"
+#include "internal/trap_detail.hpp"
 
 #include <cstdlib>
 #include <string>

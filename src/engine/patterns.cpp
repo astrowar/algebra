@@ -42,6 +42,7 @@
 #include "symmath/core/node/node_identity.hpp"  // node_subtype_name (cabeças estruturais)
 #include "symmath/core/format.hpp"
 #include "symmath/core/trap.hpp"
+#include "internal/trap_detail.hpp"
 #include "symmath/engine/limits.hpp"
 #include "symmath/engine/patterns.hpp"
 
@@ -286,7 +287,7 @@ Identifier head_identifier(const Expression& term) {
     /* identity só existe p/ funções do usuário; catálogo (FnKind) usa o nome
      * canônico — senão `headed(sin, ...)` nunca casaria sin(x) (medido). */
     if (!term.node()->fn_payload_ref().identity.empty()) return term.node()->fn_payload_ref().identity;
-    return Identifier{std::string(fn_kind_name(term.node()->fn_payload_ref().kind))};
+    return Identifier{fn_kind_name(term.node()->fn_payload_ref().kind)};
   }
   return Identifier();
 }

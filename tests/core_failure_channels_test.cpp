@@ -14,6 +14,7 @@
 //     grupo; nenhum valor foi lido de volta da saída sob teste.
 #include "harness.hpp"
 #include "symmath/algebra/expand.hpp"
+#include "algebra/expand_detail.hpp"
 #include "symmath/algebra/polynomial.hpp"
 #include "symmath/algebra/trigonometric.hpp"
 #include "symmath/engine/status.hpp"

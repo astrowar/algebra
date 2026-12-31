@@ -128,9 +128,10 @@ SolutionSet closed_set(std::vector<std::vector<Replacement>> solutions) {
  * @param kind falha tipada da recusa
  * @return SolutionSet apenas com a falha.
  */
-SolutionSet failed_set(FailureKind kind) {
+SolutionSet failed_set(FailureKind kind, SolveRefusal refusal = SolveRefusal::None) {
   SolutionSet result;
   result.failure = kind;
+  result.refusal = refusal;  // preserva a causa tipada da sub-rota (nunca descartada)
   return result;
 }
 
@@ -2866,6 +2867,7 @@ SolveProvenance fill_provenance(const SolutionSet& solved) {
   SolveProvenance provenance;
   provenance.failure = solved.failure;
   provenance.conditions = solved.conditions;
+  provenance.refusal = solved.refusal;
   if (!solved.solutions.empty()) provenance.status = ProjectionStatus::Values;
   else if (solved.proven_empty()) provenance.status = ProjectionStatus::ProvenEmpty;
   else if (solved.failure != FailureKind::None)

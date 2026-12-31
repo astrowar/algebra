@@ -19,6 +19,7 @@
 #include "symmath/core/trap.hpp"
 #include "symmath/engine/composition.hpp"
 #include "symmath/engine/limits.hpp"
+#include "engine/limits_detail.hpp"
 #include "symmath/engine/patterns.hpp"  // [DEC-FUT-03] match(): matcher REAL reaproveitado, nao reescrito
 
 #include <optional>

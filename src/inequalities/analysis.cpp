@@ -19,6 +19,7 @@
 // entre mundos exato/aproximado permanece proibida (lei D29).
 #include "internal/ast_args.hpp"
 #include "symmath/inequalities/analysis.hpp"
+#include "inequalities/inequality_detail.hpp"
 
 #include <algorithm>
 #include <cmath>

@@ -23,9 +23,13 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
-#include "symmath/calculus/integrate.hpp"   // [ABSTRACT-S2B] IteratedRange (tipo do contrato)
 
 namespace symmath {
+
+// [DEP-SURFACE] Só a referência a IteratedRange (symmetric_odd_value): forward
+// declaration basta — o header não puxa mais o contrato público de integrate.hpp.
+struct IteratedRange;
+
 namespace calc_integ {
 
 using IntegrationTrail = std::vector<Expression>;   // integrandos já vistos no caminho da recurse

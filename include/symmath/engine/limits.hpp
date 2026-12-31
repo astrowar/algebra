@@ -25,14 +25,6 @@ inline constexpr std::size_t kDefaultMemoryBudgetBytes = 256 * 1024;
 // permanentes dentro da mesma cobrança pré-alocação. A sonda de medição NÃO entra na lib.
 inline constexpr std::size_t kFootprintSafetyFactor = 2;
 
-/**
- * @details Indica se uma forma excede o orçamento de memória estimado.
- * @param form Expressão cuja pegada é estimada.
- * @param memory_budget_bytes Orçamento em bytes; zero desliga o teto.
- * @return true quando a estimativa de pegada multiplicada pelo fator de segurança excede o orçamento.
- */
-SYMMATH_API bool over_memory_estimate(const Expression& form, std::size_t memory_budget_bytes);
-
 enum class LimitExceeded;  // definido abaixo; `ResourceLimits::check` já o usa
 
 struct ResourceLimits {
@@ -58,7 +50,7 @@ struct ResourceLimits {
    * @param estimated_bytes Tamanho estimado a verificar.
    * @return true quando o orçamento está ligado e estimated_bytes é maior que ele.
    */
-  SYMMATH_API bool exceeds_memory(std::size_t estimated_bytes) const;
+  bool exceeds_memory(std::size_t estimated_bytes) const;
 
   /**
    * @details Indica se uma estimativa de pegada excede o orçamento de memória após o fator de segurança.

@@ -6,7 +6,6 @@
 #include "internal/sqrt_detail.hpp"  // [L-EXACT-SQRT] dono único da matemática (detail::exact_sqrt)
 
 #include <numeric>
-#include <ostream>
 
 namespace symmath {
 
@@ -125,13 +124,6 @@ std::optional<Rational> exact_sqrt(const Rational& value) { return exact_sqrt_re
 
 std::optional<Rational> exact_sqrt(const Integer& value) { return exact_sqrt_report(value).root; }
 
-#ifndef SYMMATH_NO_IO
-std::ostream& operator<<(std::ostream& os, const Rational& value) {
-  if (value.is_integer()) return os << value.numerator();
-  return os << value.numerator() << "/" << value.denominator();
-}
-
-#endif  // SYMMATH_NO_IO
 
 // --- métodos extraídos do header (declarações ficam no .hpp) ---
 

@@ -4,6 +4,7 @@
 // single-thread 902a475); set_default_limits troca o conjunto inteiro por copia. O default
 // ligado e kDefaultMemoryBudgetBytes (256 KB); 0 em qualquer teto = ilimitado documentado.
 #include "symmath/engine/limits.hpp"
+#include "engine/limits_detail.hpp"
 
 #include <utility>
 

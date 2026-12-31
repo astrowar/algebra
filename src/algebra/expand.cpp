@@ -6,6 +6,7 @@
 // honestos: permanecem intactos. Budget local contém explosão; ESTOURO NÃO rejeita a entrada —
 // devolve-se expansão parcial via descida estrutural (limitação não é invalidade).
 #include "symmath/algebra/expand.hpp"
+#include "algebra/expand_detail.hpp"
 
 #include <functional>
 #include <utility>

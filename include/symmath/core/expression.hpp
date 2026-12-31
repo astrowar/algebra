@@ -11,7 +11,6 @@
 #pragma once
 #include "symmath/core/api.hpp"
 
-#include <iosfwd>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -1174,16 +1173,6 @@ SYMMATH_API bool is_equal(const std::optional<Expression>& a, const std::optiona
  */
 SYMMATH_API std::size_t count_nodes(const Expression& e);
 
-#ifndef SYMMATH_NO_IO
-/**
- * @details Imprime a expressão via o formatador único, em dump prefixado estável.
- * @param os Stream de saída.
- * @param e Expressão impressa.
- * @return O stream.
- * @note Removido no perfil SYMMATH_NO_IO (declaração e definição).
- */
-SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e);
-#endif
 
 }  // namespace symmath
 

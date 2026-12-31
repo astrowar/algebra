@@ -16,7 +16,6 @@
 
 #include <cstdint>
 #include <functional>
-#include <iosfwd>
 #include <string_view>
 
 namespace symmath {

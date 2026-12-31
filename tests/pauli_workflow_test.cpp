@@ -309,7 +309,12 @@ bool groups_cancel(const Expression& comm, const Expression& expected) {
   accumulate(normalize_form(expected), -1);
   for (auto& [key, v] : sums) {
     if (!v.first.is_zero() || !v.second.is_zero()) {
-      std::cout << "  grupo nao-cancelado: " << key << " = " << v.first << "+" << v.second << "i\n";
+      auto rat_str = [](const Rational& r) {
+        return r.is_integer() ? r.numerator().to_decimal()
+            : r.numerator().to_decimal() + "/" + r.denominator().to_decimal();
+      };
+      std::cout << "  grupo nao-cancelado: " << key << " = " << rat_str(v.first) << "+"
+                << rat_str(v.second) << "i\n";
       return false;
     }
   }

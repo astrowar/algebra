@@ -21,7 +21,6 @@
 #include <symmath/solver/solve.hpp>
 
 #include <cstring>
-#include <sstream>
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -32,9 +31,8 @@ Expression x_sym() { return symbol("x"); }
 Expression y_sym() { return symbol("y"); }
 
 std::string rat_str(const Rational& value) {
-  std::ostringstream out;
-  out << value;
-  return out.str();
+  if (value.is_integer()) return value.numerator().to_decimal();
+  return value.numerator().to_decimal() + "/" + value.denominator().to_decimal();
 }
 
 bool warning_present(const std::vector<NumericWarning>& warnings, NumericWarning target) {

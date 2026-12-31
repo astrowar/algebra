@@ -31,11 +31,4 @@ SYMMATH_API [[noreturn]] void reject(const char* context);
  */
 SYMMATH_API [[noreturn]] void reject(std::string_view context);
 
-/**
- * @details Reporta magnitude fora do intervalo e encerra sem retornar.
- * @param context Contexto estático da recusa.
- * @note Tipo distinto de reject para que o chamador possa distinguir overflow de parâmetro malformado.
- */
-SYMMATH_API [[noreturn]] void reject_overflow(const char* context);
-
 }  // namespace symmath

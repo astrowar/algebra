@@ -207,7 +207,7 @@ class Assumptions {
    * @param variable Variável declarada.
    * @return true quando há item FunctionOf para f e variável.
    */
-  SYMMATH_API bool has_function_of(const Expression& f, const Expression& variable) const;
+  bool has_function_of(const Expression& f, const Expression& variable) const;
   /**
    * @details Testa se foi declarada a igualdade entre lhs e rhs.
    * @param lhs Primeiro termo.

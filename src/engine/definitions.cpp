@@ -1,5 +1,6 @@
 // Tabelas de definicoes imutaveis + motor de reescrita REAL dirigido por definicoes.
 #include "symmath/engine/definitions.hpp"
+#include "engine/limits_detail.hpp"
 
 #include "internal/walk.hpp"
 #include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança por operação

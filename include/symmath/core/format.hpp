@@ -68,17 +68,6 @@ SYMMATH_API std::size_t format_into(const Assumptions& assumptions, char* buffer
 SYMMATH_API std::string join(const std::initializer_list<Expression>& expressions,
                  const std::string& separator = "\n");
 
-#ifdef SYMMATH_NO_IO
-// Perfil embarcado: sem stream nenhum. A saida usa format_into(expr, buffer, capacidade), que
-// escreve sem alocar nem puxar iostream/locale para o firmware.
-#else
-/**
- * @details Imprime uma expressão via o formatador único.
- * @param os Stream de saída.
- * @param expression Expressão impressa.
- * @return O stream.
- */
-SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& expression);
-#endif
+// Saída textual é via format()/format_into() (string/buffer); sem stream, sem locale.
 
 }  // namespace symmath

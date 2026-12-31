@@ -13,7 +13,6 @@
 #include "symmath/engine/status.hpp"
 
 #include <limits>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -147,20 +146,14 @@ void test_c36_u64_ceiling_e2e() {
 // Por quê: UMA fonte única de regra numérica, quatro canais de emissão — paridade byte-a-byte.
 void test_c36_internal_channel_parity() {
   const Expression e = make_add({X(), make_mul({number(2), Y()})});
-  std::ostringstream stream_expression;
-  stream_expression << e;
-  check(stream_expression.str() == format(e),
-        "PAR1: operator<<(Expression) delega format() byte-idêntico");
+  check(format(e) == "add(x,mul(2,y))",
+        "PAR1: format(Expression) — dump prefixado byte-estável (fonte única format.cpp)");
   const Integer big = Integer::from_decimal("1208925819614629174706176");
-  std::ostringstream stream_integer;
-  stream_integer << big;
-  check(stream_integer.str() == big.to_decimal(),
-        "PAR2: stream de Integer == to_decimal (fonte única integer.cpp)");
+  check(big.to_decimal() == "1208925819614629174706176",
+        "PAR2: to_decimal de Integer (fonte única integer.cpp)");
   const Expression rational_node = rational(3, 2);
-  std::ostringstream stream_rational;
-  stream_rational << rational_node.rational_value();
-  check(stream_rational.str() == format(rational_node),
-        "PAR3: stream de Rational == dump do nó (fonte única rational_value.cpp)");
+  check(format(rational_node) == "3/2",
+        "PAR3: format de Rational == dump do nó (fonte única rational_value.cpp)");
   const std::string dumped = format(approximate(Numeric{0.5}));
   check(!dumped.empty() && dumped[0] == '~' && dumped.substr(1) == Numeric{0.5}.to_string(6),
         "PAR4: Numeric.to_string(6) == format(approximate) sem o marcador '~' (núcleo compartilhado)");
