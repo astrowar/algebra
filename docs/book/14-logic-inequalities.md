@@ -54,7 +54,7 @@ costs a reader ten minutes if met unannounced:
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > 2*k+1 > 0[exato] k > -1/2
 
@@ -257,7 +257,7 @@ and it is substituted *before* the relation is examined. Contrast
 whatever the binding says — §14.6.4 shows `solve(x^2-4>0, x)`
 returning the two rays even after `x = 10`.
 
-A binding does not survive `:clear`, but an `assume` does (§14.4.3).
+A binding does not survive `:clear`, but an `assume` does (§14.4.2).
 The two are different kinds of session state, and the difference is
 visible precisely here: clear the bindings and `x > 2` goes back to
 being a symbolic relation.
@@ -291,7 +291,7 @@ unlikely to be what was intended:
 > x == x == x[exato] ==(x,==(x,x))
 ```
 
-Read that as a warning label, not a feature: `==` is left-associative
+Read that as a warning label, not a feature: `==` nests to the right
 in the parser, so `x == x == x` parses as `x == (x == x)` and prints
 in constructor form. A single `==` is the relation; two in a row is
 a relation *about* a relation, printed with `==` as a function name.
@@ -410,7 +410,7 @@ which identities are true.
 ### 14.2.2 What `eq` decides false — and the pattern behind it
 
 Every `falso` in the captures for this chapter has the same shape:
-after folding, the two sides differ by a *nonzero constant*.
+after folding, the two sides differ by a *nonzero real constant*.
 
 ```text
 > eq(x,x+1)[exato] <decidido> falso
@@ -449,6 +449,27 @@ the identity is not obvious to this engine.
 Decimals are exact rationals, not approximations:
 `eq(1/3, 0.333)` is false because `0.333` is `333/1000`, not because
 the engine was picky. `eq(1/2, 0.5)` is true for the same reason.
+
+The constant-difference pattern is real-only. Distinct Gaussian
+rationals whose difference is a nonzero *complex* constant come
+back undecided, even though they are mathematically false:
+
+```text
+> eq(I,-I)[exato] I==-I
+
+> eq(1+I,1-I)[exato] 1 + I==1 - I
+
+> eq(2*I,4*I)[exato] 2 * I==4 * I
+
+> eq(I*I,-1)[exato] <decidido> verdadeiro
+```
+
+`eq(I, -I)`, `eq(1+I, 1-I)`, and `eq(2*I, 4*I)` all differ by a
+complex constant (`2I`, `2I`, `2I`), yet `eq` returns the bare
+relation. The last line decides because `I*I` folds to the real
+`-1` first. So the practical rule above is narrower than it looks:
+`falso` requires a real-constant difference in the probes; a
+complex-constant difference is handed back undecided.
 
 ### 14.2.3 What `eq` does not decide
 
@@ -693,7 +714,8 @@ assume <name> <  <term>
 assume <name> != <term>
 ```
 
-where `<term>` is a number or a single name. The response lists
+where `<term>` is a number (including a decimal literal) or a single
+name. The response lists
 *all* hypotheses recorded so far, in the order they were given,
 indented two spaces:
 
@@ -745,7 +767,23 @@ single name, not an arithmetic expression. `assume x > -1`,
 `assume x < y`, `assume x > y`, and `assume x != 2` are all
 accepted. `assume a > x` is accepted and recorded verbatim, as a
 relation between two names — whether any engine *uses* a
-name-to-name hypothesis is a separate question (§14.5).
+name-to-name hypothesis is a separate question (§14.5). A decimal
+literal is a number, but a fraction expression is not:
+
+```text
+> assume x > 2.5hipoteses:
+  x > 2.5
+
+> assume x != 0.5hipoteses:
+  x > 2.5
+  x != 0.5
+
+> assume x > 1/2erro[sintaxe] coluna 8: right-hand side must be a number or a name (arithmetic is not part of this slice)
+```
+
+So `2.5` and `0.5` are accepted as numbers, while `1/2` is rejected
+with the same "right-hand side must be a number or a name" error
+as `2*3` above.
 
 ### 14.4.2 Hypotheses are not bindings
 
@@ -765,13 +803,16 @@ are reported by different commands:
   x = 3
 
 > assume y > 0hipoteses:
+  x > 0
   y > 0
 
 > :varsbindings de sessao:
   x = 3
 ```
 
-The `:vars` output after `assume y > 0` still shows only `x = 3`.
+The `assume y > 0` listing still shows the earlier `x > 0` first —
+hypotheses accumulate in the order given. The `:vars` output after
+`assume y > 0` still shows only `x = 3`.
 To see the hypotheses you ask `assume` itself. `assume` and `:vars`
 are the two windows into the session, and neither shows the other's
 contents.
@@ -911,8 +952,11 @@ same session where that matters.
 ### 14.5.1 `refine`: the one command that reads `> 0`
 
 `refine` simplifies an expression *using* the hypotheses. In the
-probes, it fires for exactly three shapes, and only for a hypothesis
-of the form `<name> > 0` on that exact name:
+probes, it fires for exactly three inner shapes — `abs`, `sqrt` of a
+square, and `exp(log(...))` — and only when the argument *inside*
+that shape is a hypothesis of the form `<name> > 0` on that exact
+name. It does, however, rewrite such subterms inside larger
+expressions:
 
 ```text
 > refine(abs(x))[exato] abs(x)
@@ -942,11 +986,27 @@ of the form `<name> > 0` on that exact name:
 ```
 
 Under `x > 0`: `abs(x)` becomes `x`, `sqrt(x^2)` becomes `x`,
-`exp(log(x))` becomes `x`. But `abs(-x)` stays, `abs(2*x)` stays,
-`sqrt(x*y)` stays, and `log(exp(x))` stays — `refine` does not
-generalise to compound arguments, and it does not cancel `log` and
-`exp` in the other order. The hypothesis is consulted only when the
-argument *is* the hypothesised name, in the exact shape above.
+`exp(log(x))` becomes `x`, and so do `abs(x)+1`, `sqrt(x^2)+1`,
+`abs(x)^2`, and `2*abs(x)` — the surrounding expression is
+traversed, and the matching subterm is rewritten:
+
+```text
+> refine(abs(x)+1)[exato] x + 1
+
+> refine(sqrt(x^2)+1)[exato] x + 1
+
+> refine(abs(x)^2)[exato] x^2
+
+> refine(2*abs(x))[exato] 2 * x
+```
+
+But `abs(-x)` stays, `abs(2*x)` stays, `sqrt(x*y)` stays, and
+`log(exp(x))` stays — the restriction is on the argument *inside*
+`abs`/`sqrt`/`exp(log(...))`: it must be the hypothesised bare
+name, not a compound expression. `refine` also does not cancel
+`log` and `exp` in the other order. Surrounding a bare-name
+subterm in a larger expression is fine; hiding a compound
+argument inside the shape is not.
 
 The name must match. `assume a > 0` refines `abs(a)`, `sqrt(a^2)`,
 and `exp(log(a))`, and leaves `abs(x)` alone; `assume y > 0` adds
@@ -1016,6 +1076,9 @@ nonzero(x)
 condicoes:
 nonzero(x)
 
+> assume clearhipoteses limpas
+hipoteses: nenhuma declarada
+
 > assume x < 0hipoteses:
   x < 0
 
@@ -1024,7 +1087,10 @@ condicoes:
 nonzero(x)
 ```
 
-`x > 0` drops the `abs`; `x < 0` replaces it with `-x`. Note that
+`x > 0` drops the `abs`; `x < 0` replaces it with `-x`. The
+`assume clear` between the two cases is essential: without it the
+second `assume` would accumulate after the first (§14.4.2), and the
+retained `x > 0` would still give `log(x) + C`. Note that
 the `condicoes:` block `nonzero(x)` is present in *all three*
 cases — the hypothesis changes the *form* of the logarithm, not
 whether the antiderivative needs `x ≠ 0`. The condition is part of
@@ -1071,6 +1137,22 @@ uses it to pick the antiderivative family, and prints no
 `condicoes:` block for the unlocked answers — the condition is
 discharged by the hypothesis, silently.
 
+`a < 0` unlocks only one of the two:
+
+```text
+> assume a < 0hipoteses:
+  a < 0
+
+> intg(1/(x*x+a),x)[exato] <closed> 1/2 * (-a)^(-1/2) * (log(abs(x - (-a)^(1/2))) - log(abs(x + (-a)^(1/2)))) + C
+
+> intg(1/(x^2-a),x)recusado: operacao nao suportada pelo motor <negative_parameter_branch>
+```
+
+With `a < 0`, `x^2 + a` is `x^2 - |a|`, so the logarithm form
+unlocks; `x^2 - a` is `x^2 + |a|`, which should be the arctan
+form, but it is refused with `<negative_parameter_branch>` instead.
+The `a < 0` case is partial, not symmetric with `a > 0`.
+
 By contrast, denominators whose poles are *numbers* carry their
 conditions explicitly, hypothesis or not:
 
@@ -1112,6 +1194,7 @@ carries its conditions openly instead.
 > diff(sqrt(x^2),x)[exato] (x^2)^(-1/2) * x
 
 > assume x > 0hipoteses:
+  a > 0
   x > 0
 
 > diff(sqrt(x^2),x)[exato] (x^2)^(-1/2) * x
@@ -1175,9 +1258,9 @@ And `lim` ignores them, as Chapter 6 (§6.12) found:
 
 | Command | Effect of `assume x > 0` (probes) |
 |---|---|
-| `refine` | Fires for `abs(x)`, `sqrt(x^2)`, `exp(log(x))` |
+| `refine` | Fires for `abs(x)`, `sqrt(x^2)`, `exp(log(x))`, and such subterms inside larger expressions |
 | `intg(1/x, x)` | `log(abs(x))` → `log(x)` |
-| `intg(1/(x^2±a), x)` | Refusal → closed form, if `a > 0` |
+| `intg(1/(x^2±a), x)` | Refusal → closed form, if `a > 0`; if `a < 0`, only `x^2 + a` unlocks |
 | `simplify` | None |
 | `diff` | None |
 | `eq` | None |
@@ -1363,7 +1446,8 @@ The whole line prints in the constructor form
 `and(>(x,-infinity),<(x,+infinity))` (§14.3.2), and the empty set
 prints as `sem solucoes (conjunto vazio provado)` — *proved*
 empty, not merely "no solutions found". One printing oddity to
-record verbatim: a bound of `-1/2` comes out as `-2^(-1)`:
+record verbatim — for the literal input `x >= -1/2` only: the
+bound comes out as `-2^(-1)`:
 
 ```text
 > solve(x >= -1/2,x)[exato] <complete> list((x >= -2^(-1)))
@@ -1373,19 +1457,29 @@ metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 > solve(-x > -2,x)[exato] <complete> list((x < 2))
 condicoes:
 metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+
+> solve(2*x>=-1,x)[exato] <complete> list((x >= -1/2))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+
+> solve(x>=-3/2,x)[exato] <complete> list((x >= -3 * 2^(-1)))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 ```
 
 `-2^(-1)` is `-1/2` written as a reciprocal power. The value is
 right; the spelling is the engine's, and it is worth recognising
 so that `x >= -2^(-1)` is not misread as `x >= -2^...` anything
-else.
+else. Other input forms do not use it: `2*x>=-1` prints the bound
+as `-1/2`, and `x>=-3/2` prints `-3 * 2^(-1)`. The oddity is a
+property of the literal `x >= -1/2` input, not a general rule for
+negative-half bounds.
 
 ### 14.6.3 Filtering equations with inequalities
 
-A list mixing `==` and inequalities is the one system form that
-works: the equation gives candidate values, the inequality keeps
-the ones that satisfy it. The answer is a single assignment,
-not a list:
+A list mixing `==` and inequalities works: the equation gives
+candidate values, the inequalities keep the ones that satisfy
+them. The answer is a single assignment, not a list:
 
 ```text
 > solve([x^2-2==0, x>0], x)[exato] <complete> x=2^(1/2)
@@ -1417,19 +1511,51 @@ because exactly one root survives. Filtering is done *inside*
 `solve`; there is no second step. (Chapter 8's `at` refuses
 inequality lists with `<at_rule_not_equation>` — §14.6.4.)
 
-A list of *only* inequalities is refused, as is any list with two
-inequalities:
+Filtering is limited to linear and quadratic equations with real
+roots in the probes. Higher-degree and complex-root equations are
+refused, without a tag:
+
+```text
+> solve([2*x-4==0, x>0],x)[exato] <complete> x=2
+
+> solve([x^2-2==0, x>0],x)[exato] <complete> x=2^(1/2)
+
+> solve([x^3-1==0, x>0],x)recusado: operacao nao suportada pelo motor
+
+> solve([x^2+1==0, x>0],x)recusado: operacao nao suportada pelo motor
+```
+
+The equation must supply real candidate values for the inequality
+to filter; `x^3-1==0` (degree three) and `x^2+1==0` (no real
+roots) are outside the slice, and neither refusal carries an
+angle-bracket tag.
+
+A list of *only* inequalities is refused when it has two or more
+entries — but a single inequality, and an equation plus any
+number of inequalities, is accepted:
 
 ```text
 > solve([x^2-4>0,x>1],[x])recusado: operacao nao suportada pelo motor <inequality_system_unsupported>
 
 > solve([x>0,x<5],x)recusado: operacao nao suportada pelo motor <inequality_system_unsupported>
+
+> solve([x>0],x)[exato] <complete> list((x > 0))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+
+> solve([x^2-4==0, x>0, x<5],x)[exato] <complete> x=2
+
+> solve([x^2-4==0, x>0, x<1],x)[exato] <complete> sem solucoes (conjunto vazio provado)
 ```
 
 The conjunction `x>0` and `x<5` that you would naturally write as
-a list is exactly the form refused. To express a conjunction you
-either solve one inequality (which returns `and(...)` intervals)
-or use the equation-plus-inequality filter above.
+a list of two inequalities is exactly the form refused. A lone
+inequality is accepted (and returns itself in a list, with the
+usual `condicoes:` block), and `x>0` together with `x<5` filters
+the equation `x^2-4==0` fine when the equation is present.
+To express a conjunction of inequalities alone you solve one
+inequality (which returns `and(...)` intervals) — there is no
+two-inequality list form.
 
 ### 14.6.4 Bindings, `eval`, and the refusals
 
@@ -1453,7 +1579,7 @@ in its source form:
 
 > :varsbindings de sessao:
   q = solve(x^2-4>0,x)
-  _ = solve(x^2-4>0,x)
+  _ = (solve(x^2-4>0,x))
 ```
 
 Third, `at` refuses it, because there is no equation rule to
@@ -1490,6 +1616,8 @@ The refusals of inequality `solve`, collected:
 
 > solve(sqrt(x)>1,x)recusado: operacao nao suportada pelo motor <non_polynomial_inequality>
 
+> solve(x*y>0,x)recusado: operacao nao suportada pelo motor <sample_sign_not_decidable>
+
 > solve(x*y>0,[x,y])recusado: operacao nao suportada pelo motor <solve_needs_single_variable>
 
 > solve(x>0,y)recusado: operacao nao suportada pelo motor <variable_not_in_relation>
@@ -1508,7 +1636,11 @@ even though `sqrt(x)>1` is a polynomial inequality in disguise
 (`x>1`): the engine works on the expression as written, not on a
 squared rearrangement. The variable must be single and present:
 a list `[x,y]` is `<solve_needs_single_variable>`, and a variable
-absent from the relation is `<variable_not_in_relation>`. Arity
+absent from the relation is `<variable_not_in_relation>`. A
+single-variable product such as `solve(x*y>0,x)` is a different
+refusal, `<sample_sign_not_decidable>`: with one variable named,
+the sign of the other factor cannot be decided by sampling.
+Arity
 is strict in both spellings — a missing argument is
 `erro[aridade]`, an extra argument is `<solve_arity>`.
 
@@ -1553,9 +1685,23 @@ Read the entries:
 > analyze_rational(1/(x-1)^2,x)[exato] list(list(pole,1,2,+infinity,+infinity),list(horizontal_asymptote,0))
 ```
 
-A pole of order `2` has both one-sided limits `+infinity` —
-the function blows up on both sides. A pole of order `1` has
-opposite signs, and the tuple tells you which side is which.
+An even-order pole has the same sign on both sides —
+`+infinity,+infinity` or `-infinity,-infinity`. The order-`2`
+pole of `1/(x-1)^2` above is the first case; `(x^2-1)/x^2`
+reduces to `1 - 1/x^2`, whose order-`2` pole at `0` is the
+second:
+
+```text
+> analyze_rational((x^2-1)/x^2,x)[exato] list(list(pole,0,2,-infinity,-infinity),list(horizontal_asymptote,1))
+```
+
+A pole of order `1` has opposite signs, and the tuple tells you
+which side is which. One entry per feature is the rule — with
+one known exception, flagged at the end of §14.7.2: when the
+numerator and denominator share a factor whose denominator
+multiplicity exceeds the numerator's, the pole is dropped
+from the output (engine bug EB-13-14-1, recorded in
+`docs/book/audits/engine-bugs-13-14.md`).
 
 ### 14.7.2 Holes, slant asymptotes, and crossings
 
@@ -1580,7 +1726,8 @@ names `removable` (§14.7.4).
 
 When the numerator's degree exceeds the denominator's by exactly
 one, the answer has a **`slant_asymptote`** instead of a
-horizontal one, printed in unexpanded constructor form:
+horizontal one. With a linear denominator it is printed in
+unexpanded constructor form:
 
 ```text
 > analyze_rational((x^2+1)/(x-1),x)[exato] list(list(pole,1,1,+infinity,-infinity),list(slant_asymptote,add(1,x)))
@@ -1588,12 +1735,19 @@ horizontal one, printed in unexpanded constructor form:
 > analyze_rational((x^2+2*x+1)/(x-1),x)[exato] list(list(pole,1,1,+infinity,-infinity),list(slant_asymptote,add(3,x)))
 
 > analyze_rational((x^2+1)/(2*x),x)[exato] list(list(pole,0,1,+infinity,-infinity),list(slant_asymptote,mul(1/2,x)))
+
+> analyze_rational((x^3-3*x^2+2*x)/(x^2+1),x)[exato] list(list(slant_asymptote,-3 + x),list(crosses_asymptote,list(-3)))
 ```
 
 `add(1,x)` is `x+1`, `add(3,x)` is `x+3`, `mul(1/2,x)` is `x/2`.
-The engine does not print the slant line in infix form; the
-constructor leaks through, and it is worth recognising. When the
-degree difference is two or more, no slant entry appears:
+The linear-denominator examples do not print the slant line in
+infix form; the constructor leaks through, and it is worth
+recognising. A quadratic denominator, however, gives infix form:
+the last example's slant asymptote is `-3 + x` (which is also
+where the graph meets it, hence `crosses_asymptote`). The
+printing depends on the denominator's shape, not on a uniform
+"constructor only" rule. When the degree difference is two or
+more, no slant entry appears:
 
 ```text
 > analyze_rational((x^3)/(x-1),x)[exato] list(list(pole,1,1,+infinity,-infinity),list(no_horizontal_asymptote))
@@ -1635,6 +1789,28 @@ A constant function has its own horizontal asymptote; a
 polynomial has none. `analyze_rational(x, x)` still answers —
 `x` is a rational function — and says so in the only way it
 can.
+
+> **Known engine bug (not fixed in this chapter).** When the
+> numerator and denominator share a factor whose denominator
+> multiplicity exceeds the numerator's, `analyze_rational`
+> drops the resulting pole from its output. `(x^2-1)/(x-1)^2`
+> reduces to `(x+1)/(x-1)`, a pole of order `1` at `x=1`, yet:
+>
+> ```text
+> > analyze_rational((x^2-1)/(x-1)^2,x)[exato] list(list(horizontal_asymptote,1))
+> > classify_continuity_at((x^2-1)/(x-1)^2,x,1)[exato] infinite
+> > analyze_rational((x-1)/(x-1)^2,x)[exato] list(list(horizontal_asymptote,0))
+> ```
+>
+> Only the horizontal asymptote is reported; the pole (and any
+> hole) is missing, although `classify_continuity_at` correctly
+> reports `infinite` at `x=1`. Equal multiplicities give a hole
+> as expected (§14.7.2 above), and `1/(x-1)^2` gives its pole —
+> the drop happens only after partial cancellation. Recorded as
+> EB-13-14-1 in `docs/book/audits/engine-bugs-13-14.md`; the
+> transcript above is verbatim from the binary, and the engine
+> was not changed. Do not read a missing pole entry as "no pole"
+> for this shape.
 
 ### 14.7.3 Refusals and the precedence trap
 
@@ -1752,7 +1928,7 @@ discriminant factored out of the coefficients:
 ```text
 > recurrence([1,1],[0,1])[exato] 5^(-1/2) * (1/2 + 1/2 * 5^(1/2))^n - 1/5 * 5^(1/2) * (1/2 - 1/2 * 5^(1/2))^n
 
-> recurrence([1,1],[1,1])[exato] (1/2 + 1/10 * 5^(1/2)) * (1/2 + 1/2 * 5^(1/2))^n + (1/2 - 1/10 * 5^(1/2)) * (1/2 - 1/10 * 5^(1/2))^n
+> recurrence([1,1],[1,1])[exato] (1/2 + 1/10 * 5^(1/2)) * (1/2 + 1/2 * 5^(1/2))^n + (1/2 - 1/10 * 5^(1/2)) * (1/2 - 1/2 * 5^(1/2))^n
 
 > recurrence([2,1],[0,1])[exato] 8^(-1/2) * (1 + 1/2 * 8^(1/2))^n - 1/8 * 8^(1/2) * (1 - 1/2 * 8^(1/2))^n
 ```
@@ -1779,6 +1955,24 @@ which gives $1, 2, 1, 2, \dots$ as required. The engine chooses
 the representation by the roots: rational roots as powers,
 irrational roots as radical powers, complex roots of modulus
 $1$ as `cos`/`sin` in `n`.
+
+Complex roots of modulus *not* $1$ use an `arccos` form instead
+of a rational multiple of $\pi$:
+
+```text
+> recurrence([1,-2],[0,1])[exato] 2/7 * 7^(1/2) * (2^(1/2))^n * sin(n * arccos(2^(-3/2)))
+
+> recurrence([2,-2],[0,1])[exato] (2^(1/2))^n * sin(n * arccos(2^(-1/2)))
+```
+
+For `[1,-2]` the characteristic roots are
+$(1 \pm \sqrt{-7})/2$, of modulus $\sqrt{2}$ and real part
+$1/2$, so $\cos\theta = (1/2)/\sqrt{2} = 2^{-3/2}$; for
+`[2,-2]` the roots have modulus $\sqrt{2}$ and real part $1$,
+so $\cos\theta = 2^{-1/2}$. The `arccos` argument is the
+normalised real part, and the `(2^(1/2))^n` factor carries the
+modulus. The `cos`/`sin`-in-$n$ form above is the modulus-$1$
+case only.
 
 ### 14.8.2 The forcing term
 
@@ -1812,12 +2006,23 @@ Forcing fails in the resonant and higher cases probed here:
 `recurrence([2],[0],[1,2])` forces with $s = 2$, which *is* the
 characteristic root of $[2]$ — resonance — and the engine
 refuses with `<linear_system_undetermined>` rather than
-supplying the $n\cdot 2^n$ particular solution. Forcing a
-second-order recurrence is refused with
-`<characteristic_roots_incomplete>` in the probes, even when
-the homogeneous part alone would be fine. The forcing
-argument is a first-order slice of the general command, and the
-refusal tags say so.
+supplying the $n\cdot 2^n$ particular solution. Second-order
+forcing is not refused in general: it works for rational-root
+cases such as `[1,6]` and is refused for the irrational-root
+`[1,1]` case:
+
+```text
+> recurrence([1,6],[1,8],[1,1])[exato] -14/15 * (-2)^n + 21/10 * 3^n - 1/6
+
+> recurrence([1,6],[1,8],[1,2])[exato] -4/5 * (-2)^n + 14/5 * 3^n - 2^n
+
+> recurrence([1,1],[0,1],[1,1])recusado: entrada invalida para esta operacao <characteristic_roots_incomplete>
+```
+
+So the forcing boundary is the characteristic roots (rational
+vs irrational), not the order: `[1,6]` with a forcing term
+solves, `[1,1]` with the same forcing term is refused even
+though its unforced closed form works (§14.8.1).
 
 ### 14.8.3 Refusals
 
@@ -1849,15 +2054,34 @@ refusal tags say so.
 
 The length of the initial list must match the length of the
 coefficient list (`<initial_count_mismatch>`); both must be
-lists; the forcing list must be a pair; and the initial values
-must be integers in the probes — a symbolic initial, or even
-the rational `1/2`, is `<non_rational_initial_value>`. Order
-three and fractional coefficients are refused as
-`<characteristic_roots_incomplete>`: the engine solves
-first- and second-order recurrences with integer coefficients
-and integer initials, and the rest is outside its slice. The
-all-zero coefficient list `[0,0]` has no characteristic root
-to work with, hence `<linear_system_undetermined>`.
+lists; the forcing list must be a pair. Initials and first
+coefficients are not integer-only, but the spelling matters:
+
+```text
+> recurrence([2],[0.5])[exato] 1/2 * 2^n
+
+> recurrence([1,6],[0.5,8])[exato] -13/10 * (-2)^n + 9/5 * 3^n
+
+> recurrence([2],[1/2])recusado: entrada invalida para esta operacao <non_rational_initial_value>
+
+> recurrence([1/2,1],[0,1])[exato] 4/17 * (17/4)^(1/2) * (1/4 + 1/2 * (17/4)^(1/2))^n - 4/17 * (17/4)^(1/2) * (1/4 - 1/2 * (17/4)^(1/2))^n
+
+> recurrence([1/2],[4])recusado: entrada invalida para esta operacao <characteristic_roots_incomplete>
+```
+
+Decimal initial values (`0.5`) are accepted — they are
+rationals in decimal spelling — while fraction-syntax
+initials (`1/2`, `3/2`) are refused as
+`<non_rational_initial_value>`, as is a symbolic initial. A
+fractional first coefficient works in second order
+(`[1/2,1]` solves), but a first-order fractional coefficient
+(`[1/2]`) is refused as `<characteristic_roots_incomplete>`.
+Order three (`[1,1,1]`) is refused on the same tag. The
+engine's slice is therefore first- and second-order, with the
+initial/coefficient restrictions above — not "integer
+coefficients and integer initials". The all-zero coefficient
+list `[0,0]` has no characteristic root to work with, hence
+`<linear_system_undetermined>`.
 
 Checking a closed form is by hand, at the initial values. For
 `recurrence([1,6],[1,8])` the answer $-(-2)^n + 2\cdot 3^n$
@@ -2036,10 +2260,13 @@ state.
   set and `eq` for identities; neither is a bare relation.
 - **`eq`'s silence is not false.** A bare `l==r` from `eq`
   means undecided. Every `falso` in the probes had a nonzero
-  constant difference after folding; anything more
-  complicated is undecided, not disproved.
+  *real* constant difference after folding; a complex-constant
+  difference (distinct Gaussian rationals) is undecided, not
+  disproved.
 - **`assume` is not a general switch.** `refine` uses `> 0`
-  only, in exact shapes; `intg` uses sign and `a > 0`; `diff`,
+  only, for exact inner shapes (but rewrites such subterms
+  inside larger expressions); `intg` uses sign and `a > 0`
+  (and partly `a < 0`); `diff`,
   `eq`, `simplify`, `solve`, and `lim` ignore it. `!=` with a
   nonzero right-hand side poisons some commands. `assume
   clear` is the reset; `:clear` does not touch hypotheses, and
@@ -2047,17 +2274,25 @@ state.
 - **`solve` of inequalities is polynomial only.** `sin`, `exp`,
   `log`, and `sqrt` are `<non_polynomial_inequality>`. A
   rational expression is *not* refused — its poles are
-  critical points. A list of only inequalities is
-  `<inequality_system_unsupported>`; equation-plus-inequality
-  filtering is the working form.
+  critical points. A list of two or more inequalities alone
+  is `<inequality_system_unsupported>`; a single inequality,
+  or an equation plus any number of inequalities, works.
+  Equation filtering needs linear/quadratic equations with
+  real roots.
 - **Pole tuples are right limit first.** `list(pole,a,order,
   +infinity,-infinity)` means the right-hand limit is
-  `+infinity`. The `hole` entry gives the cancelled limit
-  value, not the original expression's value.
+  `+infinity`. An even-order pole has the same sign on both
+  sides. The `hole` entry gives the cancelled limit
+  value, not the original expression's value. One known
+  engine bug drops a pole when a shared factor's denominator
+  multiplicity exceeds the numerator's (§14.7.2).
 - **`recurrence` is first- and second-order here.** Order
-  three, fractional coefficients, and forcing a second-order
-  recurrence are refused. The closed form is in the free
-  symbol `n`; check it at the initial values by hand.
+  three is refused; a first-order fractional coefficient is
+  refused but a fractional first coefficient works in second
+  order, and decimal (not fraction-syntax) initials are
+  accepted. Second-order forcing works for rational roots
+  and is refused for irrational roots. The closed form is in
+  the free symbol `n`; check it at the initial values by hand.
 
 ### Quick reference
 
@@ -2089,7 +2324,7 @@ state.
 - `eq(l, r)` decides identities — `verdadeiro`, `falso`, or a
   bare undecided relation — through polynomial normalisation
   and the calculus commands. `falso` in the probes always had
-  a nonzero constant difference; `log(exp(x))`, `sqrt(x^2)`,
+  a nonzero *real* constant difference; `log(exp(x))`, `sqrt(x^2)`,
   and the double-angle formula are undecided. `eq` of two
   relations decides only identical ones.
 - `and`, `or`, and `not` are output vocabulary, not input:
@@ -2099,8 +2334,10 @@ state.
 - `assume` records `>`, `<`, and `!=` relations between a
   name and a number or name, lists them on every call, and
   survives `:clear`. `:vars` lists bindings only. Only
-  `refine` (strict `> 0`, exact shapes) and `intg` (sign of
-  the variable, `a > 0` for quadratics) consult hypotheses;
+  `refine` (strict `> 0`, exact inner shapes, rewritten
+  inside larger expressions) and `intg` (sign of the
+  variable, `a > 0` — and partly `a < 0` — for quadratics)
+  consult hypotheses;
   `diff`, `eq`, `simplify`, `solve`, and `lim` ignore them.
   `!=` with a nonzero right-hand side poisons some commands.
 - `solve` of an inequality returns `<complete>` plus a list
@@ -2108,16 +2345,20 @@ state.
   naming exact sampling between criticals. It works for
   polynomials and rationals (poles are critical points),
   refuses transcendental inequalities, and filters equations
-  when a list mixes `==` with one inequality.
+  when a list mixes `==` with one or more inequalities
+  (linear/quadratic equations with real roots only).
 - `analyze_rational(f, x)` returns holes (with cancelled
   limit values), poles (order, then right limit, then left
   limit), horizontal and slant asymptotes, and
-  `crosses_asymptote` points. `recurrence([c..], [a0..])`
-  returns a closed form in `n` from the characteristic
-  roots — powers for rational roots, radical powers for
-  irrational roots, `cos`/`sin` in `n` for complex roots of
-  modulus $1$ — and refuses order three, fractional
-  coefficients, and resonant forcing.
+  `crosses_asymptote` points — except for the known engine
+  bug that drops a pole after partial cancellation (§14.7.2).
+  `recurrence([c..], [a0..])` returns a closed form in `n`
+  from the characteristic roots — powers for rational roots,
+  radical powers for irrational roots, `cos`/`sin` in `n` for
+  complex roots of modulus $1$, and an `arccos` form for
+  complex roots of modulus $\ne 1$ — and refuses order
+  three, first-order fractional coefficients, and resonant
+  forcing.
 - `condicoes:` is part of the answer in three cases:
   inequality `solve` (always), `intg` (side conditions), and
   verbose linear normalisation (the proof rule). It is a flag

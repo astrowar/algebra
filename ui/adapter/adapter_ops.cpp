@@ -2159,15 +2159,37 @@ sm_status op_list(const char* const* argv, int argc, sm_result* out) {
  * e uma do catalogo confirmado aplicada por elemento; recusas nomeadas atravessam pelo canal
  * try_map_list da biblioteca (qualifier carrega o literal canonico — paridade integrate/intg). */
 sm_status op_map(const char* const* argv, int argc, sm_result* out) {
-  if (argc != 2) {
+  if (argc != 2 && argc != 3) {
     return SYM_OP_INVALID_ARG;
   }
   const FnKind kind = map_head_kind(argv[0]);
   if (kind == FnKind::None) {
-    /* cabeca fora do catalogo confirmado: recusa NOMEADA propria da borda (o vocabulário
-     * canonico da lib nao tem motivo 'head': aqui a porta e a tabela de nomes da sessao). */
-    copy_capped("map_head_not_in_catalog", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
-    return SYM_OP_INVALID_ARG;
+    /* Cabeça de expressão-op: unária (norm, numv, simplify, expand, first,
+     * last, min, max) ou binária com argumento extra (map(part, linhas, 2)
+     * extrai uma coluna). Demais cabeças fora do catálogo seguem recusadas
+     * nomeado (M3 preservado). */
+    const std::string head(argv[0]);
+    Expression seq;
+    sm_err_cat cat = SYM_ERR_NONE;
+    if (!text_to_expr(argv[1], &seq, &cat) || !is_list(seq)) return SYM_OP_INVALID_ARG;
+    Expression extra;
+    if (argc == 3 && !text_to_expr(argv[2], &extra, &cat)) return SYM_OP_INVALID_ARG;
+    std::vector<Expression> results;
+    for (const Expression& e : seq.args()) {
+      Expression r;
+      const bool ok = argc == 3 ? eval_binary_expr_op(head, e, extra, &r)
+                                : eval_unary_expr_op(head, e, &r);
+      if (!ok) {
+        copy_capped("map_head_not_in_catalog", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      results.push_back(std::move(r));
+    }
+    out->n_entries = 1;
+    out->exact = true;
+    bool too_big = false;
+    if (!expr_to_text(list(std::move(results)), out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+    return SYM_OP_OK;
   }
   Expression seq;
   sm_err_cat cat = SYM_ERR_NONE;

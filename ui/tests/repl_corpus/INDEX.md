@@ -2615,11 +2615,13 @@ tabela de regras de `include/symmath/engine/rules.hpp` + algebra elementar.
 segundo argumento nao-simbolo recusa `transform_ruleset_not_symbol`.
 Oraculo: tabela de regras documentada. no-gt.
 
-## 486_ndsolve_exato
-Complemento exato de `449_ndsolve` (que cobre `y'=-2y`, `-y` e sistema
+## 486_ndsolve_aproximado
+Complemento de `449_ndsolve` (que cobre `y'=-2y`, `-y` e sistema
 `y''+y=0` numericos): casos com oraculo EXATO nodo a nodo. `y'=1`,
 `y(0)=0` -> `y=x` (passo RK exato para lado direito constante); `y'=0`,
-`y(0)=3` -> `y≡3`. Verificado em todos os 11 nos. no-gt.
+`y(0)=3` -> `y≡3`. Verificado em todos os 11 nos. Apresentacao
+APROXIMADA (`~`): mesmo quando o passo RK é exato, o nó é amostra
+numérica digitizada — rótulo honesto, nunca `[exato]`. no-gt.
 
 ## 487_dsolve_bessel_nu1
 Face Bessel via forma-equacao (detector em `src/solver/ode_classify.cpp`):

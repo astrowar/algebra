@@ -459,6 +459,14 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   if (walk.direction == 0) return false;
   walk.target = walk.direction > 0 ? *hi : *lo;
   Rational magnitude = options.starting_step.value_or(options.max_step.value_or(Rational(1, 10)));
+  if (options.requested_steps && *options.requested_steps > 0) {
+    // Passo derivado do número de subintervalos desejado: |alvo - âncora| / steps.
+    // Usa `initial.anchor` (walk.current só é atribuído abaixo — lê-lo aqui
+    // dera span 0 para âncora em hi e passo 0, quebrando o walk para trás).
+    const auto derived = canon_rat_div(detail::rat_abs(detail::rat_sub(walk.target, initial.anchor)),
+                                       Rational(*options.requested_steps));
+    if (derived) magnitude = *derived;
+  }
   // REVIEW(contract)[LIKELY]: a negative starting_step is silently negated and a zero step is not rejected (prepare_walk then stalls / invalidates the grid); expected InvalidArgument for starting_step <= 0, as run_second_order_bvp already does.
   if (magnitude.is_negative()) magnitude = canon_rat_neg(magnitude);
   if (options.max_step && detail::rat_abs(*options.max_step) < magnitude) magnitude = detail::rat_abs(*options.max_step);

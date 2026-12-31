@@ -1,0 +1,28 @@
+min(3,1,2)[exato] 1
+max(3,1,2)[exato] 3
+min([3,1,2])[exato] 1
+max([1.5,2,1])[exato] 2
+first([1,2,3])[exato] 1
+last([1,2,3])[exato] 3
+part([1,2,3],2)[exato] 2
+min(1,x)recusado: entrada invalida para esta operacao <min_non_numeric>
+min([1])[exato] 1
+last(5)recusado: entrada invalida para esta operacao <first_requires_nonempty_list>
+map(norm,[[3,4],[6,8]])[exato] list(5,10)
+map(part,[[1,2,3],[4,5,6]],2)[exato] list(2,5)
+argmin([3,1,2])[exato] 2
+argmin([1/2,1/3])[exato] 2
+argmax([3,1,2])[exato] 1
+[1,2,3]+[4,5,6][exato] list(5,7,9)
+( [1,2,3] - 1 )^2[exato] list(0,1,4)
+lt(1,2)[exato] true
+ge(1,2)[exato] false
+lt(1,x)recusado: entrada invalida para esta operacao <lt_non_numeric>
+select(map(lt, [0.01, 0.5, 0.2, 2], 0.3), [0.5, 1, 2, 3])[exato] list(1/2,2)
+select(map(lt, [0.1, 0.9, 0.2], 0.3), [10, 20, 30])[exato] list(10,30)
+[1,2,3] > [0,2,4][exato] list(true,false,false)
+[1,2,3] < [2,2,2][exato] list(true,false,false)
+[1,2,3] >= [1,2,3][exato] list(true,true,true)
+[1,2] > [3,4,5]recusado: entrada invalida para esta operacao <gt_list_length_mismatch>
+[x,2] > [1,2]recusado: entrada invalida para esta operacao <gt_list_non_numeric>
+where(map(lt, [0.01, 0.5, 0.2], 0.3), [0.5, 1, 2])[exato] list(1/2,2)

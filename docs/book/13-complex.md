@@ -23,7 +23,7 @@ rational arithmetic. The vocabulary is:
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > I[exato] I
 
@@ -31,13 +31,35 @@ sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 c
 ```
 
 A warning first, because it shapes the whole chapter. The `:help` text
-lists the constants as follows:
+is a multi-line family listing; its `constantes:` line reads as
+follows, shown here in full:
 
 ```text
-> :helpconstantes: pi e i (simbolos; o motor decide valores)
+> :helpcomandos por familia (catalogo confirmado):
+  algebraica: simplify expand factor together apart cancel texp treduce numv
+  calculo:    diff(f,x[,n]) intg(f,x[,a,b]) lim(f,x,a) taylor(f,x,x0,n)
+  equacoes:   eq(l,r) solve(eq,x) solve([eq1,..],[x,y])
+  listas:     list(a,b,..) map(f,[e1,..]) apply(g,[a1,..])  (docs/list_map_apply.md)
+  edo:        dsolve(D(y,x,2)+y==0, y)    ou por classe: direct f,n |
+              linear p,q | constcoef [p0..],q | exact M,N | homog F(v) |
+              bernoulli P,Q,n   (classe fora do vocabulario: recusa lista)
+              fix(family, x0, y0[, y'(x0)]) fixa as constantes apos dsolve;
+              fix(family, x, x0, y0[, y'(x0)]) forma com variavel explicita
+  avaliacao:  eval(e); linha isolada tambem avalia; 
+lhs == rhs decide equivalencia
+funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh coth sech csch erf floor sign   |   operador: D(f,x[,n]) derivada formal
+analise: analyze_rational(f,x) assintotas/buracos | recurrence([c..],[a0..][,[c,s]])
+constantes: pi e i (simbolos; o motor decide valores)
+sessao: help version format linear|2d|pretty|canonical|standard(=linear) precision N|off width N height N clear quit exit vars hist banner
+formas com dois-pontos: :help :vars :hist :clear :quit ... equivalem sem ':'
+atalhos: nome = expr vincula a sessao; '_' = ultimo resultado
+exemplos: diff(sin(x),x) | intg(1/x,x) | solve(x^2-1==0,x) | simplify((x+1)^2) | texp(sin(x)) | det([[1,2],[3,4]])
+nao suportado: := , funcao abstrata f(x):= 
 ```
 
-That line is, for the purposes of this chapter, misleading. The
+That line is, for the purposes of this chapter, misleading. (Typing the
+quoted line literally is not `:help`: it gives `erro[sintaxe] coluna 1:
+unknown session command 'helpconstantes:' (try :help)`.) The
 imaginary unit in this REPL is the capital letter `I`. The lowercase
 letter `i` is *not* the imaginary unit: it is an ordinary, free symbol,
 on the same footing as `x` or `y`, until you bind it yourself. Almost
@@ -89,10 +111,52 @@ four-cycle:
 > (I+I)^2[exato] -4
 ```
 
+Negative powers follow the same cycle, with one spelling quirk:
+
+```text
+> I^-1[exato] I^(-1)
+
+> I^-2[exato] -1
+
+> I^-3[exato] I
+
+> 1/I[exato] -I
+
+> numv(I^-1)[exato] -I
+condicoes:
+metodo:trajetoria_exata_qi
+```
+
+`I^-2` and `I^-3` reduce (`-1` and `I`); `1/I` reduces to `-I`.
+Bare `I^-1` stays unreduced as `I^(-1)`, but `numv` reduces it to
+`-I` on the exact `trajetoria_exata_qi` route.
+
 The same value can be reached by several routes, and the engine
 reduces `I*I` to `-1` whether you write it bare, under `eval`, or under
 `simplify`. The four-cycle `I, -1, -I, 1` repeats without exception in
 the examples above: `I^5` is `I` again, `I^10` is `-1` again.
+
+`eval` itself is a top-level-only command, not a composable
+wrapper. Nesting it inside another call is refused or not
+recognised, depending on the outer command:
+
+```text
+> eval(1+1)[exato] 2
+
+> eval(eval(1+1))recusado: entrada invalida para esta operacao
+
+> conj(eval(3+4*I))erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+
+> simplify(eval(I*I))recusado: entrada invalida para esta operacao
+
+> abs(eval(3+4*I))erro[nome-desconhecido] coluna 5: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+
+> numv(eval(1+1))recusado: entrada invalida para esta operacao
+```
+
+Every `eval(...)` example elsewhere in this chapter therefore has
+`eval` as the outermost call on its line. Do not move it inside
+`conj`, `simplify`, `abs`, `numv`, or another `eval`.
 
 `I` is a reserved name. You cannot bind over it:
 
@@ -510,10 +574,33 @@ The scope is not "numbers that happen to be real". `pi`, `e` and
 rational literals*. A free symbol anywhere in the expression — `x`,
 in any position, with or without an `I` coefficient — puts it out of
 scope. A transcendental constant (`pi`, `e`) anywhere, even as a
-coefficient of `I` in `2+pi*I`, puts it out of scope. Even
+coefficient of `I` in `2+pi*I`, puts it out of scope. Arithmetic in
+`I` reduces before `conj` sees it, so `conj(I*I)` is `-1` and
+`conj((1+I)^2)` is `0-2I`; reducing `sqrt(-1)` first also works:
+
+```text
+> conj(I*I)[exato] -1
+
+> conj((1+I)^2)[exato] 0-2I
+
+> conj(simplify(sqrt(-1)))[exato] -I
+```
+
+What `conj` does *not* do is evaluate a `sqrt` call itself. Even
 `sqrt(-1)` and `sqrt(4)+I`, whose *values* are in `Q(i)`, are refused
-when written as unevaluated calls: `conj` looks at the expression it
-is given, not at the value it would reduce to. Arity is separate:
+when written as unevaluated calls, and `expand` does not rescue the
+first case because `expand(sqrt(-1))` is still a call form:
+
+```text
+> conj(sqrt(-1))recusado: entrada invalida para esta operacao <conjugate_out_of_scope>
+
+> conj(expand(sqrt(-1)))recusado: entrada invalida para esta operacao <conjugate_out_of_scope>
+```
+
+So the boundary is unevaluated `sqrt` calls specifically, not
+"the expression as given" in general: reduce first with
+`simplify` (or write the literal `I`), then call `conj`. Arity is
+separate:
 
 ```text
 > conj(3,4)recusado: entrada invalida para esta operacao <conj_arity>
@@ -613,7 +700,21 @@ round `sqrt(2)` to `1.414214`. Some subexpressions reduce before
 `abs_c` sees them: `I*I` reduces to `-1`, whose modulus is `1`;
 `(1+I)*(1-I)` reduces to `2`. But a power does not: `abs_c((3+4*I)^2)`
 is refused, whereas `abs_c(expand((3+4*I)^2))` — expanding first,
-inside `abs_c`, to `-7+24*I` — gives `25`:
+inside `abs_c`, to `-7+24*I` — gives `25`. The same power boundary
+shows up for `I` itself: `abs_c` refuses `I^2` and `2^2*I`, even
+though their values are `-1` and `4I`, while `conj` accepts the
+corresponding powers because arithmetic reduces before `conj`
+(§13.3.2):
+
+```text
+> abs_c(I^2)recusado: entrada invalida para esta operacao <complex_abs_out_of_scope>
+
+> abs_c(2^2*I)recusado: entrada invalida para esta operacao <complex_abs_out_of_scope>
+
+> conj(I^2)[exato] -1
+
+> conj(2^2*I)[exato] 0-4I
+```
 
 ```text
 > abs_c((3+4*I)^2)recusado: entrada invalida para esta operacao <complex_abs_out_of_scope>
@@ -753,6 +854,25 @@ metodo:abs_complexo
   erro_acotado:max=1.1e-15
 ```
 
+`numv(abs_c(...))` is not the same route as `numv(abs(...))`,
+even though the values agree:
+
+```text
+> numv(abs_c(1+I))[aproximado] ~1.414214
+
+> numv(abs_c(3+4*I))[aproximado] <machine-approximation> ~5.000000
+condicoes:
+metodo:folha_exata
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=0.0e+00
+```
+
+The first `abs_c` result has no `<machine-approximation>` tag and
+no `condicoes:` block at all; the second uses `metodo:folha_exata`,
+not `abs_complexo`. Read the tag and the `metodo:` line for
+`abs_c` as you would for `abs` — they do not always match.
+
 ## 13.5 `sqrt(-1)` and square roots of negative and complex numbers
 
 The bare `sqrt(-1)` is `I`:
@@ -824,8 +944,9 @@ goes backwards, giving `(-1)^(1/2)`; and `conj(sqrt(-1))` is refused
 with `<conjugate_out_of_scope>` (§13.3.2), because `sqrt(-1)` is a
 call, not a literal.
 
-Square roots of genuinely complex arguments do collapse, in the
-principal branch:
+Square roots of genuinely complex arguments collapse in the
+principal branch for some shapes, and not in infix form for
+others:
 
 ```text
 > sqrt(I)[exato] 1/2 * 2^(1/2) + 1/2 * 2^(1/2) * I
@@ -837,10 +958,22 @@ principal branch:
 > sqrt(4*I)[exato] pow(2,1/2)+pow(2,1/2)I
 
 > sqrt(-I)[exato] 1/2 * 2^(1/2) - 1/2 * 2^(1/2) * I
+
+> sqrt(3+4*I)[exato] 2+1I
+
+> sqrt(-3-4*I)[exato] 1-2I
+
+> sqrt(1+I)[exato] pow(mul(add(pow(2,1/2),1),1/2),1/2)+pow(mul(add(pow(2,1/2),-1),1/2),1/2)I
 ```
 
 `sqrt(2*I) = 1+I` and `sqrt(-2*I) = 1-I` are the familiar
-principal roots (check: `(1+I)^2 = 2I`). Numerically, `sqrt(-1)` is
+principal roots (check: `(1+I)^2 = 2I`). Clean cases collapse to
+a Gaussian integer — `sqrt(3+4*I) = 2+1I` and
+`sqrt(-3-4*I) = 1-2I` — but a generic argument such as `1+I`
+returns a constructor `pow`/`mul`/`add` form instead of an infix
+radical: the real part is `sqrt((sqrt(2)+1)/2)` and the imaginary
+part `sqrt((sqrt(2)-1)/2)`, written out in that internal spelling.
+Numerically, `sqrt(-1)` is
 *not* exact under `numv`, even though the bare line returns `I`:
 
 ```text
@@ -969,9 +1102,28 @@ metodo:exp_complexo_euler
 
 The `-0.500000+~0.866025I` for `exp(2*pi*I/3)` is the floating-point
 shadow of the exact `-1/2 + 3^(1/2)*I/2` that `solve(x^3-1==0,x)`
-returns (§13.7). Asking for more digits does not buy more accuracy
-here: `numv(exp(2*pi*I/3),30)` still reports `efetiva=14`. The
-machine ceiling is a property of the method, not of the request.
+returns (§13.7). Smaller explicit digit requests are honoured; only
+requests above the per-expression cap stay at the cap:
+
+```text
+> numv(exp(2*pi*I/3),6)[aproximado] <machine-approximation> ~-0.500000+~0.866025I
+condicoes:
+metodo:exp_complexo_euler
+  precisao:solicitada=6;fonte:explicita;efetiva=6
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.7e-15
+
+> numv(exp(2*pi*I/3),10)[aproximado] <machine-approximation> ~-0.500000+~0.866025I
+condicoes:
+metodo:exp_complexo_euler
+  precisao:solicitada=10;fonte:explicita;efetiva=10
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.7e-15
+```
+
+`numv(exp(2*pi*I/3),30)` (§13.9.3) still reports `efetiva=14`,
+not `30`. The ceiling is a property of the method, not of the
+request — but a request of `6` or `10` is not inflated to `14`.
 
 ## 13.7 Complex roots from `solve`
 
@@ -1088,18 +1240,31 @@ numerical answer for the same polynomial (§13.8). At higher degree
 condicoes:
 integer(k)
 
+> solve(exp(x)==2,x)[exato] <complete> x=2 * I * pi * k + log(2)
+condicoes:
+integer(k)
+
 > solve(exp(x)==-1,x)recusado: operacao nao suportada pelo motor <transcendental_unsolved>
+
+> solve(exp(x)==I,x)recusado: operacao nao suportada pelo motor <transcendental_unsolved>
+
+> solve(exp(I*x)==1,x)[estado-desconhecido] <unknown> x=0
 
 > solve(x^2+1==0,y)recusado: operacao nao suportada pelo motor
 
 > solve(2*x+1==0,x)[exato] <complete> x=-1/2
 ```
 
-The refusal for `exp(x)==-1` is tagged
+`exp(x)==1` and `exp(x)==2` are handled by adding the period
+`2*I*pi*k` (plus `log(2)` for the second). The refusals for
+`exp(x)==-1` and `exp(x)==I` are tagged
 `<transcendental_unsolved>`: the engine has no verified rule for
-that exponential equation, even though `exp(x)==1` is handled by
-adding the period `2*I*pi*k`. And `solve(x^2+1==0,y)` is refused
-without a tag, because `y` does not occur in the equation.
+those exponential equations. `solve(exp(I*x)==1,x)` is not a
+refusal, but it is not the full periodic family either: it
+returns only `x=0` under `[estado-desconhecido] <unknown>`, so
+read it as an incomplete answer, not as a complete family. And
+`solve(x^2+1==0,y)` is refused without a tag, because `y` does
+not occur in the equation.
 
 ## 13.8 `roots`: a different, partial tool
 
@@ -1162,7 +1327,34 @@ completude:completa
 > roots(x^2-2*I*x-1,x)[exato] <converged> I (mult:2)
 condicoes:
 completude:completa
+
+> roots((x-1)^3,x)[exato] <converged> 1 (mult:3)
+condicoes:
+completude:completa
 ```
+
+Real irrational roots are decimal approximations, even when the
+polynomial is real and the root is exact in principle:
+
+```text
+> roots(x^2-2,x)[aproximado] <converged> resultados:
+1) -1.41
+2) 1.41
+condicoes:
+completude:completa
+
+> roots(x^4-4,x)[aproximado] <converged> resultados:
+1) -1.41
+2) 1.41
+condicoes:
+completude:parcial
+```
+
+`roots(x^2-2,x)` claims `completude:completa` with decimal
+values `±1.41`; `roots(x^4-4,x)` returns the same two decimals
+but is `completude:parcial` — the `±2*I` roots are missing.
+Multiplicity is marked for cubes as well as squares:
+`roots((x-1)^3,x)` is `1 (mult:3)`.
 
 But `roots` frequently stops early, and says so with
 `completude:parcial`:
@@ -1219,7 +1411,7 @@ says "all roots found", not "all roots exact". Read the `[exato]` /
 |---|---|---|
 | Status | `<complete>` | `<converged>` plus `completude:` |
 | Form | `x=...` assignments | bare values |
-| Multiplicity | often unmarked | `(mult:2)` |
+| Multiplicity | often unmarked | `(mult:2)`, `(mult:3)` |
 | Completeness | all roots of the examples above | often `parcial`, or `ausente:` |
 | Exactness | exact, including `rootof` placeholders | may be `[aproximado]` |
 
@@ -1607,7 +1799,8 @@ Every refusal in this chapter, with what to do instead:
 | `I = 5` | `erro[sintaxe] ... reserved name 'I'` | never bind `I`; use `i` if you need a bindable name |
 | `roots(x^4+1,x)`, `roots(x^2+2,x)` | `ausente: o motor nao produziu resultado matematico` | `solve(..., x)` |
 | `roots(x^3-1,x)` | `completude:parcial` (only `1`) | `solve(x^3-1==0,x)` for all three roots |
-| `solve(exp(x)==-1,x)` | `<transcendental_unsolved>` | none in this REPL |
+| `solve(exp(x)==-1,x)`, `solve(exp(x)==I,x)` | `<transcendental_unsolved>` | none in this REPL |
+| `solve(exp(I*x)==1,x)` | `[estado-desconhecido] <unknown> x=0` (only) | none — not the full periodic family |
 | `solve(x^2+1==0,y)` | `recusado: operacao nao suportada pelo motor` | solve for a variable that occurs in the equation |
 
 ## 13.12 Summary

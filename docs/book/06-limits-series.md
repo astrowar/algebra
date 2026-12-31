@@ -37,7 +37,7 @@ sometimes (but not always) change the answer.
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > lim(sin(x)/x,x,0)[exato] <exists> 1
 
@@ -62,9 +62,11 @@ lim(f, x, a, 0)        -- two-sided, written explicitly
 ```
 
 The fourth argument, when present, is not a tolerance, a step, or a
-precision. It is a direction, and it takes exactly three values:
-`1`, `-1`, and `0`. Anything else is refused before any mathematics
-is attempted:
+precision. It is a direction, and it takes the three values
+`1`, `-1`, and `0` — evaluated numerically, so integer-valued
+forms such as `1.0`, `0.0`, `-1.0`, and `1+0` are accepted
+too. Anything else is refused before any mathematics is
+attempted:
 
 ```text
 > lim(1/x,x,0,2)recusado: entrada invalida para esta operacao <limit_direction_invalid>
@@ -74,6 +76,14 @@ is attempted:
 > lim(1/x,x,0,pi)recusado: entrada invalida para esta operacao <limit_direction_invalid>
 
 > lim(x^2,x,2,0,1)erro[aridade] coluna 4: wrong number of arguments for this command
+
+> lim(1/x,x,0,1.0)[exato] <exists> +infinity
+
+> lim(x^2,x,2,1+0)[exato] <exists> 4
+
+> lim(1/x,x,0,0.0)[exato] <exists> complex-infinity
+
+> lim(1/x,x,0,2.0)recusado: entrada invalida para esta operacao <limit_direction_invalid>
 ```
 
 A successful limit always carries the same tag:
@@ -94,11 +104,16 @@ A successful limit always carries the same tag:
 has produced a limit value — a number, a symbolic value, or an
 infinity — for the approach you asked about. The value after it may
 be finite (`1`, `4`, `e`, `pi^2`), or `+infinity`, `-infinity`, or
-`complex-infinity` (§6.3). When the two one-sided values disagree
-in sign, the two-sided answer is `complex-infinity`: the engine's
-way of saying "unbounded on both sides, in opposite directions", as
-opposed to a plain `+infinity` or `-infinity`, which would be a
-lie about one of the sides. When the two sides agree, the two-sided
+`complex-infinity` (§6.3). `complex-infinity` is for the case
+where both one-sided values are unbounded in opposite
+directions: the engine's way of saying "unbounded on both
+sides, in opposite directions", as opposed to a plain
+`+infinity` or `-infinity`, which would be a lie about one of
+the sides. Disagreement alone does not suffice: `exp(-1/x)` at
+`0` has one-sided values `0` and `+infinity` and gives
+`ausente ... <does-not-exist>`, and `abs(x)/x` at `0` has finite
+one-sided values `1` and `-1` and gives `ausente ... <unknown>`
+for every direction (§6.3). When the two sides agree, the two-sided
 answer is simply that common value, whether the direction was given
 or not:
 
@@ -153,8 +168,9 @@ and the kind tells you which layer answered:
 
 The second argument must be a plain variable, just as in `diff`
 (Chapter 4). The third argument, the point, is much freer: a
-number, a fraction, a root, a constant, `inf`, `-inf`, or a free
-symbol, all substituted into a polynomial or otherwise evaluated:
+number, a fraction, a root, a constant, `inf`/`-inf` or
+`oo`/`-oo`, or a free symbol, all substituted into a polynomial
+or otherwise evaluated:
 
 ```text
 > lim(x^2,x,2)[exato] <exists> 4
@@ -176,12 +192,20 @@ symbol, all substituted into a polynomial or otherwise evaluated:
 > lim(pi,x,inf)[exato] <exists> pi
 
 > lim(e,x,0)[exato] <exists> e
+
+> lim(x,x,oo)[exato] <exists> +infinity
+
+> lim(x,x,-oo)[exato] <exists> -infinity
+
+> lim(1/x,x,oo)[exato] <exists> 0
+
+> lim(x,x,oo,1)[exato] <exists> +infinity
 ```
 
 `lim` is a command, in the same sense `diff` is (Chapter 4, §4.1.1):
 it cannot sit on the left of an operator, but it can sit on the
-right of one, inside another call, or as the subject of a nested
-`lim`:
+right of one, inside another call, inside `diff`/`simplify`, or
+as the subject of a nested `lim`:
 
 ```text
 > 1+lim(sin(x)/x,x,0)[exato] 2
@@ -196,6 +220,10 @@ right of one, inside another call, or as the subject of a nested
 
 > lim(sin(x)/x,x,0);lim(cos(x),x,0)[exato] <exists> 1
 [exato] <exists> 1
+
+> diff(lim(sin(x)/x,x,0),x)[exato] 0
+
+> simplify(lim(sin(x)/x,x,0))[exato] 1
 ```
 
 The `eval` line deserves a second look. `eval(lim(1/x,x,0,1))`
@@ -310,7 +338,9 @@ is `((x-1)^2)/(x-1)^2`, whose limit is `1`; `(exp(x)-exp(-x))/x`
 is `2*sinh(x)/x`, whose limit is `2`. The engine gets them. It
 does not always get them *cleanly*, though: `lim((sin(x)-x)/x^3,x,0)`
 prints `<exists> -0.17` — a decimal, not the exact `-1/6` that
-`simplify` and Taylor (§6.11) would suggest. Treat decimal limit
+Taylor (§6.11) suggests. `simplify` does not suggest it either:
+`simplify((sin(x)-x)/x^3)` returns `(sin(x) - x) * x^(-3)`. Only
+`taylor((sin(x)-x)/x^3,x,0,3)` gives `-1/6 + 1/120 * x^2 + O(x^3)`. Treat decimal limit
 answers as approximations wearing an `[exato]` marker, and check
 them against a Taylor expansion when the exact coefficient matters.
 
@@ -499,8 +529,9 @@ limit.
 
 ## 6.4 Limits at infinity
 
-`inf` and `-inf` are points like any other in the third argument,
-and the direction argument is accepted at them (and ignored):
+`inf`/`-inf` and `oo`/`-oo` are points like any other in the
+third argument (see §6.1), and the direction argument is
+accepted at them (and ignored):
 
 ```text
 > lim(x,x,inf,0)[exato] <exists> +infinity
@@ -827,6 +858,12 @@ are all refused with the same reason:
 
 > taylor(sin(x),x,0,pi)recusado: entrada invalida para esta operacao <taylor_order_not_positive_int>
 
+> taylor(exp(x),x,0,3.0)[exato] 1 + x + 1/2 * x^2 + O(x^3)
+
+> taylor(sin(x),x,0,1+1)[exato] x + O(x^2)
+
+> taylor(exp(x),x,1.0,3)[exato] e + e * (-1 + x) + 1/2 * e * (-1 + x)^2 + O((-1 + x)^3)
+
 > taylor(exp(x),x)erro[aridade] coluna 7: wrong number of arguments for this command
 
 > taylor(exp(x),x,0)erro[aridade] coluna 7: wrong number of arguments for this command
@@ -928,11 +965,30 @@ limit the engine could not find directly.
 
 Order is not unlimited in practice. `taylor(1/(j*j*j),j,1,30)`
 works (the full 30-term expansion is in the corpus, and it is
-reproduced in §6.8's discussion in miniature), and
-`taylor(exp(x),x,0,64)` works; `taylor(exp(x),x,0,65)` is
+reproduced in §6.8's discussion in miniature), and order `64`
+works while order `65` is
 `ausente: o motor nao produziu resultado matematico`, with no
-reason given. Ask for the order you need, not the largest order
-you can type.
+reason given — and the `64`/`65` boundary is not specific to
+`exp`:
+
+```text
+> taylor(sin(x),x,0,65)ausente: o motor nao produziu resultado matematico
+
+> taylor(1/(1-x),x,0,65)ausente: o motor nao produziu resultado matematico
+
+> taylor(x^2,x,0,65)ausente: o motor nao produziu resultado matematico
+
+> taylor(x^2,x,0,64)[exato] x^2 + O(x^64)
+```
+
+Each of those works at order `64` and is `ausente` at `65`.
+Ask for the order you need, not the largest order you can
+type. One defect at the boundary: a *dense* order-`64`
+expansion — one with a non-zero coefficient for every degree
+`< 64`, such as `exp(x)` or `1/(1-x)` — prints its 64 terms
+with no `O(x^64)` remainder, so it looks like an exact finite
+polynomial; sparse expansions such as `sin(x)` and `x^2` keep
+`O(x^64)`. See `docs/book/audits/engine-bugs-05-06.md`.
 
 ## 6.8 Expansions about a non-zero centre
 
@@ -1027,6 +1083,10 @@ informative:
 > taylor(exp(x),pi,0,3)recusado: entrada invalida para esta operacao <variable_expected_got_constant>
 
 > taylor(exp(x),2,0,3)recusado: entrada invalida para esta operacao <variable_expected_got_value>
+
+> taylor(exp(x),sin(x),0,3)recusado: entrada invalida para esta operacao <variable_expected_got_function>
+
+> taylor(exp(x),x+1,0,3)recusado: entrada invalida para esta operacao <variable_expected_got_operator>
 ```
 
 A symbolic centre `a` and a centre at infinity are `ausente`
@@ -1118,6 +1178,11 @@ Other singular or non-analytic subjects are refused outright:
 `taylor(x^(1/2),x,0,3)` returns the bare remainder `O(x^3)` —
 the engine writes nothing, because the fractional power has no
 integer-power expansion at `0`, yet it does not refuse either.
+This one is a degenerate engine answer, not a genuine big-O
+bound: `x^(1/2)` has degree `1/2 < 3` and is *not* `O(x^3)`
+as `x -> 0` (likewise `O(x^2)` at `n = 2`). Do not read it
+under §6.10's degree rule — see
+`docs/book/audits/engine-bugs-05-06.md`.
 `taylor(sqrt(x),x,0,3)`, the same function in root notation,
 is `ausente`: the two spellings are not treated alike.
 `log(x)` at `0` is `ausente` (as it must be — `log` is not
@@ -1185,6 +1250,10 @@ the reading is mechanical:
   remainder (if the coefficient is zero, as for `sin` at `n = 3`
   and `cos` at `n = 4`).
 
+  Exception: `taylor(x^(1/2),x,0,3)` is the bare `O(x^3)` (§6.9),
+  although `x^(1/2)` has degree `1/2 < 3` and is not `O(x^3)`.
+  That degenerate answer is not read under this degree rule.
+
 ```text
 > taylor(exp(x),x,0,3)[exato] 1 + x + 1/2 * x^2 + O(x^3)
 
@@ -1250,8 +1319,29 @@ do not feed every other command:
 ```
 
 Integrating a series and numerically evaluating a series are
-refused. The one other command that accepts a `taylor` result
-is `diff`, and it is the subject of the next section.
+refused. `diff` is not the only other carrier: `lim`,
+`factor`, and `eq` also accept a `taylor` result, and `taylor`
+of a `taylor` result is `ausente`:
+
+```text
+> lim(taylor(exp(x),x,0,3),x,0)[exato] <exists> 1 + O(0)
+
+> factor(taylor(exp(x),x,0,3))[exato] 1/2 * (x^2 + 2 * x + 2 * O(x^3) + 2)
+
+> eq(taylor(exp(x),x,0,3),taylor(exp(x),x,0,3))[exato] <decidido> verdadeiro
+
+> taylor(taylor(exp(x),x,0,3),x,0,3)ausente: o motor nao produziu resultado matematico
+```
+
+(`lim` substitutes `x = 0` into the remainder atom, hence the
+mechanical `O(0)`.) `diff` also refuses when the differentiation order reaches
+the series order (§6.11):
+
+```text
+> diff(taylor(exp(x),x,0,4),x,4)recusado: operacao nao suportada pelo motor <series_differentiate_absent>
+```
+
+`diff` in general is the subject of the next section.
 
 ## 6.11 Series versus `taylor`, and differentiating a series
 
@@ -1340,13 +1430,18 @@ one. An order-`1` series has nothing left to differentiate
 into, and is refused with its own reason:
 
 ```text
-> D(taylor(exp(x),x,0,4),x)[recusado: entrada invalida para esta operacao <differentiate_absent>
+> D(taylor(exp(x),x,0,4),x)recusado: entrada invalida para esta operacao <differentiate_absent>
 
 > diff(taylor(exp(x),x,0,1),x)recusado: operacao nao suportada pelo motor <series_differentiate_absent>
 
 > diff(taylor(exp(x),x,0,3),x)[exato] 1 + x + O(x^2)
+
+> diff(taylor(exp(x),x,0,4),x,4)recusado: operacao nao suportada pelo motor <series_differentiate_absent>
 ```
 
+Differentiating an order-`4` series four times (or an
+order-`3` series three times) reaches the remainder and is
+refused with the same `<series_differentiate_absent>` tag.
 Shifted series differentiate too, but the result is *not*
 re-collected into powers of `(x - x0)`. It is printed as the
 derivative of the written polynomial, with `(x - x0)` expanded
@@ -1510,6 +1605,7 @@ change the outcome:
 > lim(log(x),x,0,-1)ausente: o motor nao produziu resultado matematico <unknown>
 
 > assume x > 0hipoteses:
+  a > 0
   x > 0
 
 > lim(log(x),x,0,-1)ausente: o motor nao produziu resultado matematico <unknown>
@@ -1545,11 +1641,15 @@ The refusals of this chapter, by family:
   input after a command used on the left of an operator
   (`lim(...) + 1`, `taylor(...) * 2`).
 - **Invalid arguments** — `recusado: entrada invalida ...`:
-  direction `2`, `-2`, or `pi` (`<limit_direction_invalid>`);
+  direction `2`, `-2`, or `pi` (`<limit_direction_invalid>`)
+  (integer-valued forms such as `1.0` and `1+0` are accepted);
   non-variable second argument
   (`<variable_expected_got_constant>` / `_got_value` /
   `_got_function` / `_got_operator`); order `0`, negative,
-  fractional, symbolic, or constant (`<taylor_order_not_positive_int>`).
+  non-integral, symbolic, or constant
+  (`<taylor_order_not_positive_int>`; integer-valued decimals
+  such as `3.0` and evaluated expressions such as `1+1` are
+  accepted).
 - **No mathematical result** — `ausente: o motor nao
   produziu resultado matematico`: `<unknown>` (it cannot
   decide: `x*sin(1/x)`, `x/exp(x)`, `(1+1/x)^x` at `inf`,
@@ -1557,12 +1657,14 @@ The refusals of this chapter, by family:
   `sin(1/x)`, `sin(x)` at `inf`); `<does-not-exist>`
   (`exp(±1/x)` two-sided at `0`); and bare `ausente` with no
   reason (`taylor` at a symbolic centre, `taylor(log(x),x,0,3)`,
-  orders above `64` for `exp`).
+  orders above `64` — for `exp` and for other functions too).
 - **Unsupported subject** — `recusado: operacao nao
   suportada pelo motor`: `taylor` of a declared function or
   of `gamma`/`abs`/`sign`; `intg`/`numv` of a `taylor`
-  result; `diff(taylor(...,1),x)`
-  (`<series_differentiate_absent>`).
+  result; `diff` of a `taylor` result at order `1`, or when
+  the differentiation order reaches the series order
+  (`<series_differentiate_absent>`). (`lim`, `factor`, and
+  `eq` do carry a `taylor` result; §6.10.)
 - **Unknown names** — `erro[nome-desconhecido]`: `series(...)`
   in any form, `O(x)`, `O(x^2)`, and any other name outside
   the confirmed catalogue.
@@ -1582,12 +1684,16 @@ of which case you are in; it is part of the answer.
 - `lim(f, x, a)` gives the two-sided limit; `lim(f, x, a, 1)`
   and `lim(f, x, a, -1)` give the right- and left-hand
   limits; `lim(f, x, a, 0)` writes the two-sided limit
-  explicitly. The direction takes only `1`, `-1`, `0`.
+  explicitly. The direction is `1`, `-1`, or `0`, evaluated
+  numerically (so `1.0`, `0.0`, and `1+0` work too); `oo`/`-oo`
+  are accepted for the point as well as `inf`/`-inf`.
   A success prints `[exato] <exists> <value>`; `eval(lim(...))`
   prints the bare value without `<exists>`.
 - At a pole, one-sided limits are `±infinity` and the
-  two-sided limit is `complex-infinity` when the signs
-  disagree, or `+infinity` / `-infinity` when they agree.
+  two-sided limit is `complex-infinity` when both sides are
+  unbounded in opposite directions, or `+infinity` /
+  `-infinity` when they agree (finite disagreement gives
+  `ausente`, e.g. `abs(x)/x`).
   `exp(-1/x)` at `0` has one-sided limits `0` and `+infinity`
   and a two-sided answer of `ausente ... <does-not-exist>`.
 - `0/0` forms such as `sin(x)/x`, `(1-cos(x))/x^2`,

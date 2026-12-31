@@ -96,7 +96,7 @@ static const cmd_entry commands[] = {
   /* [MAP/APPLY] combinadores sobre listas; aridade maxima acompanha o teto do parser
    * (SHC-175: 16 itens por lista) — a sessao so transporta, quem decide e o adaptador. */
   CMD("list", SYM_OP_LIST, 1, 16),
-  CMD("map", SYM_OP_MAP, 2, 2),
+  CMD("map", SYM_OP_MAP, 2, 3),
   CMD("apply", SYM_OP_APPLY, 2, 2),
   /* [MISSÃO repl-expand item 2] ilha numérica: a sessao so transporta; aridade/contrato e
    * recusas nomeadas vivem no ADAPTADOR (mesma disciplina de dsolve). */

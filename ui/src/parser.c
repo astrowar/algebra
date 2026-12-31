@@ -180,6 +180,9 @@ static const char* const catalog_fns[] = {
   "groebner", "find_maximum", "roots_system", "ndsolve",
   /* [REPL-COV] séries de potência e logística: faces de ode_families sem comando */
   "ode_series", "logistic",
+  /* [REPL-COV] acesso/extremo de listas (adapter_expr_ops): first/last (primeiro/
+   * último elemento) e min/max (extremo variádico ou sobre lista). */
+  "first", "last", "min", "max", "argmin", "argmax", "map", "lt", "le", "gt", "ge", "select", "where",
   /* [REPL-COV] motor de regras: transform(expr, conjunto) sobre os RuleSets públicos */
   "transform"
 };
@@ -445,6 +448,11 @@ typedef struct {
   unsigned at;
   bool failed;
   unsigned max_depth;
+  /* [NDSOLVE/CONDIÇÕES] profundidade de argumentos de `ndsolve`: dentro dela,
+   * chamadas a nomes fora do catálogo (y(0)) viram nós SYM_N_FN crus em vez de
+   * erro de nome-desconhecido — são as condições explícitas y(a) == v do
+   * op_ndsolve. Fora de ndsolve o catálogo segue fechado. */
+  unsigned bare_call_depth;
   struct {
     char ch;
     unsigned col;
@@ -619,13 +627,18 @@ static sm_u16 parse_primary(P* p, unsigned d) {
         unsigned na = 0;
         advance(p);
         ds_push(p, '(', off + 1u);
+        /* [NDSOLVE/CONDIÇÕES] argumentos de ndsolve aceitam chamadas nuas y(a). */
+        const bool ndsolve_call = len == 7u && memcmp(nm, "ndsolve", 7u) == 0;
+        if (ndsolve_call) p->bare_call_depth++;
         if (cur(p) == TK_RP) {
+          if (ndsolve_call) p->bare_call_depth--;
           return fail(p, tok_off(p), SYM_ERR_ARITY,
                       "function call needs at least one argument");
         }
         for (;;) {
           sm_u16 a = parse_cmp(p, d + 1u);
           if (p->failed) {
+            if (ndsolve_call) p->bare_call_depth--;
             return (sm_u16)-1; /* diagnostico já registrado por fail() interno */
           }
           if (na >= 16u) {
@@ -643,8 +656,10 @@ static sm_u16 parse_primary(P* p, unsigned d) {
           advance(p);
         }
         if (expect_close(p, ')')) {
+          if (ndsolve_call) p->bare_call_depth--;
           return (sm_u16)-1;
         }
+        if (ndsolve_call) p->bare_call_depth--;
         if (name_is_derivative(nm, len)) {
           return mk_node_n(p, SYM_N_FN, off, len, args, na);
         }
@@ -667,6 +682,11 @@ static sm_u16 parse_primary(P* p, unsigned d) {
             }
             return acc;
           }
+        }
+        if (p->bare_call_depth > 0u) {
+          /* Chamada nua dentro de ndsolve (y(a)): preserva a forma escrita;
+           * op_ndsolve valida incógnita, aridade e âncora. */
+          return mk_node_n(p, SYM_N_FN, off, len, args, na);
         }
         return fail(p, off, SYM_ERR_UNKNOWN_NAME,
                     "unknown function name: only the confirmed catalog is "
@@ -872,6 +892,7 @@ static sm_u16 parse_cmp(P* p, unsigned d) {
 sm_u16 sm_parse(sm_parse_ctx* ctx, const char* text) {
   P p;
   sm_u16 root;
+  p.bare_call_depth = 0;
   ctx->n_nodes = 0;
   ctx->n_kids = 0;
   ctx->n_toks = 0;

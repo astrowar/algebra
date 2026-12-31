@@ -43,7 +43,7 @@ kinds of "no answer" apart — refused, absent, and
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > intg(x^2, x)[exato] <closed> 1/3 * x^3 + C
 
@@ -151,12 +151,32 @@ or six are not:
 (The ranges-list form of §5.10 is the exception that proves the
 rule: there the extra arguments are ranges, not bare bounds.)
 
-## 5.2 Reading a result: `<closed>`, `+ C`, and `condicoes:`
-
-A successful indefinite result has a fixed shape:
+The variable position is also strict, in the same way as for
+`lim` and `taylor` (§6.1): a constant, a number, a function,
+or an expression there is refused before any mathematics is
+attempted:
 
 ```text
-> intg(f, x)[exato] <closed> <antiderivative> + C
+> intg(x^2, pi)recusado: entrada invalida para esta operacao <variable_expected_got_constant>
+
+> intg(x^2, 2)recusado: entrada invalida para esta operacao <variable_expected_got_value>
+
+> intg(x^2, sin(x))recusado: entrada invalida para esta operacao <variable_expected_got_function>
+
+> intg(x^2, x+1)recusado: entrada invalida para esta operacao <variable_expected_got_operator>
+
+> taylor(exp(x), sin(x), 0, 3)recusado: entrada invalida para esta operacao <variable_expected_got_function>
+```
+
+## 5.2 Reading a result: `<closed>`, `+ C`, and `condicoes:`
+
+A successful indefinite result has a fixed shape. The block
+below is a schema, not a literal transcript — typing
+`intg(f, x)` treats `f` as a symbol and returns
+`f * x + C`:
+
+```text
+intg(<integrand>, x)[exato] <closed> <antiderivative> + C
 ```
 
 The tag `[exato]` says the answer is exact, not a decimal
@@ -321,6 +341,27 @@ the engine does not simplify `x^(1 + pi) * (1 + pi)^(-1)` into a
 fraction; that un-simplified shape is the printed form, and it
 reappears, verbatim, in the definite integral of §5.7.
 
+Indefinite and definite exponents are not quite symmetric.
+A free-symbol exponent `a` closes indefinitely, as above,
+but in a definite integral it gives
+`<estado-desconhecido> <formal_substitution>` — the same
+substitution, flagged as unverified — whereas the known
+constants `pi` and `e` give `<closed>`:
+
+```text
+> intg(x^a, x, 0, 1)[estado-desconhecido] <formal_substitution> 1^(1 + a) * (1 + a)^(-1) - 0^(1 + a) * (1 + a)^(-1)
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+
+> intg(x^a, x, 1, 2)[estado-desconhecido] <formal_substitution> 2^(1 + a) * (1 + a)^(-1) - 1^(1 + a) * (1 + a)^(-1)
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+
+> intg(x^pi, x, 0, 1)[exato] <closed> 1^(1 + pi) * (1 + pi)^(-1) - 0^(1 + pi) * (1 + pi)^(-1)
+
+> intg(x^e, x, 0, 1)[exato] <closed> 1^(1 + e) * (1 + e)^(-1) - 0^(1 + e) * (1 + e)^(-1)
+```
+
 Polynomials are integrated term by term, with coefficients — and
 other symbols — treated as constants with respect to the variable
 of integration:
@@ -444,6 +485,18 @@ the result printed in the engine's own (unsimplified) shape:
 > intg(x * sin(x), x)[exato] <closed> -cos(x) * x + sin(x) + C
 
 > intg(x * cos(x), x)[exato] <closed> sin(x) * x + cos(x) + C
+
+> intg(sin(x)^3, x)[exato] <closed> -1/3 * sin(x)^2 * cos(x) - 2/3 * cos(x) + C
+
+> intg(cos(x)^3, x)[exato] <closed> 1/3 * sin(x) * cos(x)^2 + 2/3 * sin(x) + C
+
+> intg(sin(x)^4, x)[exato] <closed> -1/4 * sin(x)^3 * cos(x) - 3/8 * sin(x) * cos(x) + 3/8 * x + C
+
+> intg(cos(x)^4, x)[exato] <closed> 1/4 * sin(x) * cos(x)^3 + 3/8 * sin(x) * cos(x) + 3/8 * x + C
+
+> intg(exp(x) * sin(x), x)[exato] <closed> sin(x) * exp(x) - 1/2 * exp(x) * cos(x) - 1/2 * sin(x) * exp(x) + C
+
+> intg(exp(x) * cos(x), x)[exato] <closed> exp(x) * cos(x) - 1/2 * exp(x) * cos(x) + 1/2 * sin(x) * exp(x) + C
 ```
 
 The reciprocal trigonometric functions go through logarithms of
@@ -472,13 +525,48 @@ condicoes:
 nonzero(cos(x))
 ```
 
+The aliases `cot`, `sec`, and `csc` give the same primitives
+as `1/tan`, `1/cos`, and `1/sin` respectively, but the
+`cot` block drops the `nonzero(cos(x))` condition that
+`1/tan` carries:
+
+```text
+> intg(cot(x), x)[exato] <closed> log(abs(sin(x))) + C
+condicoes:
+nonzero(sin(x))
+
+> intg(sec(x), x)[exato] <closed> log(abs(cos(x)^(-1) + tan(x))) + C
+condicoes:
+nonzero(cos(x))
+
+> intg(csc(x), x)[exato] <closed> log(abs(sin(x)^(-1) - cos(x) * sin(x)^(-1))) + C
+condicoes:
+nonzero(sin(x))
+```
+
 The `1/sin(x)` and `1/cos(x)` primitives look unwieldy — they
 are the engine's verified forms, printed as found, and the
 conditions block still tells you exactly where they apply.
-Definite versions substitute the bounds into the same forms:
+Definite versions do *not* always substitute the bounds into
+the same forms. `tan` and `1/cos` do:
 
 ```text
 > intg(tan(x), x, 0, 1)[exato] <closed> -log(abs(cos(1))) + log(abs(1))
+
+> intg(1/cos(x), x, 0, 1)[exato] <closed> log(abs(cos(1)^(-1) + tan(1))) - log(abs(1))
+```
+
+but the reciprocal and hyperbolic definite forms at `0`
+refuse, although all four indefinite integrals close:
+
+```text
+> intg(1/sin(x), x, 0, 1)recusado: operacao nao suportada pelo motor
+
+> intg(1/tan(x), x, 0, 1)recusado: operacao nao suportada pelo motor
+
+> intg(cot(x), x, 0, 1)recusado: operacao nao suportada pelo motor
+
+> intg(coth(x), x, 0, 1)recusado: operacao nao suportada pelo motor <closed_form_not_certified>
 ```
 
 The hyperbolic family mirrors the trigonometric one, with one
@@ -506,6 +594,8 @@ condicoes:
 nonzero(sinh(x))
 
 > intg(sech(x), x)[exato] <closed> 2 * arctan(exp(x)) + C
+
+> intg(sech(2 * x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 
 > intg(csch(x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 ```
@@ -637,6 +727,10 @@ nonzero(x)
 > intg(log(x), x, 1, 2)[exato] <closed> -1 + 2 * log(2)
 
 > intg(log(x), x, 0, 1)[exato] <closed> -1
+
+> intg(log(1 + x), x)[exato] <closed> log(1 + x) * x - x + log(abs(1 + x)) + C
+condicoes:
+x != -1
 ```
 
 Definite `log(x)` from `0` is answered (the antiderivative's
@@ -735,6 +829,8 @@ does not:
 > intg(1/(1 + exp(x)), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 
 > intg(1/(1 + exp(-x)), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+
+> intg(exp(-x)/(1 + exp(-x)), x)[exato] <closed> -log(1 + exp(-x)) + C
 ```
 
 The inverse trigonometric functions integrate directly:
@@ -743,6 +839,12 @@ The inverse trigonometric functions integrate directly:
 > intg(arcsin(x), x)[exato] <closed> arcsin(x) * x + (1 - x^2)^(1/2) + C
 
 > intg(arctan(x), x)[exato] <closed> arctan(x) * x - 1/2 * log(1 + x^2) + C
+
+> intg(arccos(x), x)[exato] <closed> arccos(x) * x - (1 - x^2)^(1/2) + C
+
+> intg(arcsin(2 * x), x)[exato] <closed> arcsin(2 * x) * x + 1/2 * (1 - 4 * x^2)^(1/2) + C
+
+> intg(arctan(2 * x), x)[exato] <closed> arctan(2 * x) * x - 1/4 * log(1 + 4 * x^2) + C
 
 > intg(1/sqrt(1 - x^2), x)[exato] <closed> arcsin(x) + C
 condicoes:
@@ -794,6 +896,22 @@ symbolic bounds are substituted as written:
 > intg(u^2, u, 0, pi)[exato] <closed> 1/3 * pi^3
 
 > intg(u^2, u, a, 2)[exato] <closed> 8/3 - 1/3 * a^3
+```
+
+The dummy variable must also differ from the bounds:
+a bound equal to the integration variable always refuses
+with `<symbolic_bounds_not_rational>`, even for integrands
+that close or give formal substitution with a different
+bound symbol:
+
+```text
+> intg(u^2, u, 0, u)recusado: operacao nao suportada pelo motor <symbolic_bounds_not_rational>
+
+> intg(exp(u), u, 0, u)recusado: operacao nao suportada pelo motor <symbolic_bounds_not_rational>
+
+> intg(sin(u), u, 0, u)recusado: operacao nao suportada pelo motor <symbolic_bounds_not_rational>
+
+> intg(log(u), u, 0, u)recusado: operacao nao suportada pelo motor <symbolic_bounds_not_rational>
 ```
 
 Reversed bounds give the negative of the forward integral, and
@@ -918,12 +1036,27 @@ substitution:
 > intg(1/u, u, 0, x)recusado: operacao nao suportada pelo motor <symbolic_bounds_not_rational>
 ```
 
-That refusal tag, `<symbolic_bounds_not_rational>`, is the only
-one in the chapter tied to the *bounds* rather than to the
-integrand. It is the engine saying that, with a symbolic upper
-bound, it cannot establish that the interval avoids the pole at
-`0` (and at any other singularity), so it will not substitute
-formally either.
+That refusal tag, `<symbolic_bounds_not_rational>`, is not
+tied to poles: formal substitution is still given for
+singular integrands with other symbolic bounds, and the
+pole-free `intg(u^2, u, 0, u)` is refused for a different
+reason — the upper bound is the dummy itself (§5.7.1):
+
+```text
+> intg(1/u, u, a, b)[estado-desconhecido] <formal_substitution> log(abs(b)) - log(abs(a))
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+
+> intg(1/(u-1), u, 0, x)[estado-desconhecido] <formal_substitution> log(abs(-1 + x)) - log(abs(-1))
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+```
+
+Describe the tag empirically, then: lower bound `0` with a
+symbolic upper bound for certain singular integrands (such as
+`1/u`), and a bound equal to the dummy variable. It is not
+the only bound-related refusal in the chapter — the
+ranges-list forms of §5.10 have their own shape tags.
 
 ## 5.8 Special functions: Si, Ci, Ei, Erfi, erf, and Lambert W
 
@@ -972,11 +1105,23 @@ nonzero(x)
 
 The definite form `si(1)` for `[0, 1]` is the limit value:
 `si(x)` as printed tends to `0` at `0`, and the engine prints
-just the upper term, as it does for `W` in §5.8.4. But scaling
-the argument breaks the row completely — no scaled Si or Ci is
-produced:
+just the upper term, as it does for `W` in §5.8.4. Scaling
+the argument closes when the denominator carries the same
+numeric scale, and refuses when it does not:
 
 ```text
+> intg(sin(2 * x)/(2 * x), x)[exato] <closed> 1/2 * si(2 * x) + C
+condicoes:
+nonzero(x)
+
+> intg(cos(2 * x)/(2 * x), x)[exato] <closed> 1/2 * ci(2 * x) + C
+condicoes:
+nonzero(x)
+
+> intg(sin(x/2)/(x/2), x)[exato] <closed> 2 * si(1/2 * x) + C
+condicoes:
+nonzero(x)
+
 > intg(sin(2 * x)/x, x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 
 > intg(sin(x/2)/x, x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
@@ -986,7 +1131,12 @@ produced:
 > intg(sin(x)/(2 * x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 
 > intg(cos(2 * x)/x, x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+
+> intg(sin(pi * x)/(pi * x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 ```
+
+Matched numeric scales `sin(k*x)/(k*x)` close; unmatched or
+symbolic (`pi`) scales refuse.
 
 The substitution `sin(exp(x))` *does* close, through the same
 Si row with `exp(x)` in place of `x`:
@@ -997,6 +1147,8 @@ Si row with `exp(x)` in place of `x`:
 > intg(cos(exp(x)), x)[exato] <closed> ci(exp(x)) + C
 
 > intg(sin(exp(x)), x, 0, 1)[exato] <closed> si(e) - si(1)
+
+> intg(sin(exp(2 * x)), x)[exato] <closed> 1/2 * si(exp(2 * x)) + C
 ```
 
 And `si` and `ci` themselves, as integrands, are refused:
@@ -1009,12 +1161,16 @@ here.
 > intg(ci(x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 ```
 
-Definite Si over `[0, pi]` is formal substitution again:
+Definite Si over `[0, pi]` is formal substitution for the
+`sin(u)/u` integrand (the bare `sin(u)` integral over the
+same interval is the closed `2` already given in §5.4):
 
 ```text
-> intg(sin(u), u, 0, pi)[estado-desconhecido] <formal_substitution> si(pi)
+> intg(sin(u)/u, u, 0, pi)[estado-desconhecido] <formal_substitution> si(pi)
 condicoes:
 dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+
+> intg(sin(u), u, 0, pi)[exato] <closed> 2
 ```
 
 ### 5.8.2 The exponential integral Ei: a derivative without an integral row
@@ -1073,7 +1229,16 @@ The non-elementary Gaussian integrals close through `erf`
 > intg(exp(-x^2), x, 0, oo)[exato] <closed> 1/2 * pi^(1/2)
 
 > intg(exp(-x^2), x, -oo, oo)[exato] <closed> pi^(1/2)
+
+> intg(exp(-(x+1)^2), x)[exato] <closed> 1/2 * pi^(1/2) * erf(1 + x) + C
+
+> intg(exp(-a * x^2), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+
+> intg(exp(-pi * x^2), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 ```
+
+A shifted Gaussian closes (with the shift carried into
+`erf`); a symbolic or `pi` coefficient of `x^2` refuses.
 
 The definite value `1/2 * pi^(1/2) * erf(1)` is left symbolic;
 its decimal approximation is a separate step:
@@ -1090,8 +1255,8 @@ metodo:produto_valores_parciais
 ```
 
 `erf` and `erfi` as integrands integrate by parts, but the
-scaling is selective — integer scalings close, `pi` and `e`
-scalings do not:
+scaling is selective — numeric (rational/decimal) scalings
+close, symbolic scalings (`pi`, `e`, `a`, `sqrt(2)`) refuse:
 
 ```text
 > intg(erf(x), x)[exato] <closed> erf(x) * x + exp(-x^2) * pi^(-1/2) + C
@@ -1108,14 +1273,33 @@ scalings do not:
 
 > intg(erf(999 * x), x)[exato] <closed> 1/999 * (999 * erf(999 * x) * x + exp(-(999 * x)^2) * pi^(-1/2)) + C
 
+> intg(erf(3 * x), x)[exato] <closed> 1/3 * (3 * erf(3 * x) * x + exp(-(3 * x)^2) * pi^(-1/2)) + C
+
+> intg(erf(1/2 * x), x)[exato] <closed> 2 * (1/2 * erf(1/2 * x) * x + exp(-(1/2 * x)^2) * pi^(-1/2)) + C
+
+> intg(erf(-2 * x), x)[exato] <closed> -1/2 * (-2 * erf(-2 * x) * x + exp(-(-2 * x)^2) * pi^(-1/2)) + C
+
+> intg(erf(1.5 * x), x)[exato] <closed> 2/3 * (3/2 * erf(3/2 * x) * x + exp(-(3/2 * x)^2) * pi^(-1/2)) + C
+
+> intg(erfi(3 * x), x)[exato] <closed> 1/3 * (3 * erfi(3 * x) * x - exp((3 * x)^2) * pi^(-1/2)) + C
+
+> intg(erf(a * x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+
+> intg(erf(sqrt(2) * x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+
+> intg(erf(2 * pi * x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+
+> intg(erf(pi/2 * x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+
 > intg(erf(x), x, 0, 1)[exato] <closed> erf(1) + exp(-1) * pi^(-1/2) - pi^(-1/2)
 
 > intg(erfi(x), x, 0, 1)[exato] <closed> erfi(1) - e * pi^(-1/2) + pi^(-1/2)
 ```
 
-There is no pattern a reader can safely extrapolate from
-`2` and `999` closing while `pi` and `e` refuse. The rule in
-practice is: try the scaling you need; if it refuses, the
+The observed rule is numeric versus symbolic, not
+"integer versus `pi`/`e`": `3`, `1/2`, `-2`, `1.5`, and
+`999` close, while `pi`, `e`, `a`, `sqrt(2)`, `2 * pi`, and
+`pi/2` refuse. Try the scaling you need; if it refuses, the
 refusal is the answer this build gives.
 
 ### 5.8.4 Lambert W
@@ -1303,9 +1487,10 @@ numeric even though they are `<closed>`.
 ### 5.9.1 What `n_integrate` is for, and what it is not
 
 `n_integrate(f, x, a, b)` is the numeric counterpart. It
-answers integrals that `intg` refuses, and it always answers
-in two decimal places with the `[aproximado] <converged>`
-tag and a conditions block:
+answers integrals that `intg` refuses, with the
+`[aproximado] <converged>` tag and a conditions block.
+Non-integral results answer in two decimal places, but
+integer-valued results print without decimals (`2`, `1`):
 
 ```text
 > n_integrate(exp(-x^2), x, 0, 1)[aproximado] <converged> 0.75
@@ -1328,13 +1513,23 @@ aviso:goal-above-working-precision
 condicoes:
 aviso:goal-above-working-precision
   aviso:boundary-digitized
+
+> n_integrate(x, x, 0, 2)[aproximado] <converged> 2
+condicoes:
+aviso:goal-above-working-precision
+
+> n_integrate(1, x, 0, 1)[aproximado] <converged> 1
+condicoes:
+aviso:goal-above-working-precision
 ```
 
 The `sin(x^2)` and `exp(x)/x` values above are ones `intg`
 refuses symbolically; `n_integrate` supplies the number, not
 a formula. Its limits are the mirror image of `intg`'s:
 symbolic bounds and infinite bounds are refused, and a pole
-inside the interval is an invalid argument:
+inside the interval is an invalid argument. Reversed bounds,
+a negative upper bound, and `2 * pi` (unlike `pi`) are also
+refused with `<not-supported>`:
 
 ```text
 > n_integrate(u^2, u, 0, x)recusado: operacao nao suportada pelo motor <not-supported>
@@ -1342,11 +1537,23 @@ inside the interval is an invalid argument:
 > n_integrate(exp(-x^2), x, 0, oo)recusado: operacao nao suportada pelo motor <not-supported>
 
 > n_integrate(1/x, x, 0, 1)recusado: entrada invalida para esta operacao <invalid-argument>
+
+> n_integrate(x^2, x, 1, 0)recusado: operacao nao suportada pelo motor <not-supported>
+
+> n_integrate(x, x, 0, -1)recusado: operacao nao suportada pelo motor <not-supported>
+
+> n_integrate(x, x, 0, 2 * pi)recusado: operacao nao suportada pelo motor <not-supported>
+
+> n_integrate(x, x, 0, pi)[aproximado] <converged> 4.93
+condicoes:
+aviso:goal-above-working-precision
+  aviso:boundary-digitized
 ```
 
 Rule of thumb: use `intg` when you want the antiderivative
-or a closed form; use `n_integrate` when you want a two-decimal
-number and `intg` refused; use `numv` on a closed `intg`
+or a closed form; use `n_integrate` when you want a
+number (two-decimal for non-integral values) and `intg`
+refused; use `numv` on a closed `intg`
 result when you want a more precise decimal of a value you
 already know exactly.
 
@@ -1376,13 +1583,34 @@ successively, innermost range last in the list:
 > intg(x^2, [x, 0, 1])[exato] <closed> 0.33
 ```
 
-Two forms are equivalent: the bracketed triple
-`[y, 0, x]` and the pair form `y, [0, x]`. The first range in
-the list is the outermost integral; a bound may depend on a
-variable integrated earlier (outer) in the list, as `[y, 0, x]`
+Two forms are equivalent *only when used uniformly*: the
+bracketed triple `[y, 0, x]` and the pair form `y, [0, x]`.
+Mixing them refuses. The first range in the list is the
+outermost integral; a bound may depend on a variable
+integrated earlier (outer) in the list, as `[y, 0, x]`
 depends on `x`. The results print in the same two-decimal
 style as ordinary definite integrals — `0.13` is `1/8`
-presented, not an approximation.
+presented, not an approximation:
+
+```text
+> intg(x * y, [x, 0, 1], y, [0, x])recusado: entrada invalida para esta operacao <intg_range_shape_invalid>
+
+> intg(x * y, x, [0, 1], [y, 0, x])recusado: entrada invalida para esta operacao <intg_range_shape_invalid>
+```
+
+When the integrand does not depend on the range variable,
+the range form gives `<estado-desconhecido>`
+`<formal_substitution>`: the (constant) integrand, unintegrated:
+
+```text
+> intg(x, [y, 0, 1])[estado-desconhecido] <formal_substitution> x
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+
+> intg(y, [x, 0, 1])[estado-desconhecido] <formal_substitution> y
+condicoes:
+dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na faixa)
+```
 
 Order matters, and the engine checks it:
 
@@ -1495,7 +1723,7 @@ integer(k)
 
 Declared functions, by contrast, do not participate: the
 engine will not integrate an unknown function, and will not
-differentiate it beyond the formal `derivative(f, list(1))`
+differentiate it beyond the formal `derivative(f,list(1))`
 form (Chapter 4):
 
 ```text
@@ -1505,7 +1733,7 @@ form (Chapter 4):
 
 > intg(x + f(x), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 
-> diff(f(x), x)[exato] derivative(f, list(1))
+> diff(f(x), x)[exato] derivative(f,list(1))
 ```
 
 Bindings, on the other hand, *do* participate: a value bound
@@ -1523,8 +1751,10 @@ integration, including a value that was itself a derivative
 
 ## 5.12 Refusals: what `intg` will not do
 
-Refusals are information. The engine prints one of three
-shapes, and they mean different things:
+Refusals are information. They do not come in one of three
+shapes: the common forms below are joined by untagged
+refusals and by several other named tags, and they mean
+different things:
 
 * `recusado: operacao nao suportada pelo motor
   <no_verified_primitive>` — the engine has no verified
@@ -1534,8 +1764,17 @@ shapes, and they mean different things:
   <divergent>` — there is no finite result; the integral
   diverges. This is a mathematical report, not a refusal.
 * `recusado: ... <symbolic_bounds_not_rational>` — a
-  symbolic-bound problem (§5.7.3), the only refusal tied to
-  the bounds.
+  bounds problem (§5.7.1, §5.7.3): a bound equal to the
+  dummy, or certain symbolic-bound cases.
+* Untagged `recusado: operacao nao suportada pelo motor`
+  (no angle-bracket tag), e.g. `intg(sin(x), x, 0, oo)` and
+  `intg(1/sin(x), x, 0, 1)`.
+* Other named tags, e.g. `<closed_form_not_certified>`
+  (`intg(coth(x), x, 0, 1)`), `<quadratic_sign_undetermined>`
+  (`intg(1/(x*x+a), x)`), and the `n_integrate` / ranges tags
+  `<not-supported>`, `<invalid-argument>`,
+  `<intg_range_shape_invalid>`, `<duplicate_range_variable>`,
+  and `<iter_range_inverted>` (§5.9.1, §5.10).
 
 The non-elementary integrals are the classic
 `<no_verified_primitive>` cases. `sin(x^2)` and `cos(x^2)`
@@ -1618,7 +1857,7 @@ Malformed calls are reported before any mathematics:
 ```
 
 When an integral refuses, the available fallbacks are, in
-order: `n_integrate` for a two-decimal number (§5.9.1);
+order: `n_integrate` for a number (§5.9.1);
 `numv` on a closed form you already have; and, for
 `exp(x)/x` specifically, the fact that `ei(x)` exists as a
 catalog function whose derivative is `exp(x)/x` — but do
@@ -1633,7 +1872,7 @@ definite, decimal presentation, canonical, and a refusal —
 in one session:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > intg(x^2 + 3 * x + 1, x)[exato] <closed> 1/3 * x^3 + 3/2 * x^2 + x + C
 
@@ -1688,16 +1927,19 @@ session formats.
   Trig, hyperbolic, exponential, and `a^x` rows are exact and
   scaled by reciprocals. Rational functions give
   `log(abs(...))` differences and `arctan(...)` forms.
-* Special functions appear as antiderivatives, not as
-  integrands: `sin(x)/x -> si(x)`, `cos(x)/x -> ci(x)`,
-  `exp(-x^2) -> erf`, `exp(x^2) -> erfi`, and `W(x)` (capital
-  `W`) integrates in closed form. `Ei` is the exception:
-  `diff(ei(x), x)` is `exp(x)/x`, but `intg(exp(x)/x, x)`
-  refuses.
+* Special functions appear both as antiderivatives
+  (`sin(x)/x -> si(x)`, `cos(x)/x -> ci(x)`,
+  `exp(-x^2) -> erf`, `exp(x^2) -> erfi`) and, for
+  `erf`/`erfi`/`W`, as integrands (`intg(erf(x), x)`,
+  `intg(W(x), x)` close; §5.8.3, §5.8.4). `Ei` is the
+  exception: `diff(ei(x), x)` is `exp(x)/x`, but
+  `intg(exp(x)/x, x)` refuses.
 * Definite integrals substitute the antiderivative at the
   bounds, accept symbolic bounds and reversed bounds, and
-  accept `oo`/`inf` with three outcomes: `<closed>`,
-  `ausente ... <divergent>`, or `recusado`. The spelling
+  accept `oo`/`inf`. The outcomes include `<closed>`,
+  `ausente ... <divergent>`, `recusado`, and
+  `<estado-desconhecido> <formal_substitution>` (e.g.
+  `intg(log(u), u, 0, x)`; §5.7.3). The spelling
   `e^(-x^2)` refuses where `exp(-x^2)` closes.
 * In the default format, rational definite results print as
   fractions when "nice" and as two-decimal values (`0.33`,

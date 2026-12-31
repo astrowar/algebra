@@ -9,7 +9,7 @@
 
 This chapter is about two families that look alike and behave
 differently. The circular functions — `sin`, `cos`, `tan`, and the
-reciprocals `sec` and `csc` — are periodic, bounded, and built on
+reciprocals `sec`, `csc` and `cot` — are periodic, bounded, and built on
 `pi`. The hyperbolic functions — `sinh`, `cosh`, `tanh`, and the
 reciprocals `coth`, `sech`, `csch` — are unbounded, exponential in
 spirit, and built on `e` without ever spelling `e` in a closed form
@@ -24,8 +24,10 @@ calculator textbook. A textbook table gives `sin(pi/6) = 1/2`,
 `cos(pi/6) = sqrt(3)/2`, `tan(pi/6) = 1/sqrt(3)`, `sin(pi/4) =
 sqrt(2)/2`, and so on, symmetrically, for every multiple of `pi/12`.
 This REPL does not. It evaluates a small, irregular set of angles
-exactly and leaves the rest of the table inert, to be recovered
-through `numv` if a decimal is wanted:
+exactly — including the `sin`/`cos` values at the `pi/12` multiples,
+in radical form such as `(6^(1/2) - 2^(1/2)) * 1/4` — and leaves
+the rest of the table inert, to be recovered through `numv` if a
+decimal is wanted:
 
 ```text
 > sin(pi/6)[exato] 1/2
@@ -111,7 +113,7 @@ is which of five outcomes it is:
 | Inert | `sin(1)[exato] sin(1)` | No closed form is claimed. The call is printed back, argument normalised. |
 | Unfolded | `sec(x)[exato] cos(x)^(-1)` | The name is defined as a reciprocal (or a quotient) and the engine prints the definition. |
 | Approximate | `numv(sin(1))[aproximado] ~0.841471` | A decimal, requested explicitly. |
-| Refused / unknown | `cot(x)erro[...]` or `...recusado: ...` | The name is not in the catalog, or the operation has no verified route. |
+| Refused / unknown | `sen(x)erro[...]` or `...recusado: ...` | The name is not in the catalog, or the operation has no verified route. |
 
 The `:help` output lists the families and, on its `funcoes:` line,
 the trig and hyperbolic names that exist. It is worth reading in
@@ -134,13 +136,11 @@ funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh co
 The banner makes the same point from the other side:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 ```
 
-"Catalogo confirmado" is the authority: 138 functions, and names
-outside the set are errors, not approximations. `cot` was the
-striking example: absent from the catalog while its reciprocal
-partner `tan` and `sec`/`csc` were present. It is now an
+"Catalogo confirmado" is the authority: 139 functions, and names
+outside the set are errors, not approximations. `cot` is a
 definitional alias, exactly like `sec` and `csc` — `cot(x)` unfolds
 immediately to `cos(x) * sin(x)^(-1)`:
 
@@ -204,11 +204,11 @@ And the unfoldings survive `eval`:
 ```
 
 So the "six" trigonometric functions in this REPL are really
-three: `sin`, `cos`, and `tan`, with `sec` and `csc` as
-shorthand for reciprocals and `cot` as a name that does not
-exist. The hyperbolic family (§11.4) has the same shape: `sinh`,
-`cosh`, `tanh` are primitive, `coth`, `sech`, `csch` unfold, and
-the difference is that all six hyperbolic names are accepted.
+three: `sin`, `cos`, and `tan`, with `sec`, `csc` and `cot` as
+shorthand for reciprocals and quotients. The hyperbolic family
+(§11.4) has the same shape: `sinh`, `cosh`, `tanh` are primitive,
+`coth`, `sech`, `csch` unfold, and all six hyperbolic names are
+accepted, as are all six circular names.
 
 One more general habit before the tables. `simplify` and `eval`
 are not the same, and the difference shows up exactly on
@@ -303,7 +303,15 @@ The values that do evaluate are these:
 | `cos(2*pi)` | `1` | `cos(3*pi/2)` | `0` |
 | `cos(2*pi/3)` | `-1/2` | `cos(pi/3)` | `1/2` |
 | `tan(pi/4)` | `1` | `tan(3*pi/4)` | `-1` |
-| `tan(pi)` | `0` | | |
+| `tan(pi)` | `0` | `tan(5*pi/4)` | `1` |
+| `tan(7*pi/4)` | `-1` | `sin(-pi/6)` | `-1/2` |
+| `sin(5*pi/2)` | `1` | `cos(4*pi/3)` | `-1/2` |
+| `cos(5*pi/3)` | `1/2` | `sin(pi/12)` | `(6^(1/2) - 2^(1/2)) * 1/4` |
+| `cos(pi/12)` | `(6^(1/2) + 2^(1/2)) * 1/4` | `tan(pi/12)` | `2 - 3^(1/2)` |
+| `sin(5*pi/12)` | `(6^(1/2) + 2^(1/2)) * 1/4` | `cos(5*pi/12)` | `(6^(1/2) - 2^(1/2)) * 1/4` |
+| `tan(5*pi/12)` | `2 + 3^(1/2)` | `sin(7*pi/12)` | `(6^(1/2) + 2^(1/2)) * 1/4` |
+| `cos(7*pi/12)` | `(-6^(1/2) + 2^(1/2)) * 1/4` | `sin(11*pi/12)` | `(6^(1/2) - 2^(1/2)) * 1/4` |
+| `cos(11*pi/12)` | `1/4 * (-6^(1/2) - 2^(1/2))` | | |
 
 Every entry in that table was captured verbatim. The transcript
 that fills it in is:
@@ -346,8 +354,44 @@ that fills it in is:
 > cos(2*pi/3)[exato] -1/2
 
 > tan(3*pi/4)[exato] -1
+
+> tan(5*pi/4)[exato] 1
+
+> tan(7*pi/4)[exato] -1
+
+> sin(-pi/6)[exato] -1/2
+
+> sin(5*pi/2)[exato] 1
+
+> cos(4*pi/3)[exato] -1/2
+
+> cos(5*pi/3)[exato] 1/2
+
+> sin(pi/12)[exato] (6^(1/2) - 2^(1/2)) * 1/4
+
+> cos(pi/12)[exato] (6^(1/2) + 2^(1/2)) * 1/4
+
+> tan(pi/12)[exato] 2 - 3^(1/2)
+
+> sin(5*pi/12)[exato] (6^(1/2) + 2^(1/2)) * 1/4
+
+> cos(5*pi/12)[exato] (6^(1/2) - 2^(1/2)) * 1/4
+
+> tan(5*pi/12)[exato] 2 + 3^(1/2)
+
+> sin(7*pi/12)[exato] (6^(1/2) + 2^(1/2)) * 1/4
+
+> cos(7*pi/12)[exato] (-6^(1/2) + 2^(1/2)) * 1/4
+
+> sin(11*pi/12)[exato] (6^(1/2) - 2^(1/2)) * 1/4
+
+> cos(11*pi/12)[exato] 1/4 * (-6^(1/2) - 2^(1/2))
 ```
 
+The `pi/12` family is the one place where radical values do
+appear in exact output, in `2^(1/2)`, `3^(1/2)` and `6^(1/2)`
+form. It is not complete, though: `tan(7*pi/12)` and
+`tan(11*pi/12)` stay inert, as the next transcript shows.
 The values that a textbook would put next to these stay inert.
 `pi/4` is the best illustration: `tan(pi/4) = 1` evaluates, but
 `sin(pi/4)` and `cos(pi/4)` do not, and neither do `sin(pi/3)`
@@ -371,10 +415,19 @@ or `tan(pi/3)`:
 > tan(5*pi/6)[exato] tan(5/6 * pi)
 
 > sin(2*pi/3)[exato] sin(2/3 * pi)
+
+> tan(7*pi/12)[exato] tan(7/12 * pi)
+
+> tan(11*pi/12)[exato] tan(11/12 * pi)
+
+> cos(-pi/6)[exato] cos(-1/6 * pi)
 ```
 
-There is no `sqrt(2)/2` or `sqrt(3)/2` in exact output anywhere
-in this chapter. Those values are `numv` values:
+There is no `sqrt(2)/2` or `sqrt(3)/2` spelling in exact output
+anywhere in this chapter: radical values, where they occur (the
+`pi/12` family above), are printed with `^(1/2)` powers. The
+`pi/4` and `pi/6` values that a textbook would write as
+`sqrt(2)/2` and `sqrt(3)/2` are `numv` values:
 
 ```text
 > numv(sin(pi/4))[aproximado] <machine-approximation> ~0.707107
@@ -466,6 +519,31 @@ to `1`, even though both are elementary:
 > sec(pi/4)[exato] cos(pi * 4^(-1))^(-1)
 
 > csc(pi/4)[exato] sin(pi * 4^(-1))^(-1)
+```
+
+The same non-evaluation happens even when the inner value is
+one the table *does* know. `sec` and `csc` do not evaluate
+the reciprocal even when `sin`/`cos` would: `sec(0)` stays
+`cos(0)^(-1)` (not `1`), and `sec(pi)` and `csc(pi)` stay
+reciprocals of evaluated `cos`/`sin` calls. `cot` partially
+evaluates, through `sin` only, while leaving `cos` inert:
+`cot(pi/6)` uses `sin(pi/6) = 1/2` to give `* 2`, but keeps
+`cos(pi * 1/6)`; at a pole of `sin` it prints a `0^(-1)` form.
+
+```text
+> sec(0)[exato] cos(0)^(-1)
+
+> sec(pi)[exato] cos(pi)^(-1)
+
+> csc(pi)[exato] sin(pi)^(-1)
+
+> cot(pi/6)[exato] cos(pi * 1/6) * 2
+
+> cot(pi/3)[exato] 1/2 * sin(pi * 1/3)^(-1)
+
+> cot(pi)[exato] -0^(-1)
+
+> cot(2*pi)[exato] 0^(-1)
 ```
 
 `csc(pi/2)` *is* recoverable numerically — `numv(csc(pi/2))`
@@ -687,7 +765,20 @@ and `arcsinh` are not folded into each other even at `1`,
 because `arcsinh(1)` itself is inert (§11.5). A composition
 evaluates only when the inner call evaluates to a value the
 outer call knows. `arcsin(sin(x))` stays as written, with no
-branch discussion and no simplification to `x`.
+branch discussion and no simplification to `x`. A radical
+inner value does not help either: `sin(pi/12)` and
+`cos(pi/12)` evaluate to radicals (§11.2.1), but
+`arcsin`/`arccos` do not invert those radical values, and
+`cos(arcsin(1/2))` stays as `cos(1/6 * pi)` because `cos` of
+that angle is inert:
+
+```text
+> arcsin(sin(pi/12))[exato] arcsin((6^(1/2) - 2^(1/2)) * 1/4)
+
+> arccos(cos(pi/12))[exato] arccos((6^(1/2) + 2^(1/2)) * 1/4)
+
+> cos(arcsin(1/2))[exato] cos(1/6 * pi)
+```
 
 ## 11.4 The hyperbolic functions: `sinh`, `cosh`, `tanh`, `coth`, `sech`, `csch`
 
@@ -704,9 +795,9 @@ symbolic argument they return themselves:
 > sinh(2*x)[exato] sinh(2 * x)
 ```
 
-The reciprocals unfold immediately, exactly as `sec` and
-`csc` do — with one difference: `coth` is a real catalog name
-here, whereas `cot` is not:
+The reciprocals unfold immediately, exactly as `sec`, `csc`
+and `cot` do. `coth` is a real catalog name here, as is
+`cot` in §11.1:
 
 ```text
 > coth(x)[exato] cosh(x) * sinh(x)^(-1)
@@ -958,15 +1049,25 @@ metodo:fn_complexa_ramo_principal
   erro_acotado:max=5.9e-16
 
 > numv(arctanh(1))recusado: operacao nao suportada pelo motor <magnitude_outside_double>
+
+> numv(arctanh(-1))recusado: operacao nao suportada pelo motor <magnitude_outside_double>
+
+> numv(arccos(-2))[aproximado] <machine-approximation> ~3.141593+~-1.316958I
+condicoes:
+metodo:fn_complexa_ramo_principal
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=9.8e-16
 ```
 
-The `arctanh(1)` refusal, with its `<magnitude_outside_double>`
+The `arctanh(±1)` refusal, with its `<magnitude_outside_double>`
 code, is the engine reporting that the value is infinite (a
-logarithmic singularity) and cannot be represented. It is the
-only one of the three domain violations in this section that
-refuses rather than digitising complexly. The contrast is
+logarithmic singularity) and cannot be represented. Both poles
+of `arctanh` refuse this way. The other domain violations in
+this section digitise complexly instead — `arccosh(0)` and,
+for the circular inverse, `arccos(-2)` above. The contrast is
 instructive: `arcsin(2)` and `arccosh(0)` get complex
-principal-branch decimals, `arctanh(1)` gets a refusal, and
+principal-branch decimals, `arctanh(±1)` get a refusal, and
 all three are inert in exact mode. Domain restrictions in
 this REPL are a `numv` phenomenon, not an exact-mode one.
 
@@ -1032,11 +1133,17 @@ instead:
 > treduce(csc(x)^2)[exato] sin(x)^(-2)
 
 > treduce(csc(x)^2-1)[exato] sin(x)^(-2) - 1
+
+> treduce(1+cot(x)^2)[exato] 1 + (cos(x) * sin(x)^(-1))^2
 ```
 
 The third line is the `1 + cot^2 = csc^2` identity, written
-with `1/tan` in place of the missing `cot`. It is not reduced
-either: the engine leaves `1 + tan(x)^(-2)` as written. The
+with `1/tan`. It is not reduced either: the engine leaves
+`1 + tan(x)^(-2)` as written, and the `cot` spelling above
+is likewise left unfolded as
+`1 + (cos(x) * sin(x)^(-1))^2`. The `cot` name itself
+works (§11.1); it is the identity that `treduce` does not
+prove. The
 difference between the first Pythagorean identity (proved)
 and the reciprocal ones (not proved) is exactly the
 difference between `sin`/`cos` and the unfolded
@@ -1158,7 +1265,23 @@ Doubling is the special case of addition with `y = x`, and
 The `sin(3*x)` line shows `texp` recursing: `sin(3*x)` is
 `sin(2*x + x)`, expanded by the sum formula, with `sin(2*x)`
 and `cos(2*x)` themselves left in the duplicated, unsimplified
-form. `texp` expands; it does not collect, factor, or combine.
+form. `texp` expands `2*x` and `3*x` (and sums) but stops at
+multiples of `4` and above: it only normalises the argument
+and prints the call back:
+
+```text
+> texp(sin(4*x))[exato] sin(4 * x)
+
+> texp(cos(4*x))[exato] cos(4 * x)
+
+> texp(tan(4*x))[exato] tan(4 * x)
+
+> texp(sinh(4*x))[exato] sinh(4 * x)
+
+> texp(sin(5*x))[exato] sin(5 * x)
+```
+
+`texp` expands; it does not collect, factor, or combine.
 That is its job, and the reader who wants the collected form
 must combine the terms by hand or use `treduce` on the
 reverse direction.
@@ -1229,6 +1352,46 @@ The doubling formulas are likewise uncollected, and
 `treduce` leaves `sinh(2*x)` and `cosh(2*x)` unchanged, just
 as it leaves `sin(2*x)` and `cos(2*x)` unchanged.
 
+### 11.7.4 The reciprocal functions
+
+`texp` also expands `cot`, `sec`, `csc`, `coth`, `sech` and
+`csch` on sums and doubles, by unfolding them to the
+quotient or reciprocal of the expanded `sin`/`cos` (or
+`sinh`/`cosh`) formulas first. The results are again
+uncollected, and `texp(cot(x-y))` prints the `cos(-y)` /
+`sin(-y)` forms of the difference case:
+
+```text
+> texp(cot(x+y))[exato] (cos(x) * cos(y) - sin(x) * sin(y)) * (sin(x) * cos(y) + cos(x) * sin(y))^(-1)
+
+> texp(cot(2*x))[exato] (cos(x) * cos(x) - sin(x) * sin(x)) * (sin(x) * cos(x) + cos(x) * sin(x))^(-1)
+
+> texp(sec(x+y))[exato] (cos(x) * cos(y) - sin(x) * sin(y))^(-1)
+
+> texp(sec(2*x))[exato] (cos(x) * cos(x) - sin(x) * sin(x))^(-1)
+
+> texp(csc(x+y))[exato] (sin(x) * cos(y) + cos(x) * sin(y))^(-1)
+
+> texp(csc(2*x))[exato] (sin(x) * cos(x) + cos(x) * sin(x))^(-1)
+
+> texp(coth(x+y))[exato] (cosh(x) * cosh(y) + sinh(x) * sinh(y)) * (sinh(x) * cosh(y) + cosh(x) * sinh(y))^(-1)
+
+> texp(coth(2*x))[exato] (cosh(x) * cosh(x) + sinh(x) * sinh(x)) * (sinh(x) * cosh(x) + cosh(x) * sinh(x))^(-1)
+
+> texp(sech(x+y))[exato] (cosh(x) * cosh(y) + sinh(x) * sinh(y))^(-1)
+
+> texp(sech(2*x))[exato] (cosh(x) * cosh(x) + sinh(x) * sinh(x))^(-1)
+
+> texp(csch(x+y))[exato] (sinh(x) * cosh(y) + cosh(x) * sinh(y))^(-1)
+
+> texp(csch(2*x))[exato] (sinh(x) * cosh(x) + cosh(x) * sinh(x))^(-1)
+```
+
+As with the primitives, multiples of `4` and above are
+normalised only (for example, `texp(sec(4*x))` is
+`cos(4 * x)^(-1)`), so the reciprocal cases inherit the
+`2*x`/`3*x` limit of §11.7.1.
+
 ## 11.8 Derivatives: `diff`
 
 `diff(f, x)` differentiates with respect to `x`, and
@@ -1253,13 +1416,19 @@ form of `sec^2`:
 > diff(1/tan(x),x)[exato] -tan(x)^(-2) * cos(x)^(-2)
 ```
 
-The last line is the derivative of `cot` written as
-`1/tan(x)`, and it is the derivative that `diff(cot(x),x)`
-would have given if `cot` existed. It is correct — the
-derivative of the cotangent is `-csc^2` — but it is printed
-in terms of `tan` and `cos`, not `csc`. The reader who
-wants the compact form must recognise `tan(x)^(-2) *
-cos(x)^(-2)` as `sin(x)^(-2)`.
+The `1/tan(x)` spelling gives the derivative in terms of
+`tan` and `cos`. The `cot` spelling gives the unsimplified
+quotient-rule form, verified here:
+
+```text
+> diff(cot(x),x)[exato] -sin(x) * sin(x)^(-1) - cos(x) * sin(x)^(-2) * cos(x)
+```
+
+Both are the derivative of the cotangent, `-csc^2`, printed
+without simplification. The reader who wants the compact
+form must recognise `tan(x)^(-2) * cos(x)^(-2)` (from the
+`1/tan` spelling) or the quotient-rule terms above as
+`sin(x)^(-2)`.
 
 The inverse circular derivatives are the textbook formulas,
 printed as powers:
@@ -1421,6 +1590,29 @@ engine not simplifying powers:
 > diff(sech(x),x,2)[exato] 2 * cosh(x)^(-3) * sinh(x) * sinh(x) - cosh(x)^(-2) * cosh(x)
 ```
 
+The second derivatives of the inverses and of the remaining
+reciprocals follow the same unsimplified pattern:
+
+```text
+> diff(arcsin(x),x,2)[exato] (1 - x^2)^(-3/2) * x
+
+> diff(arccos(x),x,2)[exato] -(1 - x^2)^(-3/2) * x
+
+> diff(arctan(x),x,2)[exato] -(1 + x^2)^(-2) * 2 * x
+
+> diff(arcsinh(x),x,2)[exato] -(1 + x^2)^(-3/2) * x
+
+> diff(arccosh(x),x,2)[exato] -(x^2 - 1)^(-3/2) * x
+
+> diff(sec(x),x,2)[exato] 2 * cos(x)^(-3) * sin(x) * sin(x) + cos(x)^(-2) * cos(x)
+
+> diff(csc(x),x,2)[exato] 2 * sin(x)^(-3) * cos(x) * cos(x) + sin(x)^(-2) * sin(x)
+
+> diff(coth(x),x,2)[exato] cosh(x) * sinh(x)^(-1) - sinh(x) * sinh(x)^(-2) * cosh(x) - sinh(x) * sinh(x)^(-2) * cosh(x) + cosh(x) * 2 * sinh(x)^(-3) * cosh(x) * cosh(x) - cosh(x) * sinh(x)^(-1)
+
+> diff(csch(x),x,2)[exato] 2 * sinh(x)^(-3) * cosh(x) * cosh(x) - sinh(x)^(-2) * sinh(x)
+```
+
 `diff(f, x, 0)` is refused, because the order must be a
 positive integer:
 
@@ -1450,6 +1642,10 @@ nonzero(cos(x))
 condicoes:
 nonzero(sin(x)), nonzero(cos(x))
 
+> intg(cot(x),x)[exato] <closed> log(abs(sin(x))) + C
+condicoes:
+nonzero(sin(x))
+
 > intg(sec(x),x)[exato] <closed> log(abs(cos(x)^(-1) + tan(x))) + C
 condicoes:
 nonzero(cos(x))
@@ -1464,7 +1660,18 @@ is valid only where `cos(x)` is nonzero, and the engine
 says so. `intg(1/tan(x),x)` — the integral of the cotangent
 written as a reciprocal — carries two conditions,
 `nonzero(sin(x))` and `nonzero(cos(x))`, because `1/tan(x)`
-is `cos(x)/sin(x)` and both factors matter. The `sec` and
+is `cos(x)/sin(x)` and both factors matter. The `cot`
+spelling itself, `intg(cot(x),x)`, gives the same closed
+form with only the single condition `nonzero(sin(x))`, and
+`intg(cot(x)^2,x)` likewise carries only that one condition:
+
+```text
+> intg(cot(x)^2,x)[exato] <closed> -x - cos(x) * sin(x)^(-1) + C
+condicoes:
+nonzero(sin(x))
+```
+
+The `sec` and
 `csc` integrals are printed in unfolded form, with
 `cos(x)^(-1)` and `sin(x)^(-1)` inside the logarithm. They
 are the standard `log|sec(x) + tan(x)|` and
@@ -1568,6 +1775,10 @@ condicoes:
 nonzero(sin(x))
 
 > intg(sech(x)^2,x)[exato] <closed> tanh(x) + C
+
+> intg(tan(x)^2,x)[exato] <closed> -x + tan(x) + C
+condicoes:
+nonzero(cos(x))
 ```
 
 The hyperbolic squares have the opposite sign pattern, as
@@ -1583,6 +1794,8 @@ the Pythagorean identity requires:
 > intg(sinh(2*x),x)[exato] <closed> 1/2 * cosh(2 * x) + C
 
 > intg(cosh(2*x),x)[exato] <closed> 1/2 * sinh(2 * x) + C
+
+> intg(tanh(x)^2,x)[exato] <closed> x - tanh(x) + C
 ```
 
 `intg(sin(x)^2, x)` has `+ 1/2 * x` and
@@ -1616,8 +1829,21 @@ nonzero(x)
 
 ### 11.9.2 Definite integrals
 
-Definite integrals with rational bounds evaluate. The
-canonical checks are:
+Definite integrals with rational bounds evaluate for the
+`sin`/`cos`/`tan`/`sec`/`sinh`/`cosh`/`tanh` examples shown
+below — not for every integrand. The `cot`, `csc` and
+`coth` definite integrals are refused even with rational
+bounds:
+
+```text
+> intg(cot(x),x,0,1)recusado: operacao nao suportada pelo motor
+
+> intg(csc(x),x,0,1)recusado: operacao nao suportada pelo motor
+
+> intg(coth(x),x,0,1)recusado: operacao nao suportada pelo motor <closed_form_not_certified>
+```
+
+The canonical checks are:
 
 ```text
 > intg(sin(x),x,0,pi)[exato] <closed> 2
@@ -1713,7 +1939,8 @@ its refusals do not track the exact engine's capabilities.
 
 ## 11.10 Limits, series, and numerical evaluation
 
-The standard limits are all decided:
+The standard limits below are decided, including the
+inverse-function ratios, which also tend to `1`:
 
 ```text
 > lim(sin(x)/x,x,0)[exato] <exists> 1
@@ -1737,6 +1964,30 @@ The standard limits are all decided:
 > lim(sinh(x),x,0)[exato] <exists> 0
 
 > lim(sin(x)/sinh(x),x,0)[exato] <exists> 1
+
+> lim(arcsin(x)/x,x,0)[exato] <exists> 1
+
+> lim(arctan(x)/x,x,0)[exato] <exists> 1
+
+> lim(arcsinh(x)/x,x,0)[exato] <exists> 1
+
+> lim(arctanh(x)/x,x,0)[exato] <exists> 1
+```
+
+Pole limits are not decided: `cot`, `csc`, `tan` and `sec`
+at their poles return `ausente ... <unknown>`, not a value
+or a refusal:
+
+```text
+> lim(cot(x),x,0)ausente: o motor nao produziu resultado matematico <unknown>
+
+> lim(csc(x),x,0)ausente: o motor nao produziu resultado matematico <unknown>
+
+> lim(tan(x),x,pi/2)ausente: o motor nao produziu resultado matematico <unknown>
+
+> lim(sec(x),x,pi/2)ausente: o motor nao produziu resultado matematico <unknown>
+
+> lim(coth(x),x,0)ausente: o motor nao produziu resultado matematico <unknown>
 ```
 
 The hyperbolic limits mirror the circular ones: `sinh(x)/x`
@@ -1805,6 +2056,24 @@ remainder as `O(x^n)`:
 > taylor(arcsin(x),x,0,5)[exato] x + 1/6 * x^3 + O(x^5)
 
 > taylor(arctan(x),x,0,5)[exato] x - 1/3 * x^3 + O(x^5)
+
+> taylor(cot(x),x,0,5)[exato] x^(-1) - 1/3 * x - 1/45 * x^3 + O(x^5)
+
+> taylor(sec(x),x,0,6)[exato] 1 + 1/2 * x^2 + 5/24 * x^4 + O(x^6)
+
+> taylor(csc(x),x,0,5)[exato] x^(-1) + 1/6 * x + 7/360 * x^3 + O(x^5)
+
+> taylor(coth(x),x,0,5)[exato] x^(-1) + 1/3 * x - 1/45 * x^3 + O(x^5)
+
+> taylor(sech(x),x,0,6)[exato] 1 - 1/2 * x^2 + 5/24 * x^4 + O(x^6)
+
+> taylor(csch(x),x,0,5)[exato] x^(-1) - 1/6 * x + 7/360 * x^3 + O(x^5)
+
+> taylor(arcsinh(x),x,0,5)[exato] x - 1/6 * x^3 + O(x^5)
+
+> taylor(arctanh(x),x,0,5)[exato] x + 1/3 * x^3 + O(x^5)
+
+> taylor(arccosh(x),x,0,5)ausente: o motor nao produziu resultado matematico
 ```
 
 The sign pattern is the whole story of this section:
@@ -1817,7 +2086,11 @@ sense and the even Taylor coefficients agree. The order
 parameter controls which terms appear: `taylor(sin(x),x,0,5)`
 stops at `x^3` with remainder `O(x^5)`, because the `x^5`
 term itself would be the next odd term. A reader who wants
-the `x^5` coefficient must ask for order `7` or higher.
+the `x^5` coefficient must ask for order `6` or higher —
+order `6` gives `x - 1/6 * x^3 + 1/120 * x^5 + O(x^6)`.
+The reciprocal series above start with `x^(-1)` where the
+function has a pole at `0`, and `taylor(arccosh(x),x,0,5)`
+is `ausente`, as shown.
 
 ## 11.11 Solving trigonometric equations
 
@@ -1858,6 +2131,38 @@ integer(k)
 2) x=pi + 2 * pi * k
 condicoes:
 integer(k)
+
+> solve(sin(x)==-1,x)[exato] <complete> x=-1/2 * pi + 2 * pi * k
+condicoes:
+integer(k)
+
+> solve(sin(x)==-1/2,x)[exato] <complete> resultados:
+1) x=-1/6 * pi + 2 * pi * k
+2) x=7/6 * pi + 2 * pi * k
+condicoes:
+integer(k)
+
+> solve(cos(x)==-1,x)[exato] <complete> x=pi + 2 * pi * k
+condicoes:
+integer(k)
+
+> solve(cos(x)==-1/2,x)[exato] <complete> resultados:
+1) x=2/3 * pi + 2 * pi * k
+2) x=-2/3 * pi + 2 * pi * k
+condicoes:
+integer(k)
+
+> solve(tan(x)==0,x)[exato] <complete> x=pi * k
+condicoes:
+integer(k)
+
+> solve(tan(x)==-1,x)[exato] <complete> x=-1/4 * pi + pi * k
+condicoes:
+integer(k)
+
+> solve(tan(x)==2,x)[exato] <complete> x=arctan(2) + pi * k
+condicoes:
+integer(k)
 ```
 
 The second grade is `<branch-limited>`: the engine gives a
@@ -1893,6 +2198,10 @@ integer(k)
 2) x=-arccos(2 * pi) + 2 * pi * k
 condicoes:
 integer(k)
+
+> solve(tan(x)==a,x)[estado-desconhecido] <branch-limited> x=arctan(a) + pi * k
+condicoes:
+integer(k)
 ```
 
 The third grade is the empty set, proved:
@@ -1923,6 +2232,24 @@ not listed. `<unknown>` is the engine declining to claim
 completeness. The reader should not read `x=0` as the
 complete solution set.
 
+The reciprocal and hyperbolic equations are mostly outside
+the solved classes. `sec(x)==1` and `cosh(x)==1` return a
+single `<unknown>` solution, `x=0`, without claiming
+completeness; `csc`, `cot` and `sinh`/`cosh` equations are
+refused:
+
+```text
+> solve(sec(x)==1,x)[estado-desconhecido] <unknown> x=0
+
+> solve(csc(x)==1,x)recusado: operacao nao suportada pelo motor
+
+> solve(cot(x)==1,x)recusado: operacao nao suportada pelo motor
+
+> solve(sinh(x)==1,x)recusado: operacao nao suportada pelo motor <transcendental_unsolved>
+
+> solve(cosh(x)==1,x)[estado-desconhecido] <unknown> x=0
+```
+
 And inequalities are refused outright:
 
 ```text
@@ -1944,10 +2271,11 @@ REPL correctly and misreading it.
 
 1. **Unknown names.** A name outside the catalog is a
    parse error, `erro[nome-desconhecido]`, with a
-   suggestion. The absent names in this chapter are:
+   suggestion. `cot(x)` is not among them — it unfolds to
+   `cos(x) * sin(x)^(-1)` (§11.1). The absent names in this
+   chapter are:
 
 ```text
-> cot(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'cos'?
 > sen(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'sin'?
 > asin(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'sin'?
 > acos(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'cos'?
@@ -2061,10 +2389,9 @@ does not mean the integral diverges or does not exist, and
 `recusado` does not mean the expression is wrong. The
 engine is reporting the boundary of its verified table,
 and the reader's job is to work around it — rename the
-dummy variable, write `1/tan(x)` for the cotangent, use
-`numv` for a decimal, or differentiate a candidate
-antiderivative by hand — rather than to assume the
-mathematics fails.
+dummy variable, use `numv` for a decimal, or differentiate
+a candidate antiderivative by hand — rather than to assume
+the mathematics fails.
 
 ## Quick reference
 
@@ -2072,7 +2399,7 @@ mathematics fails.
 |---|---|---|---|
 | `sin`, `cos`, `tan` | `sin(0)`, `sin(pi/2)`, `sin(pi/6)`, `cos(pi/3)`, `tan(pi/4)`, `tan(pi)` | `sin(1)`, `sin(pi/4)`, `cos(pi/6)`, `sin(-x)` | `sin()` (arity), `sin(x,y)` (arity) |
 | `sec`, `csc` | unfold to `cos(x)^(-1)`, `sin(x)^(-1)` | `sec(pi/2)`, `csc(pi/2)` (unfolded, unevaluated) | `numv(sec(pi/2))`, `numv(csc(0))`: `denominator_near_zero` |
-| `cot` | — | — | `erro[nome-desconhecido]`; use `1/tan(x)` or `cos(x)/sin(x)` |
+| `cot` | unfold to `cos(x) * sin(x)^(-1)`; `cot(pi/2) = 0` | `cot(0)` (unfolded to `0^(-1)`) | `numv(cot(0))` is a pole refusal |
 | `arcsin`, `arccos` | `arcsin(0)`, `arcsin(±1)`, `arcsin(±1/2)`, `arccos(±1/2)`, `arccos(0)` | `arcsin(2)`, `arccos(2)`, `arcsin(1/3)`, `arcsin(sqrt(2)/2)` | `numv` out of domain: complex principal branch |
 | `arctan` | `arctan(0)`, `arctan(±1)` | `arctan(2)`, `arctan(1/2)`, `arctan(x)` | — |
 | `sinh`, `cosh`, `tanh` | `sinh(0)`, `cosh(0)`, `tanh(0)` | `sinh(1)`, `cosh(1)`, `tanh(pi/2)`, `sinh(-x)` | — |
@@ -2081,27 +2408,29 @@ mathematics fails.
 | `treduce` | `sin(x)^2+cos(x)^2 = 1`, `cosh(x)^2-sinh(x)^2 = 1` | `sec(x)^2-tan(x)^2`, `1+tan(x)^2` | — |
 | `texp` | `sin(x+y)`, `cos(x+y)`, `sinh(x+y)`, `cosh(x+y)`, doubling | `sin(x/2)` (normalised only) | — |
 | `diff` | all six circular, all six hyperbolic, all six inverses | `diff(coth(x),x)` (unsimplified), `diff(sin(x)^2+cos(x)^2,x)` (unsimplified) | `diff(f,x,0)`: `diff_order_not_positive_int` |
-| `intg` | `sin`, `cos`, `tan`, `sec`, `csc`, `sinh`, `cosh`, `tanh`, `coth`, `sech`, all circular inverses, `arcsinh`, `arccosh` | — | `intg(csch(x),x)`, `intg(arctanh(x),x)`, `intg(coth(x)^2,x)`: `no_verified_primitive` |
+| `intg` | `sin`, `cos`, `tan`, `cot`, `sec`, `csc`, `sinh`, `cosh`, `tanh`, `coth`, `sech`, all circular inverses, `arcsinh`, `arccosh` | — | `intg(csch(x),x)`, `intg(arctanh(x),x)`, `intg(coth(x)^2,x)`: `no_verified_primitive`; definite `cot`/`csc`/`coth`: refused |
 | `solve` | `sin(x)==1/2`, `cos(x)==0`, `tan(x)==1` (`<complete>`); `sin(x)==2` (empty, proved) | `sin(x)==a` (`<branch-limited>`) | `solve(sin(x)>0,x)`: `non_polynomial_inequality` |
 | `lim`, `taylor`, `numv` | `lim(sin(x)/x) = 1`, `taylor(sin(x),x,0,5)`, `numv(sin(1))` | — | `n_integrate(cos(x),x,0,pi/2)`: `not-supported` |
 
 ## Summary
 
 - The catalog contains `sin`, `cos`, `tan`, `sec`, `csc`,
-  `arcsin`, `arccos`, `arctan`, and the hyperbolic
+  `cot`, `arcsin`, `arccos`, `arctan`, and the hyperbolic
   `sinh`, `cosh`, `tanh`, `coth`, `sech`, `csch`,
   `arcsinh`, `arccosh`, `arctanh`. It does **not** contain
-  `cot` (use `1/tan(x)` or `cos(x)/sin(x)`), `sen`, `asin`,
-  `acos`, `atan`, `arsinh`, `arcosh`, `artanh`, `asinh`,
-  `acosh`, `atanh`, `tg`, or `coseno`. `sec` and `csc`
-  unfold to reciprocals; `coth`, `sech` and `csch` unfold
-  to `cosh/sinh` and reciprocals.
+  `sen`, `asin`, `acos`, `atan`, `arsinh`, `arcosh`,
+  `artanh`, `asinh`, `acosh`, `atanh`, `tg`, or `coseno`.
+  `sec`, `csc` and `cot` unfold to reciprocals and
+  quotients; `coth`, `sech` and `csch` unfold to
+  `cosh/sinh` and reciprocals.
 - Exact evaluation is sparse and asymmetric: `sin(pi/2) = 1`,
   `sin(pi/6) = 1/2`, `cos(pi/3) = 1/2`, `tan(pi/4) = 1`
   evaluate, but `sin(pi/4)`, `cos(pi/6)`, `sin(pi/3)` and
-  `tan(pi/3)` are inert. `sinh(1)`, `cosh(1)` and `tanh(1)`
-  are inert; only the value at `0` evaluates. There is no
-  `sqrt(2)/2` in exact output. `numv` supplies the decimals,
+  `tan(pi/3)` are inert. The `pi/12` `sin`/`cos` values do
+  evaluate, in radical form. `sinh(1)`, `cosh(1)` and
+  `tanh(1)` are inert; only the value at `0` evaluates.
+  There is no `sqrt(2)/2` spelling in exact output.
+  `numv` supplies the decimals,
   with a `condicoes:` block when a digitisation method and
   error bound are reported.
 - `arcsin` and `arccos` evaluate on a few rational
@@ -2118,9 +2447,10 @@ mathematics fails.
   half-angle forms (`sin(x)^2 = 1/2*(1 - cos(2*x))`),
   but it does not prove the `sec`/`tan` or `tanh`/`sech`
   reciprocal identities. `texp` expands sums, differences
-  (printing `cos(-y)`, `sin(-y)`) and multiples, without
-  collecting duplicated terms, and does not give a
-  half-angle formula for `sin(x/2)`.
+  (printing `cos(-y)`, `sin(-y)`) and the `2*x`/`3*x`
+  multiples, without collecting duplicated terms, and does
+  not give a half-angle formula for `sin(x/2)`; multiples
+  of `4` and above are normalised only.
 - `diff` gives the textbook derivatives, printed in
   unfolded form (`tan` to `cos(x)^(-2)`, `coth` to an
   unsimplified product-rule expression, `diff(sin(x)^2+cos(x)^2,x)`
@@ -2128,7 +2458,9 @@ mathematics fails.
   functions, all six hyperbolic functions except `csch`,
   and all inverses except `arctanh`, with `condicoes:`
   blocks at poles. Definite integrals with rational bounds
-  evaluate; `intg(sin(x),x,0,x)` is refused and
+  evaluate for the `sin`/`cos`/`tan`/`sec`/`sinh`/`cosh`/
+  `tanh` examples shown, but not for `cot`, `csc` or
+  `coth`; `intg(sin(x),x,0,x)` is refused and
   `intg(sin(u),u,0,x) = 1 - cos(x)` is the way around it.
 - `lim(sin(x)/x) = lim(sinh(x)/x) = lim(tan(x)/x) = 1`,
   `lim((1-cos(x))/x) = lim((cosh(x)-1)/x) = 0`, and the

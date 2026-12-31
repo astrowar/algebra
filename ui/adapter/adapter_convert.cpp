@@ -8,6 +8,11 @@ NumFail g_num_fail = NF_NONE;
 ConvOutcome g_conv_outcome = CONV_OK;   /* modelo de processo unico: mesmo documentado em text_to_expr */
 const char* g_conv_qualifier = nullptr; /* causa nomeada da recusa-de-avaliacao (snake_case curto) */
 bool g_derivative_computed_mode = false;
+/* [NDSOLVE/CONDIÇÕES] modo ligado só durante collect_call_args de ndsolve:
+ * `y(0)` vira nó custom_function(y, {0}) em vez de recusa de catálogo fechado —
+ * é a forma explícita de condição inicial (`y(0) == 1` = y no primeiro limite).
+ * op_ndsolve valida nome/argumento/âncora; fora de ndsolve o catálogo segue fechado. */
+bool g_bare_function_call_mode = false;
 
 Expression normalize_basic(const Expression& e) {
   if (e.is_null()) return e;
@@ -393,7 +398,7 @@ bool is_expression_op_name(const std::string& n) {
                                          "lp_minimize", "lp_maximize",
                                          /* [REPL-COV] faces polinomiais/estruturais/numéricas */
                                          "gcd", "lcm", "numerator", "denominator", "degree", "coefficient",
-                                         "collect", "part", "groebner", "find_maximum",
+                                         "collect", "part", "first", "last", "min", "max", "argmin", "argmax", "map", "lt", "le", "gt", "ge", "select", "where", "groebner", "find_maximum",
                                          "roots_system", "ndsolve", "ode_series", "logistic",
                                          "transform"};
   for (const char* k : kExprOps) {
@@ -813,6 +818,18 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
                                                    args.back());
     return true;
   }
+  if (kind == FnKind::None && g_bare_function_call_mode) {
+    /* Chamada nua `nome(arg...)` em contexto ndsolve: nó custom_function cru;
+     * a validação (incógnita declarada, argumento racional, âncora no primeiro
+     * limite) é do op_ndsolve — aqui só se preserva a forma escrita. */
+    for (j = 0; j < nd.n_kids; j++) {
+      Expression a;
+      if (!convert(pc, pc.kids[nd.kids_off + j], &a)) return false;
+      args.push_back(a);
+    }
+    *out = custom_function(Symbol(fn_name).id(), args);
+    return true;
+  }
   if (kind == FnKind::None) {
     return false; /* catalogo fechado: nome fora vira recusa, nao palpite */
   }
@@ -825,6 +842,73 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
   }
   if (!fn_kind_arity_ok(kind, args.size())) return conv_refuse("fn_arity_invalid");
   *out = make_fn(kind, args);
+  return true;
+}
+
+/* [ELEMENT-WISE] Aritmética sobre listas: '+'/'-'/'/'/'^' entre listas do MESMO
+ * comprimento e escalar×lista (broadcast) computam por elemento, recursivamente
+ * (sublistas aninhadas também). Diferenças de comprimento recusam nomeado por
+ * operação. '*' lista×lista continua recusado (dot/matmul); escalar×lista
+ * multiplica por elemento. Substitui as recusas BUG-DAS-02 de nós inertes:
+ * agora o resultado é computado, não publicado como dump. */
+enum class ElementwiseOp { Add, Sub, Mul, Div, Pow };
+static bool elementwise_apply(const Expression& a, const Expression& b, ElementwiseOp op,
+                              Expression* out) {
+  const bool la = is_list(a), lb = is_list(b);
+  if (!la && !lb) {
+    switch (op) {
+      case ElementwiseOp::Add: *out = a + b; return true;
+      case ElementwiseOp::Sub: *out = a - b; return true;
+      case ElementwiseOp::Mul: *out = a * b; return true;
+      case ElementwiseOp::Div: *out = a / b; return true;
+      case ElementwiseOp::Pow: *out = pow(a, b); return true;
+    }
+  }
+  if (la && lb && a.args().size() != b.args().size()) return false;
+  if (la || lb) {
+    const auto& vec_a = la ? a.args() : b.args();
+    const auto& vec_b = lb ? b.args() : a.args();
+    const Expression& scalar = la ? b : a;
+    std::vector<Expression> results;
+    results.reserve(vec_a.size());
+    for (std::size_t i = 0; i < vec_a.size(); ++i) {
+      const Expression& left = la ? vec_a[i] : scalar;
+      const Expression& right = lb ? vec_b[i] : scalar;
+      Expression r;
+      if (!elementwise_apply(left, right, op, &r)) return false;
+      results.push_back(std::move(r));
+    }
+    *out = list(std::move(results));
+    return true;
+  }
+  return false;
+}
+
+/* [ELEMENT-WISE/COMPARE] Desigualdades entre listas: como no Mathematica,
+ * `L1 > L2` devolve a lista de booleanos por elemento (nunca nó relacional
+ * inerte). Só valores numéricos (dobrados via fold_numeric_subtrees);
+ * comprimentos diferentes ou elementos não-numéricos recusam nomeado. */
+enum class CompareOp { Less, Greater, LessEq, GreaterEq };
+static bool elementwise_compare(const Expression& a, const Expression& b, CompareOp op,
+                                Expression* out) {
+  if (!is_list(a) || !is_list(b)) return false;
+  if (a.args().size() != b.args().size()) return false;
+  auto numeric_double = [](const Expression& e) -> std::optional<double> {
+    const Expression folded = fold_numeric_subtrees(e);
+    if (const auto r = folded.try_rational()) return NumericValue(*r).to_double();
+    if (const auto p = folded.try_numeric_payload()) return p;
+    return std::nullopt;
+  };
+  std::vector<Expression> results;
+  for (std::size_t i = 0; i < a.args().size(); ++i) {
+    const auto da = numeric_double(a.args()[i]);
+    const auto db = numeric_double(b.args()[i]);
+    if (!da || !db) return false;
+    const bool result = op == CompareOp::Less ? *da < *db : op == CompareOp::Greater ? *da > *db
+                                 : op == CompareOp::LessEq ? *da <= *db : *da >= *db;
+    results.push_back(boolean_literal(result));
+  }
+  *out = list(std::move(results));
   return true;
 }
 
@@ -842,12 +926,16 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       if (!convert(pc, pc.kids[nd.kids_off], &a)) {
         return false;
       }
-      /* [UI-R1/inert-op BUG-DAS-02] '-lista' publicava nó NEG/mul(-1,·) INERTE sobre lista —
-       * publicação que parece resultado mas não computa nada (classe reportada pelo dono: o binário
-       * '*', idem em '+' e subtração, que o parser dobra em NEG do filho direito). Recusa NOMEADA
-       * append-only: não existe face de sinal/element-wise sobre vetores; decompõe-se por componente. */
+      /* [ELEMENT-WISE] '-lista' nega por elemento (recursivo). */
       if (is_list(a)) {
-        return conv_refuse("neg_list_operand_unsupported");
+        std::vector<Expression> negated;
+        for (const Expression& e : a.args()) {
+          Expression n;
+          if (!elementwise_apply(number(-1), e, ElementwiseOp::Mul, &n)) return false;
+          negated.push_back(std::move(n));
+        }
+        *out = list(std::move(negated));
+        return true;
       }
       if (a.type() == identity_of(NumericNodeType::Rational)) {
         /* Racional nega NO VALOR: -1 vira Rational(-1), não mul(-1, 1) — senão '-1*k'
@@ -864,12 +952,13 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
-      /* [UI-R1/inert-op BUG-DAS-02] '[1,2] + [3,4]' publicava nó ADD INERTE sobre duas listas —
-       * parece resultado mas não computa (report do dono; a subtração cai aqui pelo NEG já gated
-       * acima). Não existe face element-wise de soma na casa: recusa NOMEADA append-only com a
-       * alternativa documentada na gramática (decompor por componente). */
-      if (is_list(a) && is_list(b)) {
-        return conv_refuse("add_list_operands_no_elementwise");
+      /* [ELEMENT-WISE] soma entre listas (mesmo comprimento) ou escalar×lista:
+       * computa por elemento; comprimentos diferentes recusam nomeado. */
+      if (is_list(a) || is_list(b)) {
+        if (is_list(a) && is_list(b) && a.args().size() != b.args().size())
+          return conv_refuse("add_list_length_mismatch");
+        if (!elementwise_apply(a, b, ElementwiseOp::Add, out)) return false;
+        return true;
       }
       *out = a + b;
       return true;
@@ -878,10 +967,9 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
-      /* [UI-R1/inert-op BUG-DAS-02] comando EXATO do dono '[[1,2],[2,2]] * [1,4]' publicava MUL
-       * INERTE com operandos lista. Recusa NOMEADA append-only ACIONÁVEL: flat×flat ⇒ dot(a,b);
-       * envolvida matriz ⇒ matmul(A,B) (ou matmul(A,[[v]]) para MxV via coluna). Vetor×escalar
-       * permanece na forma histórica INTACTA (restimo medido e registrado no progresso da missão). */
+      /* [ELEMENT-WISE] lista×lista continua recusado (dot/matmul é a face de
+       * produto de vetores). Vetor×escalar permanece na forma histórica INTACTA
+       * (instrução do dono: mul(list, escalar) publicado como tal). */
       if (is_list(a) && is_list(b)) {
         return conv_refuse("mul_list_operands_use_dot_or_matmul");
       }
@@ -892,10 +980,13 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
-      /* [UI-R1/inert-op BUG-DAS-02] mesma classe medida: '[1,2]/[3,4]' publicava produto inerte
-       * com lista no expoente; divisão element-wise não existe na casa — recusa nomeada. */
-      if (is_list(a) && is_list(b)) {
-        return conv_refuse("div_list_operands_no_elementwise");
+      /* [ELEMENT-WISE] divisão entre listas (mesmo comprimento) ou escalar×lista:
+       * computa por elemento; comprimentos diferentes recusam nomeado. */
+      if (is_list(a) || is_list(b)) {
+        if (is_list(a) && is_list(b) && a.args().size() != b.args().size())
+          return conv_refuse("div_list_length_mismatch");
+        if (!elementwise_apply(a, b, ElementwiseOp::Div, out)) return false;
+        return true;
       }
       *out = a / b;
       return true;
@@ -904,10 +995,13 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
-      /* [UI-R1/inert-op BUG-DAS-02] '[1,2]^2' publicava POW inerte com base lista (mesma classe
-       * medida no dono); potência de vetor não existe na casa — recusa nomeada append-only. */
+      /* [ELEMENT-WISE] potência com base lista (expoente lista do mesmo
+       * comprimento ou escalar): computa por elemento. */
       if (is_list(a)) {
-        return conv_refuse("pow_list_base_unsupported");
+        if (is_list(b) && a.args().size() != b.args().size())
+          return conv_refuse("pow_list_length_mismatch");
+        if (!elementwise_apply(a, b, ElementwiseOp::Pow, out)) return false;
+        return true;
       }
       /* [POW-EXP-NEG] expoente '-2' chegava como Mul(-1, 2) (operator- da lib): imprimia
        * '2^(-1 * 2)' e '2^-2' nunca dobrava. Mul(-1, racional) no expoente vira racional
@@ -942,12 +1036,24 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
+      if (is_list(a) || is_list(b)) {
+        if (!is_list(a) || !is_list(b) || a.args().size() != b.args().size())
+          return conv_refuse("lt_list_length_mismatch");
+        if (!elementwise_compare(a, b, CompareOp::Less, out)) return conv_refuse("lt_list_non_numeric");
+        return true;
+      }
       *out = cond_less(a, b);
       return true;
     case SYM_N_GT:
       if (!convert(pc, pc.kids[nd.kids_off], &a) ||
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
+      }
+      if (is_list(a) || is_list(b)) {
+        if (!is_list(a) || !is_list(b) || a.args().size() != b.args().size())
+          return conv_refuse("gt_list_length_mismatch");
+        if (!elementwise_compare(a, b, CompareOp::Greater, out)) return conv_refuse("gt_list_non_numeric");
+        return true;
       }
       *out = cond_greater(a, b);
       return true;
@@ -956,12 +1062,24 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
       }
+      if (is_list(a) || is_list(b)) {
+        if (!is_list(a) || !is_list(b) || a.args().size() != b.args().size())
+          return conv_refuse("le_list_length_mismatch");
+        if (!elementwise_compare(a, b, CompareOp::LessEq, out)) return conv_refuse("le_list_non_numeric");
+        return true;
+      }
       *out = cond_leq(a, b);
       return true;
     case SYM_N_GE:
       if (!convert(pc, pc.kids[nd.kids_off], &a) ||
           !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
         return false;
+      }
+      if (is_list(a) || is_list(b)) {
+        if (!is_list(a) || !is_list(b) || a.args().size() != b.args().size())
+          return conv_refuse("ge_list_length_mismatch");
+        if (!elementwise_compare(a, b, CompareOp::GreaterEq, out)) return conv_refuse("ge_list_non_numeric");
+        return true;
       }
       *out = cond_geq(a, b);
       return true;

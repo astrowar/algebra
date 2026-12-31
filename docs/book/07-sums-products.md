@@ -25,7 +25,7 @@ actually does with those four arguments — captured, not idealised.
 The banner is the one you have seen in every previous chapter:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > sum(k,k,1,10)[exato] 55
 
@@ -127,9 +127,11 @@ other commands in this book:
 > sum()erro[sintaxe] coluna 4: empty argument in call
 ```
 
-The column number is the position of the closing parenthesis
-of the call as typed; it is bookkeeping, not mathematics, but
-it is part of the transcript and worth quoting exactly. A
+The column number is the position of the opening parenthesis
+of the call as typed — column 4 for `sum(k,k,1)` and column 8
+for `product(k,k,1,10,1)`, not the closing `)` at columns 10
+and 17. It is bookkeeping, not mathematics, but it is part of
+the transcript and worth quoting exactly. A
 three-argument `sum(k,1,10)` is not interpreted as
 `sum(term, lo, hi)` with the dummy implied: the second
 argument is positional, and there is no default dummy. The
@@ -145,8 +147,15 @@ reason:
 > sum(k,2,1,10)recusado: entrada invalida para esta operacao <variable_expected_got_value>
 
 > product(k,1,1,10)recusado: entrada invalida para esta operacao <variable_expected_got_value>
+
+> sum(k,k+1,1,10)recusado: entrada invalida para esta operacao <variable_expected_got_operator>
+
+> sum(I,I,1,10)recusado: entrada invalida para esta operacao <variable_expected_got_constant>
 ```
 
+An expression in the dummy position is refused with
+`<variable_expected_got_operator>` and a constant such as `I`
+with `<variable_expected_got_constant>`, by the same rule.
 This is the same `<variable_expected_got_value>` family seen
 for `diff` and `lim` in earlier chapters. It is a refusal of
 the *shape* of the request, not of its content: change `1` to
@@ -527,9 +536,22 @@ combinations of powers and constants sum term by term:
 There is no separate "polynomial" command; `sum` handles
 the general polynomial term, and the answer is the
 polynomial formula for that term's degree. The engine
-probed here closed powers up to `k^6` in both numeric and
-symbolic form; the chapter does not assert a degree limit
-beyond what was captured.
+probed here closed powers up to `k^7` in symbolic form; the
+symbolic boundary is sharp, at `k^8`:
+
+```text
+> sum(k^7,k,1,n)[exato] 1/8 * n^8 + 1/2 * n^7 + 7/12 * n^6 - 7/24 * n^4 + 1/12 * n^2
+
+> sum(k^7,k,1,10)[exato] 18080425
+
+> sum(k^8,k,1,n)[exato] <unevaluated> sum(k^8,list(k,1,n))
+
+> sum(k^8,k,1,10)[exato] 167731333
+```
+
+So symbolic powers close through `k^7` and are
+`<unevaluated>` from `k^8`, while numeric bounds still
+expand term by term.
 
 ### 7.3.1 Sums that expand instead of closing
 
@@ -586,6 +608,14 @@ engine's factorial is gamma shifted by one:
 
 `gamma(2) = 1!`, `gamma(3) = 2!`, and so on. The product
 form is the same expansion with `*` in place of `+`.
+With a symbolic upper bound, the factorial term does not
+expand at all — it stays `<unevaluated>` as `gamma(k + 1)`:
+
+```text
+> sum(k!,k,1,n)[exato] <unevaluated> sum(gamma(k + 1),list(k,1,n))
+
+> product(k!,k,1,n)[exato] <unevaluated> product(gamma(k + 1),list(k,1,n))
+```
 
 ## 7.4 Geometric and exponential finite sums
 
@@ -606,7 +636,7 @@ numeric and symbolic bounds alike, and for `lo = 0` or
 
 > sum(2^k,k,0,10)[exato] 2047
 
-> sum(3^k,k,1,4)[exato] 121
+> sum(3^k,k,1,4)[exato] 120
 
 > sum(3^k,k,1,n)[exato] 3/2 * (-1 + 3^n)
 
@@ -1015,14 +1045,19 @@ same infinite upper bound:
 The spellings `+oo` and `+infinity` are also accepted
 (as in `sum(k,k,1,+oo)` below, which is refused as
 divergent, not as ill-formed). The capitalised
-`Infinity` is *not* recognised: it is treated as an
-ordinary symbol, and the harmonic-number rule is applied
-to it:
+`Infinity` — and likewise `Inf` and `INF` — is *not*
+recognised: each is treated as an ordinary symbol, and
+the harmonic-number rule (or, for `sum(k,k,...)`, the
+polynomial formula) is applied to it:
 
 ```text
 > sum(1/(k*k),k,1,Infinity)[exato] harmonic_number(Infinity,2)
 
 > sum(1/k,k,1,Infinity)[exato] harmonic_number(Infinity)
+
+> sum(k,k,1,Inf)[exato] 1/2 * Inf^2 + 1/2 * Inf
+
+> sum(k,k,1,INF)[exato] 1/2 * INF^2 + 1/2 * INF
 ```
 
 The unevaluated echo normalises the spelling away, so an
@@ -1272,8 +1307,10 @@ difference of digamma values at complex shifts:
 ```
 
 The pattern is the digamma-shift rule of §7.6 with the
-two complex roots `1 +/- I` of `k^2 + 1` in place of
-the single real root: the sum from `lo` to `hi` is
+two complex roots `+/- I` of `k^2 + 1` in place of
+the single real root, shifted by `lo` (so `1 +/- I` at
+`lo = 1`, and plain `+/- I` at `lo = 0`): the sum from
+`lo` to `hi` is
 `-1/2 * I` times the difference of the digamma
 differences at `hi + 1 +/- I` and `lo +/- I`. The
 numeric bound `10` gives the same expression with
@@ -1737,9 +1774,11 @@ the engine's only way of saying "this infinite
 product is not handled" is `<unevaluated>`, and it
 does not distinguish the divergent `product(k,k,1,oo)`
 from the convergent-but-unrecognised
-`product((k+1)/k,k,1,oo)`. The empty product
-remains `1` even at infinity in the constant case,
-as §7.2.1 showed for finite bounds.
+`product((k+1)/k,k,1,oo)`.
+`product(1,k,1,oo)` is `1` because the factor is `1`,
+not because the range is empty. The finite
+empty-product rule of §7.2.1 is the different case
+`lo > hi`.
 
 ## 7.12 `harmonic_number` and `zeta`: the junction
 
@@ -1957,7 +1996,11 @@ convergencia:verificada
 The `<direct>` marker and the `convergencia:verificada`
 condition distinguish the `n_` forms from `sum` and
 `product`, whose concrete results carry no conditions
-block. The mathematics is the same — `n_sum(1/(k*k),k,1,10)`
+block. The marker and condition appear only for
+concrete finite numeric bounds: symbolic results such
+as `n_sum(1/(k*k*k),k,1,n)` and infinite results such
+as `n_product(1/(k*k),k,1,infinity)` carry neither.
+The mathematics is the same — `n_sum(1/(k*k),k,1,10)`
 is the `1.55` of §7.6, `n_product(k,k,1,n)` is the
 gamma ratio of §7.10, and `n_sum(1/k,k,1,infinity)`
 is refused with `<sum_divergent>` just as `sum` is.
@@ -2105,7 +2148,9 @@ the binary answering a typed request.
 - `sum(term, k, lo, hi)` and `product(term, k, lo,
   hi)` take exactly four arguments. The second
   argument is a dummy variable, never a number
-  (`<variable_expected_got_value>` otherwise);
+  (`<variable_expected_got_value>`), an expression
+  (`<variable_expected_got_operator>`), or a constant
+  (`<variable_expected_got_constant>`);
   wrong argument counts are `erro[aridade]`.
 - `lo` and `hi` are inclusive. A numeric empty range
   (`lo > hi`) gives `0` for `sum` and `1` for
@@ -2128,8 +2173,8 @@ the binary answering a typed request.
   `sum(1/k,k,1,hi) = polygamma(0,hi+1) -
   polygamma(0,lo)` for numeric bounds.
 - The upper bound `oo`, `inf`, and `infinity`
-  (lowercase) are the same infinite bound; `Infinity`
-  is an ordinary symbol. The `p`-series gives
+  (lowercase) are the same infinite bound; `Infinity`,
+  `Inf`, and `INF` are ordinary symbols. The `p`-series gives
   `pi^2/6, zeta(3), pi^4/90, zeta(5), pi^6/945, ...`
   for `p = 2, 3, 4, 5, 6, ...`. The infinite lower
   bound is formal substitution, not a limit.
@@ -2156,9 +2201,11 @@ the binary answering a typed request.
 - Default presentation rounds some exact rationals to
   two decimals, still tagged `[exato]`; `format
   canonical` restores the fractions. `n_sum` and
-  `n_product` share the exact rules but report
-  concrete results as `<direct>` with a
-  `convergencia:verificada` condition.
+  `n_product` share the exact rules and report
+  results for concrete finite numeric bounds as
+  `<direct>` with a `convergencia:verificada`
+  condition; symbolic and infinite `n_` results
+  carry neither marker nor condition.
 
 ### Quick reference
 

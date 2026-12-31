@@ -699,10 +699,9 @@ void pin_linalg_matrix_core_family() {
       /* [UI-R1/inert-op BUG-DAS-02] gates nomeados append-only da borda: operador binário sobre
        * operandos lista nunca publica nó inerte (classes medidas no dono pós-cfff4da). */
       {"[[1,2]] * [1,4]", "mul_list_operands_use_dot_or_matmul"},
-      {"[1,2] + [3,4]", "add_list_operands_no_elementwise"},
-      {"-[1,2]", "neg_list_operand_unsupported"},
-      {"[1,2] / [3,4]", "div_list_operands_no_elementwise"},
-      {"[1,2] ^ 2", "pow_list_base_unsupported"},
+      /* [ELEMENT-WISE] '+'/'-'/'/'/'^' sobre listas computam por elemento
+       * (mesmo comprimento ou escalar×lista); a recusa restante é só a de
+       * comprimentos diferentes, pinada no corpus 304. */
       {"inverse([[1,2],[2,4]])", "matrix_singular_proved"},   /* prova é PROVA: nunca publica a entrada */
       {"inverse([[a,0],[0,b]])", "inverse_conditions_unverified"}, /* pivô simbólico: precedente project_onto */
       /* det()/matmul() com ZERO args não chegam aqui: o parser fecha chamada vazia antes

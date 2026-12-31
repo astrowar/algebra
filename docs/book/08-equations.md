@@ -20,8 +20,8 @@ questions:
   `solve([eq1, ...], [x, y])` asks the same question of a system. A
   successful answer carries a status — most often `<complete>` — and a
   list of solutions, or a proof that there are none.
-- `at(solution, expr)` takes a solution list produced by `solve` and
-  substitutes it into a fresh expression, one value per solution.
+- `at(expr, solutions)` substitutes a solution list produced by
+  `solve` into a fresh expression, one value per solution.
 
 Around those three sits `fix`, which does not solve an equation but
 fixes the arbitrary constants of a *family* produced by `dsolve` (Chapter
@@ -34,7 +34,7 @@ The banner and prompt are as in Chapter 1, and `:help` introduces the
 family in one line:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
@@ -566,9 +566,10 @@ spellings depending on the coefficients:
 
 `x^3-x-1` is Cardano's formula, with both cube roots written out and
 the two complex roots carrying `I` explicitly. `x^3-3*x+1` has three
-real roots and is printed in the trigonometric form
-`2*cos(2*pi*k/9)`-style — the casus irreducibilis, where real roots
-are most naturally written through `cos`. There is no decimal
+real roots and is printed in trigonometric form, at the three
+fixed angles `2/9`, `8/9`, and `14/9` of `pi` (the three lines
+above) — the casus irreducibilis, where real roots are most
+naturally written through `cos`, with no index `k`. There is no decimal
 approximation anywhere in these lines; the exact form *is* the
 answer, and `numv` can be applied to a single value afterwards
 (§8.6).
@@ -749,8 +750,8 @@ complex cube-root factors written through `I * sin(2/3 * pi)` and
 three complex roots, and the engine prints all three. `solve(a*x^3-b==0,x)`
 similarly prints three roots with `nonzero(a)`.
 
-Powers of a parameter introduce `abs`, because `x^2==a^2` has roots
-`±|a|`, not `±a`:
+Powers of a parameter introduce `abs`: for a real parameter `a`,
+`x^2==a^2` has roots `±|a|`, not `±a`:
 
 ```text
 > solve(x^2==a^2,x)[exato] <complete> resultados:
@@ -770,9 +771,19 @@ The last line is the parametric double root of §8.3.1: here the root
 `x=a` is printed *twice*, one per occurrence in the quadratic
 formula, whereas the numeric `(x-1)^2==0` collapsed to one line. Do
 not generalise from either example to a multiplicity rule; read the
-capture. The `abs` forms are exact and honest: without a sign
-assumption on `a`, `x^2==a^2` cannot be solved as `x=±a` over the
-reals, and the engine says so.
+capture. The `abs` forms are the engine's real-parameter presentation,
+not the complex solution set: without a sign assumption on `a`,
+`x^2==a^2` cannot be solved as `x=±a` over the reals, and the
+engine says so. Bound to a concrete value the engine substitutes
+first and returns `±a` instead (for `a=I`, `±I`, not `±abs(I) = ±1`):
+
+```text
+> a=I[exato] I
+
+> solve(x^2==a^2,x)[exato] <complete> resultados:
+1) x=I
+2) x=0-1I
+```
 
 Solving for one variable while another stays free is the same
 mechanism, and it is how "implicit" relations are read:
@@ -799,7 +810,23 @@ parametric answer `x=y`.
 ## 8.5 Systems: `solve([eq1, ...], [x, y])`
 
 The system form takes a list of `==` equations and a list of
-variables, in the same order:
+variables, in the same order. A one-element variable list `[x]`,
+and a list equation with a bare `x` (instead of `[x]`), are also
+accepted and print the same form:
+
+```text
+> solve(x^2-2==0,[x])[exato] <complete> resultados:
+1) x=-2^(1/2)
+2) x=2^(1/2)
+
+> solve([x^2-2==0],x)[exato] <complete> resultados:
+1) x=-2^(1/2)
+2) x=2^(1/2)
+
+> solve([x^2-2==0],[x])[exato] <complete> resultados:
+1) x=-2^(1/2)
+2) x=2^(1/2)
+```
 
 ```text
 > solve([x+y==3,x-y==1],[x,y])[exato] <complete> x=2, y=1
@@ -875,8 +902,9 @@ rules, and a system result is not one.
 Contradictory equations — `x+y` equal to both `1` and `2`, or
 `x*y==1` with `y==0` — give the proved-empty answer, not a refusal.
 The third line has more equations than variables and is still
-decided: overdetermined is fine as long as the system is consistent
-in count; inconsistent is decided empty. What is *not* decided is a
+decided: overdetermined systems are decided too — solved if
+consistent, proved empty if not. The deciding factor is
+consistency, not the equation count. What is *not* decided is a
 dependent consistent system:
 
 ```text
@@ -1346,11 +1374,19 @@ integer(k)
 `2^x==8` is `x=3`, but the engine prints
 `(log(8) + 2 * I * pi * k) * log(2)^(-1)`, with the imaginary period
 attached. This is exact — `log(8)/log(2)` is `3` — and it is
-`<complete>`, but it is not simplified. To get `3`, simplify the
-printed value or use `eq` to check a candidate: `eq(log(8)*log(2)^(-1), 3)`
-is the kind of decision `eq` can make (§8.2). The refusal to
-simplify is consistent: `solve` returns the form produced by its
-logarithmic route, and simplification is a separate command's job.
+`<complete>`, but it is not simplified. Neither `simplify` nor
+`eq` recovers `3` from it in this engine (verified):
+
+```text
+> simplify(log(8) * log(2)^(-1))[exato] log(8) * log(2)^(-1)
+
+> eq(log(8)*log(2)^(-1),3)[exato] log(8) * log(2)^(-1)==3
+```
+
+`simplify` returns the value unchanged and `eq` returns the bare,
+undecided relation. The refusal to simplify is consistent: `solve`
+returns the form produced by its logarithmic route, and no
+`simplify`/`eq` probe found recovers the simplified value.
 
 `exp` and `log` composed are not always reduced:
 
@@ -1387,10 +1423,12 @@ through the Lambert `W` function — in `<unknown>` status:
 2) x=-Wm1(-1)
 ```
 
-`W` and `Wm1` are the two real branches of the Lambert function
-(`W` the principal branch, `Wm1` the `-1` branch). The two printed
-values are the two real solutions of `x==log(x)` (one of them is
-`x=-1` in disguise: `W(-1)` is not an elementary number). The status
+`W` and `Wm1` are the principal and `-1` branches of the Lambert
+function. The two printed values are complex branch values, not
+real solutions: `-1` lies past the branch point `-1/e`, so
+`W(-1)` and `Wm1(-1)` are complex, and `x==log(x)` and `x==exp(x)`
+have no real solutions at all (for real `x > 0`, `log(x) < x`, so
+`x==log(x)` is impossible; `exp(x) > x` always). The status
 is `<unknown>`, not `<complete>`: the engine presents the two
 branches and does not certify exhaustiveness. Note what does *not*
 work: `W` is an output spelling, not an input function you can
@@ -1458,10 +1496,20 @@ refusal is the honest answer.
 ## 8.9 Inequalities: `solve` with `>`, `>=`, `<`, `<=`
 
 `solve` also accepts inequalities, and the answers are not
-assignments but lists of interval relations:
+assignments but lists of interval relations. `!=` is not a
+relation the parser accepts — inequalities must be written with
+`>`, `>=`, `<`, or `<=`:
+
+```text
+> solve(x!=1,x)erro[sintaxe] coluna 9: '=' alone: use '==' for equations
+```
 
 ```text
 > solve(x^2-4>0,x)[exato] <complete> list((x < -2),(x > 2))
+condicoes:
+metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
+
+> solve(x^2-4>0,[x])[exato] <complete> list((x < -2),(x > 2))
 condicoes:
 metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 
@@ -1592,12 +1640,12 @@ binding's list form (§8.1.2) is exactly what `at` wants:
 > at(x, sol)[exato] list(-2^(1/2),2^(1/2))
 ```
 
-The last result is also reachable through `_`:
+The last result is also reachable through `_`, once `_` has been
+established by `eval(solve(...))` — a bare top-level `solve` does
+not set `_` (verified: `_` then reports "has no value yet"):
 
 ```text
-> solve(x^2-2==0,x)[exato] <complete> resultados:
-1) x=-2^(1/2)
-2) x=2^(1/2)
+> eval(solve(x^2-2==0,x))[exato] list((x==-2^(1/2)),(x==2^(1/2)))
 
 > at(x, _)[exato] list(-2^(1/2),2^(1/2))
 
@@ -1719,6 +1767,8 @@ the value is underdetermined, even when the family is written
 explicitly:
 
 ```text
+> dsolve(D(y,x,2)+y==0,y)[exato] <constcoef> cos(x) * C1 + sin(x) * C2
+
 > fix(_, 0, 1)recusado: operacao nao suportada pelo motor <fix_underdetermined>
 
 > fix(C1*x+C2, 0, 2)recusado: operacao nao suportada pelo motor <fix_underdetermined>
@@ -1754,6 +1804,8 @@ the data must be rational (or recognised constants): `pi/2` is
 accepted, a bare symbol `a` is not:
 
 ```text
+> dsolve(D(y,x,2)+y==0,y)[exato] <constcoef> cos(x) * C1 + sin(x) * C2
+
 > fix(_, pi/2, 0, -1)[exato] <determined> cos(x)
 
 > fix(C1*x+C2, a, 2, 3)recusado: entrada invalida para esta operacao <fix_non_rational_coefficient>
@@ -1761,8 +1813,9 @@ accepted, a bare symbol `a` is not:
 > fix(C1*x+C2, 0, a, 3)recusado: entrada invalida para esta operacao <fix_non_rational_coefficient>
 ```
 
-(Here `_` is the `cos(x)*C1 + sin(x)*C2` family from the first
-`fix` capture; at `x0=pi/2`, `y=0` and `y'=-1` selects `cos(x)`.)
+(Here `_` is the `cos(x)*C1 + sin(x)*C2` family from the
+`dsolve` immediately above; at `x0=pi/2`, `y=0` and `y'=-1`
+selects `cos(x)`.)
 Constants must enter linearly:
 
 ```text
@@ -1771,11 +1824,18 @@ Constants must enter linearly:
 
 `C1^2` makes the system for the constants nonlinear, and `fix`
 declines. Results are not always simplified: `fix(2*C1, 0, 3)` gives
-`<determined> 2 * 3/2`, not `3`. And `_` has its own lifetime: an
-explicit-family `fix` does not establish `_`, so the very next
-`fix(_, ...)` after one reports that `_` has no value — use `_`
-immediately after the `dsolve` (or `solve`) that produced the
-family, as in the successful captures above. In short, `fix` is a
+`<determined> 2 * 3/2`, not `3`. And `_` has its own lifetime:
+`fix` never establishes `_` — an
+explicit-family `fix` in a fresh session leaves `_` unset, and
+even `fix(_, ...)` leaves `_` as the `dsolve` family that
+established it. An explicit-family `fix` also does not clear a
+previous `_`: after `dsolve(D(y,x,2)+y==0,y)` then
+`fix(C1*x+C2, 0, 2, 3)`, `_` still gives
+`cos(x) * C1 + sin(x) * C2` and `fix(_, 0, 1, 0)` gives `cos(x)`.
+Only `dsolve` (or `eval(solve(...))`) establishes `_`; a bare
+top-level `solve` does not. Use `_` immediately after the
+`dsolve` (or `eval(solve(...))`) that produced the family.
+In short, `fix` is a
 small solver for constants: it needs exactly as many independent
 data as the family has constants, it checks consistency, and it
 says so when the data are insufficient, contradictory, or
@@ -1783,7 +1843,7 @@ nonlinear.
 
 ## 8.12 Refusals and error channels, collected
 
-Every refusal in this chapter falls into one of four channels, and
+Every refusal in this chapter falls into one of five channels, and
 the channel tells you whether to change the input, the mathematics,
 or your expectations:
 
@@ -1802,7 +1862,9 @@ The parse and arity channels come before any mathematics:
 
 > solve()erro[sintaxe] coluna 6: empty argument in call
 
-> solve(x^2-4>,x)erro[sintaxe] coluna 14: unexpected token
+> solve(x^2-4>,x)erro[sintaxe] coluna 13: unexpected token
+
+> solve(x!=1,x)erro[sintaxe] coluna 9: '=' alone: use '==' for equations
 
 > solve([], [x])erro[sintaxe] coluna 8: empty list not allowed
 ```

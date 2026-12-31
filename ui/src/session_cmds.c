@@ -751,6 +751,7 @@ bool run_session_cmd(sm_session* s, const char* line) {
       emit_err(s, SYM_ERR_SIZE, tcol, "precision digits exceed internal buffer");
       return true;
     }
+    spec[b.len] = '\0';  /* sm_buf não termina a string: sem isto, dígitos antigos vazam */
     const char* arg_argv[1] = {spec};
     s->engine->invoke(s->engine->user, SYM_OP_SET_PRECISION, arg_argv, 1, &res);
     s->io.puts(s->io.user, "precision: solicitada=");

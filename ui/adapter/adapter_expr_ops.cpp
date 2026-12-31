@@ -1941,6 +1941,169 @@ static bool op_part(const std::string& name, const sm_parse_ctx& pc,
     return true;
 }
 
+static bool op_min_max(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* min/max: variádico (min(a, b, ...)) ou sobre lista (min([a, b, ...])).
+     * Só valores numéricos (racional ou ~double); devolve o elemento original
+     * do extremo (primeira ocorrência em empate). */
+    std::vector<Expression> elems;
+    if (args.size() == 1u) {
+      if (!is_list(args[0])) return conv_refuse("min_requires_list_or_scalars");
+      elems = args[0].args();
+    } else if (args.size() >= 2u) {
+      elems = args;
+    } else {
+      return conv_refuse("min_arity");
+    }
+    if (elems.empty()) return conv_refuse("min_empty_list");
+    auto numeric_double = [](const Expression& e) -> std::optional<double> {
+      /* Dobra subárvores numéricas fechadas antes de ler o valor: '1/2' chega
+       * como mul(1, 2^-1) (operator/ não dobra); sem o fold, try_rational falha. */
+      const Expression folded = fold_numeric_subtrees(e);
+      if (const auto r = folded.try_rational()) return NumericValue(*r).to_double();
+      if (const auto p = folded.try_numeric_payload()) return p;
+      return std::nullopt;
+    };
+    std::size_t best = 0u;
+    std::optional<double> best_value;
+    for (std::size_t i = 0; i < elems.size(); ++i) {
+      const auto d = numeric_double(elems[i]);
+      if (!d) return conv_refuse("min_non_numeric");
+      if (!best_value || (name == "min" ? *d < *best_value : *d > *best_value)) {
+        best = i;
+        best_value = d;
+      }
+    }
+    *out = elems[best];
+    return true;
+}
+
+static bool op_argmin_argmax(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* argmin/argmax: índice 1-based do elemento extremo (lista ou variádico).
+     * Só valores numéricos; primeira ocorrência em empate. */
+    std::vector<Expression> elems;
+    if (args.size() == 1u) {
+      if (!is_list(args[0])) return conv_refuse("argmin_requires_list_or_scalars");
+      elems = args[0].args();
+    } else if (args.size() >= 2u) {
+      elems = args;
+    } else {
+      return conv_refuse("argmin_arity");
+    }
+    if (elems.empty()) return conv_refuse("argmin_empty_list");
+    auto numeric_double = [](const Expression& e) -> std::optional<double> {
+      /* Dobra subárvores numéricas fechadas antes de ler o valor: '1/2' chega
+       * como mul(1, 2^-1) (operator/ não dobra); sem o fold, try_rational falha. */
+      const Expression folded = fold_numeric_subtrees(e);
+      if (const auto r = folded.try_rational()) return NumericValue(*r).to_double();
+      if (const auto p = folded.try_numeric_payload()) return p;
+      return std::nullopt;
+    };
+    std::size_t best = 0u;
+    std::optional<double> best_value;
+    for (std::size_t i = 0; i < elems.size(); ++i) {
+      const auto d = numeric_double(elems[i]);
+      if (!d) return conv_refuse("argmin_non_numeric");
+      if (!best_value || (name == "argmin" ? *d < *best_value : *d > *best_value)) {
+        best = i;
+        best_value = d;
+      }
+    }
+    *out = number(static_cast<long long>(best + 1u));
+    return true;
+}
+
+/* map(f, lista[, extra]) como EXPRESSÃO: mesma semântica do comando SYM_OP_MAP
+ * (FnKind -> nó estrutural; expressão-op unária/binária -> avalia por elemento),
+ * mas sobre args já convertidos — permite aninhar em atribuições e em outros
+ * ops (ex.: xs = map(part, p, 2)). */
+static bool op_map_expr(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+  if (args.size() != 2u && args.size() != 3u) return conv_refuse("map_arity");
+  if (!is_symbol(args[0])) return conv_refuse("map_head_not_symbol");
+  const std::string head(identifier_text(args[0].symbol_identity()));
+  if (!is_list(args[1])) return conv_refuse("map_requires_list");
+  const FnKind kind = fn_kind_of(head);
+  if (kind != FnKind::None) {
+    /* FnKind de 1 argumento (a maioria); os de 2+ (Binomial, Beta, Bessel,
+     * Hypergeometric2F1, ...) recusam — map aplica um argumento por elemento. */
+    if (kind == FnKind::Binomial || kind == FnKind::PolyGamma || kind == FnKind::Beta ||
+        kind == FnKind::ZetaDeriv || kind == FnKind::BesselJ || kind == FnKind::BesselY ||
+        kind == FnKind::Hypergeometric2F1)
+      return conv_refuse("fn_arity_invalid");
+    std::vector<Expression> results;
+    for (const Expression& e : args[1].args()) results.push_back(make_fn(kind, {e}));
+    *out = list(std::move(results));
+    return true;
+  }
+  std::vector<Expression> results;
+  for (const Expression& e : args[1].args()) {
+    Expression r;
+    const bool ok = args.size() == 3u ? eval_binary_expr_op(head, e, args[2], &r)
+                                      : eval_unary_expr_op(head, e, &r);
+    if (!ok) return conv_refuse("map_head_not_in_catalog");
+    results.push_back(std::move(r));
+  }
+  *out = list(std::move(results));
+  return true;
+}
+
+/* Comparações numéricas na forma função: lt/le/gt/ge(a, b) -> boolean_literal.
+ * Só valores numéricos (dobrados via fold_numeric_subtrees); símbolos recusam
+ * nomeado — nunca palpite sobre ordem de não-numéricos. */
+static bool op_compare(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+  if (args.size() != 2u) return conv_refuse("lt_arity");
+  auto numeric_double = [](const Expression& e) -> std::optional<double> {
+    const Expression folded = fold_numeric_subtrees(e);
+    if (const auto r = folded.try_rational()) return NumericValue(*r).to_double();
+    if (const auto p = folded.try_numeric_payload()) return p;
+    return std::nullopt;
+  };
+  const auto a = numeric_double(args[0]);
+  const auto b = numeric_double(args[1]);
+  if (!a || !b) return conv_refuse("lt_non_numeric");
+  const bool result = name == "lt" ? *a < *b : name == "le" ? *a <= *b
+                            : name == "gt" ? *a > *b : *a >= *b;
+  *out = boolean_literal(result);
+  return true;
+}
+
+/* select(mask, lista): os elementos de `lista` onde a máscara é verdadeira.
+ * Máscara e lista listas de mesmo comprimento; cada elemento da máscara deve
+ * ser um nó booleano (lt/le/gt/ge produzem boolean_literal). */
+static bool op_select(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+  if (args.size() != 2u) return conv_refuse("select_arity");
+  if (!is_list(args[0]) || !is_list(args[1])) return conv_refuse("select_requires_lists");
+  const auto& mask = args[0].args();
+  const auto& items = args[1].args();
+  if (mask.size() != items.size()) return conv_refuse("select_length_mismatch");
+  std::vector<Expression> kept;
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    if (!is_boolean(mask[i])) return conv_refuse("select_mask_not_boolean");
+    if (bool_value_of(mask[i])) kept.push_back(items[i]);
+  }
+  *out = list(std::move(kept));
+  return true;
+}
+
+static bool op_first_last(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    if (args.size() != 1u) return conv_refuse("first_arity");
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("first_requires_nonempty_list");
+    const auto& elems = args[0].args();
+    *out = name == "first" ? elems.front() : elems.back();
+    return true;
+}
+
 static bool op_groebner(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
@@ -2012,49 +2175,291 @@ static bool op_roots_system(const std::string& name, const sm_parse_ctx& pc,
     return true;
 }
 
+/* Executa um OdeSystem já montado e publica a trajetória como list de pares
+ * [x_i, y_i, ...] — uma coluna por incógnita DECLARADA (as primas de segunda
+ * ordem, quando há, são estados internos e não viram coluna).
+ * APENAS NUMÉRICO (RK): os valores de y são amostras de máquina digitizadas
+ * em Rational pelo motor (origin MachineApproximation) — publicá-los como
+ * fração exata seria promoção silenciosa. Cada valor vira ~double; só o nó x
+ * (grade racional por construção) permanece exato. */
+static bool run_ndsolve_system(const OdeSystem& system, const OdeRange& range,
+                               const OdeOptions& options, std::size_t base_count,
+                               Expression* out) {
+  OdeSolution sol = n_ode_solve(system, range, options);
+  if (!sol.converged() || sol.branches.empty()) return conv_refuse(numeric_status_name(sol.status));
+  const Interpolant& interp = sol.branches.front();
+  std::vector<Expression> pairs_out;
+  /* values é por COMPONENTE (values[c][i] = valor da componente c no nó i), não por nó. */
+  for (std::size_t i = 0; i < interp.nodes.size(); ++i) {
+    std::vector<Expression> row{rational(interp.nodes[i].numerator(), interp.nodes[i].denominator())};
+    for (std::size_t c = 0; c < base_count && c < interp.values.size(); ++c) {
+      if (i >= interp.values[c].size()) continue;
+      const auto d = NumericValue(interp.values[c][i].value).to_double();
+      if (!d) return conv_refuse("ndsolve_value_outside_double");
+      row.push_back(approximate(Numeric{*d}));
+    }
+    if (row.size() > 1u) pairs_out.push_back(list(std::move(row)));
+  }
+  if (pairs_out.empty()) return conv_refuse("ndsolve_no_nodes");
+  *out = list(std::move(pairs_out));
+  return true;
+}
+
 static bool op_ndsolve(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
-    /* ndsolve(f, y, x, x0, x1, y0): f é o LADO DIREITO de y' = f(x, y) em y/x puros
-     * (sem D — a tradução y -> y(x) via substitute constrói o OdeSystem formal). Sistemas:
-     * ndsolve([f1, f2], [y, z], x, x0, x1, [y0, z0]). Saída: list de pares [x_i, y_i]. */
-    if (args.size() != 6u) return conv_refuse("ndsolve_arity");
-    if (args[2].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("ndsolve_variable_not_symbol");
+    /* Forma range (Mathematica/SymPy-like): a lista de EQUAÇÕES contém a EDO e as
+     * condições iniciais; o RANGE contém APENAS a variável, os limites e, opcionalmente,
+     * o número de subintervalos — nunca valores de y:
+     *   ndsolve([derivative(y,[1]) == f, y(a) == y0], y, [x, a, b])
+     *   ndsolve([derivative(y,[2]) == f, y(a) == y0, derivative(y,[1]) == v0], y, [x, a, b, steps])
+     * `y(a) == y0` carrega o ponto explicitamente (y(2) == 1.5 é tão válido quanto
+     * y(0) == 1): `a` deve ser um dos limites do range e a integração parte dele,
+     * caminhando para o outro limite. `derivative(y,[1]) == v0` compartilha a âncora
+     * da condição `y(a)` da mesma incógnita. EDO de segunda ordem é DESSUGARADA para o
+     * sistema de primeira ordem [y, y'] — o motor só conhece sistemas de primeira ordem. Saída:
+     * list de pares [x_i, y_i] (uma coluna por incógnita declarada). Forma legada
+     * plana: ndsolve(f, y, x, a, b, y0) e ndsolve([f1, f2], [y, z], x, a, b, [y0, z0]). */
+    auto derivative_order = [](const Expression& e, Expression* fn_out) -> long long {
+      if (!is_derivative(e) || e.args().size() != 2u || !is_list(e.args()[1]) ||
+          e.args()[1].args().size() != 1u)
+        return -1;
+      const auto ord = e.args()[1].args()[0].try_rational();
+      if (!ord || !ord->is_integer() || !ord->numerator().fits_long_long()) return -1;
+      if (fn_out) *fn_out = e.args()[0];
+      return ord->numerator().to_long_long();
+    };
+    Expression variable, start, end, legacy_init;
+    std::optional<long long> steps;
+    const bool range_form =
+        args.size() == 3u && is_list(args[2]) && (args[2].args().size() == 3u || args[2].args().size() == 4u);
+    if (range_form) {
+      const auto range = args[2].args();
+      variable = range[0]; start = range[1]; end = range[2];
+      if (range.size() == 4u) {
+        const auto steps_rat = expand(range[3]).try_rational();
+        if (!steps_rat || !steps_rat->is_integer() || !steps_rat->numerator().fits_long_long() ||
+            steps_rat->numerator().to_long_long() <= 0)
+          return conv_refuse("ndsolve_steps_not_positive_int");
+        steps = steps_rat->numerator().to_long_long();
+      }
+    } else if (args.size() == 6u) {
+      variable = args[2]; start = args[3]; end = args[4]; legacy_init = args[5];
+    } else {
+      return conv_refuse("ndsolve_arity");
+    }
+    if (variable.type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("ndsolve_variable_not_symbol");
+    const auto start_rat = start.try_rational();
+    const auto end_rat = end.try_rational();
+    /* Range ASCENDENTE por contrato: [x, lo, hi]. A direção da integração é
+     * decidida pela condição inicial (em lo -> para frente, em hi -> para trás),
+     * nunca pela ordem dos limites; range trocado é recusa nomeada. */
+    if (range_form && start_rat && end_rat && *end_rat < *start_rat)
+      return conv_refuse("ndsolve_range_descending");
+    OdeRange range{start, end};
+    if (start_rat && end_rat && *end_rat < *start_rat) range = OdeRange{end, start};
+    OdeOptions options;
+    options.requested_steps = steps;
+
+    if (!range_form) {
+      /* Legado plano: lados direitos puros + valores iniciais. */
+      const std::vector<Expression> unknowns = is_list(args[1]) ? args[1].args() : std::vector<Expression>{args[1]};
+      const std::vector<Expression> rhs_list = is_list(args[0]) ? args[0].args() : std::vector<Expression>{args[0]};
+      const std::vector<Expression> inits = is_list(legacy_init) ? legacy_init.args() : std::vector<Expression>{legacy_init};
+      if (unknowns.empty() || rhs_list.size() != unknowns.size() || inits.size() != unknowns.size())
+        return conv_refuse("ndsolve_system_dim_mismatch");
+      for (const Expression& u : unknowns)
+        if (u.type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("ndsolve_unknown_not_symbol");
+      OdeSystem system;
+      system.unknowns = unknowns;
+      system.variable = variable;
+      std::vector<Replacement> replacements;
+      for (const Expression& u : unknowns)
+        replacements.push_back(Replacement{u, custom_function(u.symbol_identity(), {variable})});
+      for (std::size_t i = 0; i < rhs_list.size(); ++i) {
+        const Expression translated = substitute(rhs_list[i], replacements);
+        system.equations.push_back(cond_equal(derivative_term(unknowns[i], {1}), translated));
+      }
+      for (std::size_t i = 0; i < unknowns.size(); ++i)
+        system.conditions.push_back(cond_equal(custom_function(unknowns[i].symbol_identity(), {start}), inits[i]));
+      return run_ndsolve_system(system, range, options, unknowns.size(), out);
+    }
+
+    /* Forma range: classifica cada equação como EDO ou condição inicial. */
+    if (!is_list(args[0]) || args[0].args().empty()) return conv_refuse("ndsolve_equations_required");
+    const std::vector<Expression> equations = args[0].args();
     const std::vector<Expression> unknowns = is_list(args[1]) ? args[1].args() : std::vector<Expression>{args[1]};
-    const std::vector<Expression> rhs_list = is_list(args[0]) ? args[0].args() : std::vector<Expression>{args[0]};
-    const std::vector<Expression> inits = is_list(args[5]) ? args[5].args() : std::vector<Expression>{args[5]};
-    if (unknowns.empty() || rhs_list.size() != unknowns.size() || inits.size() != unknowns.size())
-      return conv_refuse("ndsolve_system_dim_mismatch");
+    if (unknowns.empty()) return conv_refuse("ndsolve_unknowns_required");
     for (const Expression& u : unknowns)
       if (u.type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("ndsolve_unknown_not_symbol");
-    OdeSystem system;
-    system.unknowns = unknowns;
-    system.variable = args[2];
-    std::vector<Replacement> replacements;
-    for (const Expression& u : unknowns)
-      replacements.push_back(Replacement{u, custom_function(u.symbol_identity(), {args[2]})});
-    for (std::size_t i = 0; i < rhs_list.size(); ++i) {
-      const Expression translated = substitute(rhs_list[i], replacements);
-      system.equations.push_back(cond_equal(derivative_term(unknowns[i], {1}), translated));
+    auto find_unknown = [&](const Expression& e) -> std::size_t {
+      for (std::size_t i = 0; i < unknowns.size(); ++i)
+        if (unknowns[i] == e) return i;
+      return unknowns.size();
+    };
+    /* Classifica cada equação como EDO ou condição inicial. A distinção entre
+     * `derivative(y,[1]) == f` (EDO) e `derivative(y,[1]) == v` (condição) é
+     * estrutural: quando a incógnita tem equação de ordem 2, a de ordem 1 é a
+     * condição da prima; sem ordem 2, a única equação de ordem 1 é a EDO. */
+    std::vector<std::optional<Expression>> ode_rhs(unknowns.size());
+    std::vector<int> ode_order(unknowns.size(), 0);   // 1 ou 2 por incógnita
+    /* Condições explícitas: `y(a) == v` (ponto racional) e `derivative(y,[1]) == v`
+     * (compartilha a âncora da condição `y(a)` da mesma incógnita). */
+    struct PointCondition { std::size_t unknown_idx; Rational anchor; Expression value; };
+    struct DerivCondition { std::size_t unknown_idx; Expression value; };
+    std::vector<PointCondition> point_conditions;
+    std::vector<DerivCondition> deriv_conditions;
+    std::vector<std::tuple<std::size_t, long long, Expression>> deriv_eqs;  // (índice, ordem, RHS)
+    for (const Expression& eq : equations) {
+      const std::vector<Expression> eq_args = eq.args();
+      if (relation_kind_of(eq) != RelationKind::Equal || eq_args.size() != 2u)
+        return conv_refuse("ndsolve_equation_not_equation");
+      const Expression& lhs = eq_args[0];
+      if (is_custom_function(lhs)) {
+        /* y(a) == v: o ponto é explícito (y(0) virou custom_function pelo modo
+         * bare_function_call de ndsolve); âncora deve ser um dos limites do range. */
+        if (lhs.args().size() != 1u) return conv_refuse("ndsolve_condition_anchor_invalid");
+        const auto anchor = lhs.args()[0].try_rational();
+        if (!anchor) return conv_refuse("ndsolve_condition_anchor_invalid");
+        std::size_t idx = unknowns.size();
+        for (std::size_t i = 0; i < unknowns.size(); ++i)
+          if (unknowns[i].symbol_identity() == custom_function_name(lhs)) idx = i;
+        if (idx >= unknowns.size()) return conv_refuse("ndsolve_condition_unknown_not_declared");
+        point_conditions.push_back({idx, *anchor, eq_args[1]});
+        continue;
+      }
+      if (is_symbol(lhs)) return conv_refuse("ndsolve_condition_requires_point");
+      Expression fn;
+      const long long ord = derivative_order(lhs, &fn);
+      if (ord < 0) return conv_refuse("ndsolve_equation_lhs_unsupported");
+      const std::size_t idx = find_unknown(fn);
+      if (idx >= unknowns.size()) return conv_refuse("ndsolve_equation_unknown_not_declared");
+      if (ord == 0) return conv_refuse("ndsolve_condition_requires_point");
+      if (ord == 1 || ord == 2) { deriv_eqs.emplace_back(idx, ord, eq_args[1]); continue; }
+      return conv_refuse("ndsolve_equation_order_unsupported");
+    }
+    /* Ordem 2 primeiro: a ordem 1 só é condição da prima depois que a EDO de
+     * ordem 2 da incógnita foi registrada — a ordem das equações na lista é irrelevante. */
+    for (int pass = 0; pass < 2; ++pass) {
+      for (const auto& [idx, ord, rhs] : deriv_eqs) {
+        if ((pass == 0) != (ord == 2)) continue;
+        if (ord == 2) {
+          if (ode_order[idx] != 0) return conv_refuse("ndsolve_equation_duplicated");
+          ode_order[idx] = 2; ode_rhs[idx] = rhs;
+        } else if (ode_order[idx] == 2) {
+          /* Ordem 2 já declarada: esta ordem 1 é a condição da prima y'. */
+          deriv_conditions.push_back({idx, rhs});
+        } else if (ode_order[idx] == 0) {
+          ode_order[idx] = 1; ode_rhs[idx] = rhs;
+        } else {
+          return conv_refuse("ndsolve_equation_duplicated");
+        }
+      }
     }
     for (std::size_t i = 0; i < unknowns.size(); ++i)
-      system.conditions.push_back(cond_equal(custom_function(unknowns[i].symbol_identity(), {args[3]}), inits[i]));
-    OdeRange range{args[3], args[4]};
-    OdeSolution sol = n_ode_solve(system, range);
-    if (!sol.converged() || sol.branches.empty()) return conv_refuse(numeric_status_name(sol.status));
-    const Interpolant& interp = sol.branches.front();
-    std::vector<Expression> pairs_out;
-    /* values é por COMPONENTE (values[c][i] = valor da componente c no nó i), não por nó. */
-    for (std::size_t i = 0; i < interp.nodes.size(); ++i) {
-      std::vector<Expression> row{rational(interp.nodes[i].numerator(), interp.nodes[i].denominator())};
-      for (const auto& component : interp.values) {
-        if (i < component.size()) row.push_back(approx_to_expr(component[i]));
-      }
-      if (row.size() > 1u) pairs_out.push_back(list(std::move(row)));
+      if (ode_order[i] == 0) return conv_refuse("ndsolve_equation_missing");
+    /* Dessugara segunda ordem: cada incógnita de ordem 2 ganha a prima y'. */
+    std::vector<Expression> primes(unknowns.size());
+    for (std::size_t i = 0; i < unknowns.size(); ++i) {
+      if (ode_order[i] != 2) continue;
+      const std::string y_name(identifier_text(unknowns[i].symbol_identity()));
+      if (y_name.size() >= 31u) return conv_refuse("ndsolve_prime_name_too_long");
+      primes[i] = symbol(Symbol(y_name + "'"));
     }
-    if (pairs_out.empty()) return conv_refuse("ndsolve_no_nodes");
-    *out = list(std::move(pairs_out));
-    return true;
+    /* Traduz um RHS: símbolos-incógnita -> chamadas; derivative(u,[1]) -> prima (só
+     * para incógnita dessugarizada). Qualquer outro nó Derivative é recusa nomeada. */
+    bool translate_failed = false;
+    std::function<Expression(const Expression&)> translate = [&](const Expression& e) -> Expression {
+      Expression dfn;
+      const long long ord = derivative_order(e, &dfn);
+      if (ord >= 0) {
+        const std::size_t idx = find_unknown(dfn);
+        if (ord == 1 && idx < unknowns.size() && ode_order[idx] == 2)
+          return custom_function(primes[idx].symbol_identity(), {variable});
+        translate_failed = true;
+        return e;
+      }
+      if (is_derivative(e)) { translate_failed = true; return e; }
+      if (is_symbol(e)) {
+        const std::size_t idx = find_unknown(e);
+        if (idx < unknowns.size()) return custom_function(unknowns[idx].symbol_identity(), {variable});
+        return e;
+      }
+      if (e.args().empty()) return e;
+      const std::vector<Expression> children = e.args();
+      std::vector<Expression> translated_children;
+      bool changed = false;
+      for (const Expression& c : children) {
+        Expression t = translate(c);
+        changed = changed || (t != c);
+        translated_children.push_back(std::move(t));
+      }
+      if (!changed) return e;
+      /* rebuild() puro perde o PAYLOAD: FnKind em nós de função e o nome em
+       * custom_function — `sin(y)` virava Fn anônima e o sampler recusava.
+       * Reconstruir preservando o payload (mesmo caminho do `substitute`). */
+      if (const auto kind = e.try_fn_kind()) return make_fn(*kind, translated_children);
+      if (is_custom_function(e)) return custom_function(custom_function_name(e), translated_children);
+      return rebuild(e.type(), translated_children);
+    };
+    OdeSystem system;
+    system.variable = variable;
+    for (std::size_t i = 0; i < unknowns.size(); ++i) {
+      if (ode_order[i] == 1) {
+        translate_failed = false;
+        const Expression rhs = translate(*ode_rhs[i]);
+        if (translate_failed) return conv_refuse("ndsolve_rhs_contains_derivative");
+        system.equations.push_back(cond_equal(derivative_term(unknowns[i], {1}), rhs));
+      } else {
+        system.equations.push_back(
+            cond_equal(derivative_term(unknowns[i], {1}), custom_function(primes[i].symbol_identity(), {variable})));
+        translate_failed = false;
+        const Expression rhs = translate(*ode_rhs[i]);
+        if (translate_failed) return conv_refuse("ndsolve_rhs_contains_derivative");
+        system.equations.push_back(cond_equal(derivative_term(primes[i], {1}), rhs));
+      }
+    }
+    system.unknowns = unknowns;
+    for (std::size_t i = 0; i < unknowns.size(); ++i)
+      if (ode_order[i] == 2) system.unknowns.push_back(primes[i]);
+    /* Condições: `y(a) == v` com `a` um dos limites do range (integra-se a partir
+     * de `a`, na direção do outro limite); `derivative(y,[1]) == v` compartilha a
+     * âncora da condição `y(a)` da mesma incógnita. */
+    if (!start_rat || !end_rat) return conv_refuse("ndsolve_range_bound_not_rational");
+    std::vector<long long> prime_slot(unknowns.size(), -1);
+    std::size_t slot = unknowns.size();
+    for (std::size_t i = 0; i < unknowns.size(); ++i)
+      if (ode_order[i] == 2) prime_slot[i] = static_cast<long long>(slot++);
+    std::vector<std::optional<Rational>> anchor_of(unknowns.size());
+    std::vector<bool> seen(system.unknowns.size(), false);
+    auto add_condition = [&](std::size_t target, const Expression& value, const Rational& anchor) -> bool {
+      const auto rhs_rat = value.try_rational();
+      if (!rhs_rat) return conv_refuse("ndsolve_condition_value_not_rational");
+      if (seen[target]) return conv_refuse("ndsolve_condition_duplicated");
+      seen[target] = true;
+      system.conditions.push_back(cond_equal(
+          custom_function(system.unknowns[target].symbol_identity(),
+                          {rational(anchor.numerator(), anchor.denominator())}),
+          rational(rhs_rat->numerator(), rhs_rat->denominator())));
+      return true;
+    };
+    for (const auto& pc : point_conditions) {
+      if (pc.anchor != *start_rat && pc.anchor != *end_rat)
+        return conv_refuse("ndsolve_condition_anchor_mismatch");
+      if (anchor_of[pc.unknown_idx]) return conv_refuse("ndsolve_condition_duplicated");
+      anchor_of[pc.unknown_idx] = pc.anchor;
+      if (!add_condition(pc.unknown_idx, pc.value, pc.anchor)) return false;
+    }
+    for (const auto& dc : deriv_conditions) {
+      if (ode_order[dc.unknown_idx] != 2) return conv_refuse("ndsolve_condition_order_unsupported");
+      if (!anchor_of[dc.unknown_idx]) return conv_refuse("ndsolve_conditions_required");
+      if (!add_condition(static_cast<std::size_t>(prime_slot[dc.unknown_idx]), dc.value,
+                         *anchor_of[dc.unknown_idx]))
+        return false;
+    }
+    for (const bool s : seen)
+      if (!s) return conv_refuse("ndsolve_conditions_required");
+    return run_ndsolve_system(system, range, options, unknowns.size(), out);
 }
 
 static bool op_ode_series(const std::string& name, const sm_parse_ctx& pc,
@@ -2376,6 +2781,19 @@ static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers
   {"coefficient", op_coefficient},
   {"collect", op_collect},
   {"part", op_part},
+  {"first", op_first_last},
+  {"last", op_first_last},
+  {"min", op_min_max},
+  {"max", op_min_max},
+  {"argmin", op_argmin_argmax},
+  {"argmax", op_argmin_argmax},
+  {"map", op_map_expr},
+  {"lt", op_compare},
+  {"le", op_compare},
+  {"gt", op_compare},
+  {"ge", op_compare},
+  {"select", op_select},
+  {"where", op_select},
   {"groebner", op_groebner},
   {"find_maximum", op_find_maximum},
   {"roots_system", op_roots_system},
@@ -2392,6 +2810,42 @@ static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers
   {"classify_critical_point", op_classify_critical_point},
 };
 
+/* Aplica um handler de expressão-op UNÁRIO a um único argumento, sem árvore
+ * de parse (pc/nd são dummies: os handlers da whitelist abaixo não os usam).
+ * Usado por op_map para avaliar cabeças de expressão-op (map(norm, ...)). */
+bool eval_unary_expr_op(const std::string& name, const Expression& arg, Expression* out) {
+  static const sm_parse_ctx dummy_pc{};
+  static const sm_node dummy_nd{};
+  for (const auto& entry : kExprOpHandlers) {
+    if (entry.name == name) {
+      /* Só unários sem pc/nd no corpo (auditados): norm/norm_sq, numv,
+       * simplify, expand, first/last, min/max. Demais ops recusam aqui. */
+      if (name != "norm" && name != "norm_sq" && name != "numv" && name != "simplify" &&
+          name != "expand" && name != "first" && name != "last" && name != "min" && name != "max")
+        return false;
+      return entry.handler(name, dummy_pc, dummy_nd, std::vector<Expression>{arg}, out);
+    }
+  }
+  return false;
+}
+
+/* Aplica um handler de expressão-op BINÁRIO (elemento, extra) — usado por
+ * op_map(f, lista, extra): map(part, linhas, 2) extrai a coluna 2. Whitelist
+ * auditada (sem pc/nd no corpo): part, vsub, vadd, min, max. */
+bool eval_binary_expr_op(const std::string& name, const Expression& element,
+                         const Expression& extra, Expression* out) {
+  static const sm_parse_ctx dummy_pc{};
+  static const sm_node dummy_nd{};
+  if (name != "part" && name != "vsub" && name != "vadd" && name != "min" && name != "max" &&
+      name != "lt" && name != "le" && name != "gt" && name != "ge")
+    return false;
+  for (const auto& entry : kExprOpHandlers) {
+    if (entry.name == name)
+      return entry.handler(name, dummy_pc, dummy_nd, std::vector<Expression>{element, extra}, out);
+  }
+  return false;
+}
+
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out) {
   /* [DSOLVE-EXPR] filhos de dsolve convertidos em modo FORMAL (D(...) vira nó
@@ -2406,9 +2860,12 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
    * e simplify não poderia derivá-lo (medido: simplify(D(x^3,x)) publicava o
    * dump formal). expand e as demais faces mantêm o formal pinado (corpus 159). */
   if (name == "simplify" || name == "full_simplify") g_derivative_computed_mode = true;
+  const bool saved_bare_mode = g_bare_function_call_mode;
+  if (name == "ndsolve") g_bare_function_call_mode = true;
   std::vector<Expression> args;
   const bool collected = collect_call_args(pc, nd, args);
   g_derivative_computed_mode = saved_deriv_mode;
+  g_bare_function_call_mode = saved_bare_mode;
   if (!collected) {
     return false; /* falha de conversao dos filhos: propaga (nao eh recusa-de-avaliacao) */
   }

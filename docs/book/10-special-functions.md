@@ -48,7 +48,7 @@ family section states, in its own words, what to type instead.
 The starting point is the usual banner and prompt:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
@@ -58,13 +58,14 @@ sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 c
   avaliacao:  eval(e); linha isolada tambem avalia; 
 lhs == rhs decide equivalencia
 funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh coth sech csch erf floor sign   |   operador: D(f,x[,n]) derivada formal
+...
 ```
 
 Two things to notice. First, `:help` is *not* a complete index of
 the catalog: its `funcoes:` line mentions `gamma`, `erf`, `floor`
 and `sign`, but `zeta`, `besselj`, `W`, `si` and the rest of this
 chapter are not printed there, even though all of them work. The
-banner's claim — `catalogo confirmado: 138 funcs` — is the authority
+banner's claim — `catalogo confirmado: 139 funcs` — is the authority
 for what exists, not the help text. Second, a bare line is
 evaluated, exactly as in Chapter 2, and `eval(...)` and
 `simplify(...)` give the same `[exato]` answer for the special
@@ -185,7 +186,7 @@ parse error that names the column and, often, a suggestion:
 
 The suggestions are sometimes useful (`digamma` → `gamma`,
 `BesselJ` → `besselj`) and sometimes a trap (`fib` → `fix`, which
-is the differential-equation constant-fixer of Chapter 8, not a
+is the differential-equation constant-fixer of Chapter 9, not a
 Fibonacci function). Note that names are case-sensitive: the
 catalog's `besselj`, `si`, `ci`, `ei` are lowercase, and the
 capitalised `BesselJ(0,0)`, `Si(1)`, `Ci(1)`, `Ei(1)` are all
@@ -342,7 +343,7 @@ before evaluation:
 `gamma(z)` generalises the factorial: `gamma(n) = (n-1)!` for
 positive integers, and `gamma(1/2) = pi^(1/2)`. The positive
 integers and half-integers are the closed-form territory; the
-non-negative integers are all evaluated:
+non-negative integers are evaluated up to `20` (see below):
 
 ```text
 > gamma(1)[exato] 1
@@ -364,6 +365,25 @@ non-negative integers are all evaluated:
 > gamma(9)[exato] 40320
 
 > gamma(10)[exato] 362880
+
+> gamma(20)[exato] 121645100408832000
+
+> gamma(21)[exato] gamma(21)
+```
+
+The integer range stops at `20`: `gamma(21)`, `gamma(25)` and
+`gamma(30)` are inert, not factorials. `numv` has its own,
+earlier limit — `numv(gamma(16))` gives a decimal, but from
+`n = 17` onward `numv(gamma(n))` returns the
+`<numeric-fora-de-range>` outcome, even though
+`gamma(17)` and `gamma(20)` evaluate exactly:
+
+```text
+> numv(gamma(16))[aproximado] ~1307674368000.000000
+
+> numv(gamma(17))[aproximado] <numeric-fora-de-range>
+
+> numv(gamma(20))[aproximado] <numeric-fora-de-range>
 ```
 
 The half-integers follow the recurrence through `pi^(1/2)`:
@@ -484,8 +504,8 @@ for the constant:
 ```
 
 The `polygamma(1, 1)` line is the first trigamma value, and it
-coincides with `zeta(2)` (§10.5) — as it should, since the
-trigamma at `1` is twice the Riemann zeta value. The half-integer
+is exactly `zeta(2)` (§10.5): $\psi'(1) = \sum_{k \ge 1} k^{-2} = \zeta(2)$,
+not twice it. The half-integer
 case `polygamma(0, 1/2)` stays inert, but `numv` evaluates it:
 
 ```text
@@ -499,8 +519,29 @@ metodo:folha_digitada_2arg
   erro_acotado:max=1.1e-14
 ```
 
-Higher orders and generic arguments are inert in exact mode and
-available through `numv`:
+Odd orders at integers and half-integers do evaluate in
+closed form, while even orders $> 0$ stay inert in exact mode
+(generic and symbolic arguments are inert too):
+
+```text
+> polygamma(1,2)[exato] 1/6 * pi^2 - 1
+
+> polygamma(1,3)[exato] 1/6 * pi^2 - 5/4
+
+> polygamma(3,1)[exato] 1/15 * pi^4
+
+> polygamma(3,1/2)[exato] pi^4
+
+> polygamma(5,1)[exato] 8/63 * pi^6
+
+> polygamma(2,1)[exato] polygamma(2,1)
+
+> polygamma(4,1)[exato] polygamma(4,1)
+
+> polygamma(6,1)[exato] polygamma(6,1)
+```
+
+The inert cases are available through `numv`:
 
 ```text
 > polygamma(2,1)[exato] polygamma(2,1)
@@ -627,8 +668,10 @@ negative integers, and infinities, produce no closed form:
 
 `zeta(s)` is the Riemann zeta function. The even positive
 integers are the celebrated closed forms, the odd positive
-integers are inert, and the non-positive integers are evaluated
-in the bare decimal style of §10.1.4:
+integers are inert, and the even non-positive integers are
+exact ($\zeta(0) = -1/2$, and $\zeta(-2k) = 0$ for $k \ge 1$);
+only the odd negative integers use the bare decimal style of
+§10.1.4:
 
 ```text
 > zeta(2)[exato] 1/6 * pi^2
@@ -646,9 +689,14 @@ in the bare decimal style of §10.1.4:
 > zeta(-2)[exato] 0
 
 > zeta(-1)[exato] -0.08
+
+> zeta(-4)[exato] 0
+
+> zeta(-6)[exato] 0
 ```
 
-The decimal lines need the `numv` correction, as §10.1.4 showed:
+The decimal lines (odd negative integers only) need the `numv`
+correction, as §10.1.4 showed:
 `zeta(-1)` is `-1/12`, `zeta(-3)` is `1/120`, and `zeta(-5)` is
 `-1/252`, but the bare display rounds the last two to `0.01` and
 `-0.00`:
@@ -695,9 +743,9 @@ Half-integers and symbols are inert, infinities are inert, and
 
 ## 10.6 Zeta derivative: `zeta_deriv`
 
-`zeta_deriv` is the derivative of `zeta`, and it is the most
-inert function in this chapter: every captured call, with every
-argument, comes back unchanged. The one-argument form is the
+`zeta_deriv` is the derivative of `zeta`. In exact mode it is
+inert: every captured call, with every argument, comes back
+unchanged. The one-argument form is the
 derivative at the point, evaluated at the first derivative
 order:
 
@@ -715,7 +763,7 @@ order:
 > zeta_deriv(x)[exato] zeta_deriv(x)
 ```
 
-`numv` refuses all of them:
+`numv` refuses all one-argument calls:
 
 ```text
 > numv(zeta_deriv(2))recusado: operacao nao suportada pelo motor
@@ -738,11 +786,46 @@ is what `diff` produces when it differentiates `zeta`:
 > numv(zeta_deriv(1,x))recusado: operacao nao suportada pelo motor <symbol_not_bound>
 ```
 
-So `zeta_deriv` is a *label*, not a value: it names the derivative
-of `zeta` exactly as `diff` found it, and neither exact evaluation
-nor `numv` assigns it a number. Anyone needing a decimal for
-`zeta'(2)` cannot obtain it from this REPL; the honest answer is
-the inert call itself.
+But `numv` *does* digitise two-argument calls at numeric points
+away from the pole at $x = 1$ — the one-argument and symbolic
+forms above are the refusals, not the whole story:
+
+```text
+> numv(zeta_deriv(1,2))[aproximado] <machine-approximation> ~-0.937548
+condicoes:
+metodo:folha_digitada_2arg
+  precisao:solicitada=16;efetiva=13
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=2.8e-14
+
+> numv(zeta_deriv(1,3))[aproximado] <machine-approximation> ~-0.198126
+condicoes:
+metodo:folha_digitada_2arg
+  precisao:solicitada=16;efetiva=13
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.7e-14
+
+> numv(zeta_deriv(2,2))[aproximado] <machine-approximation> ~1.989280
+condicoes:
+metodo:folha_digitada_2arg
+  precisao:solicitada=16;efetiva=9
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=3.0e-10
+
+> numv(zeta_deriv(1,1/2))[aproximado] <machine-approximation> ~-3.922646
+condicoes:
+metodo:folha_digitada_2arg
+  precisao:solicitada=16;efetiva=13
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=7.0e-14
+
+> numv(zeta_deriv(1,1))recusado: operacao nao suportada pelo motor
+```
+
+So `zeta_deriv` is inert in exact mode — it names the derivative
+of `zeta` exactly as `diff` found it — but a decimal for, say,
+`zeta'(2)` is obtainable after all, via `numv(zeta_deriv(1,2))`
+above. The pole case `numv(zeta_deriv(1,1))` is refused.
 
 ## 10.7 Harmonic numbers: `harmonic` and `harmonic_number`
 
@@ -791,6 +874,17 @@ quirk as `beta` and `zeta(-1)`:
 > harmonic(10)[exato] 2.93
 
 > harmonic(20)[exato] 3.60
+
+> harmonic(21)[exato] harmonic_number(21)
+```
+
+The exact/bare-display range stops at $n \le 20$: `harmonic(21)`
+through `harmonic(31)` (and beyond) are inert as
+`harmonic_number(n)`, although `numv` still works above the
+cutoff:
+
+```text
+> numv(harmonic(21))[aproximado] ~3.645359
 ```
 
 The rationals `3/2` and `49/20` are exact and may be used as
@@ -872,7 +966,7 @@ binomial coefficient, and `numv` refuses the extension:
 > numv(binomial(-1,2))recusado: operacao nao suportada pelo motor
 ```
 
-For an in-range call `numv` works, with the
+For a small in-range call `numv` works, with the
 `<machine-approximation>` block:
 
 ```text
@@ -882,6 +976,21 @@ metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.7e-14
+```
+
+Very large in-range calls do not return a decimal at all —
+`numv(binomial(100,50))` is `<numeric-fora-de-range>`, even
+though exact `binomial(100,50)` evaluates:
+
+```text
+> numv(binomial(100,50))[aproximado] <machine-approximation> <numeric-fora-de-range>
+condicoes:
+metodo:folha_digitada_2arg
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=2.2e+13
+
+> binomial(100,50)[exato] 100891344545564193334812497256
 ```
 
 ## 10.9 Error functions: `erf`, `erfi`, and the missing `erfc`
@@ -965,8 +1074,9 @@ integral of `erf` are, however, handled exactly (§10.16), so
 
 ## 10.10 Bessel functions: `besselj` and `bessely`
 
-The Bessel functions `besselj(n, x)` and `bessely(n, x)` are the
-most inert family in the chapter: no captured call — not even
+The Bessel functions `besselj(n, x)` and `bessely(n, x)` are one
+of the most inert families in the chapter (in exact mode): no
+captured call — not even
 `besselj(0, 0)` — evaluates in exact mode.
 
 ```text
@@ -1000,6 +1110,11 @@ The capitalised spellings are not recognised:
 
 > BesselY(0,1)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'besselj'?
 ```
+
+The capitalised spellings do occur in the REPL as *output* —
+`dsolve` prints `BesselJ`/`BesselY` families (Chapter 9,
+§9.5.2 and §9.3.8) — but they are parse errors as *input*,
+as above; the input/output asymmetry is real.
 
 All of the values come from `numv`, and they arrive with the
 `<machine-approximation>` block. The headline value
@@ -1102,10 +1217,11 @@ The capitalised `Si`, `Ci`, `Ei` are parse errors:
 > Ei(1)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
 ```
 
-Exact evaluation is almost entirely inert. `si(0)` is the one
-closed form captured, and even `ci(0)` and `ei(0)` stay inert —
-the engine does not use the logarithmic singularity of `ci` and
-`ei` at the origin to decide anything:
+Exact evaluation is almost entirely inert. Besides `si(0)`,
+the five direct infinities below evaluate exactly; `ci(0)`,
+`ei(0)` and `ci(-inf)` stay inert — the engine does not use
+the logarithmic singularity of `ci` and `ei` at the origin to
+decide anything:
 
 ```text
 > si(0)[exato] 0
@@ -1133,6 +1249,18 @@ the engine does not use the logarithmic singularity of `ci` and
 > ei(-1)[exato] ei(-1)
 
 > ei(x)[exato] ei(x)
+
+> si(inf)[exato] 1/2 * pi
+
+> si(-inf)[exato] -1/2 * pi
+
+> ci(inf)[exato] 0
+
+> ci(-inf)[exato] ci(-infinity)
+
+> ei(inf)[exato] +infinity
+
+> ei(-inf)[exato] 0
 ```
 
 `numv` evaluates `si` and `ei` at finite non-zero arguments, and
@@ -1306,8 +1434,9 @@ is exact and useful (§10.16).
 
 ## 10.13 Hypergeometric: `hypergeometric_2f1`
 
-`hypergeometric_2f1(a, b, c, z)` is the most inert function in
-the chapter: every captured call, including the terminating
+`hypergeometric_2f1(a, b, c, z)` is one of the most inert functions
+in the chapter (in both exact mode and under `numv`): every
+captured call, including the terminating
 case `a = -1`, including `z = 0` and `z = 1`, comes back
 unchanged:
 
@@ -1378,7 +1507,7 @@ names fail at parse time:
 ```
 
 The suggestion `fix` is a false friend: `fix` fixes the arbitrary
-constants of a `dsolve` family (Chapter 8) and has nothing to do
+constants of a `dsolve` family (Chapter 9) and has nothing to do
 with Fibonacci numbers. No `numv`, `eval`, or `simplify` wrapper
 rescues the name, because the failure is in the parser, before
 any evaluation. This chapter therefore prints no Fibonacci
@@ -1480,7 +1609,7 @@ condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=4.4e-16
+  erro_acotado:max=6.7e-16
 
 > floor(x)[exato] floor(x)
 
@@ -1572,8 +1701,9 @@ refused by name, and the refusal names the reason.
 
 ### 10.16.1 Derivatives that exist
 
-`erf`, `erfi`, `si`, `ci`, `ei`, `W`, and `zeta` have exact
-derivatives. `erf` and `erfi` differentiate to the Gaussian:
+`erf`, `erfi`, `si`, `ci`, `ei`, `W`, `Wm1`, `zeta` and
+`zeta_deriv(1, x)` have exact derivatives. `erf` and `erfi`
+differentiate to the Gaussian:
 
 ```text
 > diff(erf(x),x)[exato] 2 * pi^(-1/2) * exp(-x^2)
@@ -1592,14 +1722,19 @@ definitions:
 > diff(ei(x),x)[exato] exp(x) * x^(-1)
 ```
 
-`W` differentiates to the standard formula in terms of `W`
-itself, and `zeta` differentiates to the two-argument
-`zeta_deriv` of §10.6:
+`W` and `Wm1` differentiate to the standard formula in terms
+of themselves, `zeta` differentiates to the two-argument
+`zeta_deriv` of §10.6, and `zeta_deriv(1, x)` differentiates
+to the next order:
 
 ```text
 > diff(W(x),x)[exato] W(x) * x^(-1) * (1 + W(x))^(-1)
 
+> diff(Wm1(x),x)[exato] Wm1(x) * x^(-1) * (1 + Wm1(x))^(-1)
+
 > diff(zeta(x),x)[exato] zeta_deriv(1,x)
+
+> diff(zeta_deriv(1,x),x)[exato] zeta_deriv(2,x)
 ```
 
 ### 10.16.2 Derivatives refused: `differentiate_absent`
@@ -1636,12 +1771,19 @@ differentiation target.
 
 ### 10.16.3 Integrals
 
-`intg(erf(x), x)` has a verified closed form; the other
+`intg(erf(x), x)`, `intg(erfi(x), x)`, `intg(W(x), x)` and
+`intg(Wm1(x), x)` have verified closed forms; the other
 special functions refuse integration with
 `<no_verified_primitive>`:
 
 ```text
 > intg(erf(x),x)[exato] <closed> erf(x) * x + exp(-x^2) * pi^(-1/2) + C
+
+> intg(erfi(x),x)[exato] <closed> erfi(x) * x - exp(x^2) * pi^(-1/2) + C
+
+> intg(W(x),x)[exato] <closed> x * W(x)^(-1) * (1 + W(x)^2 - W(x)) + C
+
+> intg(Wm1(x),x)[exato] <closed> x * Wm1(x)^(-1) * (1 + Wm1(x)^2 - Wm1(x)) + C
 
 > intg(gamma(x),x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 
@@ -1705,16 +1847,16 @@ does not claim a limit.
 
 | Command | Input | Evaluated | Inert | Refused / absent |
 |---|---|---|---|---|
-| `gamma(z)` | positive integer, half-integer | `24` for `gamma(5)`; `pi^(1/2)` for `gamma(1/2)` | `gamma(x)`, `gamma(1/4)`, `gamma(0)`, `gamma(-1)` | `numv(gamma(0))`, `numv(gamma(-1))`: `ausente` |
-| `polygamma(n, z)` | `(0,1)`, `(0,2)`, `(0,3)`, `(1,1)`, `(1,1/2)` | `-gamma`, `1 - gamma`, `3/2 - gamma`, `1/6 * pi^2`, `1/2 * pi^2` | `polygamma(2,1)`, `polygamma(0,0)`, `polygamma(1,0)`, `polygamma(1,x)` | `numv` at `z = 0`: `recusado` |
+| `gamma(z)` | positive integer $\le 20$, half-integer | `24` for `gamma(5)`; `pi^(1/2)` for `gamma(1/2)`; `121645100408832000` for `gamma(20)` | `gamma(x)`, `gamma(1/4)`, `gamma(0)`, `gamma(-1)`, `gamma(21)` | `numv(gamma(0))`, `numv(gamma(-1))`: `ausente`; `numv(gamma(n))`, $n \ge 17$: `<numeric-fora-de-range>` |
+| `polygamma(n, z)` | `(0,1)`, `(0,2)`, `(0,3)`, `(1,1)`, `(1,1/2)`, odd $n$ at integers / half-integers | `-gamma`, `1 - gamma`, `3/2 - gamma`, `1/6 * pi^2`, `1/2 * pi^2`, `1/15 * pi^4` for `(3,1)` | even $n > 0$ (e.g. `polygamma(2,1)`), `polygamma(0,0)`, `polygamma(1,0)`, `polygamma(1,x)` | `numv` at `z = 0`: `recusado` |
 | `beta(a, b)` | `(1,1)`, `(1/2,1/2)` closed; others decimal | `1`, `pi` | `beta(1/2,3/2)`, `beta(0,1)`, `beta(-1,2)`, `beta(x,y)` | `numv(beta(2,inf))`: `recusado` |
 | `zeta(s)` | even positive integers; `0`, `-2` | `1/6 * pi^2`, `1/90 * pi^4`, `-1/2`, `0` | `zeta(1)`, `zeta(3)`, `zeta(1/2)`, `zeta(x)` | `numv(zeta(1))`: `ausente` |
-| `zeta_deriv` | — | never | every call, 1- or 2-argument | `numv`: `recusado` |
-| `harmonic(n)` / `harmonic_number(n)` | small integers | `1`, `3/2`, `49/20` exact; others 2-decimal display | `harmonic_number(1/2)`, `harmonic_number(-1)` | `numv(harmonic(-1))`: `ausente` |
-| `binomial(n, k)` | `0 <= k <= n`, integers | `120` for `binomial(10,3)` | `binomial(5,6)`, `binomial(1/2,2)`, `binomial(-1,2)`, `binomial(x,y)` | `numv` out of range: `recusado` |
+| `zeta_deriv` | — | never (exact mode) | every call, 1- or 2-argument | `numv` 1-arg / symbolic / pole: `recusado`; `numv` 2-arg numeric away from $x=1$: digitised (e.g. `~ -0.937548` for `(1,2)`) |
+| `harmonic(n)` / `harmonic_number(n)` | integers $n \le 20$ | `1`, `3/2`, `49/20` exact; others 2-decimal display | `harmonic_number(1/2)`, `harmonic_number(-1)`, `harmonic_number(21)` | `numv(harmonic(-1))`: `ausente` |
+| `binomial(n, k)` | `0 <= k <= n`, integers | `120` for `binomial(10,3)` | `binomial(5,6)`, `binomial(1/2,2)`, `binomial(-1,2)`, `binomial(x,y)` | `numv` out of range: `recusado`; `numv(binomial(100,50))`: `<numeric-fora-de-range>` |
 | `erf`, `erfi` | `0`; `±inf` for `erf` | `0`; `1`, `-1` | `erf(1)`, `erfi(1)` | `erfc`: `erro[nome-desconhecido]`; use `1 - erf(x)` |
 | `besselj`, `bessely` | — | never | every call, incl. `besselj(0,0)` | `numv(bessely(0,0))`: `recusado` |
-| `si`, `ci`, `ei` | `si(0)` only | `0` | `si(1)`, `ci(0)`, `ei(0)` | `numv(ei(0))`, `numv(ci(0))`: `ausente` |
+| `si`, `ci`, `ei` | `si(0)`; direct infinities `si(±inf)`, `ci(inf)`, `ei(±inf)` | `0`; `±1/2 * pi`, `0`, `+infinity`, `0` | `si(1)`, `ci(0)`, `ci(-inf)`, `ei(0)` | `numv(ei(0))`, `numv(ci(0))`: `ausente` |
 | `W`, `Wm1` | `0`, `e`, `-1/e` | `0`, `1`, `-1` | `W(1)`, `Wm1(-1/2)`, `Wm1(0)` | `numv(W(-1/e))`: `recusado <transcendent_not_digitized>`; `numv(W(-1))`: `ausente` |
 | `hypergeometric_2f1` | — | never | every call | `numv`: `recusado` |
 | `fib`, `fibonacci`, `digamma`, `ceiling`, `ceil`, `BesselJ`, `Si` | — | — | — | `erro[nome-desconhecido]` |
@@ -1728,10 +1870,11 @@ does not claim a limit.
   domain. Poles are inert in exact mode — `gamma(-1)` and
   `zeta(1)` are printed back, not refused and not infinite —
   and `ausente` under `numv`.
-- `gamma` evaluates on positive integers and half-integers
-  (`gamma(5) = 24`, `gamma(1/2) = pi^(1/2)`), leaves negative
-  integers and `1/4` inert, and reduces `gamma(-1/4)` to
-  `-4 * gamma(3/4)`.
+- `gamma` evaluates on positive integers up to `20` and
+  half-integers (`gamma(5) = 24`, `gamma(1/2) = pi^(1/2)`),
+  leaves negative integers, `1/4` and `gamma(21)` inert, and
+  reduces `gamma(-1/4)` to `-4 * gamma(3/4)`; `numv(gamma(n))`
+  is `<numeric-fora-de-range>` from `n = 17`.
 - The digamma function is `polygamma(0, z)`; `digamma` and `psi`
   are parse errors. `polygamma` gives `-gamma`, `1 - gamma`,
   `3/2 - gamma` at `1, 2, 3`, and `pi^2/6` at `(1, 1)`.
@@ -1740,27 +1883,37 @@ does not claim a limit.
   `zeta(2) = 1/6 * pi^2`, `zeta(4) = 1/90 * pi^4`,
   `zeta(6) = 1/945 * pi^6`; odd values and `zeta(1/2)` are
   inert until `numv`.
-- `zeta_deriv` and `hypergeometric_2f1` never evaluate and
-  never digitise: they are notation. `besselj` and `bessely`
-  never evaluate exactly — `besselj(0, 0) = 1` is a `numv`
-  value, with a `condicoes:` block.
+- `zeta_deriv` is inert in exact mode and digitises under
+  `numv` only in two-argument numeric form away from the pole
+  (e.g. `numv(zeta_deriv(1,2)) ~ -0.937548`); one-argument and
+  symbolic `numv` calls are refused. `hypergeometric_2f1`
+  never evaluates and never digitises: it is notation.
+  `besselj` and `bessely` never evaluate exactly —
+  `besselj(0, 0) = 1` is a `numv` value, with a `condicoes:`
+  block.
 - `erf` and `erfi` are inert at finite non-zero arguments and
   evaluated through `numv`; `erfc` does not exist, and
   `1 - erf(x)` is the spelling. `si`, `ci`, `ei` are inert
-  except `si(0) = 0`; `numv` fails at `ei(0)` and `ci(0)`.
+  except `si(0) = 0` and the direct infinities
+  `si(±inf)`, `ci(inf)`, `ei(±inf)`; `numv` fails at
+  `ei(0)` and `ci(0)`.
 - `W` evaluates at `0`, `e`, and `-1/e`; `numv(W(-1/e))` is
   `recusado` while `numv(W(-1))` is `ausente`. `Wm1` evaluates
   only at `-1/e` exactly.
-- `harmonic` and `harmonic_number` are one function; `binomial`
-  evaluates only for `0 <= k <= n` integers. `fib`, `fibonacci`,
-  `ceiling`, and `ceil` do not exist.
+- `harmonic` and `harmonic_number` are one function, exact
+  only for integers $n \le 20$ (inert above, `numv` still
+  works); `binomial` evaluates only for `0 <= k <= n` integers,
+  and `numv(binomial(100,50))` is `<numeric-fora-de-range>`.
+  `fib`, `fibonacci`, `ceiling`, and `ceil` do not exist.
 - `sign`, `floor`, and `abs` evaluate exactly on rationals and
   (for `abs`) on complex numbers; `floor` rounds negative
   values down; `floor(pi)` and `sign(I)` stay inert.
 - Inside calculus, `diff` is exact for `erf`, `erfi`, `si`,
-  `ci`, `ei`, `W`, and `zeta` (producing `zeta_deriv(1, x)`),
-  and refused with `<differentiate_absent>` for everything else
-  in this chapter. `intg` is exact only for `erf`.
+  `ci`, `ei`, `W`, `Wm1`, `zeta` (producing `zeta_deriv(1, x)`)
+  and `zeta_deriv(1, x)` (producing `zeta_deriv(2, x)`), and
+  refused with `<differentiate_absent>` for everything else in
+  this chapter. `intg` is exact for `erf`, `erfi`, `W` and
+  `Wm1`.
 
 With the three outcomes — evaluated, inert, refused — kept
 apart, and with `numv` reserved for decimals, the special

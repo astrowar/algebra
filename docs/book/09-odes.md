@@ -42,7 +42,7 @@ of an unnamed function (§9.9).
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
@@ -54,7 +54,16 @@ sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 c
               bernoulli P,Q,n   (classe fora do vocabulario: recusa lista)
               fix(family, x0, y0[, y'(x0)]) fixa as constantes apos dsolve;
               fix(family, x, x0, y0[, y'(x0)]) forma com variavel explicita
-  avaliacao:  eval(e); linha isolada tambem avalia;
+  avaliacao:  eval(e); linha isolada tambem avalia; 
+lhs == rhs decide equivalencia
+funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh coth sech csch erf floor sign   |   operador: D(f,x[,n]) derivada formal
+analise: analyze_rational(f,x) assintotas/buracos | recurrence([c..],[a0..][,[c,s]])
+constantes: pi e i (simbolos; o motor decide valores)
+sessao: help version format linear|2d|pretty|canonical|standard(=linear) precision N|off width N height N clear quit exit vars hist banner
+formas com dois-pontos: :help :vars :hist :clear :quit ... equivalem sem ':'
+atalhos: nome = expr vincula a sessao; '_' = ultimo resultado
+exemplos: diff(sin(x),x) | intg(1/x,x) | solve(x^2-1==0,x) | simplify((x+1)^2) | texp(sin(x)) | det([[1,2],[3,4]])
+nao suportado: := , funcao abstrata f(x):= 
 ```
 
 The `edo` help block is the whole grammar in miniature — and, as with
@@ -392,7 +401,9 @@ recognise, the answer is a refusal, not a guess (§9.10).
 Every class form is `dsolve(<class>, <its arguments>)` and every
 successful answer is tagged `<generic>`. The signatures are those
 of the `edo` help block, plus an optional trailing independent
-variable in each case:
+variable in each case — and three further classes that do not
+appear in the help block at all, `bessel` and `riccati`
+(§9.3.8) and `parabolic_cylindrical` (§9.5.3):
 
 ```text
 dsolve(direct, f, n)                 -- y^(n) = f(x)
@@ -402,11 +413,25 @@ dsolve(exact, M, N)                  -- M dx + N dy = 0
 dsolve(homog, F)                     -- y' = F(y/x), with v = y/x
 dsolve(bernoulli, P, Q, n)           -- y' + P(x) y = Q(x) y^n
 dsolve(separable, A, B)              -- y' = A(x) B(y)
+dsolve(bessel, nu)                   -- Bessel equation, order nu
+dsolve(riccati, A, B, C, particular)  -- y' = A + B y + C y^2
 ```
 
 The class names are case-sensitive and the vocabulary is closed.
 Anything outside it — `talmint`, `laplace`, `foo`, `Direct` — is
-refused with a named refusal that *lists the vocabulary* (§9.10).
+refused with a named refusal that *lists seven names* (§9.10.1);
+that list omits `bessel`, `riccati` and `parabolic_cylindrical`,
+so it is not the full vocabulary. The trailing argument of a
+class form is at most one independent-variable name, and class
+forms take no initial data (unlike the equation form, §9.7.1):
+
+```text
+> dsolve(direct,x,2,0,1,2)ausente: o motor nao produziu resultado matematico <not-proven>
+
+> dsolve(linear,1,1,0,1)ausente: o motor nao produziu resultado matematico <not-proven>
+
+> dsolve(constcoef,[1,0,1],0,0,1,0)recusado: operacao nao suportada pelo motor <not-supported>
+```
 Within the vocabulary, a missing argument gives the
 `<dsolve_equation_form_requires_relation>` refusal rather than an
 arity error, as §9.3.1 shows; a single-argument call such as
@@ -653,7 +678,26 @@ nonzero(t), nonzero(v)
 ```
 
 The optional second argument renames the independent variable
-(`t` above). Not every $F$ is within reach: `F(v) = (v+1)/v` hits
+(`t` above) — for the $F$ values shown, and for `2*v`, `v+1`,
+`v^2` and `1/v` as well. There is one verified exception, a
+known engine bug recorded in
+`docs/book/audits/engine-bugs-09-10.md`: renaming does not work
+for $F(v) = v$ itself, where the engine prints a function of
+the old variable $x$ instead of $t^1 \cdot C_1$:
+
+```text
+> dsolve(homog,v,x)[exato] <generic> x^1 * C1
+condicoes:
+nonzero(x)
+
+> dsolve(homog,v,t)[exato] <generic> exp(t^(-1) * x) * C1
+```
+
+`exp(x/t) \cdot C_1` is not a solution of $y' = y/t$ (the
+$t$-renamed form should be $t \cdot C_1$), and the renamed call
+carries no `condicoes:` block. Do not use the renamed form for
+$F(v) = v$; use `dsolve(homog, v, x)` or the equation form.
+Not every $F$ is within reach: `F(v) = (v+1)/v` hits
 a resource limit rather than returning a formula:
 
 ```text
@@ -743,6 +787,62 @@ equation form finds separable equations on its own (§9.4.2), and
 the class form is mostly useful when you want the integrated
 relation without writing `D(y,x)` at all.
 
+### 9.3.8 Two further classes: `bessel` and `riccati`
+
+Two classes work but appear neither in the `edo` help block nor
+in the refusal list of §9.10.1. `dsolve(bessel, nu[, var])`
+returns the Bessel equation's general solution directly, with
+the order read from the argument and an optional trailing
+variable name:
+
+```text
+> dsolve(bessel,1)[exato] <generic> BesselY(1,x) * C2 + BesselJ(1,x) * C1
+condicoes:
+greater(x,0)
+
+> dsolve(bessel,1,t)[exato] <generic> BesselY(1,t) * C2 + BesselJ(1,t) * C1
+condicoes:
+greater(t,0)
+
+> dsolve(bessel,1/2)[exato] <generic> BesselY(2^(-1),x) * C2 + BesselJ(2^(-1),x) * C1
+condicoes:
+greater(x,0)
+```
+
+The third line prints the order $1/2$ as `2^(-1)`. This is the
+class-form counterpart of the `<special-ode>` Bessel gate of
+§9.5.2, but tagged `<generic>` like every class form. The
+capitalised `BesselJ`/`BesselY` in the output are the engine's
+print names; they are parse errors as typed input (Chapter 10,
+§10.10).
+
+`dsolve(riccati, A, B, C, particular)` solves
+$y' = A + B y + C y^2$ by reducing it with a constant
+particular solution. The fourth argument is used as that
+particular solution when $C \ne 0$: it must satisfy
+$A + B \cdot \text{particular} + C \cdot \text{particular}^2 = 0$,
+so for $y' = y + y^2$ both `0` and `-1` work, while `1` hits a
+resource limit:
+
+```text
+> dsolve(riccati,0,1,1,0)[exato] <generic> (exp(-x) * C1 - exp(-x) * exp(x))^(-1)
+
+> dsolve(riccati,0,1,1,-1)[exato] <generic> -1 + (exp(x) * C1 + exp(-x) * exp(x))^(-1)
+
+> dsolve(riccati,0,0,1,0)[exato] <generic> (-x + C1)^(-1)
+
+> dsolve(riccati,0,1,1,1)parcial: limite de recurso do motor atingido (resultado nao garantido) <resource-limit>
+```
+
+The three-argument form is refused with no status tag at all:
+
+```text
+> dsolve(riccati,1,1,1)recusado: entrada invalida para esta operacao
+```
+
+The third hidden class, `parabolic_cylindrical`, is documented
+in §9.5.3.
+
 ## 9.4 Routes in the equation form, beyond `<constcoef>`
 
 The equation form is the only entry point that *chooses* a route.
@@ -830,15 +930,20 @@ term `C2 * log(abs(x))`, exactly as a repeated root should. The
 Cauchy–Euler-looking equation is within reach:
 
 ```text
-> dsolve(x^2*D(y,x,2)+2*x*D(y,x)+y==0,y)parcial: limite de recurso do motor atingido (resultado nao garantido) <resource-limit>
+> dsolve(x^2*D(y,x,2)+2*x*D(y,x)+y==0,y)[exato] <cauchy-euler> C1 * abs(x)^(-1/2) * cos(1/2 * 3^(1/2) * log(abs(x))) + C2 * abs(x)^(-1/2) * sin(1/2 * 3^(1/2) * log(abs(x)))
+condicoes:
+nonzero(x)
 
 > dsolve(x*D(y,x,2)+y==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
 ```
 
-The first is the repeated root $r = -1$ twice; the engine hits a
-resource limit instead of printing $(C_1 + C_2 \log|x|)\,x^{-1}$.
-The second is not equidimensional at all — the $x\,y''$ term
-breaks the pattern — and is refused by name.
+The first equation now solves: its characteristic equation is
+$r^2 + r + 1 = 0$, with distinct complex roots
+$-1/2 \pm i\sqrt{3}/2$ (not a repeated root), so the answer is
+$|x|^{-1/2}$ times a cosine and a sine of
+$(\sqrt{3}/2)\log|x|$. The second is not equidimensional at
+all — the $x\,y''$ term breaks the pattern — and is refused
+by name.
 
 ### 9.4.4 `<parametric-coefficients>`: symbols in the coefficients
 
@@ -1050,10 +1155,26 @@ returns a pair of `ParabolicCylindrical` functions:
 ```
 
 The second argument is the parameter minus one, with the
-imaginary argument `I * x`; a negative parameter is refused with
-`<invalid-argument>`. This is a niche recogniser, included here
-only so that a reader who types it is not surprised by either
-the success or the refusal.
+imaginary argument `I * x`. A numeric parameter must be a
+non-negative integer — symbols such as `k` are allowed — and
+both a non-integer and a negative numeric parameter are refused
+with `<invalid-argument>`:
+
+```text
+> dsolve(parabolic_cylindrical,0)[exato] <generic> ParabolicCylindrical(0,x) * C1 + ParabolicCylindrical(-1,I * x) * C2
+
+> dsolve(parabolic_cylindrical,3)[exato] <generic> ParabolicCylindrical(3,x) * C1 + ParabolicCylindrical(-4,I * x) * C2
+
+> dsolve(parabolic_cylindrical,1/2)recusado: entrada invalida para esta operacao <invalid-argument>
+
+> dsolve(parabolic_cylindrical,-1)recusado: entrada invalida para esta operacao <invalid-argument>
+```
+
+A numeric second argument is not treated as an arity error:
+`dsolve(parabolic_cylindrical,1,2)` gives
+`parcial: ... <resource-limit>`. This is a niche recogniser,
+included here only so that a reader who types it is not
+surprised by either the success or the refusal.
 
 ## 9.6 The logistic equation
 
@@ -1167,7 +1288,39 @@ $x_0$, as the last three lines show. The `<constcoef>` families
 accept them, in the captures here, only at $x_0 = 0$: at
 $x_0 = 1$ the call is refused with `<dsolve_arg_count>`, because
 evaluating `cos(1)` and `sin(1)` produces coefficients the
-initial-value machinery does not handle:
+initial-value machinery does not handle. Initial values are
+route-specific well beyond `<direct>` and `<constcoef>`:
+
+| Route | Initial values | Captured behaviour |
+|---|---|---|
+| `<direct>` | any $x_0$ | `dsolve(D(y,x,2)==0,y,1,2,3)` gives `3 * x - 1` |
+| `<constcoef>` | $x_0 = 0$ only | at $x_0 = 1$: `<dsolve_arg_count>` |
+| `<linear>` | $x_0 = 0$ only | `dsolve(D(y,x)+x*y==0,y,0,1)` gives `exp(-1/2 * x^2)`; at $x_0 = 1$: `<dsolve_arg_count>` |
+| `<cauchy-euler>` | $x_0 \ne 0$ | `dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,1,1,0)` gives `1/2 * x^(-1) + 1/2 * x` with `nonzero(x)`; at $x_0 = 0$: `<dsolve_arg_count>` |
+| `<hermite-eigenfunction>` | $x_0 = 0$ only | `dsolve(D(y,x,2)+(1-x^2)*y==0,y,0,1,0)` gives `exp(-1/2 * x^2)`; at $x_0 = 1$: `<dsolve_arg_count>` |
+| `<special-ode>` / `<airy-parametric>` | refused | Airy and Bessel equations with data at $x_0 = 0$: `<not-supported>` |
+| `<parametric-coefficients>` | refused | `dsolve(D(y,x,2)+k^2*y==0,y,0,1,0)` and at $x_0 = 1$: `<dsolve_arg_count>` |
+| `<separable>` | refused | `dsolve(D(y,x)==y-y^2,y,0,1/2)`: `<dsolve_arg_count>` |
+
+Class forms take no initial data at all (§9.3). Verbatim:
+
+```text
+> dsolve(D(y,x)+x*y==0,y,0,1)[exato] <linear> exp(-1/2 * x^2)
+
+> dsolve(D(y,x)+x*y==0,y,1,1)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+
+> dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,1,1,0)[exato] <cauchy-euler> 1/2 * x^(-1) + 1/2 * x
+condicoes:
+nonzero(x)
+
+> dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,0,1,0)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+
+> dsolve(D(y,x,2)+(1-x^2)*y==0,y,0,1,0)[exato] <hermite-eigenfunction> exp(-1/2 * x^2)
+
+> dsolve(D(y,x,2)-x*y==0,y,0,1,0)recusado: operacao nao suportada pelo motor <not-supported>
+
+> dsolve(D(y,x,2)+(1/x)*D(y,x)+(1-1/x^2)*y==0,y,0,1,0)recusado: operacao nao suportada pelo motor <not-supported>
+```
 
 ```text
 > dsolve(D(y,x,2)+y==0,y,1,0,-1)recusado: entrada invalida para esta operacao <dsolve_arg_count>
@@ -1217,7 +1370,30 @@ member through that point, tagged `<determined>`:
 ```
 
 The `_` form refers to the last result — the family just produced
-by `dsolve`. The explicit form names the family directly, and
+by `dsolve`. Not every `dsolve` route binds `_`, however:
+`<special-ode>` (Airy and Bessel) and `<airy-parametric>`
+answers, and the `dsolve(bessel, 1)` class form, do not set `_`
+— a following `fix(_, ...)` or bare `_` reports that `_` has no
+value yet, even though the `dsolve` just succeeded:
+
+```text
+> dsolve(D(y,x,2)-x*y==0,y)[exato] <special-ode> AiryBi(x) * C2 + AiryAi(x) * C1
+
+> fix(_,0,1,0)erro[nome-desconhecido] coluna 5: '_' has no value yet (nothing evaluated in this session)
+
+> dsolve(bessel,1)[exato] <generic> BesselY(1,x) * C2 + BesselJ(1,x) * C1
+condicoes:
+greater(x,0)
+
+> fix(_,0,1,0)erro[nome-desconhecido] coluna 5: '_' has no value yet (nothing evaluated in this session)
+```
+
+By contrast, `<constcoef>`, `<parametric-coefficients>` and
+`<separable>` results do bind `_` (the latter two then refuse
+`fix(_, ...)` with `<fix_variable_ambiguous>`, because the
+family is not an explicit one-constant family in the required
+form). Pin a `<special-ode>` family by typing it explicitly,
+not via `_`. The explicit form names the family directly, and
 the explicit-variable form adds the independent variable as the
 second argument:
 
@@ -1303,7 +1479,16 @@ variable slot and refused:
 > fix(C1+C2*x+C3*x^2,0,1,2)recusado: operacao nao suportada pelo motor <fix_underdetermined>
 
 > fix(C1+C2*x+C3*x^2,x,0,1,2,3)erro[aridade] coluna 4: wrong number of arguments for this command
+
+> fix(_,0,1,2,3)recusado: entrada invalida para esta operacao <fix_variable_not_symbol>
+
+> fix(C1+C2*x+C3*x^2,0,1,2,3)recusado: entrada invalida para esta operacao <fix_variable_not_symbol>
 ```
+
+The four-number form (family, then four numbers, with no
+variable named) is read as the variable-slot form and refused
+with `<fix_variable_not_symbol>`, distinct from the
+`<fix_underdetermined>` of the three-number form above.
 
 The repeated-root families show the value of the derivative
 datum. For $y'' + 2y' + y = 0$, the data $y(0) = 1$, $y'(0) = 0$
@@ -1320,12 +1505,13 @@ $e^{-x}$ alone:
 > fix(_,0,1,-1)[exato] <determined> exp(-x)
 ```
 
-In short: `dsolve` with trailing data is convenient for the
-polynomial (`<direct>`) families at any point and for
-`<constcoef>` families at $x_0 = 0$; `fix` is the general tool
-for one- and two-constant families at rational points. Neither
-fixes a three-constant family, and neither fixes an implicit
-relation.
+In short: `dsolve` with trailing data is convenient only for
+some routes — `<direct>` at any point, `<constcoef>` /
+`<linear>` / `<hermite-eigenfunction>` at $x_0 = 0$, and
+`<cauchy-euler>` at $x_0 \ne 0$ (§9.7.1 table); `fix` is the
+general tool for one- and two-constant families at rational
+points. Neither fixes a three-constant family, and neither
+fixes an implicit relation.
 
 ## 9.8 `ode_series`: power series without a closed form
 
@@ -1334,12 +1520,24 @@ from its coefficients and initial values, without recognising
 any special function:
 
 ```text
-ode_series([a_m, ..., a_1, a_0], [y(x0), y'(x0), ...], [x0, n])
+ode_series([a_0, ..., a_m], [y(x0), y'(x0), ...], [x0, n])
 ```
 
-The coefficient list is in **descending** order — highest
-derivative first: `[1,0,1]` is $y'' + y = 0$, `[1,1]` is
-$y' + y = 0$. The initial-value list has one entry per
+The coefficient list is in **lowest-power first** order, like
+`constcoef` (§9.3.3): `[a_0, a_1, a_2]` means
+$a_0 y + a_1 y' + a_2 y'' = 0$. Thus `[1,0,1]` is $y'' + y = 0$
+and `[1,1]` is $y' + y = 0$ — both palindromic, so they do not
+by themselves show the order. An asymmetric list does:
+`[2,0,1]` is $y'' + 2y = 0$ (the $\cos(\sqrt{2}\,x)$ expansion)
+and `[2,1]` is $y' + 2y = 0$ (the $e^{-2x}$ expansion):
+
+```text
+> ode_series([2,0,1],[1,0],[0,5])[exato] 1/6 * x^4 - x^2 + 1
+
+> ode_series([2,1],[1],[0,5])[exato] 2/3 * x^4 - 4/3 * x^3 + 2 * x^2 - 2 * x + 1
+```
+
+The initial-value list has one entry per
 derivative of the equation: two for a second-order equation,
 one for a first-order. The third argument is an optional pair
 `[x0, n]`, the centre and the number of terms; it defaults to
@@ -1398,8 +1596,14 @@ first term; check `ode_series([1,0,1],[1,0],[1,5])` at `x = 1`:
 $-1/2 + 1 + 1/2 = 1$, as required.
 
 The shape of the call is checked strictly. The initial-value
-list must match the order, the count must be positive, and the
-coefficients must be rational numbers. The malformed calls
+list must match the order, the count must be positive, and
+the coefficients and the centre must be integer-valued:
+decimal literals are converted to the integer they denote
+(`[0.5,0,1]` and `[1.5,0,1]` work), but fraction literals and
+non-integer centres are refused with `<not-supported>`. The
+third argument, when present, must be a pair; a one- or
+three-element third argument gives
+`<ode_series_options_requires_pair>`. The malformed calls
 refuse by name:
 
 ```text
@@ -1414,6 +1618,14 @@ refuse by name:
 > ode_series([pi,1],[1])recusado: entrada invalida para esta operacao <not-supported>
 
 > ode_series([1,0,1],[1,0],[0,5],x)recusado: entrada invalida para esta operacao <ode_series_arity>
+
+> ode_series([1/2,0,1],[1,0],[0,5])recusado: entrada invalida para esta operacao <not-supported>
+
+> ode_series([0.5,0,1],[1,0],[0,5])[exato] 1/96 * x^4 - 1/4 * x^2 + 1
+
+> ode_series([1,0,1],[1,0],[1/2,5])recusado: entrada invalida para esta operacao <not-supported>
+
+> ode_series([1,0,1],[1,0],[0])recusado: entrada invalida para esta operacao <ode_series_options_requires_pair>
 ```
 
 The `[pi,1]` case shows that `pi` is accepted as an initial
@@ -1464,9 +1676,14 @@ The declaration is a session binding, visible in `:vars`:
 
 Before the declaration, an application of an undeclared name is
 an error, and after the declaration an application with the
-wrong argument is a syntax error:
+wrong argument is a syntax error. The block begins with the
+declaration itself, so the two `y(...)` lines are the
+*after*-declaration cases (in a fresh session, without it,
+they would be `erro[nome-desconhecido]`, not `erro[sintaxe]`):
 
 ```text
+> y = function(x)declared: y = function(x)
+
 > f(x)erro[nome-desconhecido] coluna 1: unknown user function 'f': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
 
 > y(z)erro[sintaxe] coluna 1: function application must match its declaration ('name = function(v)': only the declared variable is accepted)
@@ -1556,11 +1773,13 @@ mathematics, or your expectations:
 | `parcial: limite de recurso do motor atingido ... <resource-limit>` | `dsolve(homog,(v+1)/v)` | resource budget exhausted; no result is guaranteed |
 | `erro[...]` | `erro[aridade]`, `erro[nome-desconhecido]` | parser/session error, before any mathematics |
 
-### 9.10.1 Unknown classes: the refusal lists the vocabulary
+### 9.10.1 Unknown classes: the refusal lists seven names
 
-An unknown class name is refused with the full vocabulary, in
-fixed order — this is the single most useful refusal in the
-chapter, because it is a catalogue:
+An unknown class name is refused with seven class names, in
+fixed order — useful, but not the full vocabulary: the list
+omits the three working classes `bessel`, `riccati` and
+`parabolic_cylindrical` (§9.3.8, §9.5.3), so do not read it as
+an exhaustive catalogue:
 
 ```text
 > dsolve(talmint,void,1)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>
@@ -1677,8 +1896,11 @@ readable from the status line alone.
 | `dsolve(homog, F)` | $y' = F(y/x)$ | `[exato] <generic>` | `<resource-limit>` |
 | `dsolve(bernoulli, P, Q, n)` | $y' + P\,y = Q\,y^n$ | `[exato] <generic>` | `<resource-limit>` |
 | `dsolve(separable, A, B)` | $y' = A(x) B(y)$ | `[exato] <generic>` | — |
-| `fix(family, x0, y0[, y'])` | family, data | `[exato] <determined>` | `<fix_underdetermined>`, `<fix_inconsistent>`, `<fix_nonlinear_constant>`, `<fix_non_rational_coefficient>` |
-| `ode_series([a..], [y..], [x0, n])` | coefficients descending, initials | `[exato]` polynomial, 6 terms by default | `<invalid-argument>`, `<not-supported>`, `<ode_series_arity>` |
+| `dsolve(bessel, nu[, var])` | order, optional variable | `[exato] <generic>`, `greater(var,0)` | — |
+| `dsolve(riccati, A, B, C, particular)` | $y' = A + B y + C y^2$, constant particular | `[exato] <generic>` | `<resource-limit>` for a non-particular constant; tag-less refusal if `particular` omitted |
+| `dsolve(parabolic_cylindrical, a)` | non-negative integer, or symbol | `[exato] <generic>` | `<invalid-argument>` for non-integer / negative numeric `a` |
+| `fix(family, x0, y0[, y'])` | family, data | `[exato] <determined>` | `<fix_underdetermined>`, `<fix_inconsistent>`, `<fix_nonlinear_constant>`, `<fix_non_rational_coefficient>`, `<fix_variable_not_symbol>` |
+| `ode_series([a..], [y..], [x0, n])` | coefficients lowest-first, integer-valued, initials | `[exato]` polynomial, 6 terms by default | `<invalid-argument>`, `<not-supported>`, `<ode_series_arity>`, `<ode_series_options_requires_pair>` |
 | `y = function(x)` | declaration | `declared: y = function(x)` | `erro[sintaxe]` for reserved names |
 | `D(y(x), x)` | after declaration | `derivative(y,list(1))` | `<function_status_undeclared>`, `<derivative_missing_variable>` |
 
@@ -1690,8 +1912,11 @@ readable from the status line alone.
   `<parametric-coefficients>`, `<special-ode>`,
   `<hermite-eigenfunction>`; and the class form, which names
   the route and always reports `<generic>`. The `constcoef`
-  list is lowest-power first; the `ode_series` list is
-  highest-power first. Do not confuse them.
+  list and the `ode_series` list are both lowest-power first.
+  Three further classes — `bessel`, `riccati` and
+  `parabolic_cylindrical` — work but are absent from both the
+  `edo` help block and the seven-name refusal list. Class forms
+  take at most one trailing variable name and no initial data.
 - Constant-coefficient equations are solved exactly, including
   repeated roots (extra factor of `x`), irrational and decimal
   frequencies (printed exactly), and resonant right-hand sides.
@@ -1707,10 +1932,15 @@ readable from the status line alone.
   0$ only — returning one eigenfunction, not a general
   solution. Nearby shapes refuse by name.
 - `fix` pins a one- or two-constant family to data at a
-  rational point; `dsolve` trailing initial data work for
-  `<direct>` families at any point and `<constcoef>` families
-  at $x_0 = 0$. Neither fixes a three-constant family or an
-  implicit relation.
+  rational point; `dsolve` trailing initial data are
+  route-specific — `<direct>` at any $x_0$, `<constcoef>` and
+  `<linear>` and `<hermite-eigenfunction>` at $x_0 = 0$,
+  `<cauchy-euler>` at $x_0 \ne 0$, and `<special-ode>` /
+  `<airy-parametric>` / `<parametric-coefficients>` /
+  `<separable>` refused. `<special-ode>` and `<airy-parametric>`
+  answers (and `dsolve(bessel, ...)` class answers) do not bind
+  `_`. Neither `dsolve` data nor `fix` fixes a three-constant
+  family or an implicit relation.
 - `ode_series` expands a constant-coefficient equation at a
   centre to a chosen number of terms, defaulting to six terms
   at `0`, with no closed form claimed.
@@ -1718,8 +1948,9 @@ readable from the status line alone.
   differentiates it formally, printing `derivative(y,list(1))`
   and applying the product and chain rules to that symbol.
 - Unknown classes refuse with the vocabulary listed:
-  `direct,separable,linear,constcoef,exact,homog,bernoulli`.
-  The refusal names the failure — nonlinear term, unsupported
+  `direct,separable,linear,constcoef,exact,homog,bernoulli`
+  (seven names only — `bessel`, `riccati` and
+  `parabolic_cylindrical` are omitted). The refusal names the failure — nonlinear term, unsupported
   coefficient form, underdetermined or inconsistent data,
   non-rational coefficient — and that name is usually the
   whole diagnosis.

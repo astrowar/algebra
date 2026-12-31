@@ -127,6 +127,7 @@ enum ConvOutcome { CONV_OK = 0, CONV_OP_REFUSED };
 extern ConvOutcome g_conv_outcome;
 extern const char* g_conv_qualifier;
 extern bool g_derivative_computed_mode;
+extern bool g_bare_function_call_mode;
 extern const char* g_declared_functions[64];
 extern const char* g_declared_vars[64];
 extern unsigned g_n_declared_functions;
@@ -187,6 +188,9 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add = false);
 bool system_has_equation(const std::vector<Expression>& equations);
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out);
+bool eval_unary_expr_op(const std::string& name, const Expression& arg, Expression* out);
+bool eval_binary_expr_op(const std::string& name, const Expression& element,
+                         const Expression& extra, Expression* out);
 bool convert_number(const sm_parse_ctx& pc, const sm_node& nd, Expression* out);
 bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out);
 bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out);

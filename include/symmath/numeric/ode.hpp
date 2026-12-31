@@ -125,6 +125,10 @@ struct OdeOptions : NumericOptions {
   std::optional<Expression> event_function;
   bool stop_on_event = false;
   double event_tolerance = 1e-10;   // largura absoluta máxima do bracket de bisseção, em t
+  // [NDSOLVE-RANGE] (APPEND-ONLY: membro novo só no FIM). Número de subintervalos desejado
+  // para os métodos de passo fixo: o passo passa a ser |b - a| / steps em vez do teto
+  // 1/10. Ausente => comportamento histórico (starting_step/max_step, teto 1/10).
+  std::optional<long long> requested_steps;
 };
 
 // Um evento localizado pela detecção de eventos (WHEN-EVENT): tempo racional digitalizado

@@ -19,7 +19,7 @@ printf '...' | timeout 10 ./build/ui/smu_adapter
 ```
 
 Nothing was built to produce them. The build that produced the binary reports
-itself as revision `2d356634`; the banner, the catalog counts, and every other
+itself as revision `77cba57d`; the banner, the catalog counts, and every other
 string quoted below are reproduced exactly as that build prints them. Some of
 those strings are in Portuguese — the program's own words. They are kept
 verbatim throughout this chapter, even inside English prose, because they are
@@ -29,7 +29,8 @@ explanation; the program's output is quoted, not translated.
 ## 1.1 What the REPL is
 
 The REPL is an interactive front end for symmath. You type one mathematical
-line at a time. The program prints one result for that line, remembers a small
+line at a time — with one exception: a line with an unclosed `(` or `[` is
+continued on the next physical line under a `...` prompt (see Section 1.3). The program prints one result for that line, remembers a small
 amount of session state (bindings, the last result, display settings, and a
 short history), and waits for the next line. A line is either a mathematical
 expression to evaluate, a binding such as `x = 3`, a function declaration
@@ -41,16 +42,16 @@ to import, and no mode in which you must switch between "defining" and
 and a line such as `x = 3` both evaluates its right-hand side and records it
 for later lines. The session is stateful, but only modestly so: bindings live
 until you rebind them, clear them, or quit, and a new process always starts
-fresh. Section 1.13 summarises exactly what survives what.
+fresh. Section 1.15 summarises exactly what survives what.
 
 The banner printed at startup states the program's own description of itself:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 ```
 
-Read that as: interface version `0.1`, revision `2d356634`, a confirmed
-catalogue of 138 functions and 3 constants, and an invitation to type
+Read that as: interface version `0.1`, revision `77cba57d`, a confirmed
+catalogue of 139 functions and 3 constants, and an invitation to type
 `:help`. The word "confirmado" (confirmed) is significant in the sense used
 by `:help`: the catalogue is closed. Names outside it are not silently
 accepted. Section 1.10 shows what happens when you try to go beyond it.
@@ -67,7 +68,7 @@ printf '1+2\n' | timeout 10 ./build/ui/smu_adapter
 Its output is:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > 1+2[exato] 3
 
@@ -95,10 +96,9 @@ printf '1+2' | timeout 10 ./build/ui/smu_adapter
 ```
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > 1+2[exato] 3
-
 
 ```
 
@@ -108,9 +108,9 @@ that it had nothing to work on:
 
 ```text
 $ printf '' | timeout 10 ./build/ui/smu_adapter
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
->
+> 
 stdin sem dado e sem terminal: nada foi avaliado.
 rode 'smu --doctor' para o diagnostico do ambiente de entrada.
 ```
@@ -126,11 +126,10 @@ Empty lines and lines containing only spaces are also inert. Each one gets a
 prompt and produces no result:
 
 ```text
->
->
-1+2[exato] 3
+> 
+> 1+2[exato] 3
 
->
+> 
 ```
 
 Empty lines do not appear in the history either (see Section 1.5). They are
@@ -194,12 +193,39 @@ message:
 ```
 
 The bracketed word names the family of problem — `sintaxe` (syntax),
-`nome-desconhecido` (unknown name), `aridade` (arity), `tamanho` (size) —
+`nome-desconhecido` (unknown name), `aridade` (arity), `tamanho` (size),
+`delimitador` (unbalanced delimiter) —
 and `coluna N` points at the character position in your line where the
 problem was found, counting from 1. Errors do not end the session. The next
 prompt appears, and you can continue. This tolerance matters: a REPL that
 stopped at the first mistake would be nearly useless for exploration, and
 this one does not.
+
+An unclosed bracket or parenthesis is not an ordinary per-line error. The
+prompt becomes `... ` (three dots and a space) and the next physical line is
+joined to the previous one before evaluation:
+
+```text
+> (1+2... 
+> )[exato] 3
+
+> [[1,2],... 
+> [3,4]][exato] list(list(1,2),list(3,4))
+
+> sin(... 
+> 1)[exato] sin(1)
+```
+
+If the input ends while a delimiter is still open, the error is in the
+`delimitador` family:
+
+```text
+> (1+2... 
+> erro[delimitador] coluna 1: end of input with '(' still open (input line 1, column 1)
+```
+
+Each physical line of a continued input is recorded separately in `:hist`:
+after the two lines above, `:hist` shows `1) (1+2`, `2) )`, `3) :hist`.
 
 One more notational point before we go further. In examples below,
 `printf '...' | timeout 10 ./build/ui/smu_adapter` is abbreviated as the
@@ -271,7 +297,7 @@ banner; use `:banner` (below) when you want the full startup line again.
 `:banner` reprints the startup banner, on demand:
 
 ```text
-> :bannersm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 consts | digite ':help'
+> :bannersm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 ```
 
 It takes no argument. `:banner on`, `:banner off`, and `banner on` are all
@@ -300,24 +326,19 @@ The session commands are:
 Colon and bare forms are equivalent for every one of these. For example:
 
 ```text
-> :version
-sm-ui 0.1 (C99 core; engine via interface)
+> :versionsm-ui 0.1 (C99 core; engine via interface)
 
-> version
-sm-ui 0.1 (C99 core; engine via interface)
+> versionsm-ui 0.1 (C99 core; engine via interface)
 
-> :vars
-sem bindings de sessao (use 'nome = expressao')
+> :varssem bindings de sessao (use 'nome = expressao')
 
-> vars
-sem bindings de sessao (use 'nome = expressao')
+> varssem bindings de sessao (use 'nome = expressao')
 ```
 
 The equivalence is exact, including for arguments:
 
 ```text
-> :precision 10
-precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+> :precision 10precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
 > format debug
 > (1+x)*x[exato] mul(add(1,x),x)
@@ -409,12 +430,11 @@ rather than as `3`, and `:vars` shows only whatever has been evaluated since
 the clear (here, `_ = x` from the line `x` itself):
 
 ```text
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   _ = x
 ```
 
-What `:clear` does **not** do is just as important, and Section 1.13
+What `:clear` does **not** do is just as important, and Section 1.15
 demonstrates it: `:clear` does not clear the history, does not reset
 `:format`, and does not reset `:precision`. It is a bindings reset, not a
 session reset.
@@ -428,8 +448,7 @@ A binding is written with a single `=`:
 
 > x + 1[exato] 4
 
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   x = 3
   _ = (3) + 1
 ```
@@ -446,8 +465,7 @@ bindings:
 
 > y[exato] 5
 
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   x = 2
   y = (2)+3
   _ = ((2)+3)
@@ -473,8 +491,7 @@ entry:
 
 > x[exato] 2
 
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   x = 2
   _ = (2)
 ```
@@ -486,29 +503,56 @@ session with no bindings reports:
 > :varssem bindings de sessao (use 'nome = expressao')
 ```
 
-Names that belong to the program cannot be bound. Catalog functions,
-constants, and session commands are reserved:
+Many names that belong to the program cannot be bound. Catalog functions,
+constants, and session commands such as `pi`, `sin`, `e`, `I`, `sqrt`,
+`det`, `help`, and `clear` are refused with `reserved name`:
 
 ```text
-> pi=3
-erro[sintaxe] coluna 1: reserved name 'pi': cannot bind over catalog names or commands
-> sin=3
-erro[sintaxe] coluna 1: reserved name 'sin': cannot bind over catalog names or commands
-> _ = 5
-erro[sintaxe] coluna 1: '_' is reserved for the last-result slot (assigned automatically)
+> pi=3erro[sintaxe] coluna 1: reserved name 'pi': cannot bind over catalog names or commands
+> sin=3erro[sintaxe] coluna 1: reserved name 'sin': cannot bind over catalog names or commands
+> e=3erro[sintaxe] coluna 1: reserved name 'e': cannot bind over catalog names or commands
+> I=3erro[sintaxe] coluna 1: reserved name 'I': cannot bind over catalog names or commands
+> sqrt=3erro[sintaxe] coluna 1: reserved name 'sqrt': cannot bind over catalog names or commands
+> det=3erro[sintaxe] coluna 1: reserved name 'det': cannot bind over catalog names or commands
+> help=3erro[sintaxe] coluna 1: reserved name 'help': cannot bind over catalog names or commands
+> clear=3erro[sintaxe] coluna 1: reserved name 'clear': cannot bind over catalog names or commands
+> _ = 5erro[sintaxe] coluna 1: '_' is reserved for the last-result slot (assigned automatically)
 ```
 
-(These three errors are shown one per line for readability; each follows its
-own prompt in a live transcript.) The last error is worth remembering:
-`_` is not a name you may assign. It is assigned automatically — see the
-next section.
+The last error is worth remembering: `_` is not a name you may assign. It
+is assigned automatically — see the next section.
+
+Not every catalog-looking name is reserved, however. In particular `i` and
+`function` *can* be bound, even though `:help` lists `i` under
+`constantes: pi e i`:
+
+```text
+> i=1[exato] 1
+
+> i=5[exato] 5
+
+> numv(i)[aproximado] <machine-approximation> ~5.000000
+condicoes:
+metodo:folha_exata
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=0.0e+00
+
+> function=7[exato] 7
+
+> function(x)[exato] 7 * x
+```
+
+Binding `i` makes `i` an ordinary session value, so `numv(i)` then works.
+Binding `function` makes it an ordinary value too, so `function(x)` is
+implicit multiplication (`7 * x`), not a declaration — the declaration
+form is `name = function(v)` (Section 1.9).
 
 Malformed bindings are rejected without changing the session:
 
 ```text
-> x = erro[sintaxe] coluna 5: assignment requires a right-hand side
-> = 5
-erro[sintaxe] coluna 1: '=' alone: use '==' for equations
+> x =erro[sintaxe] coluna 4: assignment requires a right-hand side
+> = 5erro[sintaxe] coluna 1: '=' alone: use '==' for equations
 ```
 
 The second error distinguishes `=` (binding) from `==` (equation, as used in
@@ -534,8 +578,7 @@ the name is *not* stored:
 > a9=9[exato] 9
 erro[tamanho] coluna 1: too many session bindings (limit exceeded; use clear)
 
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   a1 = 1
   a2 = 2
   a3 = 3
@@ -573,17 +616,37 @@ Three subtleties govern `_`, and all three are easy to trip over.
 
 **First, `_` is not set by every line.** Ordinary expression lines set it:
 `1+1`, `x+1`, `pi`, `sqrt(2)`, `sin(x)`, `det([[1,2],[3,4]])`, `D(x^2,x)`,
-`x > 1`, and `eval(2+3)` all leave `_` holding their result. But lines that
-invoke the named engine commands do not: `diff(x^2,x)`, `simplify(x+1)`,
-`expand((x+1)^2)`, `solve(x==1,x)`, `numv(pi)`, `intg(x,x)`, `lim(1/x,x,0)`,
-`eq(x,x)`, `list(1,2)`, and `texp(sin(x))` all print a result yet leave `_`
-with its previous value — or, if there is no previous value, still unset:
+`x > 1`, and `eval(2+3)` all leave `_` holding their result. But the rule
+is per command, not "named engine commands never set `_`": the commands
+`diff(x^2,x)`, `simplify(x+1)`, `expand((x+1)^2)`, `solve(x==1,x)`,
+`numv(pi)`, `intg(x,x)`, `lim(1/x,x,0)`, `eq(x,x)`, `list(1,2)`, and
+`texp(sin(x))` print a result yet leave `_` with its previous value — or,
+if there is no previous value, still unset (commands such as `taylor`,
+`treduce`, `cancel`, and `factor` were also checked and likewise left `_`
+unchanged). Other named commands *do* set `_`, including `dsolve`,
+`analyze_rational`, and `recurrence`:
 
 ```text
 > diff(x^2,x)[exato] 2 * x
 
 > _erro[nome-desconhecido] coluna 1: '_' has no value yet (nothing evaluated in this session)
 > :varssem bindings de sessao (use 'nome = expressao')
+```
+
+By contrast, with `y = function(x)` declared first:
+
+```text
+> dsolve(D(y,x)+y==0,y)[exato] <constcoef> exp(-x) * C1
+
+> _[exato] exp(-x) * C1
+
+> analyze_rational(1/(x-1),x)[exato] list(list(pole,1,1,+infinity,-infinity),list(horizontal_asymptote,0))
+
+> _[exato] list(list(pole,1,1,+infinity,-infinity),list(horizontal_asymptote,0))
+
+> recurrence([1],[1])[exato] 1
+
+> _[exato] 1
 ```
 
 This is a real asymmetry of the interface, not a mistake in your input.
@@ -613,8 +676,7 @@ And in a fresh session, `x = 5` alone leaves `_` unset:
 After `x = 3`, `x+1`, `_ * 2`, `_`:
 
 ```text
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   x = 3
   _ = (((3)+1) * 2)
 ```
@@ -637,8 +699,27 @@ is evaluated immediately. That is the REPL's default behaviour:
 > eval(diff(x^3,x))[exato] 3 * x^2
 ```
 
-`eval(e)` evaluates the single expression `e` and prints the same result a
-standalone line would. It is useful when you want evaluation to be explicit,
+`eval(e)` evaluates the single expression `e`. It is value-equivalent to a
+standalone line, but not always the same printing: `eval(numv(pi))` prints
+the short form without the `condicoes:` block that a standalone `numv(pi)`
+prints, and `eval` always sets `_` (unlike `diff` alone):
+
+```text
+> numv(pi)[aproximado] <machine-approximation> ~3.141593
+condicoes:
+metodo:machin_leibniz
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.2e-16
+
+> eval(numv(pi))[aproximado] ~3.141593
+
+> eval(diff(x^2,x))[exato] 2 * x
+
+> _[exato] 2 * x
+```
+
+It is useful when you want evaluation to be explicit,
 or when the expression is nested inside something else. It looks up
 bindings, just as a standalone line does:
 
@@ -648,6 +729,20 @@ bindings, just as a standalone line does:
 > x[exato] 5
 
 > eval(x)[exato] 5
+```
+
+A bare `lhs == rhs` line, with no `eq`/`solve` wrapper, also decides
+equivalence when it can. A decided line carries `<decidido>`; an
+undecided one is printed back as the equation itself:
+
+```text
+> 1==1[exato] <decidido> verdadeiro
+
+> 1==2[exato] <decidido> falso
+
+> x==x[exato] <decidido> verdadeiro
+
+> x==1[exato] x==1
 ```
 
 `eval` takes exactly one argument, and it needs parentheses:
@@ -679,9 +774,9 @@ A dependent variable — a function of one variable, in the sense needed by
 
 > y[exato] y
 
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   y = function(x)
+  _ = y
 ```
 
 The response `declared: y = function(x)` is not a `[exato]` result; it is a
@@ -718,8 +813,7 @@ dependent variable, and a value binding can be replaced by a declaration
 
 > k[exato] k
 
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   k = function(t)
   _ = k
 ```
@@ -734,9 +828,11 @@ The declaration form is strict. It takes exactly one variable:
 > y = function(x,z)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
 ```
 
-Spacing is normalised: `y=function( x )` declares exactly as `y = function(x)`
-does, and `:vars` always shows the normalised form. Catalog names remain
-reserved, as with ordinary bindings:
+Spacing is not fully normalised. `y=function( x )` gives the normalised
+confirmation `declared: y = function(x)`, but `:vars` preserves the inner
+spacing as typed, showing `y = function( x )`. Catalog names remain
+reserved, as with ordinary bindings (with the same `i`/`function` exceptions
+as Section 1.6):
 
 ```text
 > sin = function(x)erro[sintaxe] coluna 1: reserved name 'sin': cannot bind over catalog names or commands
@@ -799,7 +895,7 @@ lines.
 | `linear` | The default one-line form: `x^2 + 2 * x + 1`. |
 | `2d` | Printed the same one-line form as `linear` for every example captured here (fractions, square roots, lists, `det`). |
 | `pretty` | Printed the same one-line form as `linear` for every example captured here. |
-| `canonical` | The fully parenthesised, prefix-tree form: `add(add(pow(x,2),mul(2,x)),1)`. |
+| `canonical` | Prefix-tree form for composite arithmetic operations: `add(add(pow(x,2),mul(2,x)),1)`. Literals, symbols, calls, and lists keep their usual form (see below). |
 | `standard` | Alias of `linear`. |
 | `debug` | Alias of `canonical`. |
 
@@ -844,6 +940,25 @@ this book; the mode is accepted and recorded, but the piped output shown
 here is one-dimensional. The modes that visibly change the captured output
 are `canonical`/`debug` (prefix tree) versus everything else (infix line).
 
+`canonical` is *not* the fully parenthesised prefix-tree form for every
+output. Only composite arithmetic operations are rendered as prefix trees;
+literals, symbols, calls, and lists keep their usual form:
+
+```text
+> :format canonical
+> 1/2[exato] 1/2
+
+> pi[exato] pi
+
+> sin(x)[exato] sin(x)
+
+> [[1,2],[3,4]][exato] list(list(1,2),list(3,4))
+
+> det([[1,2],[3,4]])[exato] -2
+
+> (1+x)*x[exato] mul(add(1,x),x)
+```
+
 Invalid modes are rejected, and a rejected mode leaves the previous setting
 in force:
 
@@ -854,7 +969,7 @@ in force:
 
 The error message itself lists the accepted modes and the two aliases — it
 is the most reliable reference when in doubt. As with other session
-settings, `:format` survives `:clear` (Section 1.13).
+settings, `:format` survives `:clear` (Section 1.15).
 
 ## 1.12 Precision: `:precision`
 
@@ -862,8 +977,7 @@ settings, `:format` survives `:clear` (Section 1.13).
 state its own number of digits:
 
 ```text
-> :precision 10
-precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+> :precision 10precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
 > numv(pi)[aproximado] <machine-approximation> ~3.141593
 condicoes:
@@ -907,12 +1021,41 @@ result repeats the request with its source and the precision actually used
   The requested value is recorded faithfully (`solicitada=30`), but the
   effective value (`efetiva=15`) is what the arithmetic could deliver.
 
+Re-setting `:precision` does **not** reliably replace the previous value in
+the current binary (revision `77cba57d`). A shorter value overwrites only
+the leading characters of the previous one, leaving the old suffix in
+place:
+
+```text
+> :precision 12345precision: solicitada=12345 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+
+> :precision 6precision: solicitada=62345 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+
+> numv(pi)[aproximado] <machine-approximation> ~3.141593
+condicoes:
+metodo:machin_leibniz
+  precisao:solicitada=62345;fonte:session;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.2e-16
+```
+
+Likewise `:precision 1000000` followed by `:precision 10` still reports
+`solicitada=1000000`, and `:precision off` does **not** clear the stale
+value either (`:precision 12345`, `:precision off`, `:precision 6` still
+gives `solicitada=62345`). In the probes, a new value at least as long as the immediately
+previous one (for example `10` then `30`) replaced it cleanly; a
+shorter one did not. Treat this as a defect of the current binary
+(recorded in `docs/book/audits/engine-bugs-01-02.md`), not as intended
+semantics: a successful `:precision N` should replace the previous
+setting, and `:precision off` should clear it. If the reported
+`solicitada=` value looks wrong, restart the process rather than relying
+on a shorter re-setting.
+
 An explicit digit count in the `numv` call overrides the session setting and
 is labelled `fonte:explicita`:
 
 ```text
-> :precision 10
-precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+> :precision 10precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
 > numv(pi, 20)[aproximado] <machine-approximation> ~3.141593
 condicoes:
@@ -933,8 +1076,7 @@ metodo:machin_leibniz
 as `solicitada=16;efetiva=15`, with no `fonte` field:
 
 ```text
-> :precision off
-precision: off (volta a precisao de trabalho da maquina)
+> :precision offprecision: off (volta a precisao de trabalho da maquina)
 
 > numv(pi)[aproximado] <machine-approximation> ~3.141593
 condicoes:
@@ -964,15 +1106,11 @@ The accepted ranges, determined by probing the boundary values, are
 
 ```text
 > :width 160
-> :width 161
-erro[sintaxe] coluna 7: width expects integer 1..max
-> :width 0
-erro[sintaxe] coluna 7: width expects integer 1..max
+> :width 161erro[sintaxe] coluna 7: width expects integer 1..max
+> :width 0erro[sintaxe] coluna 7: width expects integer 1..max
 > :height 32
-> :height 33
-erro[sintaxe] coluna 8: height expects integer 1..max
-> :height 0
-erro[sintaxe] coluna 8: height expects integer 1..max
+> :height 33erro[sintaxe] coluna 8: height expects integer 1..max
+> :height 0erro[sintaxe] coluna 8: height expects integer 1..max
 ```
 
 (Each error follows its own prompt in a live transcript; they are grouped
@@ -1094,8 +1232,7 @@ The "survives `:clear`" column is demonstrated, not asserted. Precision
 survives:
 
 ```text
-> :precision 10
-precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+> :precision 10precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
 > x=3[exato] 3
 
@@ -1143,7 +1280,7 @@ a function declaration, `:vars`, `:hist`, a format change, and `:precision`
 in one continuous run:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > x = 3[exato] 3
 
@@ -1153,10 +1290,9 @@ sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 138 funcs, 3 c
 
 > _[exato] 8
 
-> :vars
-bindings de sessao:
+> :varsbindings de sessao:
   x = 3
-  _ = (((3)+1) * 2)
+  _ = (((3) + 1) * 2)
 
 > y = function(x)declared: y = function(x)
 
@@ -1165,10 +1301,9 @@ bindings de sessao:
 > eval(2+3)[exato] 5
 
 > :format canonical
-> (1+x)*x[exato] mul(add(1,x),x)
+> (1+x)*x[exato] 12
 
-> :precision 10
-precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+> :precision 10precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
 > numv(pi)[aproximado] <machine-approximation> ~3.141593
 condicoes:
@@ -1193,8 +1328,13 @@ Read it once as mathematics and once as interface. As mathematics: `x` is
 bound to `3`, so `x+1` is `4`, and `_` carries `4` into `_ * 2` and then
 `8`. A dependent variable `y` is declared, and its equation `y' + 1 = 0` is
 solved. `eval(2+3)` is `5`. The last two lines show the two display
-controls in action: `canonical` rendering, and a session precision
-propagating into `numv(pi)`'s conditions block. As interface: notice that
+controls in action: a session precision propagating into `numv(pi)`'s
+conditions block, and — with a catch — `canonical` rendering. The
+`canonical` line prints `12`, not `mul(add(1,x),x)`, because `x` is still
+bound to `3` from the top of this session; to see the prefix-tree form
+here, first clear or rebind `x` (Section 1.11 used an unbound `x`).
+
+As interface: notice that
 `:vars` shows the *stored* forms, `:hist` shows only the last eight lines
 (the ring has filled, so the first five lines of the session have dropped
 off), and `:quit` ends the process with nothing further printed.
@@ -1212,24 +1352,29 @@ once at startup, then `> ` before each line. Empty stdin prints the
 unknown word is an error.
 
 **Bindings.** `name = expr` evaluates and stores; rebind to replace;
-eight distinct names maximum; catalog names and `_` are reserved;
+eight distinct names maximum; many catalog names and `_` are reserved
+(`i` and `function` are exceptions — Section 1.6);
 `name = function(v)` declares a dependent variable of exactly one variable.
 `:=` is not supported, in either `x := 5` or `f(x) := ...` form.
 
-**Last result.** `_` is set by ordinary expression lines only — not by
+**Last result.** `_` is set by ordinary expression lines, and by some
+named commands (`dsolve`, `analyze_rational`, `recurrence`), but not by
 `diff`, `simplify`, `expand`, `solve`, `numv`, `intg`, `lim`, `eq`, `list`,
 `texp`, and not by bindings or declarations. Bind explicitly if you need a
 value to survive to the next line.
 
 **Evaluation.** A standalone line evaluates immediately. `eval(e)` takes
-exactly one parenthesised argument. `eval(eval(...))` is refused.
+exactly one parenthesised argument, always sets `_`, and may drop a
+`condicoes:` block (Section 1.8). `eval(eval(...))` is refused. A bare
+`lhs == rhs` line decides equivalence when it can.
 
 **Display.** `:format` accepts `linear`, `2d`, `pretty`, `canonical`,
 `standard` (alias of `linear`), and `debug` (alias of `canonical`); only
 `canonical`/`debug` visibly changed the piped output captured here.
 `:precision` accepts 1–1000000 or `off` and governs `numv` without explicit
 digits only. `:width` is 1–160, `:height` is 1–32. All three settings
-survive `:clear`.
+survive `:clear`. A shorter `:precision` does not reliably replace a longer
+one in the current binary — see Section 1.12.
 
 **Reading results.** `[exato]` is exact and symbolic; `[aproximado]` is a
 machine approximation marked with `~`. A following `condicoes:` block

@@ -14,7 +14,7 @@ coordinates in which a derivative is taken. The vocabulary is:
 | Family | Commands |
 |---|---|
 | Matrices | `matmul`, `transpose`, `det`, `inverse`, `rank`, `permanent` |
-| Vectors | `dot`, `vadd` |
+| Vectors | `dot`, `vadd`, `vsub`, `cross`, `norm` |
 | Spectral | `eigenvalues`, `eigenvectors`, `charpoly` |
 | Vector calculus | `grad`, `jac`, `hess`, `divergence`, `curl`, `scalar_curl` |
 | Classification | `classify_critical_point` |
@@ -23,7 +23,7 @@ coordinates in which a derivative is taken. The vocabulary is:
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > det([[1,2],[3,4]])[exato] -2
 
@@ -147,9 +147,26 @@ The binding itself prints in `list(...)` form:
 ```
 
 There is no separate "matrix type" to declare. `A = [[1,2],[3,4]]`
-is an ordinary binding whose value happens to be nested lists,
-and `_` (the last result, Chapter 1) works the same way. The
-engine decides what a list *is* from its shape at the moment a
+is an ordinary binding whose value happens to be nested lists.
+Assignments do not set `_`, however: `_` is the last *evaluated*
+result, and an assignment is not an evaluation for this purpose.
+Immediately after `A = [[1,2],[3,4]]` alone, `_` still has no
+value; after `1+1` and then the assignment, `_` is `2` — the
+scalar from the earlier evaluation, not the matrix:
+
+```text
+> A = [[1,2],[3,4]][exato] list(list(1,2),list(3,4))
+
+> _erro[nome-desconhecido] coluna 1: '_' has no value yet (nothing evaluated in this session)
+
+> 1+1[exato] 2
+
+> A = [[1,2],[3,4]][exato] list(list(1,2),list(3,4))
+
+> _[exato] 2
+```
+
+The engine decides what a list *is* from its shape at the moment a
 command inspects it.
 
 Matrix functions nest freely. The result of `matmul` is a list of
@@ -225,11 +242,29 @@ as in Chapters 5 and 7:
 ```
 
 The `format canonical` line itself prints nothing beyond the
-prompt; the effect appears on the next result. `format linear`,
-`format pretty`, `format 2d`, and `format standard` keep the
-two-decimal presentation; only `canonical` restores the fraction.
-`precision` does not change this: it governs `numv` without
-explicit digits, not the exact printer (Chapter 5).
+prompt; the effect appears on the next result. Once `canonical`
+is on, `format linear`, `format 2d`, and `format standard`
+do **not** restore the two-decimal presentation when issued
+directly after it — the transcript above still prints `1/60`
+after `format linear`. Only `format pretty` reliably returns
+to two-decimal presentation after `canonical`:
+
+```text
+> format canonical
+> 1/3[exato] 1/3
+
+> format linear
+> 1/3[exato] 1/3
+
+> format pretty
+> 1/3[exato] 0.33
+```
+
+From a fresh session `format linear`/`2d`/`standard` do print
+`0.33`; the stickiness is a transition out of `canonical`
+(see also Chapter 16). `precision` does not change this:
+it governs `numv` without explicit digits, not the exact
+printer (Chapter 5).
 
 The genuinely numeric surface is `numv`, and it is a different
 kind of answer. It carries the tag `[aproximado]`, a
@@ -315,13 +350,26 @@ entry and refuse the fraction spelling:
 > inverse([[0.5,0],[0,1]])[exato] list(list(2,0),list(0,1))
 
 > inverse([[1/2,0],[0,1]])recusado: entrada invalida para esta operacao <not-proven>
+
+> eigenvectors([[0.5,0],[0,1]])[exato] list(list(1,0),list(0,1))
+
+> eigenvectors([[1/2,0],[0,1]])recusado: entrada invalida para esta operacao <not-supported>
 ```
 
 `det` and `matmul` accept both spellings. `eigenvalues`,
 `eigenvectors`, `charpoly`, `rank`, `permanent`, and `inverse`
 accept the decimal and refuse the fraction, with two different
 tags: `<not-supported>` for the spectral commands and
-`permanent`, `<not-proven>` for `rank` and `inverse`. This
+`permanent`, `<not-proven>` for `rank` and `inverse`. A single
+fraction entry anywhere in the matrix poisons the call — a
+mixed matrix such as `[[0.5,1/2],[1,1]]` is refused by `rank`
+with `<not-proven>` just as a wholly fractional one is:
+
+```text
+> rank([[0.5,1/2],[1,1]])recusado: entrada invalida para esta operacao <not-proven>
+```
+
+This
 chapter records the boundary as observed; it does not explain
 it away. If a rational-entry matrix is refused by one of these
 commands, rewriting the entries as decimal literals
@@ -522,10 +570,21 @@ in symbols (§12.4). The determinant is a polynomial, and no
 condition is needed to evaluate it; the inverse is a rational
 function, and conditions are needed, and the engine refuses
 rather than print a formula that is only conditionally true.
+The tag depends on the entry kind: bare symbols give
+`<inverse_conditions_unverified>`, while transcendental
+entries (`sin`, `pi`, `sqrt`, `exp`) give `<not-proven>`
+— the same tag as the fraction entries of §12.2.1:
+
+```text
+> inverse([[pi,0],[0,1]])recusado: entrada invalida para esta operacao <not-proven>
+
+> inverse([[sin(x),0],[0,1]])recusado: entrada invalida para esta operacao <not-proven>
+```
+
 The same distinction explains §12.6: `rank` of a symbolic
-matrix is `<rank_conditions_unverified>`, and the fraction
-entries of §12.2.1 are `<not-proven>` for `inverse` and
-`rank`, while `det` and `matmul` accept them.
+matrix is `<rank_conditions_unverified>`, while
+transcendental entries give `<not-proven>`, and `det` and
+`matmul` accept both.
 
 The remaining refusals are the structural ones:
 
@@ -583,8 +642,18 @@ shows) on fraction entries:
 
 > rank([[a,b],[c,d]])recusado: entrada invalida para esta operacao <rank_conditions_unverified>
 
+> rank([[a,0],[0,1]])recusado: entrada invalida para esta operacao <rank_conditions_unverified>
+
+> rank([[sin(x),0],[0,1]])recusado: entrada invalida para esta operacao <not-proven>
+
+> rank([[sqrt(2),0],[0,1]])recusado: entrada invalida para esta operacao <not-proven>
+
 > rank([[1,2],[3,4]],5)recusado: entrada invalida para esta operacao <rank_arity>
 ```
+
+Bare symbols give `<rank_conditions_unverified>`; non-symbolic
+non-numeric entries (`sin(x)`, `sqrt(2)`) give `<not-proven>`,
+like the fraction entries of §12.2.1.
 
 ### 12.6.1 Permanent: the determinant without signs
 
@@ -766,11 +835,14 @@ smaller root first in the real 2×2 examples, and with the
 > eigenvalues([[1,2,3],[4,5,6],[7,8,9]])[exato] list(0,15/2 - 3/2 * 33^(1/2),15/2 + 3/2 * 33^(1/2))
 
 > eigenvalues([[2,0,1],[0,2,0],[1,0,2]])[exato] list(1,2,3)
+
+> eigenvalues([[1,0,0,0],[0,2,0,0],[0,0,3,0],[0,0,0,4]])[exato] list(1,2,3,4)
 ```
 
 The 3×3 successes share a shape: they are block-diagonal,
 triangular, or otherwise reducible by the engine to a
-quadratic. The two 3×3 failures below have no such shape, and
+quadratic; a 4×4 diagonal matrix answers just as directly
+(the last transcript line). The two 3×3 failures below have no such shape, and
 they are refused — even though their characteristic
 polynomials are computed perfectly well by `charpoly`:
 
@@ -830,6 +902,10 @@ they are not normalised to unit length — the first vector for
 > eigenvectors([[1,0],[0,1]])[exato] list(list(1,0),list(0,1))
 
 > eigenvectors([[0,0],[0,0]])[exato] list(list(1,0),list(0,1))
+
+> eigenvectors([[a,b],[c,d]])[exato] list(list(b,1/2 * (a + d - ((a + d) * (a + d) - 4 * (a * d - b * c))^(1/2)) - a),list(b,1/2 * (a + d + ((a + d) * (a + d) - 4 * (a * d - b * c))^(1/2)) - a))
+
+> eigenvectors([[1,0,0,0],[0,2,0,0],[0,0,3,0],[0,0,0,4]])[exato] list(list(1,0,0,0),list(0,1,0,0),list(0,0,1,0),list(0,0,0,1))
 ```
 
 Do not assume one vector per eigenvalue. For the defective
@@ -843,9 +919,13 @@ engine returns a single vector:
 > eigenvectors([[1,1],[0,1]])[exato] list(list(1,0))
 
 > eigenvectors([[a,b],[0,a]])[exato] list(list(1,0))
+
+> eigenvectors([[1,1,0],[0,1,1],[0,0,1]])[exato] list(list(1,0,0))
 ```
 
-Conversely, for the identity and the zero matrix the engine
+The defective 3×3 Jordan block `[[1,1,0],[0,1,1],[0,0,1]]`
+likewise returns a single vector, `list(list(1,0,0))`, for
+its triple eigenvalue `1`. Conversely, for the identity and the zero matrix the engine
 returns two basis vectors, although the eigenspace is the
 whole plane. The answer is a basis *as the engine produced
 it*, and its length is the number of independent directions
@@ -902,7 +982,7 @@ lambda - 15`. The three routes — `charpoly`, symbolic `det`,
 and `roots` — agree; `eigenvalues` is the shortcut, not the
 only road.
 
-## 12.8 Vectors: `dot` and `vadd`
+## 12.8 Vectors: `dot`, `vadd`, `vsub`, `cross` and `norm`
 
 A vector is a list of scalars. `dot(u, v)` is the scalar
 product, and it is defined for vectors of equal length:
@@ -940,7 +1020,14 @@ The dimension checks are named:
 > dot(5,6)recusado: entrada invalida para esta operacao <vector_required>
 
 > dot([1,2],[3,4],[5,6])recusado: entrada invalida para esta operacao <dot_arity>
+
+> dot([[1,2],[3,4]],[[5,6],[7,8]])recusado: entrada invalida para esta operacao <dot_element_not_scalar>
+
+> dot([[1,2]],[[3,4]])recusado: entrada invalida para esta operacao <dot_element_not_scalar>
 ```
+
+A matrix–matrix call is refused with `<dot_element_not_scalar>`:
+the elements it would have to combine are lists, not scalars.
 
 The elementwise addition that §12.3 refused as `[1,2] +
 [3,4]` is the named command `vadd`:
@@ -959,9 +1046,9 @@ The elementwise addition that §12.3 refused as `[1,2] +
 > vadd([1/2,2],[3,1/2])[exato] list(7/2,5/2)
 ```
 
-`vadd` is addition only. There is no `vsub`, and there is no
-scalar multiplication that distributes over a list (§12.3).
-`vadd` requires two lists of the same length:
+`vadd` requires two lists of the same length, and it adds
+only over scalars: nested lists are left as an unevaluated
+`+` inside the result:
 
 ```text
 > vadd([1,2],[3])recusado: entrada invalida para esta operacao <vadd_dim_mismatch>
@@ -971,7 +1058,48 @@ scalar multiplication that distributes over a list (§12.3).
 > vadd(1,2)recusado: entrada invalida para esta operacao <vadd_requires_lists>
 
 > vadd([1,2])recusado: entrada invalida para esta operacao <vadd_arity>
+
+> vadd([[1,2]],[[3,4]])[exato] list(list(1,2) + list(3,4))
 ```
+
+There is a subtraction counterpart, `vsub`, with the same
+shape and its own tags:
+
+```text
+> vsub([1,2],[3,4])[exato] list(-2,-2)
+
+> vsub([x,y],[1,2])[exato] list(x - 1,y - 2)
+
+> vsub([1,2],[3])recusado: entrada invalida para esta operacao <vsub_dim_mismatch>
+
+> vsub(1,2)recusado: entrada invalida para esta operacao <vsub_requires_lists>
+
+> vsub([1,2])recusado: entrada invalida para esta operacao <vsub_arity>
+```
+
+There is no scalar multiplication that distributes over a
+list (§12.3).
+
+`cross` is the three-dimensional cross product, and `norm`
+is the Euclidean length:
+
+```text
+> cross([1,2,3],[4,5,6])[exato] list(-3,6,-3)
+
+> cross([1,2],[3,4])recusado: entrada invalida para esta operacao <cross_requires_list3>
+
+> norm([3,4])[exato] 5
+
+> norm([1,2,2])[exato] 3
+
+> norm([x,y])[exato] (x * x + y * y)^(1/2)
+
+> norm(5)recusado: entrada invalida para esta operacao <vector_required>
+```
+
+`cross` requires two lists of length `3` (`<cross_requires_list3>`
+otherwise), and `norm` requires a list (`<vector_required>`
+for a scalar).
 
 ## 12.9 Gradient, Jacobian, and Hessian
 
@@ -1284,7 +1412,18 @@ The `divergence` and `curl` refusals for malformed fields:
 `abs` is refused by every vector-calculus command in this
 section, with `<not-supported>` for `grad`, `jac`, `hess`,
 `divergence`, and `curl`, and with the distinct tag
-`<scalar_curl_absent>` for `scalar_curl`.
+`<scalar_curl_absent>` for `scalar_curl`. That qualification
+is for `abs` *inside* a field list, as in
+`divergence([abs(x),y],[x,y])`. A bare scalar `abs(...)` passed
+as the whole field gives `<vector_field_not_a_list>` instead:
+
+```text
+> divergence(abs(x),[x])recusado: entrada invalida para esta operacao <vector_field_not_a_list>
+
+> curl(abs(x),[x,y,z])recusado: entrada invalida para esta operacao <vector_field_not_a_list>
+
+> divergence([abs(x),y],[x,y])recusado: entrada invalida para esta operacao <not-supported>
+```
 
 With declared functions, inside `eval(...)`, the formal
 derivative appears in place of a value:
@@ -1438,7 +1577,8 @@ A * x  (sense)  b
 ```
 
 The senses are a list of bare tokens, one per constraint:
-`at_most` for $\le$ and `at_least` for $\ge$. The answer is
+`at_most` for $\le$, `at_least` for $\ge$, and `equal` for
+$=$. The answer is
 `list(list(solution), value)` — the point first, the
 objective value second:
 
@@ -1448,6 +1588,10 @@ objective value second:
 > lp_maximize([3,2], [[1,2],[2,1]], [6,8], [at_most, at_most])[exato] list(list(10/3,4/3),38/3)
 
 > lp_maximize([1,1], [[1,1]], [4], [at_most])[exato] list(list(4,0),4)
+
+> lp_minimize([1,1], [[1,1]], [4], [equal])[exato] list(list(4,0),4)
+
+> lp_minimize([1,1], [[1,1],[1,0]], [4,1], [at_most,equal])[exato] list(list(1,0),1)
 
 > lp_minimize([1,1], [[1,1]], [4], [at_most])[exato] list(list(0,0),0)
 
@@ -1521,7 +1665,12 @@ Here $x_1 + x_2 \le -1$ with $x_1, x_2 \ge 0$ has no
 solution. Note the contrast with
 `lp_minimize([1,1], [[1,1]], [-1], [at_least])`, which
 answers `list(list(0,0),0)`: $x_1 + x_2 \ge -1$ is satisfied
-by the origin.
+by the origin. An `equal` constraint with an impossible
+right-hand side is likewise infeasible:
+
+```text
+> lp_minimize([1], [[1]], [-1], [equal])recusado: entrada invalida para esta operacao <infeasible>
+```
 
 The shape checks are named, and they distinguish the
 dimensions of the three lists from each other:
@@ -1546,12 +1695,21 @@ dimensions of the three lists from each other:
 > lp_minimize([1], [[x]], [2], [at_most])recusado: entrada invalida para esta operacao <not-supported>
 
 > lp_minimize([1], [[1]], [x], [at_most])recusado: entrada invalida para esta operacao <not-supported>
+
+> lp_maximize([1], [[1]], [2,3], [at_most])recusado: entrada invalida para esta operacao <lp_rhs_dim_mismatch>
+
+> lp_minimize(1, [[1]], [2], [at_most])recusado: entrada invalida para esta operacao <lp_cost_requires_list>
+
+> lp_minimize([1], [[1]], 2, [at_most])recusado: entrada invalida para esta operacao <lp_rhs_requires_list>
+
+> lp_minimize([1], [1], [2], [at_most])recusado: entrada invalida para esta operacao <matrix_row_not_a_list>
 ```
 
-Only `at_most` and `at_least` are senses; `le` and `ge` are
+The three senses are `at_most`, `at_least` and `equal`; `le` and `ge` are
 `<lp_sense_unknown>`, as is a nested sense list. The senses
 list must have one entry per row of `A`, and the cost list
-must have one entry per column of `A`. Symbolic entries are
+must have one entry per column of `A`; a non-list `A` row gives
+`<matrix_row_not_a_list>`. Symbolic entries are
 not supported in any of the three numeric lists. Unlike the
 spectral commands of §12.2.1, fractions *are* accepted in
 linear programming:
@@ -1656,8 +1814,8 @@ evidence, and both are available when you want to see it.
   `inverse`.
 - `matmul` works for rectangles; `transpose` swaps rows and
   columns; there is no elementwise `+`, `*`, or `-` on
-  lists — the named commands are `dot`, `matmul`, and
-  `vadd`.
+  lists — the named commands are `dot`, `matmul`, `vadd`,
+  `vsub`, `cross`, and `norm`.
 - `det`, `inverse`, `permanent`, `eigenvalues`,
   `eigenvectors`, and `charpoly` are square-only, each with
   its own `<..._requires_square>` tag. `rank` is the
@@ -1687,11 +1845,12 @@ evidence, and both are available when you want to see it.
   `degenerate` reports an inconclusive test, not a
   mathematical classification.
 - `lp_minimize` and `lp_maximize` take `(cost, A, b,
-  senses)` with senses `at_most` and `at_least`, assume
-  $x \ge 0$, and return `list(list(point), value)`. The
-  refusals are `<unbounded>`, `<infeasible>`,
-  `<lp_sense_unknown>`, `<lp_senses_dim_mismatch>`, and
-  `<lp_cost_dim_mismatch>`.
+  senses)` with senses `at_most`, `at_least` and `equal`,
+  assume $x \ge 0$, and return `list(list(point), value)`.
+  The refusals include `<unbounded>`, `<infeasible>`,
+  `<lp_sense_unknown>`, `<lp_senses_dim_mismatch>`,
+  `<lp_cost_dim_mismatch>`, `<lp_rhs_dim_mismatch>`,
+  `<lp_cost_requires_list>`, and `<lp_rhs_requires_list>`.
 
 With the shapes kept apart — vector, matrix, and list of
 lists — and with the square-only commands distinguished

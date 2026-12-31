@@ -12,7 +12,7 @@
 When the REPL starts it prints a banner and a prompt:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > 
 ```
@@ -24,7 +24,7 @@ by the value:
 - `[exato]` — an *exact* answer. The value is a number, a rational, a
   symbol, or an unevaluated expression. It is not an approximation.
 - `[aproximado]` — a *machine approximation*. It is only ever produced
-  when you ask for it explicitly, with `numv` (see §2.8).
+  when you ask for it explicitly, with `numv`/`numeric` (see §2.9).
 
 A bare line is evaluated. So is `eval(...)`, and for ordinary arithmetic
 `expand(...)` and `simplify(...)` give the same `[exato]` answer:
@@ -116,6 +116,16 @@ message and a column number:
 > 18446744073709551615recusado: entrada invalida para esta operacao <integer_fora_do_alcance> coluna 1
 ```
 
+The bound applies to the magnitude, sign included in the column count:
+`-9223372036854775807` is accepted, but `-9223372036854775808` is refused
+at column `2` (the `-` occupies column 1):
+
+```text
+> -9223372036854775807[exato] -9223372036854775807
+
+> -9223372036854775808recusado: entrada invalida para esta operacao <integer_fora_do_alcance> coluna 2
+```
+
 Results, however, are **not** confined to that range. Arithmetic that
 produces a value beyond the literal ceiling prints it in full. The
 ceiling therefore restricts what you may *type as a single literal*,
@@ -137,11 +147,32 @@ not what the REPL may *compute*:
 > 10^100[exato] 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 ```
 
-The same distinction applies to decimal literals (§2.4): `9e18` is
-accepted and `1e19` is refused as `<decimal_fora_do_alcance>`, because
-the former fits and the latter does not. The practical rule is simple:
-if you need a very large integer, build it with `^` or `*` rather than
-typing it out.
+The same distinction applies to decimal literals (§2.4), but the rule is
+stricter than "the displayed value fits". The unscaled mantissa integer
+(the digits with the decimal point removed) and the power-of-ten scale
+must *both* fit in a signed 64-bit integer (`int64`, at most
+`9223372036854775807`); a value whose display fits can still be refused
+if either part does not. For example, `9e18` is accepted and `1e19` is
+refused as `<decimal_fora_do_alcance>`, and `9223372036854775807.0` is
+refused even though the value itself fits, because the scaled mantissa
+`92233720368547758070` does not; `0.1234567890123456789` is refused
+because its scale `10^19` does not fit, while `1e-18` is accepted and
+`1e-19` is refused for the same reason:
+
+```text
+> 9223372036854775807.0recusado: entrada invalida para esta operacao <decimal_fora_do_alcance> coluna 1
+
+> 0.1234567890123456789recusado: entrada invalida para esta operacao <decimal_fora_do_alcance> coluna 1
+
+> 1e-19recusado: entrada invalida para esta operacao <decimal_fora_do_alcance> coluna 1
+
+> 9.223372036854775807e18[exato] 9223372036854775807
+
+> 1e-18[exato] 0.00
+```
+
+The practical rule is simple: if you need a very large integer, build it
+with `^` or `*` rather than typing it out.
 
 ---
 
@@ -288,7 +319,7 @@ one that prints as a decimal. `0.123` prints as `0.12`, but:
 
 **Rule of thumb:** never read a two-decimal `[exato]` printout as
 "rounded input". Read it as "exact value, rounded only for display".
-If you need the exact decimal expansion, use `numv` (§2.8), which
+If you need the exact decimal expansion, use `numv` (§2.9), which
 prints six places and says so.
 
 ---
@@ -368,6 +399,10 @@ metodo:folha_exata
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 ```
+
+The `int64` mantissa-and-scale rule of §2.2.1 also governs scientific
+notation: `9.223372036854775807e18` is accepted but `1e-19` is refused,
+as shown there.
 
 Two lexical traps matter. First, a decimal point needs digits on both
 sides; second, an exponent needs digits after the `e`. Because of the
@@ -602,7 +637,19 @@ single identifier, not a product:
 So `xy` names one symbol and `x y` multiplies two. The same applies to
 `pi2` and `x2`: these are symbols, not `pi^2` or `x^2`.
 
-The sharpest trap is a symbol immediately followed by a parenthesis.
+A function name without parentheses is not a call — it is an ordinary
+symbol, multiplied by whatever follows:
+
+```text
+> sin x[exato] sin * x
+
+> 2^2 3[exato] 12
+
+> x 2[exato] x * 2
+```
+
+So `2sin(1)` is `2 * sin(1)` because of the parentheses, but `sin x` is
+`sin * x`. The sharpest trap is a symbol immediately followed by a parenthesis.
 That is parsed as a *function call*, and unknown function names are
 refused. Use `*` (or a space, or a parenthesis on the left) instead:
 
@@ -657,8 +704,8 @@ decimals, and expressions in them are not folded numerically:
 > eval(pi+1)[exato] pi + 1
 ```
 
-The imaginary unit is capital `I`. It is the only one of the three
-that has an exact arithmetic rule in this chapter, `I^2 = -1`:
+The imaginary unit is capital `I`. It has an exact arithmetic rule in
+this chapter that goes beyond `I^2 = -1`:
 
 ```text
 > I[exato] I
@@ -668,11 +715,25 @@ that has an exact arithmetic rule in this chapter, `I^2 = -1`:
 > I*I[exato] -1
 
 > I+I[exato] I + I
+
+> I^3[exato] -I
+
+> I^4[exato] 1
+
+> 2*I[exato] 0+2I
+
+> I^2+1[exato] 0
+
+> I-I[exato] 0
 ```
 
+Powers cycle (`I^3 = -I`, `I^4 = 1`), a scalar multiple prints in the
+`0+2I` form, and `I^2+1` and `I-I` cancel to `0`. The exception is
+`I+I`, which does *not* fold and stays `I + I`.
+
 Lower-case `i` is **not** the imaginary unit. It is an ordinary
-unbound symbol, and the REPL treats it accordingly — `i^2` stays
-`i^2`, and `numv(i)` is refused:
+symbol, unbound in a fresh session, and the REPL treats it
+accordingly — `i^2` stays `i^2`, and `numv(i)` is refused:
 
 ```text
 > i[exato] i
@@ -742,12 +803,40 @@ six-decimal value:
 > numv(4^(1/2))[aproximado] ~2.000000
 ```
 
+No simple short-versus-full criterion can be read off these examples: the
+choice follows the route the engine takes, not the shape of the input
+(`numv(sin(1))` is short, while `numv(sin(pi))` below is full, for the
+same function). One exception to the precision rule of §2.10 belongs
+here: `numv(sin(pi))` reports `efetiva=0` for *every* requested digit
+count, including `10` and `100`, although the printed value is correct
+and other `fn_digitizada` calls such as `numv(exp(pi))` report
+`efetiva=15`:
+
+```text
+> numv(sin(pi))[aproximado] <machine-approximation> ~0.000000
+condicoes:
+metodo:fn_digitizada
+  precisao:solicitada=16;efetiva=0
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.2e-16
+
+> numv(sin(pi),10)[aproximado] <machine-approximation> ~0.000000
+condicoes:
+metodo:fn_digitizada
+  precisao:solicitada=10;fonte:explicita;efetiva=0
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.2e-16
+```
+
+Treat `efetiva=0` as a defect of the current binary (recorded in
+`docs/book/audits/engine-bugs-01-02.md`), not as a precision rule.
+
 Others carry a **conditions block** (`condicoes:`) naming the route
 taken and bounding the error. The block has four fields, in this order:
 
 | Field | Meaning (as printed) |
 |---|---|
-| `metodo:` | the evaluation route, e.g. `machin_leibniz`, `series_fatorial`, `folha_exata`, `produto_valores_parciais`, `soma_cotas`, `potencia_inteira_iterada`, `potencia_fracionaria_principal`, `produto_complexo`, `fn_digitizada`, `trajetoria_exata_qi` |
+| `metodo:` | the evaluation route, e.g. `machin_leibniz`, `series_fatorial`, `folha_exata`, `produto_valores_parciais`, `soma_cotas`, `potencia_inteira_iterada`, `potencia_fracionaria`, `potencia_fracionaria_principal`, `produto_complexo`, `fn_digitizada`, `trajetoria_exata_qi` |
 | `precisao:` | `solicitada=<n>` (what you asked for, with `fonte:explicita` or `fonte:session` when it was explicit or set with `:precision`) and `efetiva=<n>` (what the machine actually used) |
 | `arredondamento:` | always `ieee754-round-nearest` in the examples captured |
 | `erro_acotado:` | `max=<bound>` — an upper bound on the absolute error of the printed value |
@@ -798,13 +887,35 @@ metodo:fn_digitizada
   erro_acotado:max=8.0e-15
 ```
 
-Read `erro_acotado:max=0.0e+00` as "exact, no rounding introduced" —
-for instance, a rational such as `1/3` under
-`produto_valores_parciais`, or a decimal leaf such as `0.123` under
-`folha_exata`. A non-zero bound, such as `1.2e-16` for `pi`, is the
-honest statement that the printed six decimals come from a finite
-machine computation. The printed value itself is always six decimal
-places, whatever the requested precision (§2.10).
+Read `erro_acotado:max=0.0e+00` as "exact, no rounding introduced" only
+for the small values shown here — for instance, a rational such as `1/3`
+under `produto_valores_parciais`, or a decimal leaf such as `0.123` under
+`folha_exata`. Large `folha_exata` integers do *not* honour that reading:
+they misprint the fractional part while still claiming
+`erro_acotado:max=0.0e+00`:
+
+```text
+> numv(999999999999)[aproximado] <machine-approximation> ~999999999999.000064
+condicoes:
+metodo:folha_exata
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=0.0e+00
+
+> numv(1000000000001)[aproximado] <machine-approximation> ~1000000000000.999936
+condicoes:
+metodo:folha_exata
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=0.0e+00
+```
+
+Treat that as a defect of the current binary (recorded in
+`docs/book/audits/engine-bugs-01-02.md`). A non-zero bound, such as
+`1.2e-16` for `pi`, is the honest statement that the printed six
+decimals come from a finite machine computation. The printed value
+itself is always six decimal places, whatever the requested
+precision (§2.10).
 
 Two further families deserve a mention. Complex powers use the
 principal branch and print a `+~...I` part:
@@ -909,8 +1020,10 @@ metodo:produto_valores_parciais
   erro_acotado:max=0.0e+00
 ```
 
-So: requested ≤ 15 becomes effective as requested; requested ≥ 16
-becomes effective 15. The default, with no digits given, is
+So, in these examples: requested ≤ 15 becomes effective as requested;
+requested ≥ 16 becomes effective 15. The exception is `numv(sin(pi))`,
+which reports `efetiva=0` for every requested count (see §2.9.1).
+The default, with no digits given, is
 `solicitada=16` (effective 15), with **no** `fonte:` qualifier:
 
 ```text
@@ -932,6 +1045,11 @@ non-numbers:
 
 > numv(pi,abc)recusado: entrada invalida para esta operacao <numv_digits_invalid>
 ```
+
+A shorter `:precision` does not reliably replace a longer one in the
+current binary, and `:precision off` does not clear that stale value
+(see §1.12 for verbatim captures: `:precision 12345` then
+`:precision 6` reports `solicitada=62345`).
 
 The session-wide default is set with `:precision`. It applies only to
 `numv` calls *without* an explicit digit count, is labelled
@@ -1077,6 +1195,26 @@ metodo:potencia_inteira_iterada
   erro_acotado:max=0.0e+00
 ```
 
+The exact integer bound, probed one unit at a time, is
+`18446744073709`: that integer is accepted (with the `folha_exata`
+misprint of §2.9.1), and the next integer is refused:
+
+```text
+> numv(18446744073709)[aproximado] <machine-approximation> ~18446744073709.000704
+condicoes:
+metodo:folha_exata
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=0.0e+00
+
+> numv(18446744073710)[aproximado] <machine-approximation> <numeric-fora-de-range>
+condicoes:
+metodo:folha_exata
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=0.0e+00
+```
+
 ---
 
 ## 2.12 Exact evaluation versus `numv`: a side-by-side summary
@@ -1142,11 +1280,14 @@ Three closing rules distil the chapter:
 1. **Trust the value, not the display.** `[exato]` prints fractions
    when the denominator divides 100 and two-decimal values otherwise;
    the underlying rational is always exact. `numv` is the only way to
-   see more decimals, and it always marks itself `[aproximado]`.
+   see more decimals, and it usually marks itself `[aproximado]` — except
+   that Gaussian-integer trajectories return `[exato]` (see §2.9.1:
+   `numv(I)`, `numv(3+4*I)`, `numv((1+I)^2)`).
 2. **Write `*` when in doubt.** Juxtaposition is allowed and often
    convenient (`2pi`, `2x`, `(x+1)(x+2)`), but glued identifiers
-   (`xy`, `x2`) are single symbols, `2e` is scientific notation, and
-   `x(x+1)` is a call. The explicit `*` is unambiguous in every case.
+   (`xy`, `x2`) are single symbols, `2e` is scientific notation,
+   `sin x` is `sin * x` (no parentheses, no call), and `x(x+1)` is a
+   call. The explicit `*` is unambiguous in every case.
 3. **Exact mode never invents a number.** It leaves `pi`, `sin(1)`,
    `2^(1/2)`, `0^0` and `1/0` as expressions rather than approximating
    them. Approximation is a request you make, with `numv`, and the

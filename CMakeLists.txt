@@ -578,6 +578,12 @@ symmath_add_test_family(math_ndsolve_parity
     runner_math_ndsolve_parity.cpp
     ndsolve_parity_test.cpp)
 
+symmath_add_test_family(math_ndsolve_accuracy
+  SUITE ndsolve_accuracy
+  SOURCES
+    runner_math_ndsolve_accuracy.cpp
+    ndsolve_accuracy_test.cpp)
+
 symmath_add_test_family(math_quantico
   SUITE quantico_1d
   SOURCES

@@ -35,7 +35,7 @@ them as part of the language.
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 2d356634) | nucleo C99 puro | catalogo confirmado: 137 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
 
 > diff(sin(x),x)[exato] cos(x)
 
@@ -183,11 +183,11 @@ refusal:
 ```text
 > D()erro[aridade] coluna 3: function call needs at least one argument
 
-> D(sin(x))[recusado: entrada invalida para esta operacao <derivative_missing_variable>
+> D(sin(x))recusado: entrada invalida para esta operacao <derivative_missing_variable>
 
-> D(sin(x),x,1,1)[recusado: entrada invalida para esta operacao <derivative_arity>
+> D(sin(x),x,1,1)recusado: entrada invalida para esta operacao <derivative_arity>
 
-> D(5)[recusado: entrada invalida para esta operacao <derivative_missing_variable>
+> D(5)recusado: entrada invalida para esta operacao <derivative_missing_variable>
 ```
 
 A bare `D` with no parentheses is not an error at all — it is the
@@ -204,40 +204,72 @@ non-negative integer for `D` — the single most important asymmetry
 between the two (§4.7.1):
 
 ```text
-> diff(sin(x),x,0)[recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+> diff(sin(x),x,0)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
 
 > D(sin(x),x,0)[exato] sin(x)
 
-> diff(sin(x),x,-1)[recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+> diff(sin(x),x,-1)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
 
-> D(sin(x),x,-1)[recusado: entrada invalida para esta operacao <derivative_order_invalid>
+> D(sin(x),x,-1)recusado: entrada invalida para esta operacao <derivative_order_invalid>
 
-> diff(sin(x),x,1.5)[recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+> diff(sin(x),x,1.5)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
 
-> D(sin(x),x,1.5)[recusado: entrada invalida para esta operacao <derivative_order_invalid>
+> D(sin(x),x,1.5)recusado: entrada invalida para esta operacao <derivative_order_invalid>
 
-> diff(x^2,x,pi)[recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+> diff(x^2,x,pi)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
 
-> D(sin(x),x,pi)[recusado: entrada invalida para esta operacao <derivative_order_invalid>
+> D(sin(x),x,pi)recusado: entrada invalida para esta operacao <derivative_order_invalid>
 ```
 
 A non-integer, a negative integer, a constant, or a symbol in the
-order position is refused either way; only `0` is accepted by `D`
-(and by the inert `derivative` form, §4.3), where it means "the
-subject itself".
-
-The second argument must be a plain variable. A constant, a number,
-a function call, or a compound expression is refused, with a reason
-that names what was found instead:
+order position is refused either way. Integer-valued decimals are
+accepted as orders, though: `2.0` is the second derivative and
+`0.0` is order `0` (for `D` only), while `1.5` still refuses:
 
 ```text
-> diff(x^2,pi)[recusado: entrada invalida para esta operacao <variable_expected_got_constant>
+> diff(sin(x),x,2.0)[exato] -sin(x)
 
-> diff(x^2,2)[recusado: entrada invalida para esta operacao <variable_expected_got_value>
+> D(sin(x),x,2.0)[exato] -sin(x)
 
-> diff(x^2,sin(x))[recusado: entrada invalida para esta operacao <variable_expected_got_function>
+> D(sin(x),x,0.0)[exato] sin(x)
 
-> diff(x^2,x+1)[recusado: entrada invalida para esta operacao <variable_expected_got_operator>
+> diff(sin(x),x,0.0)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+```
+
+Order `0` is accepted by `D` (and by the inert `derivative`
+form, §4.3), where for an *explicit expression* it means "the
+subject itself". It is not universal: for a declared function,
+`D(y,x,0)` (and `D(y(x),x,0)`) refuses with
+`<differentiate_absent>`, and `D(x,x,0)` for a bare symbol
+refuses with `<function_status_undeclared>` (see §4.7.1).
+
+The second argument must be a plain variable *for `diff`*: a
+constant, a number, a function call, or a compound expression
+is refused, with a reason that names what was found instead:
+
+```text
+> diff(x^2,pi)recusado: entrada invalida para esta operacao <variable_expected_got_constant>
+
+> diff(x^2,2)recusado: entrada invalida para esta operacao <variable_expected_got_value>
+
+> diff(x^2,sin(x))recusado: entrada invalida para esta operacao <variable_expected_got_function>
+
+> diff(x^2,x+1)recusado: entrada invalida para esta operacao <variable_expected_got_operator>
+```
+
+`D` does not refuse in the same cases — it returns `0` for
+any non-symbol second argument:
+
+```text
+> D(x^2,pi)[exato] 0
+
+> D(x^2,2)[exato] 0
+
+> D(x^2,sin(x))[exato] 0
+
+> D(x^2,x+1)[exato] 0
+
+> D(sin(x),pi)[exato] 0
 ```
 
 ## 4.2 Computed versus formal
@@ -281,19 +313,24 @@ evaluated away. `simplify` and `eval` compute it. `diff`, by
 contrast, computes even inside `expand`, because `diff` is a
 command that differentiates, not an operator that builds an atom.
 
-For a declared function all three containers agree, because there is
-nothing to compute:
+For a declared function, the containers do *not* all agree on
+the printed subject. Only the top-level `D(y,x)` collapses to
+`derivative(y,list(1))`; inside `expand` or `simplify` the
+subject keeps its application, `y(x)` (the same preservation
+Chapter 3 §3.2 records for `expand(f(x))`):
 
 ```text
 > y = function(x)declared: y = function(x)
 
-> expand(D(y,x))[exato] derivative(y,list(1))
+> D(y,x)[exato] derivative(y,list(1))
 
-> simplify(D(y,x))[exato] derivative(y,list(1))
+> expand(D(y,x))[exato] derivative(y(x),list(1))
 
-> expand(diff(y,x))[exato] derivative(y,list(1))
+> simplify(D(y,x))[exato] derivative(y(x),list(1))
 
-> simplify(diff(y,x))[exato] derivative(y,list(1))
+> expand(diff(y,x))[exato] derivative(y(x),list(1))
+
+> simplify(diff(y,x))[exato] derivative(y(x),list(1))
 
 > eval(derivative(y,[1]))[exato] derivative(y,list(1))
 ```
@@ -347,11 +384,11 @@ holds for `diff(diff(f,x),x)` and for the mixed `D(diff(f,x),x)`:
 
 > D(diff(x^2,x),x)[exato] 2
 
-> diff(D(x^2,x),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(D(x^2,x),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> D(derivative(sin(x),[1]),x)[recusado: entrada invalida para esta operacao <differentiate_absent>
+> D(derivative(sin(x),[1]),x)recusado: entrada invalida para esta operacao <differentiate_absent>
 
-> diff(derivative(sin(x),[1]),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(derivative(sin(x),[1]),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 ```
 
 The asymmetry in the last three lines is real and worth
@@ -384,13 +421,14 @@ further:
 
 > diff(derivative(y,[1]),x)[exato] derivative(y,list(2))
 
-> expand(D(D(y,x),x))[exato] derivative(derivative(y,list(1)),list(1))
+> expand(D(D(y,x),x))[exato] derivative(derivative(y(x),list(1)),list(1))
 ```
 
 The last line shows the difference between computing a chain and
 expanding it: `D(D(y,x),x)` collapses to the single atom
 `derivative(y,list(2))`, while `expand(D(D(y,x),x))` shows the
-un-collapsed nesting `derivative(derivative(y,list(1)),list(1))`.
+un-collapsed nesting
+`derivative(derivative(y(x),list(1)),list(1))`.
 Both are the second derivative; one is the canonical form, the other
 is the derivation kept visible.
 
@@ -411,15 +449,15 @@ brackets, not `list`:
 
 > derivative(y,[])erro[sintaxe] coluna 15: empty list not allowed
 
-> derivative(y,[-1])[recusado: entrada invalida para esta operacao <derivative_orders_invalid>
+> derivative(y,[-1])recusado: entrada invalida para esta operacao <derivative_orders_invalid>
 
-> derivative(y,[1.5])[recusado: entrada invalida para esta operacao <derivative_orders_invalid>
+> derivative(y,[1.5])recusado: entrada invalida para esta operacao <derivative_orders_invalid>
 
-> derivative(y,[x])[recusado: entrada invalida para esta operacao <derivative_orders_invalid>
+> derivative(y,[x])recusado: entrada invalida para esta operacao <derivative_orders_invalid>
 
 > derivative(y)erro[nome-desconhecido] coluna 1: unknown user function 'derivative': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
 
-> derivative(y,[1],x)[recusado: entrada invalida para esta operacao <derivative_arity>
+> derivative(y,[1],x)recusado: entrada invalida para esta operacao <derivative_arity>
 ```
 
 Three facts follow. First, the orders list may contain several
@@ -518,7 +556,15 @@ contribute:
 > diff(x^x,x)[exato] x^x * (log(x) + x * x^(-1))
 
 > D(a^x,x)[exato] a^x * log(a)
+
+> diff((x+1)^x,x)[exato] (x + 1)^x * (log(x + 1) + x * (x + 1)^(-1))
+
+> diff((2*x)^x,x)[exato] (2 * x)^x * (log(2 * x) + x * 2 * (2 * x)^(-1))
 ```
+
+A base that is not just the variable contributes its own
+logarithm and chain factor: `(x+1)^x` gives
+`log(x+1) + x * (x+1)^(-1)`, not just `log(x+1)`.
 
 ### 4.4.3 Constants, and symbols treated as constants
 
@@ -745,8 +791,26 @@ beyond; the trigonometric functions cycle with period 4. Note that
 ```
 
 The order-0 asymmetry from §4.1.2 is the one place where `n`
-cannot be traded for nesting: `D(f,x,0)` is `f`, while
-`diff(f,x,0)` is a refusal.
+cannot be traded for nesting: `D(f,x,0)` is `f` for an
+explicit expression, while `diff(f,x,0)` is a refusal. For a
+declared function order `0` does not give the subject back:
+
+```text
+> y = function(x)declared: y = function(x)
+
+> D(y,x,0)recusado: entrada invalida para esta operacao <differentiate_absent>
+
+> D(y(x),x,0)recusado: entrada invalida para esta operacao <differentiate_absent>
+
+> D(D(y,x),x,0)[exato] derivative(y,list(1))
+
+> D(x,x,0)recusado: entrada invalida para esta operacao <function_status_undeclared>
+```
+
+(`D(D(y,x),x,0)` above is order `0` of an already-formed
+derivative, and returns that derivative.) Integer-valued
+decimal orders such as `2.0` and `0.0` are accepted as
+orders, as in §4.1.2.
 
 ### 4.7.2 Higher orders of a declared function
 
@@ -851,7 +915,7 @@ and a bare name as a differentiation subject is a refusal
 
 > D(f(x),x)erro[nome-desconhecido] coluna 3: unknown user function 'f': declare it first with 'NAME = function(v)' (or pass dep/var to dsolve: 'dsolve(eq, y, x)')
 
-> D(f,x)[recusado: entrada invalida para esta operacao <function_status_undeclared>
+> D(f,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 ```
 
 With a declaration, the unknown function behaves as an unknown
@@ -988,7 +1052,7 @@ and prints the declaration first, then the result:
 [exato] derivative(y,list(2))
 
 > clear
-> D(y,x)[recusado: entrada invalida para esta operacao <function_status_undeclared>
+> D(y,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 ```
 
 After `clear`, `y` is no longer a declared function and the formal
@@ -1007,9 +1071,9 @@ derivative symbol, and it is observable:
 ```text
 > derivative(y,[1])[exato] derivative(y,list(1))
 
-> D(derivative(y,[1]),x)[recusado: entrada invalida para esta operacao <differentiate_absent>
+> D(derivative(y,[1]),x)recusado: entrada invalida para esta operacao <differentiate_absent>
 
-> diff(derivative(y,[1]),x)[recusado: operacao nao suportada pelo motor <differentiate_absent]
+> diff(derivative(y,[1]),x)recusado: operacao nao suportada pelo motor <differentiate_absent]
 
 > y = function(x)declared: y = function(x)
 
@@ -1017,9 +1081,9 @@ derivative symbol, and it is observable:
 
 > D(derivative(y,[1]),x)[exato] derivative(y,list(2))
 
-> diff(derivative(y,[1]),t)[recusado: operacao nao suportada pelo motor <derivative_chain_undetermined>
+> diff(derivative(y,[1]),t)recusado: operacao nao suportada pelo motor <derivative_chain_undetermined>
 
-> D(derivative(y,[1]),t)[recusado: entrada invalida para esta operacao <derivative_chain_undetermined>
+> D(derivative(y,[1]),t)recusado: entrada invalida para esta operacao <derivative_chain_undetermined>
 ```
 
 Before the declaration, differentiating the atom is refused: the
@@ -1085,10 +1149,25 @@ the routes differ.
 > diff(cosh(x),x)[exato] sinh(x)
 
 > diff(tanh(x),x)[exato] cosh(x)^(-2)
+
+> diff(coth(x),x)[exato] sinh(x) * sinh(x)^(-1) - cosh(x) * sinh(x)^(-2) * cosh(x)
+
+> diff(sech(x),x)[exato] -cosh(x)^(-2) * sinh(x)
+
+> diff(csch(x),x)[exato] -sinh(x)^(-2) * cosh(x)
+
+> cot(x)[exato] cos(x) * sin(x)^(-1)
+
+> diff(cot(x),x)[exato] -sin(x) * sin(x)^(-1) - cos(x) * sin(x)^(-2) * cos(x)
+
+> D(cot(x),x)[exato] -sin(x) * sin(x)^(-1) - cos(x) * sin(x)^(-2) * cos(x)
 ```
 
-The inverse functions use the `arc` names, not the abbreviated
-ones. `asin`, `acos`, `atan`, and `cot` are not in the confirmed
+`cot` *is* in the confirmed catalogue (it appears in the
+`:help` `funcoes:` line): `cot(x)` is `cos(x) * sin(x)^(-1)`
+and its derivative is the unsimplified form above. The
+inverse functions use the `arc` names, not the abbreviated
+ones. `asin`, `acos`, and `atan` are not in the confirmed
 catalogue — typing them is an unknown-function error, not a
 differentiation refusal:
 
@@ -1108,13 +1187,18 @@ differentiation refusal:
 > asin(x)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'sin'?
 
 > diff(asin(x),x)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products (sin)
-
-> diff(cot(x),x)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products (cos)
 ```
 
 ### 4.10.2 Logarithms, exponentials, roots
 
+`ln` is an alias of `log`: `ln(x)` prints as `log(x)` and
+differentiates the same way.
+
 ```text
+> ln(x)[exato] log(x)
+
+> diff(ln(x),x)[exato] x^(-1)
+
 > diff(log(x),x)[exato] x^(-1)
 
 > diff(exp(x),x)[exato] exp(x)
@@ -1152,6 +1236,10 @@ argument is scaled:
 > diff(ci(x),x)[exato] cos(x) * x^(-1)
 
 > diff(ci(2*x),x)[exato] cos(2 * x) * (2 * x)^(-1) * 2
+
+> diff(ei(x),x,2)[exato] exp(x) * x^(-1) - exp(x) * x^(-2)
+
+> diff(ci(x),x,2)[exato] -sin(x) * x^(-1) - cos(x) * x^(-2)
 ```
 
 The zeta function differentiates to a *formal* derivative of
@@ -1165,7 +1253,15 @@ simply increments the index:
 > diff(zeta(2*x),x)[exato] zeta_deriv(1,2 * x) * 2
 
 > diff(zeta(x),x,2)[exato] zeta_deriv(2,x)
+
+> diff(zeta(x),x,3)[exato] zeta_deriv(3,x)
+
+> diff(zeta(2*x),x,2)[exato] zeta_deriv(2,2 * x) * 4
 ```
+
+Higher orders simply increment the index, including for a
+scaled argument (`zeta(2*x)` at order `2` picks up the
+chain factor `4`).
 
 ### 4.10.4 Scaled arguments
 
@@ -1232,9 +1328,9 @@ refusal — and a series of order 1 has nothing to differentiate
 into:
 
 ```text
-> D(taylor(exp(x),x,0,4),x)[recusado: entrada invalida para esta operacao <differentiate_absent>
+> D(taylor(exp(x),x,0,4),x)recusado: entrada invalida para esta operacao <differentiate_absent>
 
-> diff(taylor(exp(x),x,0,1),x)[recusado: operacao nao suportada pelo motor <series_differentiate_absent>
+> diff(taylor(exp(x),x,0,1),x)recusado: operacao nao suportada pelo motor <series_differentiate_absent>
 ```
 
 ## 4.12 Refusals
@@ -1256,27 +1352,27 @@ neither do `gamma` or the Bessel functions, in `diff` or in `D`,
 at any order:
 
 ```text
-> diff(abs(x),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(abs(x),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> diff(abs(x^2),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(abs(x^2),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> diff(abs(x+1),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(abs(x+1),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> diff(sign(x),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(sign(x),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> diff(floor(x),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(floor(x),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> diff(gamma(x),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(gamma(x),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> diff(besselj(1,x),x)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(besselj(1,x),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> diff(abs(x),x,2)[recusado: operacao nao suportada pelo motor <differentiate_absent>
+> diff(abs(x),x,2)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
-> D(abs(x),x)[recusado: entrada invalida para esta operacao <differentiate_absent>
+> D(abs(x),x)recusado: entrada invalida para esta operacao <differentiate_absent>
 
-> D(gamma(x),x)[recusado: entrada invalida para esta operacao <differentiate_absent>
+> D(gamma(x),x)recusado: entrada invalida para esta operacao <differentiate_absent>
 
-> eval(diff(abs(x),x))[recusado: entrada invalida para esta operacao <differentiate_absent>
+> eval(diff(abs(x),x))recusado: entrada invalida para esta operacao <differentiate_absent>
 ```
 
 The underlying reason is the same — `<differentiate_absent>` —
@@ -1296,21 +1392,21 @@ A bare symbol as the whole subject is refused, in both `diff`
 and `D`, with `<function_status_undeclared>`:
 
 ```text
-> diff(x,x)[recusado: operacao nao suportada pelo motor <function_status_undeclared>
+> diff(x,x)recusado: operacao nao suportada pelo motor <function_status_undeclared>
 
-> diff(y,x)[recusado: operacao nao suportada pelo motor <function_status_undeclared>
+> diff(y,x)recusado: operacao nao suportada pelo motor <function_status_undeclared>
 
-> diff(a,x)[recusado: operacao nao suportada pelo motor <function_status_undeclared>
+> diff(a,x)recusado: operacao nao suportada pelo motor <function_status_undeclared>
 
-> diff(x,y)[recusado: operacao nao suportada pelo motor <function_status_undeclared>
+> diff(x,y)recusado: operacao nao suportada pelo motor <function_status_undeclared>
 
-> diff(q,x)[recusado: operacao nao suportada pelo motor <function_status_undeclared>
+> diff(q,x)recusado: operacao nao suportada pelo motor <function_status_undeclared>
 
-> D(x,x)[recusado: entrada invalida para esta operacao <function_status_undeclared>
+> D(x,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 
-> D(y,x)[recusado: entrada invalida para esta operacao <function_status_undeclared>
+> D(y,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 
-> D(y,y)[recusado: entrada invalida para esta operacao <function_status_undeclared>
+> D(y,y)recusado: entrada invalida para esta operacao <function_status_undeclared>
 ```
 
 The engine will not guess whether a bare `x` is a constant, a
@@ -1345,36 +1441,46 @@ and then it differentiates formally.
 ### 4.12.3 Bad variables, bad orders, and unknown names
 
 ```text
-> diff(x^2,pi)[recusado: entrada invalida para esta operacao <variable_expected_got_constant>
+> diff(x^2,pi)recusado: entrada invalida para esta operacao <variable_expected_got_constant>
 
-> diff(x^2,2)[recusado: entrada invalida para esta operacao <variable_expected_got_value>
+> diff(x^2,2)recusado: entrada invalida para esta operacao <variable_expected_got_value>
 
-> diff(x^2,sin(x))[recusado: entrada invalida para esta operacao <variable_expected_got_function>
+> diff(x^2,sin(x))recusado: entrada invalida para esta operacao <variable_expected_got_function>
 
-> diff(x^2,x+1)[recusado: entrada invalida para esta operacao <variable_expected_got_operator>
+> diff(x^2,x+1)recusado: entrada invalida para esta operacao <variable_expected_got_operator>
 
-> diff(sin(x),x,0)[recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
+> diff(sin(x),x,0)recusado: entrada invalida para esta operacao <diff_order_not_positive_int>
 
 > D(sin(x),x,0)[exato] sin(x)
 
-> D(sin(x),x,-1)[recusado: entrada invalida para esta operacao <derivative_order_invalid>
+> D(sin(x),x,-1)recusado: entrada invalida para esta operacao <derivative_order_invalid>
 
-> D(sin(x),x,1.5)[recusado: entrada invalida para esta operacao <derivative_order_invalid>
+> D(sin(x),x,1.5)recusado: entrada invalida para esta operacao <derivative_order_invalid>
 
-> derivative(y,[-1])[recusado: entrada invalida para esta operacao <derivative_orders_invalid>
+> derivative(y,[-1])recusado: entrada invalida para esta operacao <derivative_orders_invalid>
 
-> derivative(y,[1.5])[recusado: entrada invalida para esta operacao <derivative_orders_invalid>
+> derivative(y,[1.5])recusado: entrada invalida para esta operacao <derivative_orders_invalid>
+
+> D(x^2,pi)[exato] 0
+
+> D(x^2,2)[exato] 0
+
+> D(x^2,sin(x))[exato] 0
+
+> D(x^2,x+1)[exato] 0
 ```
 
+The last four lines are the `D` side of the asymmetry in
+§4.1.2: `diff` refuses a non-symbol variable with the
+`variable_expected_got_*` tags above, while `D` returns `0`.
 Unknown function names are a different failure from a refusal to
-differentiate: `asin`, `cot`, `digamma`, `polylog`, and `airy`
-are not in the confirmed catalogue, so the parser rejects them
-before differentiation is considered:
+differentiate: `asin`, `digamma`, `polylog`, and `airy` are not
+in the confirmed catalogue, so the parser rejects them before
+differentiation is considered (`cot` is *not* in this list —
+it is in the catalogue and differentiates, §4.10.1):
 
 ```text
 > diff(asin(x),x)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products (sin)
-
-> diff(cot(x),x)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products (cos)
 
 > diff(digamma(x),x)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products (gamma)
 
@@ -1428,7 +1534,11 @@ declared:
   after an operator, not on the left of a product.
 - `D(f, x[, n])` builds a formal derivative that computes
   immediately at the top level, stays formal under `expand` and
-  inside `dsolve`, and accepts order `0` (the subject itself).
+  inside `dsolve`, and accepts order `0` for an explicit
+  expression (the subject itself; not for a declared function).
+  A non-symbol second argument returns `0` under `D`, whereas
+  `diff` refuses it. Integer-valued decimals (`2.0`, `0.0`)
+  are accepted as orders.
 - `derivative(f, [orders])` is the inert printed form: type it
   with square brackets, read it back as `list(...)`, and expect
   it never to compute by itself. A `[0]` entry collapses to the
