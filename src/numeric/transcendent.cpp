@@ -481,6 +481,15 @@ NumvEvaluated numv_finish_approx(long long requested_digits, double value, doubl
     const double relative = std::fabs(value) / error;
     const long long floored = static_cast<long long>(std::floor(std::log10(relative)));
     correct = std::max(0LL, std::min(floored, working));
+    /* EB-02: resultado com cota de erro na escala de eps da máquina (poucos
+     * ulps de 1+|v|) é preciso à precisão da máquina mesmo quando |v| é
+     * minúsculo (ex.: sin(pi) = 1.22e-16 com Δ = 1.22e-16): contar dígitos
+     * relativos a |v| declarava 0 dígitos num resultado de máquina, cujo
+     * contrato real é a cota ABSOLUTA (erro_acotado). Só vale na escala de
+     * eps E para valores NORMAIS — denormais (ex.: exp(-745), Δ = 1 ulp
+     * denormal = o próprio valor) mantêm 0 dígitos relativos. */
+    if (std::isnormal(value) && error <= 16.0 * machine_eps() * (1.0 + std::fabs(value)))
+      correct = working;
   } else if (error > 0.0) {
     correct = 0;
   }

@@ -787,11 +787,13 @@ static bool op_dsolve(const std::string& name, const sm_parse_ctx& pc,
     /* [DSOLVE-EXPR] FORMA-EXPRESSÃO de dsolve (paridade CMD≡expressão, como `solve`):
      * a família devolvida é uma Expression (cond_equal nas formas implícitas), para
      * compor com diff/intg/simplify/at e bindings — 'diff(dsolve(D(y,x,2)+y==0,y,x), x)'.
-     * Rota de EQUAÇÃO: (eq, dependente, variável) — a variável é OBRIGATÓRIA aqui
-     * porque o nó Derivative não carrega a variável (a rota CMD a extrai do texto
-     * do primeiro D(...); em expressão não há texto — adivinhar seria captura).
-     * Rota por-classe: deq_class_solve (mesma face do CMD). Status/condições caem,
-     * como em `solve`; a prova de resíduo da lib continua sendo o portão. */
+     * Só a forma de EQUAÇÃO (eq, dependente, variável) — as formas por
+     * família+parâmetros foram removidas; a classificação automática da
+     * equação cobre as classes. A variável é OBRIGATÓRIA aqui porque o nó
+     * Derivative não carrega a variável (a rota CMD a extrai do texto do
+     * primeiro D(...); em expressão não há texto — adivinhar seria captura).
+     * Status/condições caem, como em `solve`; a prova de resíduo da lib
+     * continua sendo o portão. */
     if (args.size() < 2u || args.size() > 6u) return conv_refuse("dsolve_arity");
     if (relation_kind_of(args[0]) == RelationKind::Equal && args[0].args().size() == 2u) {
       if (args.size() != 3u) return conv_refuse("dsolve_variable_required");
@@ -810,17 +812,7 @@ static bool op_dsolve(const std::string& name, const sm_parse_ctx& pc,
       *out = result.family;
       return true;
     }
-    if (args[0].type() == identity_of(AtomicNodeType::Symbol)) {
-      const DeqClassOutcome outcome = deq_class_solve(args);
-      if (!outcome.shape_ok)
-        return conv_refuse(outcome.unknown_class ? "dsolve_class_unknown" : "dsolve_arity");
-      if (outcome.refusal != nullptr) return conv_refuse(outcome.refusal);
-      if (outcome.result.failure != FailureKind::None || outcome.result.family.is_null())
-        return conv_refuse(failure_kind_name(outcome.result.failure));
-      *out = outcome.result.family;
-      return true;
-    }
-    return conv_refuse("dsolve_requires_relation_or_class");
+    return conv_refuse("dsolve_requires_relation");
 }
 
 static bool op_fix(const std::string& name, const sm_parse_ctx& pc,

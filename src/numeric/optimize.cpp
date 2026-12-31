@@ -665,7 +665,35 @@ OptimizationResult find_minimum(const Expression& objective, const std::vector<S
     return refused;
   }
   if (!outcome.state) return OptimizationResult{};  // ausência: partida/objetivo fora do amostrável
-  const bool converged = below_resolution(*outcome.state);
+  bool converged = below_resolution(*outcome.state);
+  if (converged && outcome.state->constraints.empty()) {
+    /* EB-15-16-02: steps abaixo da resolução NÃO provam extremalidade —
+     * tan(x) para junto da assíntota e -exp(x) escoa para -∞ com o valor
+     * inchando sem limite; ambos "convergiam" e publicavam um máximo
+     * finito espúrio. Sondar vizinhos a 1e-9 (minimização, DENTRO do
+     * componente de domínio — raio maior atravessa assíntotas periódicas):
+     * vizinho não-avaliável ou estritamente melhor (além do piso de
+     * aceitação 1e-15·|best|) ⇒ não é extremo local provado ⇒
+     * ResourceLimit honesto, como x^2. Vizinhos TODOS iguais a best==0 ⇒
+     * busca escapou para o piso denormal (supremo não atingido). */
+    const Rational probe_radius{Rational(1, 1000000000)};
+    const auto unit = rational_to_double(num_detail::decimal_unit(
+        num_detail::effective_digits(outcome.state->options)));
+    const double acceptance_floor =
+        (unit ? *unit : 0.0) * std::max(1.0, std::fabs(outcome.state->best));
+    bool all_equal_zero = outcome.state->best == 0.0;
+    for (std::size_t i = 0; i < outcome.state->vars.size() && converged; ++i) {
+      for (const Rational& delta : {probe_radius, canon_rat_neg(probe_radius)}) {
+        std::vector<Rational> candidate = outcome.state->point;
+        candidate[i] = canon_rat_add(candidate[i], delta);
+        const auto value = objective_at(objective, outcome.state->vars, candidate);
+        if (!value) { converged = false; break; }                    // fronteira de domínio
+        if (*value < outcome.state->best - acceptance_floor) { converged = false; break; }
+        if (*value != outcome.state->best) all_equal_zero = false;
+      }
+    }
+    if (converged && all_equal_zero) converged = false;   // piso denormal: supremo não atingido
+  }
   OptimizationResult result = assemble_result(*outcome.state, converged);
   if (result.status == NumericStatus::Converged && !constraints.empty())
     result.kkt = compute_kkt_certificate(objective, outcome.state->vars,

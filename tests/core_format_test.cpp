@@ -188,13 +188,12 @@ void test_shc186_guard_d6() {
   check(Numeric{18446744073711.0}.to_string(6).empty(),
         "[SHC-186 borda] x=teto+2 (primeiro u64-overflow) cai no canal de AUSÊNCIA honesta — nunca um "
         "valor falso na fronteira exata");
-  // Shared by BOTH former profiles (measured identical): the exact-ceiling value still runs through the
-  // integer arithmetic path, so this pin keeps its original byte-exact digits.
-  // REVIEW(defect)[confirmed]: 18446744073709.0 is an exact integer double, so to_string(6) should
-  // be "18446744073709.000000"; the pinned ".000704" is a binary-scaling artifact, not honest digits.
-  check(Numeric{18446744073709.0}.to_string(6) == "18446744073709.000704",
-        "[SHC-186 borda] x=teto-exato SEGUE pelo caminho exato (produto+0.5 < 2^64): artefato "
-        "double honesto registrado como medido, NÃO colapso");
+  // EB-03: aritmética inteira u64 (modf + escala só da fração) imprime o teto
+  // exato como "18446744073709.000000" — o antigo ".000704" era artefato de
+  // escalar em double (999999999999 * 1e6 arredonda para ...000064). teto+2
+  // continua no canal de ausência (guard acima).
+  check(Numeric{18446744073709.0}.to_string(6) == "18446744073709.000000",
+        "[SHC-186 borda] x=teto-exato imprime dígitos exatos via aritmética inteira, NÃO colapso");
 }
 
 // d=18: fronteira |x|=19 publica o verdadeiro; interior byte-idêntico. Drift-zero (ablação-B2):
@@ -226,13 +225,14 @@ void test_shc186_canal_honesto_janela_arredondamento() {
         "responsabilidade do frontend (PROFILE POLICY, docs/size_ledger.md §13)");
   check(format(approximate(Numeric{1e30})) != "~0.000000",
         "[SHC-186 honest channel] EXPLICIT tripwire: silent collapse to zero remains dead");
-  // [HARDEN F-2] x = 18446744073709.55 tem |x|·10^6 + 0.5 == 2^64 EXATO — a janela de
-  // arredondamento sentada na fronteira da guarda; ambas as faces (to_string e dump) pinadas.
-  check(Numeric{18446744073709.55}.to_string(6).empty(),
-        "[SHC-186 janela 2^64] produto float == 2^64 devolve string vazia (ausência honesta, sem zero "
-        "silencioso e sem dígitos neste perfil unificado)");
-  check(format(approximate(Numeric{18446744073709.55})) == kNumericRangeAbsenceLabel,
-        "[SHC-186 janela 2^64] paridade da face dump: rótulo de AUSÊNCIA nomeada");
+  // [HARDEN F-2 / EB-03] x = 18446744073709.55: a aritmética inteira u64 imprime os
+  // dígitos EXATOS do double (ulp 0.001953125 neste expoente → .550781), sem
+  // passar pelo produto float que hitava 2^64. A fronteira de ausência fica
+  // em |x|·10^6 que estoura u64 de fato (guard int*scale + frac_round).
+  check(Numeric{18446744073709.55}.to_string(6) == "18446744073709.550781",
+        "[SHC-186 janela 2^64] aritmética inteira imprime o double exato na fronteira");
+  check(format(approximate(Numeric{18446744073709.55})) == "~18446744073709.550781",
+        "[SHC-186 janela 2^64] paridade da face dump: dígitos exatos via aritmética inteira");
 }
 
 // --- Grupos DEC-52 -------------------------------------------------------------------------------

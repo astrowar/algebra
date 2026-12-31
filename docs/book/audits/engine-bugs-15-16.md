@@ -171,3 +171,15 @@ Three engine bugs were found.
   (bound integer indices, bound parameter `a`, bound
   variable refusal); only `roots_system` (EB-15-16-03)
   returns a value that is wrong under every reading.
+
+## RESOLVED — corrections applied after the book phase
+
+- **EB-15-16-01** FIXED by the `ndsolve` redesign (range-ascending,
+  anchor-anchored walk, `requested_steps`).
+- **EB-15-16-02** FIXED: `find_minimum` (`src/numeric/optimize.cpp`) probes
+  neighbors at 1e-9 after convergence and refuses `ResourceLimit` when a
+  neighbor is unevaluable (domain boundary) or strictly better (beyond
+  the acceptance floor) — `tan(x)`, `1/x`, `-exp(x)` now refuse like `x^2`.
+- **EB-15-16-03** FIXED: `roots_system` added to the designator table in
+  `ui/src/session_expand.c`, so session bindings no longer expand inside
+  `roots_system([x^2-2],[x])` — the real roots are returned after `x=5`.

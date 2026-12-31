@@ -1,4 +1,1 @@
-dsolve(separable,x,y)[exato] <generic> log(abs(y))==1/2 * x^2 + C1
-condicoes:
-nonzero(y)
-solucoes_singulares:0
+dsolve(derivative(y,[1]) == x*y, y)[exato] <linear> exp(1/2 * x^2) * C1

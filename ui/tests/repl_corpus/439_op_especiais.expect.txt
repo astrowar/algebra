@@ -1912,7 +1912,7 @@ z = x*y[exato] 11/10 * sin(7) * pi
 numv(erf(exp(-z/2)))[aproximado] <machine-approximation> ~0.350511
 condicoes:
 metodo:fn_digitizada
-precisao:solicitada=16;efetiva=14
+precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=9.9e-16
 numv(sin(7) * pi)[aproximado] <machine-approximation> ~2.063984
@@ -1924,7 +1924,7 @@ erro_acotado:max=1.0e-15
 numv(exp(-1/2 * sin(7) * pi))[aproximado] <machine-approximation> ~0.356296
 condicoes:
 metodo:fn_digitizada
-precisao:solicitada=16;efetiva=14
+precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=5.8e-16
 numv(ei(1))[aproximado] ~1.895118

@@ -1,2 +1,5 @@
-dsolve(logistic,1,1,1,y)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>
+dsolve(derivative(y,[1]) == y - y^2, y)[exato] <separable> log(abs(y)) - log(abs(-1 + y))==x + C1
+condicoes:
+nonzero(y), y != 1, y != 0
+solucoes_singulares:1,0
 q[exato] q

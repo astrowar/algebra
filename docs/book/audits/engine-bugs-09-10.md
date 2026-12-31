@@ -83,3 +83,11 @@ the renaming as working.
   `ode_series` coefficients, `gamma` / `harmonic` / `binomial`
   ranges), documented as observed behaviour in the chapters,
   not wrong results.
+
+## RESOLVED — corrections applied after the book phase
+
+- **EB-09-01** FIXED by removal of the family+parameters `dsolve` forms:
+  `dsolve` now only accepts the equation form, and the equation form with
+  an explicit variable (`dsolve(derivative(y,[1])==y/t, y, t)`) gives the
+  correct `C1 * t` with `nonzero(t)`. `solve_homogeneous`'s degenerate
+  `F(v) ≡ v` case also now sets `linear.variable`/`linear.unknown`.

@@ -411,25 +411,10 @@ somente após verificação de resíduo pelo oráculo da casa.
   Saída já sai em forma PRETTY legível (apply_pretty default): sem BUG-2 neste caso — os
   produtos aqui têm 2 fatores estruturais; o dump cru de 39/43 vem dos buracos próprios do
   renderizador (registro BUG-2 segue valendo para eles). PASS.
-- **66_riccati_hint_particular** — Riccati y′=1+(y−x)² (=x²−2xy+y²+1, logo q0=x²+1, q1=−2x,
-  q2=1) COM solução particular yp=x: a lib AUDITA o hint por substituição na EDO original e
-  reduz z=y−yp ⇒ w=1/z linear (prova herdada do núcleo); família geral y=x+1/(C₁−x) publicada
-  `x + 1 * (-x + C1)^(-1)` com residuo provado DE NOVO na forma publicada (dupla prova:
-  hint + família). GT Wolfram `x + (-x + C[1])^(-1)` — MESMA família (forma negativa =
-  inverso multiplicativo, tabela de tradução). Contrato de aridade: riccati,q0,q1,q2,yp[,x].
-  PASS.
-- **67_riccati_sem_hint_recusa** — mesma Riccati SEM yp (argc 4): recusa pelo canal NOMEADO de
-  entrada inválida — yp faz parte do CONTRATO da classe, não é opcional. Motivo matemático
-  registrado: sem solução particular a Riccati genérica pertence a Bessel/Airy, fora da casa;
-  a lib declara NotSupported e a borda fecha antes (aridade fora do contrato documentado).
-  no-gt (recusa de contrato não tem correspondente WL). PASS (recusa esperada).
-- **68_riccati_hint_nao_provado** — mesmo hint trocado por x+1 (que NÃO satisfaz a EDO):
-  recusa `<resource-limit>` — o auditor de hints devolve ausência tipada "não provei", jamais
-  publica família construída sobre hint falso. MEDIDO direto na lib (evidence/probe_riccati.cpp):
-  failure=ResourceLimit. O GT análogo WL resolveria outra EDO — sem pin externo (a recusa é
-  comportamento da casa). PASS (recusa esperada).
 
-### Hipóteses
+- **67_riccati_sem_hint_recusa** — forma de família `dsolve(riccati,...)` removida: recusa
+  `entrada invalida` (a EDO de Riccati genérica não é resolvida pela rota de equação sem
+  solução particular). no-gt. PASS (recusa esperada).
 
 - **47_assume_positiva_arctan** — narrativa completa do canal de hipóteses:
   (1) `intg(1/(x²+a),x)` sem sinal de a → recusa `<quadratic_sign_undetermined>` (sinal do
@@ -2550,13 +2535,6 @@ com variavel inferida do primeiro `D(...)`, e forma com `y'(x0)` extra).
 `y'(0) = 0` fecha `cos(x)`; uma so condicao para ordem 2 recusa
 `dsolve_ivp_underdetermined`; `y'(0) = 5` contradiz a EDO e recusa
 `dsolve_ivp_inconsistent`. Sem condicoes, a familia geral permanece.
-
-## 473_dsolve_constcoef_degenerado
-`constcoef` com coeficiente da derivada mais alta zero: `[1,0]` (e
-`[1,0,0]`) aparado a ordem 0 e publicado direto `y = q/a0` (`x`, `0`);
-`[2,0]` fecha `x/2`; `[1,0,1]` (controle) segue `cos(x)·C1 + sin(x)·C2`;
-`[0,0]` (sem equacao) recusa `invalid-argument`; `[1]` (ordem 0 explicita)
-tambem publica `y = q`.
 
 ## 479_decimal_fora_do_alcance
 `1e400`/`-1e400`/`1e-400` recusam com `<decimal_fora_do_alcance>` (token

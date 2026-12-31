@@ -274,14 +274,12 @@ static probe probes[] = {
   {"recusado: operacao nao suportada", false}, /* recusa honesta do motor */
   {"<decidido>", false},   /* equivalencia rotulada */
   {"erro[sintaxe] coluna 3", false},
-  /* [PRETTY] Needle re-ancorada quando a apresentacao passou a publicar infix por padrao
-   * (SYM_UI_PRETTY_DEFAULT=1): o slot '_' continua reutilizando a ultima avaliacao, mas a saida
-   * vem legivel ('2 * x + 1'). O pin manteve-se ESTRITAMENTE tao forte: mesma linha do script,
-   * mesmo fato provado (reuso de '_'), so com a forma hoje documentada. Medido no binario apos a
-   * troca: 'add(mul(2,x),1)' deixou de aparecer; '2 * x + 1' aparece exatamente uma vez. */
-  /* [PRETTY-NEUTRAL] Slot do '_' preenchido conforme a apresentacao ativa (ver mais abaixo):
-   * uma string fixa aqui acoplaria o pin ao default e quebraria -DSMU_PRETTY_DEFAULT=OFF. */
-  {NULL, false},
+  /* [UNDERSCORE/LAST] Slot '_' = ÚLTIMO RESULTADO BEM-SUCEDIDO de qualquer comando de
+   * expressão (pretty + reparse guard, exceto fix) — `lim(1/x,x,0)` grava
+   * `(complex-infinity)` e `_ + 1` reusa-o. Antes só eval/dsolve gravavam e
+   * `lim(...)` seguido de `_` caía em "has no value yet". A needle prova o
+   * reuso do resultado do lim (a última avaliação), na forma de entrada. */
+  {"(complex-infinity) + 1", false},
   {"a = 2x", false}        /* ':vars' lista bindings da sessao */
 };
 static const char* selftest[] = {
@@ -303,19 +301,6 @@ static const char* selftest[] = {
   io.puts = probe_puts;
   symmath_engine_init(&eng);
   sm_session_init(&s, &eng, io);
-  /* [PRETTY-NEUTRAL] O fato provado aqui e 'o slot _ reutiliza a ultima avaliacao'; a FORMA com
-   * que isso aparece depende da apresentacao ligada. Fixar uma so string acoplaria o pin ao
-   * default e quebraria builds com -DSMU_PRETTY_DEFAULT=OFF (medido: smoke_adapter falhava nesse
-   * build exatamente por isso). Logo a needle e escolhida pelo estado real da sessao: mesma
-   * evidencia, sem dependencia do formato. */
-  {
-    int k;
-    for (k = 0; k < g_probes_n; k++) {
-      if (probes[k].needle == NULL) {
-        probes[k].needle = s.ropts.pretty ? "2 * x + 1" : "add(mul(2,x),1)";
-      }
-    }
-  }
   for (i = 0; i < (int)(sizeof(selftest) / sizeof(selftest[0])); i++) {
     sm_session_run_line(&s, selftest[i]);
   }

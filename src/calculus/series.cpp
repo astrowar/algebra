@@ -489,11 +489,31 @@ std::optional<std::vector<Expression>> derivative_rational_terms(const Expressio
   std::vector<Expression> terms;
   Expression derived = f;
   Rational factorial(1);
+  // [EB-05-06-1] Polo na derivada no ponto: eval_at pode dobrar 0·0^(-1) em 0
+  // (fold_exact zera o produto quando um fator é zero e o outro é Pow(0,-1)
+  // não-extended), fazendo um coeficiente singular parecer zero — a série
+  // publicava um O(x^n) nu para x^(1/2) em 0 em vez de recusar. Detecta
+  // Pow(base, expoente racional < 0) cuja base anula-se em x0 e recusa
+  // (ausência honesta: função não-analítica no ponto).
+  auto has_pole_at = [&](const Expression& e, auto&& self) -> bool {
+    if (e.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(e) == 2) {
+      const auto power = ast_arg_at(e, 1).try_rational();
+      if (power && power->is_negative()) {
+        const Expression base_value = calc_detail::eval_at(ast_arg_at(e, 0), x, x0);
+        if (const auto base_rat = base_value.try_rational())
+          if (base_rat->is_zero()) return true;
+      }
+    }
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i)
+      if (self(ast_arg_at(e, i), self)) return true;
+    return false;
+  };
   for (long long k = 0; k < order; ++k) {
     // [CLUSTER-harm / B-03] Pre-folding gate: identical log(-1) - log(-1) pairs die inside the fold
     // before any gate sees them; refusing here keeps limit() and the single-term sisters consistent
     // (owner directive DIR-8).
     if (carries_duplicate_invalid_fn_log(derived, x, x0)) return std::nullopt;
+    if (has_pole_at(derived, has_pole_at)) return std::nullopt;   // derivada singular em x0: ausência
     const Expression value = calc_detail::eval_at(derived, x, x0);
     if (!series_coefficient_fn_ok(value, allow_fn_at_point)) return std::nullopt;   // não-exato/indeterminado: ausência
     const auto term = push_series_term(value, shifted, k, factorial);

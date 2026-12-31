@@ -479,32 +479,27 @@ int main() {
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"1/(x*x+4)", "x"}, &solved) == SYM_OP_OK);
   }
   {
-    /* [DSOLVE] A porta de EDO entrega famílias PROVADAS (resíduo zero) e recusa nomeado quando a
-     * classe não existe ou a capacidade não existe. Cada face abaixo mapeia para uma API já validada
-     * na biblioteca; o pin fixa transporte, rótulo e nomes de constante legíveis na linha. */
+    /* [DSOLVE] Só a forma por EQUAÇÃO: a porta entrega famílias PROVADAS (resíduo zero)
+     * e recusa nomeada quando a equação não é relação. As formas por família+parâmetros
+     * (dsolve(linear,1,x), dsolve(constcoef,[...],...)) foram removidas. */
     sm_result deq{};
-    const sm_status st_linear = invoke_list(SYM_OP_DEQ, {"linear", "1", "x"}, &deq);
-    HT_CHECK(st_linear == SYM_OP_OK);
+    const sm_status st_linear = invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) + y == x", "y"}, &deq);
     HT_CHECK(st_linear == SYM_OP_OK);
     HT_CHECK(deq.exact);                          /* prova de resíduo autoriza o rótulo forte */
     HT_CHECK(strstr(deq.text, "C1") != nullptr);  /* constante renomeada: '#' não é gramática */
     HT_CHECK(strstr(deq.text, "C#") == nullptr);  /* o nome interno da biblioteca não vaza */
 
-    // REVIEW(defect)[LIKELY]: direct/separable/constcoef/exact/homog are checked only for SYM_OP_OK, with no text or qualifier assertion, so a wrong family would pass; expected assert the published family text (or qualifier) per class.
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"direct", "sin(x)", "2"}, &deq) == SYM_OP_OK);
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"separable", "x", "y"}, &deq) == SYM_OP_OK);
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"constcoef", "[1,0,1]", "0"}, &deq) == SYM_OP_OK);
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"exact", "2*x", "2*y"}, &deq) == SYM_OP_OK);
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"homog", "1+v"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) == sin(x)", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) == x*y", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[2]) + y == 0", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) == -x/y", "y"}, &deq) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) == 1 + y/x", "y"}, &deq) == SYM_OP_OK);
 
-    /* Classe fora do vocabulário: recusa que LISTA o vocabulário (ação correta de quem lê é saber as
-     * formas aceitas), nunca um invalid-arg mudo. */
+    /* Cabeça que não é relação: recusa nomeada da forma (não invalid-arg mudo). */
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"banana", "1"}, &deq) == SYM_OP_INVALID_ARG);
-    HT_CHECK(strstr(deq.qualifier, "classes:") != nullptr);
-
-    /* Capacidade ausente é parte da superfície pública: a casa não tem transformada de Laplace. */
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"laplace", "1"}, &deq) == SYM_OP_NOT_SUPPORTED);
-    HT_CHECK_STR(deq.qualifier, "no_laplace_transform");
+    HT_CHECK(strstr(deq.qualifier, "dsolve_equation_form_requires_relation") != nullptr);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"laplace", "1"}, &deq) == SYM_OP_INVALID_ARG);
+    HT_CHECK(strstr(deq.qualifier, "dsolve_equation_form_requires_relation") != nullptr);
   }
   {
     /* [DSOLVE/D] Sintaxe por EQUAÇÃO: a linha diz a equação e o motor declara a classe detectada.
@@ -626,16 +621,16 @@ int main() {
     const std::string damped_int = rat_int.text;
     HT_CHECK(invoke_list(SYM_OP_DEQ, {"D(y,x,2)+2/2*D(y,x,1)+y==0", "y"}, &rat_int) == SYM_OP_OK);
     HT_CHECK(std::string(rat_int.text) == damped_int);            /* envelope b≠0: 1 ≡ 2/2 */
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"separable", "2*x", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) == 2*x*y", "y"}, &rat_int) == SYM_OP_OK);
     const std::string sep_int = rat_int.text;
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"separable", "4/2*x", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) == (4/2)*x*y", "y"}, &rat_int) == SYM_OP_OK);
     HT_CHECK(std::string(rat_int.text) == sep_int);
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"linear", "2", "x"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) + 2*y == x", "y"}, &rat_int) == SYM_OP_OK);
     const std::string lin_int = rat_int.text;
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"linear", "4/2", "x"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) + (4/2)*y == x", "y"}, &rat_int) == SYM_OP_OK);
     HT_CHECK(std::string(rat_int.text) == lin_int);
-    HT_CHECK(invoke_list(SYM_OP_DEQ, {"exact", "4*x", "4/2*y"}, &rat_int) == SYM_OP_OK);
-    HT_CHECK(strstr(rat_int.text, "mul(2,pow(x,2))") != nullptr);  /* 4x dx + 2y dy → 2x²+y² */
+    HT_CHECK(invoke_list(SYM_OP_DEQ, {"derivative(y,[1]) == -(4*x)/(4/2*y)", "y"}, &rat_int) == SYM_OP_OK);
+    HT_CHECK(strstr(rat_int.text, "pow(x,2)") != nullptr);  /* 4x dx + 2y dy → 2x²+y² (forma canônica) */
 
     /* [SOLVE-TRIG-COEFF] Arbitragem do dono (degrau do meio): as dobras trig aceitam coeficiente
      * FORA de Q — √2 (via machinery pronta, destrancada do gate domain==Real que o adaptador nunca

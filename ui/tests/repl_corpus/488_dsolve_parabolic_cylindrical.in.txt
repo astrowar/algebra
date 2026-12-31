@@ -1,1 +1,1 @@
-dsolve(parabolic_cylindrical,1)
+dsolve(derivative(y,[2]) + (3/2 - x^2/4) * y == 0, y)

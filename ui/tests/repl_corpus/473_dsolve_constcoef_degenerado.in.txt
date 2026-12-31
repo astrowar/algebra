@@ -1,7 +1,0 @@
-dsolve(constcoef,[1,0],x,x)
-dsolve(constcoef,[2,0],x,x)
-dsolve(constcoef,[1,0,0],0,x)
-dsolve(constcoef,[1,0,1],0,x)
-dsolve(constcoef,[0,0],x,x)
-dsolve(constcoef,[1],x,x)
-q

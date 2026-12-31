@@ -814,15 +814,15 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
   if (st == SYM_OP_OK && ce->op == SYM_OP_EVAL) {
     /* CLI-complete 3: eval(e) com sucesso preenche o slot '_' */
     set_last_result(s, argv[0]);
-  }
-  if (st == SYM_OP_OK && ce->op == SYM_OP_DEQ) {
-    /* [FIX/_] Só dsolve preenche '_' com a forma PRETTY do resultado (não a fonte
-     * nem o dump canônico res.text: `add(mul(...))` não é sintaxe de entrada).
-     * A fonte de dsolve é uma equação — nenhuma reparseia como família geral.
-     * A forma pretty (`cos(x) * C1 + sin(x) * C2`) reparseia e destrava
-     * 'dsolve(eq,y); fix(_, 0, 1, 0)'. Só é guardada se reparsear; recusa
-     * (st != OK) mantém o '_' anterior. `fix` NÃO sobrescreve '_': a família
-     * geral permanece disponível para tentativas seguintes de fix. */
+  } else if (st == SYM_OP_OK && ce->op != SYM_OP_FIX) {
+    /* '_' = último resultado bem-sucedido de QUALQUER comando de expressão
+     * (lim, taylor, solve, simplify, ...), não só eval/dsolve: a forma
+     * PRETTY do resultado (não a fonte nem o dump canônico res.text:
+     * `add(mul(...))` não é sintaxe de entrada) é guardada só se reparsear
+     * (ex.: `lim(sin(x)/x,x,0)` → `1`; `numv(pi)` → `~3.141593` não reparseia
+     * e mantém o '_' anterior). Recusa (st != OK) mantém o '_' anterior.
+     * `fix` NÃO sobrescreve '_': a família geral permanece disponível para
+     * tentativas seguintes de fix. */
     if (res.text[0] != '\0') {
       char pretty[SYM_UI_MAX_TEXT];
       pretty_block(res.text, pretty, sizeof(pretty));

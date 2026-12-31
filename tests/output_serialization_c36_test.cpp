@@ -125,10 +125,11 @@ void test_c36_labels_absences_null() {
 // Grupo c36_u64_ceiling_e2e (BND1/BND2/E2E1, misto).
 // Por quê: vizinhança do teto u64 exato e alcance end-to-end do caminho honesto pela API pública.
 void test_c36_u64_ceiling_e2e() {
-  // CHARACTERIZATION: abaixo do teto-exato o produto double deixa artefato ulp (~5e-17 rel) —
-  // ruído de representação registrado, fora de qualquer banda de colapso.
-  check(Numeric{18446744072999.999488}.to_string(6) == "18446744072999.999488",
-        "BND1: caminho exato perto do teto mantém dígitos verdadeiros (ulp registrado)");
+  // EB-03: o literal double 18446744072999.999488 arredonda para 18446744073000
+  // (ulp 0.001953125 neste expoente); a aritmética inteira imprime o valor
+  // VERDADEIRO do double, não o texto do literal.
+  check(Numeric{18446744072999.999488}.to_string(6) == "18446744073000.000000",
+        "BND1: caminho exato perto do teto imprime o double verdadeiro");
   // Above the exact ceiling the library has no truthful digits to publish in ANY profile: both faces
   // report the honest absence (empty string on Numeric::to_string, named label on the dump face).
   check(Numeric{18446744074000.0}.to_string(6).empty(),

@@ -171,9 +171,13 @@ RationalShapeReport analyze_rational(const Expression& numerator,
 
   // --- Zeros racionais de q ORIGINAL (com multiplicidade) ------------------------------
   const RootScanResult scan = scan_rational_roots(q_orig);
+  // CLASSIFICAÇÃO por q REDUZIDO: raiz que sobrevive em q1 é polo (o cancelamento
+  // parcial deixa multiplicidade residual); raiz anulada em q1 é buraco. Testar
+  // p_orig anulava também o cancelamento parcial (EB-13-14-1): (x^2-1)/(x-1)^2
+  // caía no ramo de buraco com altura 2/0 e o polo era perdido silenciosamente.
   for (const auto& [root, total_mult] : scan.roots) {
     (void)total_mult;
-    if (horner(p_orig, root).is_zero()) {
+    if (!horner(q1, root).is_zero()) {
       // BURACO (Thm 11.12): altura = p1(a)/q1(a) EXATO na forma reduzida.
       // Sem altura provável (canon_rat_div sem valor) o buraco não é publicado:
       // height nulo num vector público seria ausência disfarçada de valor.

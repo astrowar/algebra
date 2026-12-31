@@ -97,3 +97,10 @@ survey as complete, but the engine was not fixed.
 - **F13-05 / F13-10 / F14-21, scope refusals.** `abs_c(I^2)`,
   nested `eval`, and `solve(x*y>0,x)` are refused with tags;
   no wrong value is produced. Documented as observed scope.
+
+## RESOLVED — corrections applied after the book phase
+
+- **EB-13-14-1** FIXED: `analyze_rational` (`src/calculus/rational_shape.cpp`)
+  classifies by the REDUCED denominator (`horner(q1, root)`) instead of
+  `horner(p_orig, root)` — partial cancellation now reports the pole
+  (`(x^2-1)/(x-1)^2` → `pole,1,1` before the asymptote).

@@ -1,1 +1,1 @@
-dsolve(direct,x,2)[exato] <generic> 1/6 * x^3 + C2 * x + C1
+dsolve(derivative(y,[1])==sin(x), y)[exato] <direct> C1 - cos(x)

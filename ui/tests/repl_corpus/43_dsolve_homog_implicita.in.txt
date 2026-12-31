@@ -1,1 +1,1 @@
-dsolve(homog,(v^2+1)/v)
+dsolve(derivative(y,[1]) == (y^2+x^2)/(x*y), y)

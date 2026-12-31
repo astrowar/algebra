@@ -191,18 +191,22 @@ static const char* scan_atom(const char* base, const char* p, unsigned short* of
  * 'div(1,add(x,1))' o segundo filho do div apontava para o 'x' interno da soma em vez da
  * propria soma, e a saida vinha '1/x'. Coletar primeiro e anexar depois garante contiguidade
  * sem depender da ordem deparse. */
-#define PK_MAX_ARGS 64u
+#define PK_MAX_ARGS 128u
 
 typedef struct {
   unsigned v[PK_MAX_ARGS];
   unsigned short n;
 } pk_args;
 
-static void args_push(pk_args* ar, unsigned kid) {
+/* Devolve false em overflow: o chamador marca a->bad (fallback verbatim) —
+ * nunca descartar um argumento em silêncio (EB-05-06-2: o 65º filho de
+ * add(...) — o resto O(x^64) de uma série de ordem 64 — era engolido). */
+static bool args_push(pk_args* ar, unsigned kid) {
   if (ar->n >= PK_MAX_ARGS) {
-    return; /* capacidade estourada: chamador verifica n contra a quantidade esperada */
+    return false;
   }
   ar->v[ar->n++] = kid;
+  return true;
 }
 
 static void append_all_kids(pk_arena* a, unsigned idx, const pk_args* ar) {
@@ -380,7 +384,10 @@ static unsigned parse_term_raw(pk_arena* a, const char** pp) {
         a->bad = true;
         return PK_NONE;
       }
-      args_push(&items, (unsigned short)k);
+      if (!args_push(&items, (unsigned short)k)) {
+        a->bad = true;
+        return PK_NONE;
+      }
       p = eat_ws(p);
       if (*p == ',') {
         p = eat_ws(p + 1);
@@ -441,7 +448,10 @@ static unsigned parse_term_raw(pk_arena* a, const char** pp) {
         a->bad = true;
         return PK_NONE;
       }
-      args_push(&args, (unsigned short)k);
+      if (!args_push(&args, (unsigned short)k)) {
+        a->bad = true;
+        return PK_NONE;
+      }
       p = eat_ws(p);
       if (*p == ',') {
         p = eat_ws(p + 1);

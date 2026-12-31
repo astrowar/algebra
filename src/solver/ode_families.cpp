@@ -319,11 +319,12 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
   // Caso degenerado F(v) ≡ v: a equacao e y' = y/x, que e PRIMEIRA ORDEM LINEAR homogenea — rota
   // ja verificada do nucleo, em vez de publicar uma relacao trivial sem prova propria.
   if (residual_zero(denominator)) {
-// REVIEW(defect)[confirmed]: F(v)=v with variable t -> linear.variable is left null, so solver uses x and publishes exp(x/t); expected set linear.variable = x_variable (family y=C*t).
     OdeSpec linear;
     linear.kind = OdeClass::FirstOrderLinear;
     linear.px = make_mul({number(-1), make_pow(x_variable, number(-1))});
     linear.qx = number(0);
+    linear.variable = x_variable;   /* EB-09-01: sem isto o solver usava x e publicava exp(x/t) */
+    linear.unknown = y_variable;
     return ode_solve_exact(linear);
   }
 

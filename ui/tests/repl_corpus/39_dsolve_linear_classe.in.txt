@@ -1,1 +1,1 @@
-dsolve(linear,2/x,x^2)
+dsolve(derivative(y,[1]) + (2/x)*y == x^2, y)

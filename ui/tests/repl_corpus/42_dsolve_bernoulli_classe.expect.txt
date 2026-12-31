@@ -1,3 +1,3 @@
-dsolve(bernoulli,1/x,-x^2,2)[exato] <generic> (x * (1/2 * x^2 + C1))^(-1)
+dsolve(derivative(y,[1]) + (1/x)*y == -x^2 * y^2, y)[exato] <bernoulli> (x * (1/2 * x^2 + C1))^(-1)
 condicoes:
 nonzero(x)

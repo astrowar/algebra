@@ -126,3 +126,13 @@ documented as such rather than recorded here:
   decimal/integral-valued directions, and `taylor` accepting
   `3.0` / `1+1` orders are input-handling behaviors now
   documented verbatim in Chapter 6.
+
+## RESOLVED — corrections applied after the book phase
+
+- **EB-05-06-1** FIXED: `derivative_rational_terms` (`src/calculus/series.cpp`)
+  detects a pole in a derivative at the expansion point and refuses
+  (`taylor(x^(1/2), x, 0, 3)` is now `ausente`, like `sqrt(x)`).
+- **EB-05-06-2** FIXED: `PK_MAX_ARGS` raised to 128 and `args_push` in
+  `ui/src/render_pretty.c` now marks overflow as `bad` (verbatim fallback
+  instead of silently dropping the 65th argument) — order 64 ends with
+  `+ O(x^64)`.

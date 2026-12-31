@@ -213,8 +213,6 @@ bool parse_assume_spec(const char* spec, Assumptions* out);
 sm_status op_integrate(const char* const* argv, int argc, sm_result* out);
 bool deq_rational_is_square(const Rational& value);
 Expression deq_drop_zero_terms(const Expression& e);
-bool deq_symbol_text(const Expression& head, std::string* out);
-std::optional<std::string> deq_class_name_of(const char* const* argv, int argc);
 void deq_refuse_qualifier(const char* reason, sm_result* out);
 sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big);
 bool contains_symbol_of(const Expression& expr, const Expression& target);
@@ -239,16 +237,9 @@ const char* fix_refusal_literal(const FixConstantsResult& result);
 sm_status fix_publish(const FixConstantsResult& result, sm_result* out, bool* too_big);
 sm_status op_fix(const char* const* argv, int argc, sm_result* out);
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out);
-struct DeqClassOutcome {
-  bool shape_ok = false;
-  bool unknown_class = false;
-  const char* refusal = nullptr;
-  SymbolicOdeResult result;
-};
 Expression deq_restore_declared(const Expression& e, const Expression& dependent);
 Expression restore_declared_for_solve(const Expression& e,
                                       const std::vector<Expression>& unknowns);
-DeqClassOutcome deq_class_solve(const std::vector<Expression>& args);
 sm_status op_deq(const char* const* argv, int argc, sm_result* out);
 sm_status op_limit(const char* const* argv, int argc, sm_result* out);
 sm_status op_series(const char* const* argv, int argc, sm_result* out);

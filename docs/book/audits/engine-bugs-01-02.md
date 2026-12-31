@@ -146,3 +146,15 @@ Three engine bugs were found.
   reflecting the actual error. Claiming `erro_acotado:max=0.0e+00`
   ("exact, no rounding introduced") while printing
   `999999999999.000064` is self-contradictory.
+
+## RESOLVED — corrections applied after the book phase
+
+- **EB-01** FIXED: `ui/src/session_cmds.c` now writes the NUL terminator
+  (`spec[b.len] = '\0'`) after each `:precision` — `:precision 12345` then
+  `:precision 6` reports `solicitada=6`.
+- **EB-02** FIXED: `numv_finish_approx` (`src/numeric/transcendent.cpp`)
+  restores full precision when the error bound is at machine-eps scale for
+  a *normal* value (`sin(pi)` → `efetiva=15`, `sin(pi),5` → `5`).
+- **EB-03** FIXED: `format_fixed` (`src/internal/text.cpp`) scales only
+  the fractional part via `modf` and multiplies the integer part in u64
+  arithmetic — `numv(999999999999)` prints `~999999999999.000000`.

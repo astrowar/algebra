@@ -1,3 +1,3 @@
-dsolve(linear,2/x,x^2)[exato] <generic> x^(-2) * (1/5 * x^5 + C1)
+dsolve(derivative(y,[1]) + (2/x)*y == x^2, y)[exato] <cauchy-euler> C1 * x^(-2) + 1/5 * x^3
 condicoes:
 nonzero(x)

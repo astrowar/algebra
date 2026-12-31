@@ -1,1 +1,0 @@
-dsolve(riccati,x^2+1,-2*x,1,x)[exato] <generic> x + (-x + C1)^(-1)

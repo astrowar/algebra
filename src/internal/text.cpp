@@ -202,10 +202,22 @@ bool format_fixed(double value, unsigned decimals, std::string& out) {
   // d=6 ceiling floor((2^64−1)/10^6)=18446744073709 OK, +2 ulp printed '0.000000'; d=18 lied for |x|≥19).
   // On trigger the honest absence channel takes over; the '~' marker survives untouched here because the
   // caller puts it ON TOP of whatever this layer produces.
-  constexpr double kU64UpperExclusive = 18446744073709551616.0;   // 2^64 as double (exact boundary)
-  if (magnitude * static_cast<double>(kScale[decimals]) + 0.5 >= kU64UpperExclusive) return false;
-  unsigned long long total =
-      static_cast<unsigned long long>(magnitude * static_cast<double>(kScale[decimals]) + 0.5);
+  // EB-03: escalar `magnitude * 10^d` em double perde os dígitos baixos quando
+  // o produto passa de 2^53 (ex.: 999999999999 * 1e6 arredonda para
+  // ...000064, e o visor imprimia .000064 com erro_acotado 0.0). Separar a
+  // parte inteira (exata via modf, Sterbenz) e escalar só a fração: a
+  // multiplicação parte_inteira * 10^d é aritmética INTEIRA u64, sem perda.
+  // O guard de u64 fica sobre a parte inteira (int*scale + frac_round ≤ u64).
+  double int_part_d, frac_part;
+  std::modf(magnitude, &int_part_d);
+  frac_part = magnitude - int_part_d;   // exata (Sterbenz: frac_part ∈ [0,1))
+  const unsigned long long scale = kScale[decimals];
+  const unsigned long long int_part = static_cast<unsigned long long>(int_part_d);
+  if (int_part > UINT64_MAX / scale) return false;   // parte inteira escalada estoura u64
+  const unsigned long long frac_round =
+      static_cast<unsigned long long>(frac_part * static_cast<double>(scale) + 0.5);
+  if (frac_round > UINT64_MAX - int_part * scale) return false;  // arredondamento estoura u64
+  const unsigned long long total = int_part * scale + frac_round;
 
   Buffer scratch;
   if (negative) out.push_back('-');

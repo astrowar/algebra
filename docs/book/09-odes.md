@@ -21,13 +21,9 @@ promises:
   or Hermite equation — and reports which shape it used in an
   angle-bracket status: `<constcoef>`, `<direct>`, `<linear>`,
   `<separable>`, `<cauchy-euler>`, `<special-ode>`, and so on.
-- **The class form** names the shape in advance and supplies its
-  coefficients directly, without writing an equation at all:
-  `dsolve(direct, x, 2)`, `dsolve(linear, 2/x, x^2)`,
-  `dsolve(constcoef, [1,0,1], 0)`, `dsolve(exact, 2*x+y, 2*y+x)`,
-  `dsolve(homog, (v^2+1)/v)`, `dsolve(bernoulli, 1/x, -x^2, 2)`.
-  Class-form answers are always tagged `<generic>`: the engine did
-  what the class asked, and the tag says nothing more.
+- **The class forms were removed.** There is no
+  `dsolve(constcoef, [1,0,1], 0)` any more; write the equation
+  (`D(y,x,2) + y == 0`) and let the engine classify it (§9.3).
 
 Around those two forms sit three supporting commands. `fix` takes a
 family containing arbitrary constants `C1`, `C2`, … — the output of a
@@ -108,7 +104,7 @@ greater(x,0)
 
 > dsolve(D(y,x,2)+(1-x^2)*y==0,y)[exato] <hermite-eigenfunction> exp(-1/2 * x^2) * C1
 
-> dsolve(direct,x,2)[exato] <generic> 1/6 * x^3 + C2 * x + C1
+> dsolve(D(y,x,2)==x,y)[exato] <direct> 1/6 * x^3 + C2 * x + C1
 ```
 
 The statuses seen in this chapter, and where each is produced:
@@ -396,452 +392,29 @@ the status becomes `<parametric-coefficients>` (§9.4.3). When a
 coefficient depends on `x` in a form the engine does not
 recognise, the answer is a refusal, not a guess (§9.10).
 
-## 9.3 The class forms: naming the shape in advance
+## 9.3 The class forms were removed
 
-Every class form is `dsolve(<class>, <its arguments>)` and every
-successful answer is tagged `<generic>`. The signatures are those
-of the `edo` help block, plus an optional trailing independent
-variable in each case — and three further classes that do not
-appear in the help block at all, `bessel` and `riccati`
-(§9.3.8) and `parabolic_cylindrical` (§9.5.3):
-
-```text
-dsolve(direct, f, n)                 -- y^(n) = f(x)
-dsolve(linear, p, q)                 -- y' + p(x) y = q(x)
-dsolve(constcoef, [p0, p1, ...], q)  -- p0 y + p1 y' + ... = q(x)
-dsolve(exact, M, N)                  -- M dx + N dy = 0
-dsolve(homog, F)                     -- y' = F(y/x), with v = y/x
-dsolve(bernoulli, P, Q, n)           -- y' + P(x) y = Q(x) y^n
-dsolve(separable, A, B)              -- y' = A(x) B(y)
-dsolve(bessel, nu)                   -- Bessel equation, order nu
-dsolve(riccati, A, B, C, particular)  -- y' = A + B y + C y^2
-```
-
-The class names are case-sensitive and the vocabulary is closed.
-Anything outside it — `talmint`, `laplace`, `foo`, `Direct` — is
-refused with a named refusal that *lists seven names* (§9.10.1);
-that list omits `bessel`, `riccati` and `parabolic_cylindrical`,
-so it is not the full vocabulary. The trailing argument of a
-class form is at most one independent-variable name, and class
-forms take no initial data (unlike the equation form, §9.7.1):
+The class forms — `dsolve(direct, f, n)`, `dsolve(linear, p, q)`,
+`dsolve(constcoef, [p0, p1, ...], q)`, `dsolve(exact, M, N)`,
+`dsolve(homog, F)`, `dsolve(bernoulli, P, Q, n)`,
+`dsolve(separable, A, B)`, `dsolve(bessel, nu)`,
+`dsolve(riccati, ...)` and `dsolve(parabolic_cylindrical, nu)` —
+are **no longer accepted**. `dsolve` now takes only the equation
+form (§9.2, §9.4):
 
 ```text
-> dsolve(direct,x,2,0,1,2)ausente: o motor nao produziu resultado matematico <not-proven>
+> dsolve(constcoef,[0,1,1],0)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
 
-> dsolve(linear,1,1,0,1)ausente: o motor nao produziu resultado matematico <not-proven>
-
-> dsolve(constcoef,[1,0,1],0,0,1,0)recusado: operacao nao suportada pelo motor <not-supported>
-```
-Within the vocabulary, a missing argument gives the
-`<dsolve_equation_form_requires_relation>` refusal rather than an
-arity error, as §9.3.1 shows; a single-argument call such as
-`dsolve(homog)` is the arity error. The class forms are worth
-learning even though the equation form covers most of the same
-ground, because some equations are easier to state by class —
-a `constcoef` list, for example, is shorter than writing out
-`D(y,x,2) + 2*D(y,x) + y == 0`.
-
-### 9.3.1 `direct`: `dsolve(direct, f, n)`
-
-`f` is the right-hand side, `n` the order of the derivative:
-
-```text
-> dsolve(direct,x,2)[exato] <generic> 1/6 * x^3 + C2 * x + C1
-
-> dsolve(direct,sin(x),1)[exato] <generic> C1 - cos(x)
-
-> dsolve(direct,exp(x),1)[exato] <generic> C1 + exp(x)
-
-> dsolve(direct,1,2)[exato] <generic> 1/2 * x^2 + C2 * x + C1
-
-> dsolve(direct,x,3)[exato] <generic> 1/24 * x^4 + C3 * x^2 + C2 * x + C1
-
-> dsolve(direct,x,1,x)[exato] <generic> 1/2 * x^2 + C1
+> dsolve(homog,v,t)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
 ```
 
-The fourth argument, when present, is the independent variable;
-`dsolve(direct, x, 1, x)` and `dsolve(direct, x, 1)` agree. The
-order must be a positive integer, and the call needs both `f` and
-`n`:
-
-```text
-> dsolve(direct,x,0)recusado: entrada invalida para esta operacao <invalid-argument>
-
-> dsolve(direct,x)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
-```
-
-### 9.3.2 `linear`: `dsolve(linear, p, q)`
-
-First-order linear, $y' + p(x)\,y = q(x)$:
-
-```text
-> dsolve(linear,2/x,x^2)[exato] <generic> x^(-2) * (1/5 * x^5 + C1)
-condicoes:
-nonzero(x)
-
-> dsolve(linear,1,0)[exato] <generic> exp(-x) * C1
-
-> dsolve(linear,2,1)[exato] <generic> exp(-2 * x) * (C1 + 1/2 * exp(2 * x))
-
-> dsolve(linear,0,exp(x))[exato] <generic> C1 + exp(x)
-
-> dsolve(linear,1/x,1/x)[exato] <generic> x^(-1) * (x + C1)
-condicoes:
-nonzero(x)
-
-> dsolve(linear,2/x,x^2,x)[exato] <generic> x^(-2) * (1/5 * x^5 + C1)
-condicoes:
-nonzero(x)
-```
-
-The answer is printed in integrating-factor form: the homogeneous
-factor `x^(-2)` (from $-\int 2/x\,dx$) multiplies a bracket
-containing the integrated particular solution and `C1`. The
-optional fourth argument names the independent variable, as in
-`dsolve(linear, 2/t, 1, t)`:
-
-```text
-> dsolve(linear,2/t,1,t)[exato] <generic> t^(-2) * (1/3 * t^3 + C1)
-condicoes:
-nonzero(t)
-```
-
-### 9.3.3 `constcoef`: `dsolve(constcoef, [p0, p1, ...], q)`
-
-The list gives the coefficients **lowest power first**: `[p0, p1,
-p2]` means $p_0\,y + p_1\,y' + p_2\,y'' = q(x)$. This is the one
-place in the chapter where the order of a list is not the order of
-the derivatives, and it is easy to get backwards. The check is
-arithmetic: `[0,1,1]` is $y' + y'' = 0$, whose solutions are
-$e^{-x}$ and $1$:
-
-```text
-> dsolve(constcoef,[0,1,1],0)[exato] <generic> exp(-x) * C1 + C2
-
-> dsolve(constcoef,[1,2,3],0)[exato] <generic> exp(-1/3 * x) * cos(1/3 * 2^(1/2) * x) * C1 + sin(1/3 * 2^(1/2) * x) * exp(-1/3 * x) * C2
-
-> dsolve(constcoef,[0,0,1],0)[exato] <generic> C2 * x + C1
-
-> dsolve(constcoef,[0,1],0)[exato] <generic> C1
-
-> dsolve(constcoef,[1,0],0)[exato] <generic> 0
-```
-
-`[1,2,3]` is $y + 2y' + 3y'' = 0$, with roots $-1/3 \pm i\sqrt{2}/3$,
-and the printed `cos`/`sin` factors confirm the reading. `[1,0]`
-is $y = 0$, and the engine prints the unique solution `0` — no
-constant at all, because a zero-order "equation" has no freedom.
-Degenerate lists behave the same way:
-
-```text
-> dsolve(constcoef,[1],0)[exato] <generic> 0
-
-> dsolve(constcoef,[2],4)[exato] <generic> 2
-
-> dsolve(constcoef,[0,0,1],1)[exato] <generic> 1/2 * x^2 + C2 * x + C1
-
-> dsolve(constcoef,[0,0,1],exp(x))[exato] <generic> C2 * x + C1 + exp(x)
-
-> dsolve(constcoef,[1,0,1],sin(x))[exato] <generic> -1/2 * cos(x) * x + cos(x) * C1 + sin(x) * C2
-```
-
-The second argument `q` is the right-hand side, and an optional
-trailing argument names the independent variable:
-
-```text
-> dsolve(constcoef,[0,0,1],0,t)[exato] <generic> C2 * t + C1
-
-> dsolve(constcoef,[1,0,1],0,x)[exato] <generic> cos(x) * C1 + sin(x) * C2
-```
-
-Two cautions, both verified. First, the class form is not
-complete for repeated roots: `[1,2,1]` ($y + 2y' + y'' = 0$, the
-repeated-root case that works fine in equation form, §9.2.2) is
-refused here, as is `[4,4,1]`:
-
-```text
-> dsolve(constcoef,[1,2,1],0)recusado: operacao nao suportada pelo motor <not-supported>
-
-> dsolve(constcoef,[4,4,1],0)recusado: operacao nao suportada pelo motor <not-supported>
-```
-
-Second, the right-hand-side handling is uneven in the class form.
-`y'' = x^2` and `y'' = 1` work, but bare `y'' = x` does not, even
-though the equation form `dsolve(D(y,x,2)==x, y)` gives
-`<direct> 1/6 * x^3 + C2 * x + C1` (§9.2.1):
-
-```text
-> dsolve(constcoef,[0,0,1],x^2)[exato] <generic> 1/12 * x^4 + C2 * x + C1
-
-> dsolve(constcoef,[0,0,1],x)recusado: operacao nao suportada pelo motor <not-supported>
-```
-
-The remedy, when a class form refuses, is usually to rewrite the
-same equation in the equation form. The all-zero list is not an
-equation at all:
-
-```text
-> dsolve(constcoef,[0,0],0)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
-
-> dsolve(constcoef,[0,0],x,x)recusado: entrada invalida para esta operacao
-```
-
-### 9.3.4 `exact`: `dsolve(exact, M, N)`
-
-For $M(x,y)\,dx + N(x,y)\,dy = 0$, the engine looks for a
-potential $\varphi$ with $\varphi_x = M$ and $\varphi_y = N$, and
-prints $\varphi == C1$:
-
-```text
-> dsolve(exact,2*x+y,2*y+x)[exato] <generic> y^2 + x^2 + x * y==C1
-
-> dsolve(exact,1,0)[exato] <generic> x==C1
-
-> dsolve(exact,0,1)[exato] <generic> y==C1
-
-> dsolve(exact,exp(x),0)[exato] <generic> exp(x)==C1
-
-> dsolve(exact,cos(x),0)[exato] <generic> sin(x)==C1
-
-> dsolve(exact,x,1)[exato] <generic> 1/2 * x^2 + y==C1
-```
-
-The potential for `M = 2*x+y`, `N = 2*y+x` is $x^2 + xy + y^2$:
-$\partial_x = 2x + y = M$ and $\partial_y = x + 2y = N$. When the
-exactness condition $\partial_y M = \partial_x N$ fails, the call
-is refused rather than answered with a wrong potential:
-
-```text
-> dsolve(exact,1,exp(x))recusado: operacao nao suportada pelo motor <not-supported>
-
-> dsolve(exact,2*y,0)recusado: operacao nao suportada pelo motor <not-supported>
-
-> dsolve(exact,sin(y),cos(x))recusado: operacao nao suportada pelo motor <not-supported>
-```
-
-In `M = 1, N = exp(x)`, $\partial_y M = 0$ but $\partial_x N =
-\exp(x)$; in `M = 2*y, N = 0`, $\partial_y M = 2$ but
-$\partial_x N = 0$. The optional third argument names the
-independent variable, as elsewhere.
-
-### 9.3.5 `homog`: `dsolve(homog, F)`
-
-Here `F` is a function of a single symbol `v`, standing for
-$v = y/x$, and the equation is $y' = F(y/x)$. With the
-substitution $v = y/x$ the equation separates, and the answer is
-an implicit relation between $x$ and $v$ (written back in terms
-of $y$ and $x$):
-
-```text
-> dsolve(homog,(v^2+1)/v)[exato] <generic> 1/2 * (y * x^(-1))^2==log(abs(x)) + C1
-condicoes:
-nonzero(x), nonzero(v)
-
-> dsolve(homog,v)[exato] <generic> x^1 * C1
-condicoes:
-nonzero(x)
-
-> dsolve(homog,1/v)[exato] <generic> -1/2 * (log(abs(1 + y * x^(-1))) + log(abs(-1 + y * x^(-1))))==log(abs(x)) + C1
-condicoes:
-v != 1, v != -1, nonzero(x), nonzero(v)
-  solucoes_singulares:mul(1,x),mul(-1,x)
-```
-
-`F(v) = v` is $y' = y/x$, whose solution is $y = C_1 x$ — printed
-as `x^1 * C1`, the engine's spelling. `F(v) = 1/v` is $y' = x/y$,
-whose singular solutions are the lines $y = x$ and $y = -x$, hence
-`solucoes_singulares:mul(1,x),mul(-1,x)`. A few more, to calibrate
-what the form can do:
-
-```text
-> dsolve(homog,(v^2-1)/v)[exato] <generic> -1/2 * (y * x^(-1))^2==log(abs(x)) + C1
-condicoes:
-nonzero(v), nonzero(x)
-
-> dsolve(homog,2*v)[exato] <generic> log(abs(y * x^(-1)))==log(abs(x)) + C1
-condicoes:
-nonzero(v), nonzero(x)
-  solucoes_singulares:mul(0,x)
-
-> dsolve(homog,v+1)[exato] <generic> y * x^(-1)==log(abs(x)) + C1
-condicoes:
-nonzero(x)
-
-> dsolve(homog,v^2)[exato] <generic> log(abs((-1 + y * x^(-1)) * y^(-1) * x))==log(abs(x)) + C1
-condicoes:
-nonzero(v), v != 1, nonzero(x), v != 0
-  solucoes_singulares:mul(0,x),mul(1,x)
-
-> dsolve(homog,(v^2+1)/v,t)[exato] <generic> 1/2 * (y * t^(-1))^2==log(abs(t)) + C1
-condicoes:
-nonzero(t), nonzero(v)
-```
-
-The optional second argument renames the independent variable
-(`t` above) — for the $F$ values shown, and for `2*v`, `v+1`,
-`v^2` and `1/v` as well. There is one verified exception, a
-known engine bug recorded in
-`docs/book/audits/engine-bugs-09-10.md`: renaming does not work
-for $F(v) = v$ itself, where the engine prints a function of
-the old variable $x$ instead of $t^1 \cdot C_1$:
-
-```text
-> dsolve(homog,v,x)[exato] <generic> x^1 * C1
-condicoes:
-nonzero(x)
-
-> dsolve(homog,v,t)[exato] <generic> exp(t^(-1) * x) * C1
-```
-
-`exp(x/t) \cdot C_1` is not a solution of $y' = y/t$ (the
-$t$-renamed form should be $t \cdot C_1$), and the renamed call
-carries no `condicoes:` block. Do not use the renamed form for
-$F(v) = v$; use `dsolve(homog, v, x)` or the equation form.
-Not every $F$ is within reach: `F(v) = (v+1)/v` hits
-a resource limit rather than returning a formula:
-
-```text
-> dsolve(homog,(v+1)/v)parcial: limite de recurso do motor atingido (resultado nao garantido) <resource-limit>
-```
-
-A `parcial:` answer is not a solution. It means the engine
-exhausted its resource budget, and the result is not guaranteed;
-treat it as a refusal with a different word.
-
-### 9.3.6 `bernoulli`: `dsolve(bernoulli, P, Q, n)`
-
-For $y' + P(x)\,y = Q(x)\,y^n$, the substitution $u = y^{1-n}$
-linearises the equation for $n \ne 1$:
-
-```text
-> dsolve(bernoulli,1/x,-x^2,2)[exato] <generic> (x * (1/2 * x^2 + C1))^(-1)
-condicoes:
-nonzero(x)
-
-> dsolve(bernoulli,0,1,2)[exato] <generic> (-x + C1)^(-1)
-
-> dsolve(bernoulli,1,1,2)[exato] <generic> (exp(x) * (C1 + exp(-x)))^(-1)
-
-> dsolve(bernoulli,1/x,1,2)[exato] <generic> (x * (C1 - log(abs(x))))^(-1)
-condicoes:
-nonzero(x)
-
-> dsolve(bernoulli,0,1,3)[exato] <generic> (-2 * x + C1)^(-1/2)
-
-> dsolve(bernoulli,0,0,2)[exato] <generic> C1^(-1)
-```
-
-The outer power is $1 - n$ in every case: $-1$ for $n = 2$, $-1/2$
-for $n = 3$, $1/2$ for $n = -1$ (verified below). The degenerate
-exponents collapse to the cases you already know: $n = 0$ is
-linear, $n = 1$ is homogeneous linear:
-
-```text
-> dsolve(bernoulli,1,1,0)[exato] <generic> exp(-x) * (C1 + exp(x))
-
-> dsolve(bernoulli,1,1,1)[exato] <generic> C1
-
-> dsolve(bernoulli,0,1,-1)[exato] <generic> (2 * x + C1)^(1/2)
-```
-
-`n = 0` with `P = 1, Q = 1` is exactly `dsolve(linear, 1, 1)`; `n =
-1` with the same coefficients is $y' + y = y$, i.e. $y' = 0$. The
-substitution is not universal: with an exponential coefficient
-the `n = 3` case exhausts the resource budget:
-
-```text
-> dsolve(bernoulli,1,1,3)parcial: limite de recurso do motor atingido (resultado nao garantido) <resource-limit>
-```
-
-### 9.3.7 `separable`: `dsolve(separable, A, B)`
-
-The vocabulary includes one more class, between `direct` and
-`linear` in the refusal list. `dsolve(separable, A, B)` integrates
-$\int A\,dx = \int dy / B(y)$, i.e. it solves $y' = A(x)\,B(y)$:
-
-```text
-> dsolve(separable,1,y)[exato] <generic> log(abs(y))==x + C1
-condicoes:
-nonzero(y)
-  solucoes_singulares:0
-
-> dsolve(separable,x,y)[exato] <generic> log(abs(y))==1/2 * x^2 + C1
-condicoes:
-nonzero(y)
-  solucoes_singulares:0
-
-> dsolve(separable,1,1)[exato] <generic> y==x + C1
-
-> dsolve(separable,2*x,3*y)[exato] <generic> 1/3 * log(abs(y))==x^2 + C1
-condicoes:
-nonzero(y)
-  solucoes_singulares:0
-```
-
-The engine infers the integration variable from the argument
-itself, so the swapped-looking call `dsolve(separable, y, x)`
-integrates $y$ against $x$ and $1/x$ against $x$, printing
-`log(abs(x))==1/2 * y^2 + C1`. The logistic equation of §9.6 is
-the separable call `dsolve(separable, 1, y-y^2)`. In practice the
-equation form finds separable equations on its own (§9.4.2), and
-the class form is mostly useful when you want the integrated
-relation without writing `D(y,x)` at all.
-
-### 9.3.8 Two further classes: `bessel` and `riccati`
-
-Two classes work but appear neither in the `edo` help block nor
-in the refusal list of §9.10.1. `dsolve(bessel, nu[, var])`
-returns the Bessel equation's general solution directly, with
-the order read from the argument and an optional trailing
-variable name:
-
-```text
-> dsolve(bessel,1)[exato] <generic> BesselY(1,x) * C2 + BesselJ(1,x) * C1
-condicoes:
-greater(x,0)
-
-> dsolve(bessel,1,t)[exato] <generic> BesselY(1,t) * C2 + BesselJ(1,t) * C1
-condicoes:
-greater(t,0)
-
-> dsolve(bessel,1/2)[exato] <generic> BesselY(2^(-1),x) * C2 + BesselJ(2^(-1),x) * C1
-condicoes:
-greater(x,0)
-```
-
-The third line prints the order $1/2$ as `2^(-1)`. This is the
-class-form counterpart of the `<special-ode>` Bessel gate of
-§9.5.2, but tagged `<generic>` like every class form. The
-capitalised `BesselJ`/`BesselY` in the output are the engine's
-print names; they are parse errors as typed input (Chapter 10,
-§10.10).
-
-`dsolve(riccati, A, B, C, particular)` solves
-$y' = A + B y + C y^2$ by reducing it with a constant
-particular solution. The fourth argument is used as that
-particular solution when $C \ne 0$: it must satisfy
-$A + B \cdot \text{particular} + C \cdot \text{particular}^2 = 0$,
-so for $y' = y + y^2$ both `0` and `-1` work, while `1` hits a
-resource limit:
-
-```text
-> dsolve(riccati,0,1,1,0)[exato] <generic> (exp(-x) * C1 - exp(-x) * exp(x))^(-1)
-
-> dsolve(riccati,0,1,1,-1)[exato] <generic> -1 + (exp(x) * C1 + exp(-x) * exp(x))^(-1)
-
-> dsolve(riccati,0,0,1,0)[exato] <generic> (-x + C1)^(-1)
-
-> dsolve(riccati,0,1,1,1)parcial: limite de recurso do motor atingido (resultado nao garantido) <resource-limit>
-```
-
-The three-argument form is refused with no status tag at all:
-
-```text
-> dsolve(riccati,1,1,1)recusado: entrada invalida para esta operacao
-```
-
-The third hidden class, `parabolic_cylindrical`, is documented
-in §9.5.3.
+The classification is automatic: the same equations written as
+relations are solved, and the answer carries the detected class
+label (`<direct>`, `<constcoef>`, `<linear>`, `<separable>`,
+`<bernoulli>`, `<homogeneous>`, `<cauchy-euler>`, `<special-ode>`).
+The class that used to need a hint (`riccati`) is covered when the
+equation separates; the ones that need a parameter (`bessel`,
+`parabolic_cylindrical`) are read off the equation (§9.5).
 
 ## 9.4 Routes in the equation form, beyond `<constcoef>`
 
@@ -1142,39 +715,30 @@ for every $n$, and the `<hermite-eigenfunction>` status is the
 engine's way of saying "here is the eigenfunction; the general
 solution is not being claimed".
 
-A second special-function family appears by class name, outside
-the `:help` vocabulary list: `dsolve(parabolic_cylindrical, a)`
-returns a pair of `ParabolicCylindrical` functions:
+A second special-function family is reached by writing the
+Weber equation itself, $y'' + (\nu + 1/2 - x^2/4)\,y = 0$; the
+parameter $\nu$ is read off the constant term:
 
 ```text
-> dsolve(parabolic_cylindrical,1)[exato] <generic> ParabolicCylindrical(1,x) * C1 + ParabolicCylindrical(-2,I * x) * C2
-
-> dsolve(parabolic_cylindrical,2)[exato] <generic> ParabolicCylindrical(2,x) * C1 + ParabolicCylindrical(-3,I * x) * C2
-
-> dsolve(parabolic_cylindrical,k)[exato] <generic> ParabolicCylindrical(k,x) * C1 + ParabolicCylindrical(-k - 1,I * x) * C2
+> dsolve(D(y,x,2)+(3/2-x^2/4)*y==0,y)[exato] <special-ode> ParabolicCylindrical(1,x) * C1 + ParabolicCylindrical(-2,I * x) * C2
 ```
 
-The second argument is the parameter minus one, with the
-imaginary argument `I * x`. A numeric parameter must be a
+The second term carries parameter $-\nu - 1$ with the imaginary
+argument $I \cdot x$. A numeric parameter must be a
 non-negative integer — symbols such as `k` are allowed — and
-both a non-integer and a negative numeric parameter are refused
-with `<invalid-argument>`:
+both a non-integer and a negative numeric parameter are refused:
 
 ```text
-> dsolve(parabolic_cylindrical,0)[exato] <generic> ParabolicCylindrical(0,x) * C1 + ParabolicCylindrical(-1,I * x) * C2
+> dsolve(D(y,x,2)+(5/2-x^2/4)*y==0,y)[exato] <special-ode> ParabolicCylindrical(2,x) * C1 + ParabolicCylindrical(-3,I * x) * C2
 
-> dsolve(parabolic_cylindrical,3)[exato] <generic> ParabolicCylindrical(3,x) * C1 + ParabolicCylindrical(-4,I * x) * C2
+> dsolve(D(y,x,2)+(1/2-x^2/4)*y==0,y)[exato] <special-ode> ParabolicCylindrical(0,x) * C1 + ParabolicCylindrical(-1,I * x) * C2
 
-> dsolve(parabolic_cylindrical,1/2)recusado: entrada invalida para esta operacao <invalid-argument>
+> dsolve(D(y,x,2)+(7/2-x^2/4)*y==0,y)[exato] <special-ode> ParabolicCylindrical(3,x) * C1 + ParabolicCylindrical(-4,I * x) * C2
 
-> dsolve(parabolic_cylindrical,-1)recusado: entrada invalida para esta operacao <invalid-argument>
+> dsolve(D(y,x,2)+(1-x^2/4)*y==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
+
+> dsolve(D(y,x,2)+(-1/2-x^2/4)*y==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
 ```
-
-A numeric second argument is not treated as an arity error:
-`dsolve(parabolic_cylindrical,1,2)` gives
-`parcial: ... <resource-limit>`. This is a niche recogniser,
-included here only so that a reader who types it is not
-surprised by either the success or the refusal.
 
 ## 9.6 The logistic equation
 

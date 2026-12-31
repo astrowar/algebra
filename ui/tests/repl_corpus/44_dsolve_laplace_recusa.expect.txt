@@ -1,1 +1,1 @@
-dsolve(laplace,1)recusado: operacao nao suportada pelo motor <no_laplace_transform>
+dsolve(laplace,1)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
