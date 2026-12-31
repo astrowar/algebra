@@ -363,10 +363,9 @@ means the input had no distribution to perform.
 
 **Interactions.** `expand` and `factor` are near-inverses, but
 only near. `factor(expand((x+1)^2))` returns `(x + 1)^2` and
-`expand(factor(x^2-1))` returns `x^2 - 1`, yet
-`factor((x+y)^2)` returns the *expanded* `y^2 + x^2 + 2 * x * y`
-(Section 3.3), so the round trip fails for two-variable
-squares. `expand` and `simplify` differ in the other direction:
+`expand(factor(x^2-1))` returns `x^2 - 1`, and the round trip
+also holds for two-variable squares now: `factor((x+y)^2)`
+returns `(x + y)^2` (Section 3.3). `expand` and `simplify` differ in the other direction:
 `simplify((x+1)^2)` keeps `(x + 1)^2`, while `expand` distributes
 it. Choose `expand` when you want a polynomial in sum-of-monomials
 form — for `degree` and `coefficient` (Sections 3.12–3.13), for
@@ -451,15 +450,20 @@ refusal.
 > factor(x^4-4)[exato] x^4 - 4
 ```
 
-*Repeated-square shapes that a textbook factorisation would
-recognise, but this one does not:*
+*Repeated-square and cube shapes do factor*, including
+with symbolic (undefined) coefficients — the square-root
+and cube routes see through the expanded form:
 
 ```text
-> factor(x^4+2*x^2+1)[exato] x^4 + 2 * x^2 + 1
+> factor(x^4+2*x^2+1)[exato] (x^2 + 1)^2
 
-> factor(x^2+2*x*y+y^2)[exato] y^2 + x^2 + 2 * x * y
+> factor(x^2+2*x*y+y^2)[exato] (y + x)^2
 
-> factor((x+y)^2)[exato] y^2 + x^2 + 2 * x * y
+> factor((x+y)^2)[exato] (x + y)^2
+
+> factor(x^3-y^3)[exato] (-y + x) * (y^2 + x^2 + x * y)
+
+> factor(x^3+y^3)[exato] (y + x) * (y^2 - y * x + x^2)
 ```
 
 *Multivariate shapes in general.* Some multivariate inputs do
@@ -471,8 +475,6 @@ do not, and the pattern is not "all multivariate inputs fail":
 > factor(x^2*y^2-1)[exato] (x * y + 1) * (x * y - 1)
 
 > factor(x^2-y^2)[exato] (y + x) * (-y + x)
-
-> factor(x^3-y^3)[exato] -y^3 + x^3
 
 > factor(x*y-3*x)[exato] x * y - 3 * x
 
@@ -491,6 +493,106 @@ are handled:
 
 > factor(3/4)[exato] 3/4
 ```
+
+### 3.3.2 Partial factorisation and the residual cofactor
+
+`factor` returns the *best factorisation it can find*, even
+when the polynomial cannot be decomposed completely over
+the rationals. The shape of the answer is always
+
+```text
+c * f1^m1 * ... * fn^mn * Q
+```
+
+where `c` is integer content pulled out front, the `fi`
+are the irreducible factors found, and `Q` is the
+**residual cofactor**: the part that was not resolved,
+preserved exactly as a factor rather than dropped or
+guessed. The invariant is always
+
+```text
+expand(factor(P)) == expand(P)
+```
+
+so a partial answer is never a wrong answer — it is the
+same polynomial, with every factor that could be proved
+written as a product and the rest carried along as `Q`.
+
+```text
+> factor(x^3+x^2+x+1)[exato] (x + 1) * (x^2 + 1)
+
+> factor(x^3-3*x)[exato] x * (x^2 - 3)
+
+> factor(x^5+x)[exato] x * (x^4 + 1)
+
+> factor(6*x^2+9*x)[exato] 3 * x * (2 * x + 3)
+
+> factor((x+y)^2-1)[exato] (y + x - 1) * (y + x + 1)
+```
+
+In the first two examples the residual cofactor is `1`:
+`x^2 + 1` and `x^2 - 3` are irreducible over the
+rationals, so the factorisation is complete. In
+`x^5 + x` the factor `x` is proved by exact division
+(`x^5 + x = x * (x^4 + 1)` with remainder `0`), but
+`x^4 + 1` is left as the residual cofactor `Q` — the
+program does not claim it is irreducible, only that it
+did not resolve it. The same honesty applies when
+nothing factors at all: the polynomial comes back
+unchanged, with no error and no information lost.
+
+```text
+> factor(x^4+4)[exato] x^4 + 4
+
+> factor(x^3+4*x^2-x-3)[exato] x^3 + 4 * x^2 - x - 3
+
+> factor(x^2+1)[exato] x^2 + 1
+
+> factor(cos(u+1)^3+4*cos(u+1)^2-cos(u+1)-3)[exato] cos(u + 1)^3 + 4 * cos(u + 1)^2 - cos(u + 1) - 3
+
+> factor(cos(u+1)^3+4*cos(u+1)^2-cos(u+1)-4)[exato] (cos(u + 1) - 1) * (cos(u + 1) + 1) * (cos(u + 1) + 4)
+```
+
+`x^4 + 4` *does* factor over the rationals in a textbook
+sense (Sophie Germain), but this implementation does
+not find that factorisation, and it does not pretend
+otherwise: unchanged output means "no factor was
+found", not "proved irreducible". The two cubics
+above differ only in the constant term: with `-4` the
+three linear factors are found; with `-3` there is no
+rational root, the search is complete, and the cubic
+is irreducible over the rationals. The REPL shows
+only the expression; distinguishing *irreducible* from
+*unknown* and *partial* from *complete* requires the
+library's `factor_details` face, which reports the
+factors, the residual cofactor and a status for each
+case.
+
+### 3.3.3 `factor_complex`: factors over the Gaussian rationals
+
+`factor` works over the rationals, so `x^2 + 1` comes
+back unchanged. `factor_complex` first factors over
+the rationals and then opens the remaining quadratic
+and even-quartic factors in `Q(i)` — factors with
+complex coefficients:
+
+```text
+> factor_complex(x^2+1)[exato] (x - I) * (x + I)
+
+> factor_complex(x^4+1)[exato] (x^2 + I) * (x^2 - I)
+
+> factor_complex(cos(u+1)^2+1)[exato] (cos(u + 1) - I) * (cos(u + 1) + I)
+
+> factor_complex(x^2-3)[exato] x^2 - 3
+```
+
+`x^2 - 3` has no root in `Q(i)` (its discriminant
+`-12` is not a square up to sign), so it stays
+intact. A cubic irreducible over the rationals also
+stays irreducible over `Q(i)` — a root in `Q(i)`
+would have a minimal polynomial of degree at most
+two over `Q`. The invariant is the same as for
+`factor`: `expand(factor_complex(P)) == expand(P)`.
 
 **No refusal for non-polynomial input.** `factor` does not
 raise `<outside_polynomial_domain>` (or any other `<...>`
@@ -511,6 +613,8 @@ input it is the input reordered:
 
 > factor((x^2-1)/(x-1))[exato] (x^2 - 1) * (x - 1)^(-1)
 
+> factor(1/(x^2-1))[exato] ((x - 1) * (x + 1))^(-1)
+
 > factor(sin(x))[exato] sin(x)
 
 > factor(x^(1/2))[exato] x^(1/2)
@@ -520,7 +624,10 @@ input it is the input reordered:
 
 So `factor` never *simplifies* a fraction — cancelling is
 `cancel`'s job (Section 3.6) — but it does not reject one
-either. Arity and empty calls are parser errors (Section 3.1).
+either. The exception is a fraction written as a single
+negative power, `1/(x^2 - 1)`, whose denominator is
+factored in place. Arity and empty calls are parser
+errors (Section 3.1).
 
 **Negative leading coefficients and complex coefficients.**
 A negative leading coefficient is pulled out front, including

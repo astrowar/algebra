@@ -22,7 +22,7 @@ Names below are the current public API in `include/symmath/`; the umbrella heade
 | Identity and ordering | `Identifier`, `identifier_generator`, deterministic `structural_order`, `expr_equal`, `node_invariants` |
 | Assumptions | immutable `Assumptions` with `positive`, `real`, `nonzero`, conjunction via `&&` / `with` |
 | Addresses and structural reads | `Index` family (`position`, `from_end`, `all`, `span`), `part`, `part_path`, `first`, `last`, `numerator`, `denominator` |
-| Algebraic expansion and factoring | `expand`, `expand_all`, `factor`, `factor_terms`, `factor_list`, `factor_complete` |
+| Algebraic expansion and factoring | `expand`, `expand_all`, `factor`, `factor_terms`, `factor_list`, `factor_complete`, `factor_details` (partial factorization with residual cofactor), `factor_complex` (factorization over ℚ(i)) |
 | Simplification | `simplify`, `full_simplify`, injectable `ComplexityFunction`, `TransformationScope {Automatic, Extended}`, `candidate_forms`, `best_candidate`, `refine` |
 | Rational layer | `together`, `apart`, `cancel`, `domain_restrictions`, `rational_equivalent` |
 | Polynomials | `collect`, `coefficient`, `coefficient_list`, `monomial_list`, `terms_list`, `degree`, `exponent`, `polynomial_gcd`, `polynomial_quotient`, `polynomial_remainder` |

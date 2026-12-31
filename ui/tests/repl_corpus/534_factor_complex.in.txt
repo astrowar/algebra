@@ -1,0 +1,4 @@
+factor_complex(x^2+1)
+factor_complex(x^4+1)
+factor_complex(cos(u+1)^2+1)
+factor_complex(x^2-3)

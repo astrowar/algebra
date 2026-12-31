@@ -87,7 +87,10 @@ static const char* const catalog_fns[] = {
   /* [REPL-UNIVERSAL/fase-algebraica] normalização algébrica + avaliação numérica como
    * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
    * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */
-  "simplify", "expand", "factor", "together", "apart", "cancel", "texp", "treduce", "numv",
+  "simplify", "expand", "factor", "factor_complex", "together", "apart", "cancel", "texp", "treduce", "numv",
+  /* [APPROX-UNC] approx(valor, eps): numero com incerteza; interceptado em eq/==
+   * pelo texto cru (nunca avaliado como funcao comum). */
+  "approx",
   /* [EXPAND-SIMPLIFY] família expand/simplify como forma-expressão (mesmas faces dos CMDs). */
   "full_simplify", "expand_all", "trig_factor", "function_expand", "power_expand",
   "complex_expand", "refine", "piecewise_expand",
@@ -385,6 +388,19 @@ static void tokenize(sm_parse_ctx* ctx) {
     }
     if (is_digit(c)) {
       unsigned end = scan_number(ctx, s, n, i);
+      if (ctx->err.cat != SYM_ERR_NONE) {
+        break;
+      }
+      push_tok(ctx, TK_NUM, i, end - i);
+      i = end;
+      continue;
+    }
+    if (c == '~' && i + 1u < n && (is_digit(s[i + 1u]) || (s[i + 1u] == '-' && i + 2u < n && is_digit(s[i + 2u])))) {
+      /* [APPROX-INPUT] '~' prefixa literal numerico: numero com incerteza
+       * implicita de uma unidade na ultima casa (conversor vira Approximate). */
+      unsigned start = i + 1u;
+      if (s[start] == '-') start++;
+      unsigned end = scan_number(ctx, s, n, start);
       if (ctx->err.cat != SYM_ERR_NONE) {
         break;
       }
@@ -700,6 +716,18 @@ static sm_u16 parse_primary(P* p, unsigned d) {
         return fail(p, off, SYM_ERR_UNKNOWN_NAME,
                     "unknown function name: only the confirmed catalog is "
                     "supported; use explicit '*' for products");
+      }
+      /* Funcao do catalogo seguida de outro atomo sem parenteses
+       * ('sin x', 'sin 2', 'sin [1,2]'): erro de aridade — 'sin' e
+       * funcao conhecida, nao um simbolo livre. Sozinho, antes de
+       * '=', ',' ou fim de linha, segue como simbolo (map(sin,...),
+       * W=100, 'si' avulso). 'D' fica de fora: operador formal de
+       * derivacao, com corpus proprio ('D y' = D * y). */
+      if ((name_is_catalog_fn(nm, len) || name_is_derivative(nm, len)) &&
+          !(len == 1u && nm[0] == 'D') &&
+          (cur(p) == TK_NUM || cur(p) == TK_NAME || cur(p) == TK_LB)) {
+        return fail(p, off, SYM_ERR_ARITY,
+                    "function needs parentheses around its argument"), (sm_u16)-1;
       }
       return mk_node(p, SYM_N_SYM, off, len, (sm_u16)-1, (sm_u16)-1);
     }

@@ -1,0 +1,4 @@
+factor_complex(x^2+1)[exato] (x - I) * (x + I)
+factor_complex(x^4+1)[exato] (x^2 + I) * (x^2 - I)
+factor_complex(cos(u+1)^2+1)[exato] (cos(u + 1) - I) * (cos(u + 1) + I)
+factor_complex(x^2-3)[exato] x^2 - 3

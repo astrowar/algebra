@@ -352,7 +352,7 @@ bool conv_ranges_from_call_args(const std::vector<Expression>& range_args,
  * A ANTI-regressao (test_universal_expr) percorre comando×catalogo×tabela e cobra paridade. */
 bool is_expression_op_name(const std::string& n) {
   static const char* const kExprOps[] = {"diff", "intg", "lim", "taylor", "sum", "product", "solve", "at", "dsolve", "fix",
-                                         "simplify", "expand", "factor", "together", "apart",
+                                         "simplify", "expand", "factor", "factor_complex", "together", "apart",
                                          "cancel", "texp", "treduce", "numv",
                                          /* [EXPAND-SIMPLIFY] família expand/simplify */
                                          "full_simplify", "expand_all", "trig_factor",
@@ -403,6 +403,10 @@ bool is_expression_op_name(const std::string& n) {
                                          "transform",
                                          /* [ASSUMPTIONS-REPL] hipóteses guardáveis/consultáveis */
                                          "assumptions", "ask", "assuming",
+                                         /* [APPROX-UNC] approx(valor, eps) aninhado: devolve
+                                          * Approximate{Numeric{v, eps}}; aritmetica propaga
+                                          * a cota (folha do numv_eval usa o erro armazenado). */
+                                         "approx",
                                          /* [SUM-PROD-EXP] faces satélite de sum_product.hpp: fábricas
                                           * de polinômios ortogonais, toolkit combinatório/inteiro,
                                           * gosper/guess e acessores de nós Sum/Product. */
@@ -512,7 +516,44 @@ Expression matrix_as_nested_list(const Matrix& m) {
 bool convert_number(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
   bool ok = false;
   g_conv_detail_ptr = nullptr;   /* detalhe sempre fresco: recusa anterior nunca vaza */
-  Expression e = number_from_text(span_to_string(pc, nd), &ok);
+  const std::string raw = span_to_string(pc, nd);
+  if (!raw.empty() && raw[0] == '~') {
+    /* [APPROX-INPUT] '~1.200' = 1.200 +- 0.001: incerteza implicita de uma
+     * unidade na ultima casa exibida (escala do expoente inclusa). */
+    bool neg = raw.size() > 1u && raw[1] == '-';
+    Expression e = number_from_text(neg ? raw.substr(2) : raw.substr(1), &ok);
+    if (!ok) return false;
+    const auto rat = e.try_rational();
+    if (!rat || !rat->numerator().fits_long_long() || !rat->denominator().fits_long_long()) {
+      return conv_refuse("approx_fora_do_alcance");
+    }
+    long frac_digits = 0;
+    const char* dot = std::strchr(raw.c_str() + 1, '.');
+    const char* exp_pos = std::strchr(raw.c_str() + 1, 'e');
+    const char* exp_pos2 = std::strchr(raw.c_str() + 1, 'E');
+    if (exp_pos2 && (!exp_pos || exp_pos2 < exp_pos)) exp_pos = exp_pos2;
+    if (dot && (!exp_pos || dot < exp_pos)) {
+      const char* end = exp_pos ? exp_pos : raw.c_str() + raw.size();
+      frac_digits = (long)(end - dot - 1);
+    }
+    long exp_val = 0;
+    if (exp_pos) {
+      exp_val = std::strtol(exp_pos + 1, nullptr, 10);
+    }
+    const long scale_exp = exp_val - frac_digits; /* expoente da ultima casa */
+    double v = static_cast<double>(rat->numerator().to_long_long()) /
+               static_cast<double>(rat->denominator().to_long_long());
+    if (neg) v = -v;
+    double err = 1.0;
+    for (long k = 0; k < -scale_exp; k++) err /= 10.0;
+    for (long k = 0; k < scale_exp; k++) err *= 10.0;
+    if (!std::isfinite(v) || !(err > 0.0) || !std::isfinite(err)) {
+      return conv_refuse("approx_fora_do_alcance");
+    }
+    *out = approximate(v, err);
+    return true;
+  }
+  Expression e = number_from_text(raw, &ok);
   if (!ok) {
     if (g_num_fail == NF_DECIMAL_RANGE) {
       /* [L-E5] literal DECIMAL fora de alcance (expoente/scale_exp/fracao): token proprio

@@ -752,6 +752,13 @@ std::optional<FactorPiecesOutcome> try_cubes(const CanonPoly& poly, CanonBudget&
   };
   const auto a = cube_monomial(*positive, false);
   if (!a) return std::nullopt;
+  // Monômio ao quadrado (A^2): expoentes dobrados — usar a->first aqui daria
+  // A (grau 1) em vez de A^2, e x^3-a^3 voltaria (x-a)*(ax+x+a) errado.
+  const auto squared_monomial = [](const MonoKey& m) {
+    MonoKey squared;
+    for (const auto& pair : m) squared.emplace_back(pair.first, pair.second * 2u);
+    return squared;
+  };
   if (!negative) {
     // Soma de cubos: ambos os coeficientes positivos.
     const CanonPoly::value_type* other = nullptr;
@@ -766,7 +773,7 @@ std::optional<FactorPiecesOutcome> try_cubes(const CanonPoly& poly, CanonBudget&
     linear.emplace(b->first, b->second);
     outcome.pieces.push_back({linear, 1});
     CanonPoly quad;
-    quad.emplace(a->first, canon_rat_mul(a->second, a->second));
+    quad.emplace(squared_monomial(a->first), canon_rat_mul(a->second, a->second));
     MonoKey ab;
     for (const auto& pair : a->first) ab.emplace_back(pair.first, pair.second);
     for (const auto& pair : b->first) {
@@ -779,7 +786,7 @@ std::optional<FactorPiecesOutcome> try_cubes(const CanonPoly& poly, CanonBudget&
       if (!merged) ab.emplace_back(pair.first, pair.second);
     }
     quad.emplace(ab, canon_rat_neg(canon_rat_mul(a->second, b->second)));
-    quad.emplace(b->first, canon_rat_mul(b->second, b->second));
+    quad.emplace(squared_monomial(b->first), canon_rat_mul(b->second, b->second));
     FactorPiecesOutcome inner = recurse_factor(quad, budget, work, depth + 1);
     outcome.pieces.insert(outcome.pieces.end(), std::make_move_iterator(inner.pieces.begin()),
                           std::make_move_iterator(inner.pieces.end()));
@@ -795,7 +802,7 @@ std::optional<FactorPiecesOutcome> try_cubes(const CanonPoly& poly, CanonBudget&
   linear.emplace(b->first, canon_rat_neg(b->second));
   outcome.pieces.push_back({linear, 1});
   CanonPoly quad;
-  quad.emplace(a->first, canon_rat_mul(a->second, a->second));
+  quad.emplace(squared_monomial(a->first), canon_rat_mul(a->second, a->second));
   MonoKey ab;
   for (const auto& pair : a->first) ab.emplace_back(pair.first, pair.second);
   for (const auto& pair : b->first) {
@@ -808,7 +815,7 @@ std::optional<FactorPiecesOutcome> try_cubes(const CanonPoly& poly, CanonBudget&
     if (!merged) ab.emplace_back(pair.first, pair.second);
   }
   quad.emplace(ab, canon_rat_mul(a->second, b->second));
-  quad.emplace(b->first, canon_rat_mul(b->second, b->second));
+  quad.emplace(squared_monomial(b->first), canon_rat_mul(b->second, b->second));
   FactorPiecesOutcome inner = recurse_factor(quad, budget, work, depth + 1);
   outcome.pieces.insert(outcome.pieces.end(), std::make_move_iterator(inner.pieces.begin()),
                         std::make_move_iterator(inner.pieces.end()));

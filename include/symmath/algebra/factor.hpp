@@ -60,6 +60,87 @@ struct FactorTermsResult {
  */
 SYMMATH_API FactorTermsResult factor_content_and_primitive(const Expression& expression);
 
+// Estado da fatoração parcial sobre Q: COMPLETE (todos os fatores irredutíveis
+// no domínio, cofator residual == 1), IRREDUCIBLE (busca completa, sem fator:
+// irreducível sobre Q), PARTIAL (fatores encontrados, cofator residual != 1
+// ainda não resolvido), UNKNOWN (nenhum fator, sem prova de irredutibilidade),
+// UNSUPPORTED (fora do domínio polinomial) e RESOURCE_LIMIT (orçamento cortou
+// a varredura: nada é publicado como fatoração).
+enum class FactorStatus { Complete, Irreducible, Partial, Unknown, Unsupported, ResourceLimit };
+
+// Um fator irredutível encontrado (base + multiplicidade).
+struct FactorizationFactor {
+  Expression base;
+  long long exponent = 1;
+};
+
+// Fatoração parcial com cofator residual: Factor(P) = c * f1^m1 * ... * fn^mn * Q,
+// onde Q é o cofator residual (1 quando a fatoração é completa). Invariante em
+// sucesso: expand(factored) == expand(entrada) e `verified` é essa recomposição.
+// Em recusa (Unsupported/ResourceLimit), `factored` ecoa a entrada intacta,
+// `factors` fica vazio e `verified` é false — nunca se publica palpite.
+struct FactorizationDetails {
+  Expression factored;
+  std::vector<FactorizationFactor> factors;
+  Expression residual;
+  FactorStatus status = FactorStatus::Unsupported;
+  bool verified = false;
+};
+
+/**
+ * @details Fatora sobre Q devolvendo fatores, cofator residual e estado.
+ * @param expression Expressão fatorada.
+ * @return Fatoração parcial; entrada intacta quando não há fatoração.
+ */
+SYMMATH_API FactorizationDetails factor_details(const Expression& expression);
+/**
+ * @details Fatora sobre Q devolvendo fatores, cofator residual e estado.
+ * @param expression Expressão fatorada.
+ * @param assumptions Hipóteses da fatoração.
+ * @return Fatoração parcial; entrada intacta quando não há fatoração.
+ */
+SYMMATH_API FactorizationDetails factor_details(const Expression& expression,
+                                                const Assumptions& assumptions);
+
+// Fatoração sobre Q(i): primeiro fatora sobre Q e abre, em Q(i), os fatores
+// restantes de grau 2 (discriminante negativo quadrado racional) e biquadrados
+// pares x^4 + p*x^2 + q. Grau 3 irredutível sobre Q continua irredutível sobre
+// Q(i); graus >= 5 e multivariados ficam como peças de Q. Invariante:
+// expand(factor_complex(P)) == expand(P) — falha de verificação devolve factor().
+SYMMATH_API Expression factor_complex(const Expression& expression);
+/**
+ * @details Fatora sobre Q(i) sob hipóteses.
+ * @param expression Expressão fatorada.
+ * @param assumptions Hipóteses da fatoração sobre Q.
+ * @return Forma fatorada sobre Q(i); não-polínomio devolve factor() (identidade honesta).
+ */
+SYMMATH_API Expression factor_complex(const Expression& expression,
+                                      const Assumptions& assumptions);
+
+// Divisão polinomial seguida de fatoração do quociente: a face que devolve
+// "fatoração + remainder" — factor() puro não faz isto (sem divisor a
+// expressão é apenas devolvida intacta quando irredutível). Invariante em
+// sucesso: dividend == divisor * factorization + remainder (por expand),
+// com factorization == factor(quotient). Recusa (dividend/divisor fora do
+// domínio univariado em `variable`, divisor zero ou líder do divisor não
+// racional): ambos os campos ficam nulos — ausência, nunca palpite.
+struct FactorWithRemainderResult {
+  Expression factorization;
+  Expression remainder;
+};
+
+/**
+ * @details Divide `dividend` por `divisor` em `variable` (átomo Symbol ou Fn,
+ * ex.: cos(u+1)) e fatora o quociente.
+ * @param dividend Dividendo.
+ * @param divisor Divisor.
+ * @param variable Átomo univariado da divisão.
+ * @return Fatoração do quociente e resto; campos nulos fora do domínio.
+ */
+SYMMATH_API FactorWithRemainderResult factor_with_remainder(const Expression& dividend,
+                                                            const Expression& divisor,
+                                                            const Expression& variable);
+
 /**
  * @details Relata a fatoração sobre Q nomeando interrupções da varredura de raízes.
  * @param expression Expressão fatorada.

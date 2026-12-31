@@ -333,6 +333,525 @@ void test_factor_fracao_multiplicidade() {
   check(has_entry(factor_list(square), add({X(), N(1)}), 2), "(x+1)^2 tem multiplicidade 2");
 }
 
+// --- Racionais e relações: factor além do domínio polinomial ----------------------------------
+// Racional: together -> cancela o mdc -> fatora numerador e denominador
+// (rota factor_rational, só quando a normalização polinomial falha). Relação:
+// fatora cada lado e reconstrói (encadeado 1 < M < 2 é And de dois Less).
+void test_factor_racionais_e_relacoes() {
+  // Meio da desigualdade encadeada: (x+1)^2 + 1/(x+1) = (x+2)(x^2+x+1)/(x+1).
+  const Expression mid =
+      add({N(1), mul({N(2), X()}), pow(X(), 2), pow(add({X(), N(1)}), N(-1))});
+  // Verificação racional INDEPENDENTE por together (expand não distribui sobre
+  // (x+1)^-1 — expand(factor) != expand(entrada) mesmo com valor certo).
+  check(together(factor(mid)) == together(mid),
+        "1+2x+x^2+1/(1+x): together(factor) == together(entrada)");
+  check(together(factor(mid)) ==
+            together(mul({add({X(), N(2)}), add({pow(X(), 2), X(), N(1)}),
+                          pow(add({X(), N(1)}), N(-1))})),
+        "(x+2)(x^2+x+1)/(x+1): forma fatorada via together");
+  check(factor_report(mid).failure == FailureKind::None,
+        "factor_report do racional completa (rota racional)");
+  // Segunda expressão: numerador x^3+2x^2-x-2 = (x+2)(x-1)(x+1) sobre x^2-4y^2.
+  const Expression den = add({pow(X(), 2), mul({N(-4), pow(Y(), 2)})});
+  const Expression rat = sub(mul({add({pow(X(), 3), mul({N(2), pow(X(), 2)})}), pow(den, N(-1))}),
+                             mul({add({X(), N(2)}), pow(den, N(-1))}));
+  // together(entrada) fica NAO-reduzido (D*num / D^2); a verificação independente
+  // é contra a forma combinada reduzida num/D (together(factor) é exatamente ela).
+  const Expression num_expanded =
+      add({pow(X(), 3), mul({N(2), pow(X(), 2)}), mul({N(-1), X()}), N(-2)});
+  check(together(factor(rat)) == together(mul({num_expanded, pow(den, N(-1))})),
+        "(x^3+2x^2)/(x^2-4y^2) - (x+2)/(x^2-4y^2): together(factor) == num/D reduzido");
+  check(together(factor(rat)) ==
+            together(mul({sub(X(), N(1)), add({X(), N(1)}), add({X(), N(2)}),
+                          pow(mul({add({mul({N(2), Y()}), X()}), add({mul({N(-2), Y()}), X()})}),
+                              N(-1))})),
+        "(x-1)(x+1)(x+2)/((x+2y)(x-2y)): forma fatorada via together");
+  // Guarda: racional sem fatoração (1/x) continua intacto — a rota racional só
+  // publica quando houve cancelamento ou fatoração real.
+  check(factor(pow(X(), N(-1))) == pow(X(), N(-1)), "factor(1/x) intacto (sem fatoração)");
+  // (x^2-1)/(x-1) é um produto: o ramo Mul devolve intacto (sem cancelamento —
+  // disciplina partilhada com simplify, que usa factor() como transformação).
+  check(factor(mul({add({pow(X(), 2), N(-1)}), pow(add({X(), N(-1)}), N(-1))})) ==
+            mul({add({pow(X(), 2), N(-1)}), pow(add({X(), N(-1)}), N(-1))}),
+        "factor((x^2-1)/(x-1)) intacto (sem cancelamento no ramo Mul)");
+  check(equivalent(factor(mul({pow(add({pow(X(), 2), N(-1)}), N(-1))})),
+                   pow(mul({add({X(), N(-1)}), add({X(), N(1)})}), N(-1))),
+        "factor(1/(x^2-1)) é ((x-1)(x+1))^-1");
+  // Relação simples: cada lado fatorado, relação preservada.
+  check(expr_equal(factor(cond_less(N(1), add({pow(X(), 2), mul({N(2), X()}), N(1)}))),
+                   cond_less(N(1), pow(add({X(), N(1)}), 2))),
+        "factor(1 < x^2+2x+1) == 1 < (x+1)^2");
+  // Encadeada 1 < M < 2 (And de dois Less): o meio é fatorado nos dois lados.
+  const Expression chained = cond_and({cond_less(N(1), mid), cond_less(mid, N(2))});
+  const Expression factored = factor(chained);
+  check(logic_op_of(factored) == RelationKind::And && factored.args().size() == 2,
+        "factor(1 < M < 2) preserva And de dois Less");
+  for (std::size_t i = 0; i < factored.args().size(); ++i) {
+    check(relation_kind_of(factored.args()[i]) == RelationKind::Less,
+          "factor(1 < M < 2): conjuncto " + std::to_string(i) + " continua Less");
+    // O meio é o lado DIREITO do primeiro Less e o lado ESQUERDO do segundo.
+    const Expression middle = factored.args()[i].args()[i == 0 ? 1 : 0];
+    check(together(middle) == together(mid),
+          "factor(1 < M < 2): meio do conjuncto " + std::to_string(i) + " preserva o valor de M");
+  }
+  check(factored.args()[0].args()[1] == factor(mid),
+        "factor(1 < M < 2): meio fatorado == factor(M) (forma exata)");
+}
+
+// --- Fatoração parcial com cofator residual: factor_details -------------------------------------
+// Factor(P) = c * f1^m1 * ... * fn^mn * Q, com Q o cofator residual (1 se completa).
+// Invariante: expand(factored) == expand(P) e expand(∏ fatores * Q) == expand(P).
+// Estados: Complete (residual 1), Irreducible (busca completa, grau <= 3 univariado
+// sem raiz racional), Partial (fatores + residual != 1), Unknown (sem fator, sem
+// prova), Unsupported (fora do domínio) e ResourceLimit (orçamento).
+namespace {
+bool has_factor_entry(const FactorizationDetails& details, const Expression& base,
+                      long long exponent) {
+  for (const FactorizationFactor& entry : details.factors)
+    if (entry.exponent == exponent && equivalent(entry.base, base)) return true;
+  return false;
+}
+// Produto reconstruído a partir dos fatores e do residual: a invariante do contrato.
+Expression rebuild_from_details(const FactorizationDetails& details) {
+  std::vector<Expression> parts;
+  for (const FactorizationFactor& entry : details.factors)
+    parts.push_back(entry.exponent > 1 ? pow(entry.base, number(entry.exponent)) : entry.base);
+  if (!expr_equal(details.residual, number(1))) parts.push_back(details.residual);
+  if (parts.empty()) return number(1);
+  if (parts.size() == 1) return parts[0];
+  return make_mul(parts);
+}
+void check_details_invariant(const Expression& source, const std::string& what) {
+  const FactorizationDetails details = factor_details(source);
+  check(details.verified, what + " — verified (recomposição expand)");
+  check(expand(details.factored) == expand(source), what + " — expand(factored) == expand(P)");
+  check(expand(rebuild_from_details(details)) == expand(source),
+        what + " — expand(∏ fatores * residual) == expand(P)");
+}
+}  // namespace
+
+void test_factor_details_parcial() {
+  // Exemplo do contrato: x^3+x^2+x+1 = (x+1)*(x^2+1), completa (x^2+1 irredutível).
+  const Expression cubic = add({pow(X(), 3), pow(X(), 2), X(), N(1)});
+  const FactorizationDetails complete = factor_details(cubic);
+  check(complete.status == FactorStatus::Complete && expr_equal(complete.residual, N(1)),
+        "x^3+x^2+x+1: Complete com residual 1");
+  check(has_factor_entry(complete, add({X(), N(1)}), 1) &&
+            has_factor_entry(complete, add({pow(X(), 2), N(1)}), 1),
+        "x^3+x^2+x+1: fatores (x+1) e (x^2+1)");
+  check_details_invariant(cubic, "x^3+x^2+x+1");
+  // Validação por divisão exata: cada fator divide P com resto 0.
+  check(polynomial_remainder(cubic, add({X(), N(1)}), X()) == N(0),
+        "x^3+x^2+x+1: (x+1) divide com resto 0");
+  check(polynomial_remainder(cubic, add({pow(X(), 2), N(1)}), X()) == N(0),
+        "x^3+x^2+x+1: (x^2+1) divide com resto 0");
+  check(polynomial_quotient(cubic, add({X(), N(1)}), X()) == add({pow(X(), 2), N(1)}),
+        "x^3+x^2+x+1: quociente por (x+1) é x^2+1");
+  // Parcial: x^5+x = x * (x^4+1); residual grau 4 não resolvido.
+  const Expression fifth = add({pow(X(), 5), X()});
+  const FactorizationDetails partial = factor_details(fifth);
+  check(partial.status == FactorStatus::Partial && has_factor_entry(partial, X(), 1) &&
+            expr_equal(partial.residual, add({pow(X(), 4), N(1)})),
+        "x^5+x: Partial, fator x, residual x^4+1");
+  check_details_invariant(fifth, "x^5+x");
+  // Irredutível comprovado (grau 3 sem raiz racional): entrada intacta, residual == P.
+  const Expression irreducible =
+      add({pow(X(), 3), mul({N(4), pow(X(), 2)}), mul({N(-1), X()}), N(-3)});
+  const FactorizationDetails irr = factor_details(irreducible);
+  check(irr.status == FactorStatus::Irreducible && irr.factors.empty() &&
+            expr_equal(irr.residual, expand(irreducible)) && expr_equal(irr.factored, irreducible),
+        "x^3+4x^2-x-3: Irreducible, sem fatores, entrada intacta");
+  check(factor_details(add({pow(X(), 2), N(1)})).status == FactorStatus::Irreducible,
+        "x^2+1: Irreducible");
+  // Desconhecido: x^4+4 fatora sobre Q mas o motor não prova nem encontra fator.
+  const Expression unknown = add({pow(X(), 4), N(4)});
+  const FactorizationDetails unk = factor_details(unknown);
+  check(unk.status == FactorStatus::Unknown && unk.factors.empty() &&
+            expr_equal(unk.residual, expand(unknown)),
+        "x^4+4: Unknown (sem fator, sem prova de irredutibilidade)");
+  check_details_invariant(unknown, "x^4+4");
+  // Conteúdo + lineares: completa.
+  const FactorizationDetails content =
+      factor_details(add({mul({N(6), pow(X(), 2)}), mul({N(9), X()})}));
+  check(content.status == FactorStatus::Complete && expr_equal(content.residual, N(1)) &&
+            has_factor_entry(content, N(3), 1) && has_factor_entry(content, X(), 1) &&
+            has_factor_entry(content, add({mul({N(2), X()}), N(3)}), 1),
+        "6x^2+9x: Complete com conteúdo 3, x e 2x+3");
+  // Multivariado via diferença de quadrados: completa.
+  const FactorizationDetails diff_sq =
+      factor_details(add({pow(add({X(), Y()}), 2), N(-1)}));
+  check(diff_sq.status == FactorStatus::Complete && expr_equal(diff_sq.residual, N(1)),
+        "(x+y)^2-1: Complete");
+  check_details_invariant(add({pow(add({X(), Y()}), 2), N(-1)}), "(x+y)^2-1");
+  // Potência já fatorada: um único fator com multiplicidade.
+  const FactorizationDetails power = factor_details(pow(add({X(), N(1)}), 3));
+  check(power.status == FactorStatus::Complete && power.factors.size() == 1 &&
+            power.factors[0].exponent == 3 && expr_equal(power.residual, N(1)),
+        "(x+1)^3: Complete, um fator de multiplicidade 3");
+  // Átomo Fn: mesmo motor, estados idênticos aos de x.
+  const Expression u = symbol("u");
+  const Expression c = make_fn(fn_kind_of("cos"), {add({u, N(1)})});
+  check(factor_details(add({pow(c, 3), mul({N(4), pow(c, 2)}), mul({N(-1), c}), N(-3)}))
+            .status == FactorStatus::Irreducible,
+        "cos(u+1)^3+4cos^2-cos-3: Irreducible");
+  const FactorizationDetails cos_complete =
+      factor_details(add({pow(c, 3), mul({N(4), pow(c, 2)}), mul({N(-1), c}), N(-4)}));
+  check(cos_complete.status == FactorStatus::Complete && cos_complete.factors.size() == 3,
+        "cos(u+1)^3+4cos^2-cos-4: Complete, três lineares");
+  // Fora do domínio: Unsupported, entrada intacta, sem verificação.
+  const FactorizationDetails unsupported = factor_details(pow(X(), X()));
+  check(unsupported.status == FactorStatus::Unsupported && unsupported.factors.empty() &&
+            !unsupported.verified && expr_equal(unsupported.factored, pow(X(), X())),
+        "x^x: Unsupported, entrada intacta, verified=false");
+  check(factor_details(pow(X(), N(-1))).status == FactorStatus::Unsupported,
+        "1/x: Unsupported (não polinômio)");
+  // Domínio: x^600-1 sem fator e busca incompleta -> Unknown, nunca Complete.
+  const FactorizationDetails domain =
+      factor_details(add({pow(X(), 600), N(-1)}));
+  check(domain.status == FactorStatus::Unknown && domain.factors.empty(),
+        "x^600-1: Unknown (limite de domínio, sem fator)");
+  // Constantes: completa, residual trivial.
+  check(factor_details(number(0)).status == FactorStatus::Complete &&
+            expr_equal(factor_details(number(0)).residual, number(0)),
+        "0: Complete, residual 0");
+  check(factor_details(number(7)).status == FactorStatus::Complete &&
+            expr_equal(factor_details(number(7)).residual, N(1)),
+        "7: Complete, residual 1");
+}
+
+// --- Símbolos não definidos: coeficientes paramétricos (a, b, c, p, q) --------------------------
+// Símbolos livres são átomos opacos: o motor univariado exige coeficientes racionais,
+// logo x^2+a*x+b ou a*x^2+b*x+c não fatoram (Unknown honesto). Casos que o motor
+// prova (diferença de quadrados, quadrado perfeito, cubos) continuam completos/parciais.
+void test_factor_simbolos_nao_definidos() {
+  const Expression a = symbol("a");
+  const Expression b = symbol("b");
+  const Expression c = symbol("c");
+  const Expression p = symbol("p");
+  const Expression q = symbol("q");
+  // Diferença de quadrados e quadrado perfeito com símbolos livres: completos.
+  check_form(factor(add({pow(X(), 2), mul({N(-1), pow(a, 2)})})),
+             mul({sub(X(), a), add({X(), a})}), "x^2-a^2");
+  check(factor_details(add({pow(X(), 2), mul({N(-1), pow(a, 2)})})).status ==
+            FactorStatus::Complete,
+        "x^2-a^2: Complete com símbolos livres");
+  check_form(factor(add({pow(X(), 2), mul({N(2), a, X()}), pow(a, 2)})),
+             pow(add({X(), a}), 2), "x^2+2*a*x+a^2");
+  // Cubos com monômio paramétrico (regressão try_cubes: A^2 e B^2, não A e B).
+  const Expression cube_minus = add({pow(X(), 3), mul({N(-1), pow(a, 3)})});
+  check_factor_roundtrip(cube_minus, "x^3-a^3");
+  check_form(factor(cube_minus),
+             mul({sub(X(), a), add({pow(X(), 2), mul({X(), a}), pow(a, 2)})}),
+             "x^3-a^3 == (x-a)(x^2+a*x+a^2)");
+  const FactorizationDetails cube_details = factor_details(cube_minus);
+  check(cube_details.status == FactorStatus::Partial &&
+            has_factor_entry(cube_details, sub(X(), a), 1) &&
+            expr_equal(cube_details.residual,
+                       add({pow(X(), 2), mul({X(), a}), pow(a, 2)})),
+        "x^3-a^3: Partial, fator (x-a), residual x^2+a*x+a^2");
+  check_form(factor(add({pow(X(), 3), pow(a, 3)})),
+             mul({add({X(), a}), add({pow(X(), 2), pow(a, 2), mul({N(-1), X(), a})})}),
+             "x^3+a^3 == (x+a)(x^2-a*x+a^2)");
+  check(factor_details(add({pow(X(), 3), pow(a, 3)})).status == FactorStatus::Partial,
+        "x^3+a^3: Partial");
+  // Paramétricos sem fatoração: Unknown, entrada intacta, sem prova de irredutibilidade.
+  const std::vector<Expression> unknown_cases = {
+      add({pow(X(), 2), mul({a, X()}), b}),                      // x^2+a*x+b
+      add({mul({a, pow(X(), 2)}), mul({b, X()}), c}),           // a*x^2+b*x+c
+      add({pow(X(), 3), mul({N(-1), a, X()})}),                  // x^3-a*x
+      add({pow(a, 2), pow(b, 2)}),                              // a^2+b^2
+      add({pow(X(), 2), mul({N(-2), a, X()}), pow(b, 2)}),      // x^2-2*a*x+b^2
+      add({pow(X(), 2), mul({N(-1), add({a, b}), X()}), mul({a, b})}),  // (x-a)(x-b)
+      add({mul({p, X()}), q}),                                  // p*x+q
+  };
+  for (std::size_t i = 0; i < unknown_cases.size(); ++i) {
+    const FactorizationDetails details = factor_details(unknown_cases[i]);
+    check(details.status == FactorStatus::Unknown && details.factors.empty() &&
+              expr_equal(details.residual, expand(unknown_cases[i])) && details.verified,
+          "símbolo livre #" + std::to_string(i) + ": Unknown, residual == expand(entrada)");
+    check(expand(factor(unknown_cases[i])) == expand(unknown_cases[i]),
+          "símbolo livre #" + std::to_string(i) + ": factor preserva o valor");
+  }
+  // a^2*x^2-b^2: factor() separa (diferença de quadrados), mas factor_details é
+  // conservador (lineares paramétricos de grau total 2): Unknown com invariante.
+  const Expression parametric_squares =
+      add({mul({pow(a, 2), pow(X(), 2)}), mul({N(-1), pow(b, 2)})});
+  check_form(factor(parametric_squares),
+             mul({add({mul({a, X()}), b}), add({mul({a, X()}), mul({N(-1), b})})}),
+             "a^2*x^2-b^2 == (a*x+b)(a*x-b)");
+  const FactorizationDetails sq_details = factor_details(parametric_squares);
+  check(sq_details.status == FactorStatus::Unknown && sq_details.verified &&
+            expand(sq_details.factored) == expand(parametric_squares),
+        "a^2*x^2-b^2: Unknown conservador, invariante preservado");
+}
+
+// --- Fatoração sobre Q(i): factor_complex -------------------------------------------------------
+// Fatora sobre Q e abre em Q(i) os fatores restantes de grau 2 (discriminante
+// negativo quadrado racional) e biquadrados pares. Grau 3 irredutível sobre Q
+// continua irredutível sobre Q(i); graus >= 5 ficam como peças de Q.
+void test_factor_complex_fatores() {
+  const Expression I = constant("I");
+  // x^2+1 = (x-i)(x+i): o caso canônico de fator complexo.
+  const Expression quad_one = add({pow(X(), 2), N(1)});
+  check_form(factor_complex(quad_one),
+             mul({add({X(), mul({N(-1), I})}), add({X(), I})}), "x^2+1 == (x-i)(x+i)");
+  check(expand(factor_complex(quad_one)) == expand(quad_one),
+        "x^2+1: expand(factor_complex) == expand(P)");
+  check_form(factor_complex(add({pow(X(), 2), N(4)})),
+             mul({add({X(), mul({N(-2), I})}), add({X(), mul({N(2), I})})}),
+             "x^2+4 == (x-2i)(x+2i)");
+  // Discriminante negativo não quadrado: sem raiz em Q(i), fica intacto.
+  check(factor_complex(add({pow(X(), 2), N(-3)})) == add({pow(X(), 2), N(-3)}),
+        "x^2-3: factor_complex devolve intacto (discriminante -12 não quadrado)");
+  check_form(factor_complex(add({pow(X(), 2), mul({N(2), X()}), N(5)})),
+             mul({add({X(), N(1), mul({N(-2), I})}), add({X(), N(1), mul({N(2), I})})}),
+             "x^2+2x+5 == (x+1-2i)(x+1+2i)");
+  // Biquadrados pares: x^4+1 = (x^2+i)(x^2-i); x^4+4 = (x^2+2i)(x^2-2i).
+  check_form(factor_complex(add({pow(X(), 4), N(1)})),
+             mul({add({pow(X(), 2), I}), add({pow(X(), 2), mul({N(-1), I})})}),
+             "x^4+1 == (x^2+i)(x^2-i)");
+  check_form(factor_complex(add({pow(X(), 4), N(4)})),
+             mul({add({pow(X(), 2), mul({N(2), I})}), add({pow(X(), 2), mul({N(-2), I})})}),
+             "x^4+4 == (x^2+2i)(x^2-2i)");
+  // Fatores de Q já encontrados são preservados e o quadrático abre em Q(i).
+  check_form(factor_complex(add({pow(X(), 3), pow(X(), 2), X(), N(1)})),
+             mul({add({X(), N(1)}), add({X(), mul({N(-1), I})}), add({X(), I})}),
+             "x^3+x^2+x+1 == (x+1)(x-i)(x+i)");
+  check_form(factor_complex(add({mul({N(2), pow(X(), 2)}), N(2)})),
+             mul({N(2), add({X(), mul({N(-1), I})}), add({X(), I})}),
+             "2x^2+2 == 2(x-i)(x+i)");
+  // Grau 3 irredutível sobre Q continua intacto sobre Q(i).
+  check(factor_complex(add({pow(X(), 3), N(-2)})) == add({pow(X(), 3), N(-2)}),
+        "x^3-2: factor_complex devolve intacto");
+  // Átomo Fn: cos(u+1)^2+1 abre como (cos-i)(cos+i).
+  const Expression u = symbol("u");
+  const Expression c = make_fn(fn_kind_of("cos"), {add({u, N(1)})});
+  check_form(factor_complex(add({pow(c, 2), N(1)})),
+             mul({add({c, mul({N(-1), I})}), add({c, I})}), "cos(u+1)^2+1 == (cos-i)(cos+i)");
+  // Invariante em lote: expand(factor_complex(P)) == expand(P).
+  const std::vector<Expression> cases = {
+      add({pow(X(), 4), pow(X(), 2), N(1)}),   // x^4+x^2+1: já fatora sobre Q
+      add({pow(X(), 5), X()}),                 // x^5+x: residual x^4+1 abre em Q(i)
+      add({pow(X(), 2), rational(1, 4)}),      // x^2+1/4
+      add({pow(X(), 4), N(-1)}),               // x^4-1
+  };
+  for (std::size_t i = 0; i < cases.size(); ++i)
+    check(expand(factor_complex(cases[i])) == expand(cases[i]),
+          "factor_complex invariante expand #" + std::to_string(i));
+}
+
+// --- Bases transcendentes compostas: factor sobre Q em átomos Fn ------------------------------
+// cos(u+1), sin(u+1), exp(u+1), log(u+1) são ÁTOMOS opacos para o canon (poly_canon):
+// factor trata-os como variáveis polinomiais. Logo o mesmo motor univariado de x (raízes
+// racionais, quadrados perfeitos, diferença de quadrados) fatora polinômios em cos(u+1)^k,
+// e a rota de expressão diff_squares cobre bases compostas como (u+cos(u+1))^2-1. Os pins
+// abaixo fixam forma (check_form/has_entry) + round-trip independente, não só equivalência.
+void test_factor_bases_transcendentais_atomicas() {
+  const Expression u = symbol("u");
+  const Expression c = make_fn(fn_kind_of("cos"), {add({u, N(1)})});  // cos(u+1)
+  const Expression s = make_fn(fn_kind_of("sin"), {add({u, N(1)})});  // sin(u+1)
+  const Expression e = make_fn(fn_kind_of("exp"), {add({u, N(1)})});  // exp(u+1)
+  const Expression lg = make_fn(fn_kind_of("log"), {add({u, N(1)})});  // log(u+1)
+  const Expression c2 = make_fn(fn_kind_of("cos"), {add({mul({N(2), u}), N(1)})});  // cos(2u+1)
+
+  // O exemplo-motivo: cos(u+1)^3 + 3·cos(u+1)^2 + 3·cos(u+1) + 1 == (cos(u+1)+1)^3.
+  const Expression cube_plus_one =
+      add({pow(c, 3), mul({N(3), pow(c, 2)}), mul({N(3), c}), N(1)});
+  check_factor_roundtrip(cube_plus_one, "(cos(u+1))^3+3cos^2+3cos+1");
+  check_form(factor(cube_plus_one), pow(add({c, N(1)}), 3), "(cos(u+1)+1)^3");
+  check(has_entry(factor_list(cube_plus_one), add({c, N(1)}), 3),
+        "factor_list: (cos(u+1)+1)^3, multiplicidade 3");
+  // Cubos ±1 e quadrados perfeitos no átomo deslocado.
+  check_form(factor(add({pow(c, 3), N(-1)})),
+             mul({sub(c, N(1)), add({pow(c, 2), c, N(1)})}), "cos(u+1)^3-1");
+  check_form(factor(add({pow(c, 3), N(1)})),
+             mul({add({c, N(1)}), add({pow(c, 2), mul({N(-1), c}), N(1)})}), "cos(u+1)^3+1");
+  check(has_entry(factor_list(add({pow(c, 2), mul({N(2), c}), N(1)})), add({c, N(1)}), 2),
+        "cos(u+1)^2+2cos+1 == (cos(u+1)+1)^2");
+  check(has_entry(factor_list(add({pow(c, 2), mul({N(-2), c}), N(1)})), sub(c, N(1)), 2),
+        "cos(u+1)^2-2cos+1 == (cos(u+1)-1)^2");
+  // Trinômios racionais no átomo (mesmo motor de x^2-5x+6).
+  check_form(factor(add({pow(c, 2), mul({N(-5), c}), N(6)})),
+             mul({sub(c, N(2)), sub(c, N(3))}), "cos(u+1)^2-5cos+6");
+  check_form(factor(add({mul({N(2), pow(c, 2)}), mul({N(7), c}), N(3)})),
+             mul({add({mul({N(2), c}), N(1)}), add({c, N(3)})}), "2cos(u+1)^2+7cos+3");
+  // Coeficientes racionais externos.
+  const Expression quarter = add({pow(c, 2), neg(rational(1, 4))});
+  check_factor_roundtrip(quarter, "cos(u+1)^2-1/4");
+  check(has_entry(factor_list(quarter), add({mul({N(2), c}), N(-1)}), 1) &&
+            has_entry(factor_list(quarter), add({mul({N(2), c}), N(1)}), 1),
+        "cos(u+1)^2-1/4 tem os lineares 2cos∓1");
+  // Diferenças de potências pares e Chebyshev T3 no átomo.
+  check(has_entry(factor_list(add({pow(c, 4), N(-1)})), sub(c, N(1)), 1) &&
+            has_entry(factor_list(add({pow(c, 4), N(-1)})), add({c, N(1)}), 1) &&
+            has_entry(factor_list(add({pow(c, 4), N(-1)})), add({pow(c, 2), N(1)}), 1),
+        "cos(u+1)^4-1 == (cos-1)(cos+1)(cos^2+1)");
+  check(has_entry(factor_list(add({pow(c, 6), N(-1)})), add({pow(c, 4), pow(c, 2), N(1)}), 1),
+        "cos(u+1)^6-1 contém o cúbico cos^4+cos^2+1");
+  check_form(factor(add({pow(c, 3), mul({N(-3), c})})),
+             mul({c, add({pow(c, 2), N(-3)})}), "cos(u+1)^3-3cos(u+1) (T3)");
+  // Conteúdo de Gauss + fator atômico.
+  check_form(factor(add({mul({N(6), pow(c, 2)}), mul({N(9), c})})),
+             mul({N(3), c, add({mul({N(2), c}), N(3)})}), "6cos(u+1)^2+9cos(u+1)");
+  // Cubico com tres raizes racionais distintas no atomo deslocado: a factorizacao
+  // pedida e (cos(u+1)+4)(cos(u+1)-1)(cos(u+1)+1) (raizes -4, 1, -1). check_form
+  // compara por expand+equivalent: pin na factorizacao, nao na ordem dos operandos
+  // (ordem da varredura de raizes nao e contratual; ver SHC-231).
+  const Expression three_roots =
+      add({pow(c, 3), mul({N(4), pow(c, 2)}), mul({N(-1), c}), N(-4)});
+  check_factor_roundtrip(three_roots, "cos(u+1)^3+4cos^2-cos-4");
+  check_form(factor(three_roots), mul({add({c, N(4)}), sub(c, N(1)), add({c, N(1)})}),
+             "(cos(u+1)+4)(cos(u+1)-1)(cos(u+1)+1)");
+  check(factor_list(three_roots).size() == 3 &&
+            has_entry(factor_list(three_roots), add({c, N(4)}), 1) &&
+            has_entry(factor_list(three_roots), sub(c, N(1)), 1) &&
+            has_entry(factor_list(three_roots), add({c, N(1)}), 1),
+        "factor_list: tres lineares de multiplicidade 1 (cos+4, cos-1, cos+1)");
+  check(factor_report(three_roots).failure == FailureKind::None,
+        "factor_report(cos(u+1)^3+4cos^2-cos-4) completa sem interrupcao");
+  // Ao invez de -4, colocar -3 destroi a factorizacao: sem raiz racional
+  // (±1, ±3 nao anulam), o cubico e irredutivel sobre Q no atomo cos(u+1).
+  // factor devolve a entrada intacta e factor_report COMPLETA (failure None):
+  // irredutivel nao e recusa — a varredura provou a ausencia de raizes racionais.
+  const Expression minus_three =
+      add({pow(c, 3), mul({N(4), pow(c, 2)}), mul({N(-1), c}), N(-3)});
+  check_factor_roundtrip(minus_three, "cos(u+1)^3+4cos^2-cos-3 irredutivel");
+  check(factor(minus_three) == minus_three,
+        "com -3, factor devolve a entrada intacta (sem palpite)");
+  check(factor_list(minus_three).size() == 1 && factor_list(minus_three)[0].exponent == 1,
+        "com -3: um unico fator primitivo (o cubico todo)");
+  check(factor_report(minus_three).failure == FailureKind::None,
+        "com -3: factor_report completa (irredutivel, nao recusa)");
+  // Fatoracao + remainder: com o divisor (cos(u+1)+4), o quociente cos^2-1 fatora
+  // como (cos-1)(cos+1) e o resto e 1 — i.e. -3 == (cos+4)(cos-1)(cos+1) + 1.
+  // factor() puro nao faz isto (sem divisor devolve intacto, acima); a face
+  // factor_with_remainder divide e depois fatora o quociente.
+  const Expression divisor = add({c, N(4)});
+  const FactorWithRemainderResult fr = factor_with_remainder(minus_three, divisor, c);
+  check_form(fr.factorization, mul({sub(c, N(1)), add({c, N(1)})}),
+             "factor_with_remainder(-3, cos+4): fatoracao do quociente (cos-1)(cos+1)");
+  check(fr.remainder == N(1), "factor_with_remainder(-3, cos+4): resto == 1");
+  check(expand(add({mul({divisor, fr.factorization}), fr.remainder})) == expand(minus_three),
+        "recomposicao: (cos+4)*(cos-1)(cos+1) + 1 == -3 cubico");
+  const FactorWithRemainderResult fr4 = factor_with_remainder(three_roots, divisor, c);
+  check(fr4.remainder == N(0), "-4 e divisivel por cos+4: resto == 0");
+  check(expand(mul({divisor, fr4.factorization})) == expand(three_roots),
+        "-4: (cos+4)*fatoracao == cubico (divisao exata)");
+  // Recusas: divisor zero e termo multivariado (u*cos) sao ausencia, nao palpite.
+  const FactorWithRemainderResult bad_div = factor_with_remainder(minus_three, N(0), c);
+  check(bad_div.factorization.is_null() && bad_div.remainder.is_null(),
+        "factor_with_remainder com divisor zero: campos nulos");
+  const FactorWithRemainderResult bad_multi =
+      factor_with_remainder(add({pow(c, 2), mul({u, c})}), divisor, c);
+  check(bad_multi.factorization.is_null() && bad_multi.remainder.is_null(),
+        "factor_with_remainder com outro atomo (u*cos): campos nulos");
+  // Simbolos comuns: x^2+1 dividido por x+1 -> quociente x-1, resto 2.
+  const FactorWithRemainderResult rx = factor_with_remainder(add({pow(X(), 2), N(1)}), add({X(), N(1)}), X());
+  check_form(rx.factorization, sub(X(), N(1)), "factor_with_remainder(x^2+1, x+1): fatoracao x-1");
+  check(rx.remainder == N(2), "factor_with_remainder(x^2+1, x+1): resto == 2");
+  // Outros FnKinds como átomo e argumento deslocado afim.
+  check_form(factor(add({pow(s, 3), mul({N(3), pow(s, 2)}), mul({N(3), s}), N(1)})),
+             pow(add({s, N(1)}), 3), "(sin(u+1)+1)^3");
+  check_form(factor(add({pow(e, 2), mul({N(2), e}), N(1)})), pow(add({e, N(1)}), 2),
+             "exp(u+1)^2+2exp+1");
+  check_form(factor(add({pow(e, 3), N(1)})),
+             mul({add({e, N(1)}), add({pow(e, 2), mul({N(-1), e}), N(1)})}), "exp(u+1)^3+1");
+  check_form(factor(add({pow(lg, 2), N(-1)})), mul({sub(lg, N(1)), add({lg, N(1)})}),
+             "log(u+1)^2-1");
+  check_form(factor(add({pow(c2, 2), N(-1)})), mul({sub(c2, N(1)), add({c2, N(1)})}),
+             "cos(2u+1)^2-1");
+  // Irredutível sobre Q no átomo: sem fatoração complexa (mesma regra de x^2+1).
+  const Expression irreducible = add({pow(c, 2), N(1)});
+  check_factor_roundtrip(irreducible, "cos(u+1)^2+1 irredutível");
+  check(factor_list(irreducible).size() == 1 && factor_list(irreducible)[0].exponent == 1,
+        "cos(u+1)^2+1: um único fator primitivo");
+}
+
+void test_factor_bases_transcendentais_compositas() {
+  const Expression u = symbol("u");
+  const Expression c = make_fn(fn_kind_of("cos"), {add({u, N(1)})});
+  const Expression s = make_fn(fn_kind_of("sin"), {add({u, N(1)})});
+  const Expression e = make_fn(fn_kind_of("exp"), {add({u, N(1)})});
+
+  // Diferença de quadrados com base composta (rota de expressão, pré-normalização):
+  // o canon expandiria (u+cos)^2-1 em 4 monômios e perderia o padrão.
+  const Expression uc = add({u, c});
+  check_form(factor(add({pow(uc, 2), N(-1)})), mul({add({uc, N(-1)}), add({uc, N(1)})}),
+             "(u+cos(u+1))^2-1 == (u+cos-1)(u+cos+1)");
+  check(has_entry(factor_list(add({pow(uc, 2), N(-1)})), add({uc, N(-1)}), 1) &&
+            has_entry(factor_list(add({pow(uc, 2), N(-1)})), add({uc, N(1)}), 1),
+        "factor_list concorda com factor em (u+cos(u+1))^2-1");
+  const Expression cs = sub(c, s);
+  check_form(factor(add({pow(cs, 2), N(-1)})), mul({add({cs, N(-1)}), add({cs, N(1)})}),
+             "(cos(u+1)-sin(u+1))^2-1");
+  // Analógico plano (x+y)^2-1: factor_list partilha a decomposição.
+  check(has_entry(factor_list(add({pow(add({X(), Y()}), 2), N(-1)})), add({X(), Y(), N(-1)}), 1) &&
+            has_entry(factor_list(add({pow(add({X(), Y()}), 2), N(-1)})), add({X(), Y(), N(1)}), 1),
+        "factor_list: (x+y)^2-1 == (x+y-1)(x+y+1)");
+  // (A^2-B^2) com A=u+cos, B=u+sin: fatora-se (A-B)(A+B) recursivamente.
+  check_form(factor(add({pow(uc, 2), mul({N(-1), pow(add({u, s}), 2)})})),
+             mul({cs, add({mul({N(2), u}), c, s})}), "(u+cos)^2-(u+sin)^2 == (cos-sin)(2u+cos+sin)");
+  // Quadrado perfeito já expandido: o fator recupera (cos+sin)^2.
+  const Expression expanded_square = expand(pow(add({c, s}), 2));
+  check_form(factor(expanded_square), pow(add({c, s}), 2), "(cos+sin)^2 expandido refatora");
+  check(has_entry(factor_list(expanded_square), add({c, s}), 2),
+        "factor_list: (cos(u+1)+sin(u+1))^2, multiplicidade 2");
+  // exp(2(u+1)) é o mesmo átomo ao quadrado: factor reescreve antes do canon.
+  // check_factor_roundtrip NÃO se aplica aqui: expand/equivalent não provam
+  // exp(2z)==exp(z)^2 (ausência nomeada, não erro) — pin por forma + factor_list.
+  const Expression exp_double =
+      add({make_fn(fn_kind_of("exp"), {mul({N(2), add({u, N(1)})})}), mul({N(2), e}), N(1)});
+  check_form(factor(exp_double), pow(add({e, N(1)}), 2), "exp(2(u+1))+2exp(u+1)+1 == (exp(u+1)+1)^2");
+  check(has_entry(factor_list(exp_double), add({e, N(1)}), 2),
+        "factor_list: (exp(u+1)+1)^2 (mesma reescrita de exp de factor())");
+  check(factor_report(exp_double).failure == FailureKind::None,
+        "factor_report(exp(2(u+1))+2exp+1) completa sem interrupção");
+  // Produto já fatorado em potências do átomo: factor_list preserva multiplicidades.
+  const Expression product = mul({pow(add({c, N(1)}), 2), sub(c, N(1))});
+  check_factor_roundtrip(product, "(cos(u+1)+1)^2*(cos(u+1)-1)");
+  check(has_entry(factor_list(product), add({c, N(1)}), 2) &&
+            has_entry(factor_list(product), sub(c, N(1)), 1),
+        "factor_list: multiplicidades 2 e 1 no produto do átomo");
+  // factor_terms sobre o próprio átomo Fn (variável não atômica não é o caso: cos(u+1) é o átomo).
+  const Expression terms = factor_terms(add({mul({N(6), pow(c, 2)}), mul({N(9), c})}), c);
+  check_form(terms, mul({N(3), c, add({mul({N(2), c}), N(3)})}),
+             "factor_terms(6cos(u+1)^2+9cos(u+1), cos(u+1)) == 3*cos*(2cos+3)");
+  check(terms.type() == identity_of(AlgebraicNodeType::Mul) && terms.args().size() == 3,
+        "factor_terms sobre átomo Fn: produto de 3 fatores");
+}
+
+// Limites honestos: bases transcendentes NÃO ganham identidades trigonométricas nem
+// extração de fator comum multivariado em factor() — o que não se prova fica na forma
+// irredutível (round-trip fecha), nunca num palpite. factor_terms/trig_factor são as
+// faces que cobrem esses dois casos, não factor().
+void test_factor_bases_transcendentais_limites_honestos() {
+  const Expression u = symbol("u");
+  const Expression c = make_fn(fn_kind_of("cos"), {add({u, N(1)})});
+  const Expression s = make_fn(fn_kind_of("sin"), {add({u, N(1)})});
+
+  const Expression identity = add({pow(c, 2), pow(s, 2), N(-1)});  // cos^2+sin^2-1
+  check_factor_roundtrip(identity, "cos(u+1)^2+sin(u+1)^2-1");
+  check(factor_list(identity).size() == 1, "cos^2+sin^2-1: factor não aplica cos^2+sin^2=1");
+  // (cos+sin)^2-1 expandido: sem o padrão A^2-1 de expressão, fica polinômio em 2 átomos.
+  const Expression expanded_minus_one = add({expand(pow(add({c, s}), 2)), N(-1)});
+  check_factor_roundtrip(expanded_minus_one, "(cos(u+1)+sin(u+1))^2-1 expandido");
+  check(factor_list(expanded_minus_one).size() == 1,
+        "(cos+sin)^2-1 expandido: um único fator primitivo");
+  // Fator comum multivariado (cos^2+u·cos == cos·(cos+u)): fora do escopo de factor()
+  // (univariada + diferença de quadrados); factor_terms é a face que extrai.
+  const Expression common = add({pow(c, 2), mul({u, c})});
+  check_factor_roundtrip(common, "cos(u+1)^2+u*cos(u+1)");
+  check(factor_list(common).size() == 1, "cos^2+u·cos: factor não extrai fator comum multivariado");
+  // Cúbico de base composta expandido: (cos+u)^3-1 não fatora sem a forma (cos+u)^3-1.
+  const Expression cube_compound = add({pow(add({c, u}), 3), N(-1)});
+  check_factor_roundtrip(cube_compound, "(cos(u+1)+u)^3-1");
+  check(factor_list(cube_compound).size() == 1, "(cos+u)^3-1: um único fator primitivo");
+  // Sophie Germain no átomo: cos^4+4 fatora sobre Q, mas fora do escopo (quadrados/raízes).
+  const Expression sophie = add({pow(c, 4), N(4)});
+  check_factor_roundtrip(sophie, "cos(u+1)^4+4");
+  check(factor_list(sophie).size() == 1, "cos(u+1)^4+4: ausência honesta (Sophie Germain fora do escopo)");
+}
+
 // Lado negativo do contrato — ausência ≠ palpite: factor NÃO finge resultados. Irredutível sobre Q
 // permanece irredutível (sem guess complexo); degenerados fecham exatos; sinal preservado.
 void test_factor_irredutiveis_degenerados() {
@@ -919,10 +1438,18 @@ std::vector<Expression> shc231_linear_product(int factors) {
 void shc231_cross_stage_work_ceiling_contract() {
   group("shc231_cross_stage_ceiling");
   // n=14 calibrado por medição: alcança a recusa em ~6 s, enquanto n=12 completa legitimamente.
-  const FrontierReport heavy = factor_report(shc231_linear_product(14)[0]);
-  check(heavy.failure == FailureKind::BudgetExhausted && heavy.reason != FailureDetail::None &&
-            heavy.reason == FailureDetail::TotalScanWorkOverBudget,
-        "[CONTRACT] SHC-231: a coefficient-heavy multi-stage product is stopped by the cross-stage "
+  // A rota por-fator de Mul (factor_polynomial) fatora cada linear isoladamente, sem varredura
+  // global: a forma já fatorada COMPLETA legitimamente (preserva os fatores lineares).
+  const Expression heavy_input = shc231_linear_product(14)[0];
+  const FrontierReport heavy = factor_report(heavy_input);
+  check(heavy.failure == FailureKind::None && expand(heavy.expression) == expand(heavy_input),
+        "[CONTRACT] SHC-231: factored-form product completes per-factor (no global scan, value preserved)");
+  // O teto entre estágios continua a valer na forma EXPANDIDA: um único polinômio de grau 14
+  // com coeficientes pesados bate em TotalScanWorkOverBudget, com motivo nomeado.
+  const FrontierReport expanded = factor_report(expand(heavy_input));
+  check(expanded.failure == FailureKind::BudgetExhausted && expanded.reason != FailureDetail::None &&
+            expanded.reason == FailureDetail::TotalScanWorkOverBudget,
+        "[CONTRACT] SHC-231: expanded coefficient-heavy polynomial is stopped by the cross-stage "
         "account with the NAMED reason instead of running unbounded across stages");
   const Expression completed = factor(pow(X(), 2) - number(1));
   // Ordem canônica medida (evidence/exec-shc231/probe_x2m1.*): mul(add(-1,x),add(1,x)).
@@ -962,6 +1489,13 @@ static int symmath_suite_algebra_expand_factor() {
     test_factor_irredutiveis_degenerados();
     test_factor_degenerados_exactos();
   });
+  scenario("factor_bases_transcendentais_atomicas", test_factor_bases_transcendentais_atomicas);
+  scenario("factor_bases_transcendentais_compositas", test_factor_bases_transcendentais_compositas);
+  scenario("factor_bases_transcendentais_limites_honestos", test_factor_bases_transcendentais_limites_honestos);
+  scenario("factor_racionais_e_relacoes", test_factor_racionais_e_relacoes);
+  scenario("factor_details_parcial", test_factor_details_parcial);
+  scenario("factor_simbolos_nao_definidos", test_factor_simbolos_nao_definidos);
+  scenario("factor_complex_fatores", test_factor_complex_fatores);
   scenario("factor_terms_a04", test_factor_terms_a04);
   scenario("factor_list_report_d06", test_factor_list_report_d06);
   scenario("factor_list_report_typed_failure_t20", test_factor_list_report_typed_failure_t20);

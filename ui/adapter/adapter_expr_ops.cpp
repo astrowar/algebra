@@ -123,6 +123,8 @@ bool subtree_has_infinity_pattern(const Expression& e) {
   return false;
 }
 
+thread_local double g_propagation_error = 0.0;
+
 Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   if (e.is_null() || e.args().empty()) return e;
   /* Forma de SINAL: Mul(-1, u) e Pow(u, -1) sao representacao de sinal/inverso do parser
@@ -150,6 +152,35 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
       *e.args()[1].try_rational() == Rational{-1})
     return e;
   if (subtree_is_closed_numeric(e) && !subtree_has_infinity_pattern(e)) {
+    /* [APPROX-PROPAGACAO] Subarvore com Approximate: full_simplify nao dobra
+     * aritmetica sobre a ilha aproximada (pow(~a,2) ficava cru). numv_eval
+     * propaga o valor numericamente e devolve Approximate — a ilha permanece
+     * aproximada, nunca promovida a exata. Sem Approximate, full_simplify. */
+    bool has_approx = false;
+    {
+      std::function<bool(const Expression&)> scan = [&](const Expression& f) -> bool {
+        if (f.type() == identity_of(NumericNodeType::Approximate)) return true;
+        for (const Expression& c : f.args())
+          if (scan(c)) return true;
+        return false;
+      };
+      has_approx = scan(e);
+    }
+    if (has_approx) {
+      const NumvEvaluated numv = numv_eval(e, 16);
+      if (numv.available && !numv.is_complex) {
+        /* [APPROX-PROP] cota de erro propagada (R5): registrada para o op_eval
+         * publicar nas condicoes — o valor dobrado e' o mesmo, a incerteza
+         * agora viaja junto em vez de evaporar no fold. */
+        if (numv.absolute_error_bound > g_propagation_error) {
+          g_propagation_error = numv.absolute_error_bound;
+        }
+        /* Cota propagada vai no no (approximate->machine_with_error aplica o
+         * piso de ulp): a linha principal passa a mostrar o erro REAL. */
+        return approximate(numv.value.to_double().value_or(0.0),
+                                   numv.absolute_error_bound);
+      }
+    }
     const Expression folded = full_simplify(e);
     return folded.is_null() ? e : folded;
   }
@@ -893,6 +924,17 @@ static bool op_expand(const std::string& name, const sm_parse_ctx& pc,
     return true;
 }
 
+static bool op_factor_complex(const std::string& name, const sm_parse_ctx& pc,
+                              const sm_node& nd, const std::vector<Expression>& args,
+                              Expression* out) {
+    (void)name; (void)pc; (void)nd;
+    if (args.size() != 1u) return conv_refuse("factor_complex_arity");
+    Expression r = factor_complex(restore_declared_for_solve(args[0], std::vector<Expression>{}));
+    if (r.is_null()) return conv_refuse("factor_complex_absent");
+    *out = r;
+    return true;
+}
+
 static bool op_texp(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
@@ -1000,6 +1042,32 @@ static bool op_reduce(const std::string& name, const sm_parse_ctx& pc,
     
 }
 
+/* [APPROX-UNC] approx(valor, eps) aninhado: devolve o no Approximate com a
+ * incerteza registrada (Numeric{v, eps}). Aritmetica sobre ele dobra via
+ * fold_numeric_subtrees -> numv_eval (folha usa o erro armazenado, com piso
+ * de ulp em machine_with_error). */
+static bool op_approx_expr(const std::string& name, const sm_parse_ctx& pc,
+                           const sm_node& nd, const std::vector<Expression>& args,
+                           Expression* out) {
+  if (args.size() != 2u) return conv_refuse("approx_arity");
+  const Expression v_node = simplify(args[0]);
+  const Expression e_node = simplify(args[1]);
+  const auto v_rat = v_node.try_rational();
+  const auto e_rat = e_node.try_rational();
+  if (!v_rat || !e_rat) return conv_refuse("approx_args_not_numeric");
+  if (!v_rat->numerator().fits_long_long() || !v_rat->denominator().fits_long_long() ||
+      !e_rat->numerator().fits_long_long() || !e_rat->denominator().fits_long_long()) {
+    return conv_refuse("approx_args_not_numeric");
+  }
+  const double v = static_cast<double>(v_rat->numerator().to_long_long()) /
+                   static_cast<double>(v_rat->denominator().to_long_long());
+  const double e = static_cast<double>(e_rat->numerator().to_long_long()) /
+                   static_cast<double>(e_rat->denominator().to_long_long());
+  if (!std::isfinite(v) || !(e > 0.0) || !std::isfinite(e)) return conv_refuse("approx_args_not_numeric");
+  *out = approximate(v, e);
+  return true;
+}
+
 static bool op_numv(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
@@ -1037,7 +1105,7 @@ static bool op_numv(const std::string& name, const sm_parse_ctx& pc,
         (is_constant_named(args[0], "pi") || is_constant_named(args[0], "e"))) {
       const TranscendentDigits dig = transcendental_digits(args[0], requested_digits);
       if (dig.available) {
-        *out = approximate(Numeric{dig.value});
+        *out = approximate(dig.value);
         return true;
       }
     }
@@ -1052,9 +1120,9 @@ static bool op_numv(const std::string& name, const sm_parse_ctx& pc,
      * (999 -> ~999, 1/2 -> ~0.5) — publica-se a trilha double de qualquer rec disponível. */
     if (rec.available && (rec.is_complex || rec.value.to_double().has_value())) {
       *out = rec.is_complex
-                 ? complex_number(approximate(Numeric{rec.complex_re}),
-                                  approximate(Numeric{rec.complex_im}))
-                 : approximate(Numeric{rec.value.to_double().value_or(0.0)});
+                 ? complex_number(approximate(rec.complex_re),
+                                  approximate(rec.complex_im))
+                 : approximate(rec.value.to_double().value_or(0.0));
       return true;
     }
     if (!rec.available &&
@@ -2190,7 +2258,7 @@ static bool run_ndsolve_system(const OdeSystem& system, const OdeRange& range,
       if (i >= interp.values[c].size()) continue;
       const auto d = NumericValue(interp.values[c][i].value).to_double();
       if (!d) return conv_refuse("ndsolve_value_outside_double");
-      row.push_back(approximate(Numeric{*d}));
+      row.push_back(approximate(*d));
     }
     if (row.size() > 1u) pairs_out.push_back(list(std::move(row)));
   }
@@ -3130,6 +3198,7 @@ static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers
   {"cancel", op_simplify},
   {"apart", op_apart},
   {"expand", op_expand},
+  {"factor_complex", op_factor_complex},
   {"texp", op_texp},
   {"treduce", op_texp},
   {"full_simplify", op_full_simplify},
@@ -3142,6 +3211,7 @@ static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers
   {"piecewise_expand", op_function_expand},
   {"reduce", op_reduce},
   {"numv", op_numv},
+  {"approx", op_approx_expr},
   {"numeric", op_numv},
   {"substitute", op_substitute},
   {"roots", op_roots},
