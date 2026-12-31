@@ -175,7 +175,15 @@ static Expression restore_declared_impl(const Expression& e,
     if (is_kind(e.type(), AlgebraicNodeType::Add)) {
   return make_add(rebuilt);
   } else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
-  return make_mul(rebuilt);
+  /* Dropar fatores racionais 1: sem isto, Mul(1, (x^2+1)^-1) voltava como
+   * 1 * (x^2+1)^-1 e o renderer imprimia " / (x^2+1)" (fator unitário explícito). */
+  std::vector<Expression> kept;
+  for (const Expression& child : rebuilt) {
+    if (const auto rat = child.try_rational(); rat && rat->is_one()) continue;
+    kept.push_back(child);
+  }
+  if (kept.empty()) return number(1);
+  return kept.size() == 1u ? kept.front() : make_mul(kept);
   } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
       if (rebuilt.size() != 2u) return e;
       return make_pow(rebuilt[0], rebuilt[1]);
