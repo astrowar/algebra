@@ -1,0 +1,6 @@
+factor((x-y)^2)[exato] (x - y)^2
+factor((x-y)^2 - 2*(x-y) + 1)[exato] (y - x + 1)^2
+factor((x+y)^3)[exato] (x + y)^3
+factor(x^3 + y^3)[exato] (y + x) * (-y * x + y + x)
+factor(x^3 - y^3)[exato] (-y + x) * (x * y + y + x)
+factor((x^2+1)^2)[exato] (x^2 + 1)^2

@@ -511,6 +511,36 @@ std::optional<std::pair<MonoKey, Rational>> square_monomial(const MonoKey& mono,
   return std::make_pair(std::move(half), *exact);
 }
 
+struct FactorPiecesOutcome;
+FactorPiecesOutcome recurse_factor(const CanonPoly& poly, CanonBudget& budget,
+                                   ScanWorkAccount& work, int depth);
+
+/* Raiz cúbica exata de um Integer não negativo por busca binária (Integer::pow). */
+std::optional<Integer> exact_cube_root_integer(const Integer& value) {
+  if (value.is_zero()) return Integer{0};
+  if (value < Integer{0}) return std::nullopt;
+  Integer lo{1}, hi{1};
+  while (hi.pow(3) < value) hi = hi + hi;
+  while (lo < hi) {
+    const Integer mid = (lo + hi) / Integer{2};
+    if (mid.pow(3) < value) lo = mid + Integer{1};
+    else hi = mid;
+  }
+  return lo.pow(3) == value ? std::optional<Integer>{lo} : std::nullopt;
+}
+
+/* Raiz cúbica exata de um Rational, com sinal (cubo preserva o sinal). */
+std::optional<Rational> exact_cube_root(const Rational& value) {
+  const Integer num = value.numerator();
+  const Integer den = value.denominator();
+  const auto rn = exact_cube_root_integer(num.is_negative() ? -num : num);
+  const auto rd = exact_cube_root_integer(den);
+  if (!rn || !rd) return std::nullopt;
+  Rational out(Rational(*rn, *rd));
+  if (num.is_negative()) out = canon_rat_neg(out);
+  return out;
+}
+
 /* Divide um monômio pelo líder: expoentes componente a componente, ou nullopt
  * quando o líder não divide (átomo ausente no dividendo ou expoente menor). */
 std::optional<MonoKey> mono_divide(const MonoKey& dividend, const MonoKey& divisor) {
@@ -585,17 +615,27 @@ std::optional<CanonPoly> extract_square_root(const CanonPoly& poly, CanonBudget&
         top = &*it;
     }
     if (mono_degree(top->first) == 2 * mono_degree(half)) {
-      // Termo de mesmo grau que o líder: só cabe como outro termo de S
-      // quando é monômio quadrado perfeito (ex.: x² ao lado de y²).
-      MonoKey squared;
-      bool square = true;
-      for (const auto& pair : top->first) {
-        if (pair.second % 2u != 0u) square = false;
-        else squared.emplace_back(pair.first, pair.second / 2u);
+      // Termo de mesmo grau que o líder: pode ser termo cruzado com o
+      // líder (2·líder·novo) ou outro termo de S como monômio quadrado
+      // perfeito (ex.: x² ao lado de y²). Divide-se pelo líder primeiro;
+      // só sem divisibilidade se tenta a forma quadrada.
+      if (const auto quotient = mono_divide(top->first, half)) {
+        const auto coeff = canon_rat_div(
+            top->second, canon_rat_mul(Rational(static_cast<long long>(2)), *root_coeff));
+        if (!coeff) return std::nullopt;
+        // O monômio pode já existir em S (ex.: x em y+x-2x): soma coeficientes.
+        root[*quotient] = canon_rat_add(root[*quotient], *coeff);
+      } else {
+        MonoKey squared;
+        bool square = true;
+        for (const auto& pair : top->first) {
+          if (pair.second % 2u != 0u) square = false;
+          else squared.emplace_back(pair.first, pair.second / 2u);
+        }
+        const auto sq_coeff = square ? detail::exact_sqrt(top->second) : std::nullopt;
+        if (!sq_coeff || sq_coeff->sign() <= 0) return std::nullopt;
+        root[squared] = canon_rat_add(root[squared], *sq_coeff);
       }
-      const auto sq_coeff = square ? detail::exact_sqrt(top->second) : std::nullopt;
-      if (!sq_coeff || sq_coeff->sign() <= 0) return std::nullopt;
-      root.emplace(squared, *sq_coeff);
     } else {
       const auto quotient = mono_divide(top->first, half);
       if (!quotient) return std::nullopt;
@@ -686,6 +726,98 @@ struct FactorPiecesOutcome {
   FailureDetail abort = FailureDetail::None;
 };
 
+/* a³ ± b³ de dois monômios cúbicos perfeitos: (a±b)(a² ∓ ab + b²),
+ * recursando na quadrática (irredutível sobre Q no escopo). */
+std::optional<FactorPiecesOutcome> try_cubes(const CanonPoly& poly, CanonBudget& budget,
+                                             ScanWorkAccount& work, int depth) {
+  if (poly.size() != 2) return std::nullopt;
+  const CanonPoly::value_type* positive = nullptr;
+  const CanonPoly::value_type* negative = nullptr;
+  for (const auto& entry : poly) {
+    if (entry.second.sign() > 0) positive = &entry;
+    else if (entry.second.sign() < 0) negative = &entry;
+    else return std::nullopt;
+  }
+  if (!positive) return std::nullopt;
+  const auto cube_monomial = [](const CanonPoly::value_type& entry,
+                                bool want_negative) -> std::optional<std::pair<MonoKey, Rational>> {
+    MonoKey third;
+    for (const auto& pair : entry.first) {
+      if (pair.second % 3u != 0u) return std::nullopt;
+      third.emplace_back(pair.first, pair.second / 3u);
+    }
+    const auto root = exact_cube_root(want_negative ? canon_rat_neg(entry.second) : entry.second);
+    if (!root || root->sign() <= 0) return std::nullopt;
+    return std::make_pair(std::move(third), *root);
+  };
+  const auto a = cube_monomial(*positive, false);
+  if (!a) return std::nullopt;
+  if (!negative) {
+    // Soma de cubos: ambos os coeficientes positivos.
+    const CanonPoly::value_type* other = nullptr;
+    for (const auto& entry : poly)
+      if (&entry != positive) other = &entry;
+    if (!other) return std::nullopt;
+    const auto b = cube_monomial(*other, false);
+    if (!b) return std::nullopt;
+    FactorPiecesOutcome outcome;
+    CanonPoly linear;
+    linear.emplace(a->first, a->second);
+    linear.emplace(b->first, b->second);
+    outcome.pieces.push_back({linear, 1});
+    CanonPoly quad;
+    quad.emplace(a->first, canon_rat_mul(a->second, a->second));
+    MonoKey ab;
+    for (const auto& pair : a->first) ab.emplace_back(pair.first, pair.second);
+    for (const auto& pair : b->first) {
+      bool merged = false;
+      for (auto& existing : ab)
+        if (existing.first == pair.first) {
+          existing.second += pair.second;
+          merged = true;
+        }
+      if (!merged) ab.emplace_back(pair.first, pair.second);
+    }
+    quad.emplace(ab, canon_rat_neg(canon_rat_mul(a->second, b->second)));
+    quad.emplace(b->first, canon_rat_mul(b->second, b->second));
+    FactorPiecesOutcome inner = recurse_factor(quad, budget, work, depth + 1);
+    outcome.pieces.insert(outcome.pieces.end(), std::make_move_iterator(inner.pieces.begin()),
+                          std::make_move_iterator(inner.pieces.end()));
+    outcome.truncated = inner.truncated;
+    outcome.abort = inner.abort;
+    return outcome;
+  }
+  const auto b = cube_monomial(*negative, true);
+  if (!b) return std::nullopt;
+  FactorPiecesOutcome outcome;
+  CanonPoly linear;
+  linear.emplace(a->first, a->second);
+  linear.emplace(b->first, canon_rat_neg(b->second));
+  outcome.pieces.push_back({linear, 1});
+  CanonPoly quad;
+  quad.emplace(a->first, canon_rat_mul(a->second, a->second));
+  MonoKey ab;
+  for (const auto& pair : a->first) ab.emplace_back(pair.first, pair.second);
+  for (const auto& pair : b->first) {
+    bool merged = false;
+    for (auto& existing : ab)
+      if (existing.first == pair.first) {
+        existing.second += pair.second;
+        merged = true;
+      }
+    if (!merged) ab.emplace_back(pair.first, pair.second);
+  }
+  quad.emplace(ab, canon_rat_mul(a->second, b->second));
+  quad.emplace(b->first, canon_rat_mul(b->second, b->second));
+  FactorPiecesOutcome inner = recurse_factor(quad, budget, work, depth + 1);
+  outcome.pieces.insert(outcome.pieces.end(), std::make_move_iterator(inner.pieces.begin()),
+                        std::make_move_iterator(inner.pieces.end()));
+  outcome.truncated = inner.truncated;
+  outcome.abort = inner.abort;
+  return outcome;
+}
+
+
 /**
  * @details Fatora um polinômio univariado por raízes racionais acumulando as peças encontradas.
  * @param poly Polinômio univariado a fatorar.
@@ -751,6 +883,15 @@ FactorPiecesOutcome recurse_factor(const CanonPoly& poly, CanonBudget& budget, S
                                    int depth) {
   if (canon_is_zero(poly)) return {};
   const std::vector<std::pair<AtomId, long long>> atoms = distinct_atoms(poly);
+  if (depth < kMaxRecDepth && poly.size() >= 2) {
+    if (const auto root = extract_square_root(poly, budget)) {
+      // Quadrado perfeito (inclusive univariado: (x²+x)²+2(x²+x)+1 ->
+      // (x²+x+1)², que a varredura de raízes racionais não refatora).
+      FactorPiecesOutcome inner = recurse_factor(*root, budget, work, depth + 1);
+      for (FactorPiece& piece : inner.pieces) piece.exponent *= 2;
+      return inner;
+    }
+  }
   if (atoms.size() == 1) {
     return univariate_factor(poly, atoms.front().first, budget, work);
   }
@@ -776,6 +917,7 @@ FactorPiecesOutcome recurse_factor(const CanonPoly& poly, CanonBudget& budget, S
       outcome.abort = first_abort(outcome.abort, minus.abort);
       return outcome;
     }
+    if (const auto cubes = try_cubes(poly, budget, work, depth)) return *cubes;
   }
   FactorPiecesOutcome outcome;
   outcome.pieces.push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta

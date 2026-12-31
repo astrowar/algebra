@@ -1,0 +1,6 @@
+factor((x-y)^2)
+factor((x-y)^2 - 2*(x-y) + 1)
+factor((x+y)^3)
+factor(x^3 + y^3)
+factor(x^3 - y^3)
+factor((x^2+1)^2)

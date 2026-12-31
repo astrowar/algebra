@@ -176,6 +176,19 @@ std::optional<Expression> diff_squares_expression(const Expression& expression,
 }
 
 FactorCall factor_polynomial(const Expression& expression, const Assumptions& assumptions) {
+  // Potência de base composta já é a forma fatorada: (x+y)^3, (x^2+1)^2.
+  // A normalização expandiria e a varredura univariada/multivariada não
+  // refatora de volta; devolver a expressão intacta preserva a potência.
+  if (expression.type() == identity_of(AlgebraicNodeType::Pow) &&
+      ast_arg_count(expression) == 2) {
+    const auto exponent = ast_arg_at(expression, 1).try_rational();
+    const Expression& base = ast_arg_at(expression, 0);
+    if (exponent && exponent->is_integer() && exponent->sign() > 0 && !exponent->is_one() &&
+        (base.type() == identity_of(AlgebraicNodeType::Add) ||
+         base.type() == identity_of(AlgebraicNodeType::Mul))) {
+      return FactorCall{expression, FailureKind::None, FailureDetail::None};
+    }
+  }
   if (const auto diff_squares = diff_squares_expression(expression, assumptions))
     return FactorCall{*diff_squares, FailureKind::None, FailureDetail::None};
   const auto normalized = ef::normalize(exp_integer_power_form(expression), assumptions);

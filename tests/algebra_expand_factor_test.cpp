@@ -618,9 +618,15 @@ void check_coefficient_wall_pins() {
       add({mul({number(Integer::from_decimal("10240000000000000000")), pow(X(), 2)}), N(-9)});
   check_factor_report_abort_class(w_a09, FailureDetail::CoefficientOutsideLongLong, "SHC-195 W-A09",
                                   FailureKind::Incomplete);
+  // W-A11: quadrado perfeito acima da parede de long long — a extracao de
+  // raiz quadrada polinomial fatora sem tocar na varredura de raizes
+  // racionais, entao o caso agora fecha COMPLETO (comportamento melhorado).
   const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
-  check_factor_report_abort_class(w_a11, FailureDetail::CoefficientOutsideLongLong, "SHC-195 W-A11",
-                                  FailureKind::Incomplete);
+  const FrontierReport w_a11_report = factor_report(w_a11);
+  check(!w_a11_report.failed() && w_a11_report.reason == FailureDetail::None,
+        "SHC-195 W-A11 [CONTRACT] perfect square above the coefficient wall factors complete");
+  check(expr_equal(expand(sub(w_a11_report.expression, w_a11)), number(0)),
+        "SHC-195 W-A11 [CONTRACT] factored form reconstructs the input exactly");
 }
 
 // W-A13 pós-SHC-196: com enumeração interligada-lazy a raiz verdadeira x=1 é descoberta enquanto
