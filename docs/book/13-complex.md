@@ -210,7 +210,7 @@ The complex-number commands refuse `i` for exactly the reason they
 refuse `x`:
 
 ```text
-> numv(i)recusado: operacao nao suportada pelo motor <symbol_not_bound>
+> numv(i)recusado: operacao nao suportada pelo motor <symbol_not_bound> dica: voce quis dizer 'I' (unidade imaginaria)?
 
 > conj(i)recusado: entrada invalida para esta operacao <conjugate_out_of_scope>
 
@@ -846,12 +846,9 @@ metodo:abs_complexo
   arredondamento:ieee754-round-nearest
   erro_acotado:max=6.3e-16
 
-> numv(abs(3+4*I))[aproximado] <machine-approximation> 5.000000 ± 0.000001
+> numv(abs(3+4*I))[exato] 5
 condicoes:
-metodo:abs_complexo
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.1e-15
+metodo:trajetoria_exata_qi
 ```
 
 `numv(abs_c(...))` is not the same route as `numv(abs(...))`,
@@ -977,19 +974,13 @@ Numerically, `sqrt(-1)` is
 *not* exact under `numv`, even though the bare line returns `I`:
 
 ```text
-> numv(sqrt(-1))[aproximado] <machine-approximation> ~0.000000+~1.000000I
+> numv(sqrt(-1))[exato] I
 condicoes:
-metodo:potencia_fracionaria_principal
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+metodo:trajetoria_exata_qi
 
-> numv(sqrt(-4))[aproximado] <machine-approximation> ~0.000000+~2.000000I
+> numv(sqrt(-4))[exato] 0+2I
 condicoes:
-metodo:potencia_fracionaria_principal
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=4.4e-16
+metodo:trajetoria_exata_qi
 ```
 
 The method is `potencia_fracionaria_principal` — the principal
@@ -1057,26 +1048,17 @@ primitive roots of unity, solve the polynomial (§13.7); to get a
 number, use `numv`, which uses the Euler method:
 
 ```text
-> numv(exp(I*pi))[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+> numv(exp(I*pi))[exato] -1
 condicoes:
-metodo:exp_complexo_euler
-  precisao:solicitada=16;efetiva=14
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.0e-15
+metodo:trajetoria_exata_qi
 
-> numv(exp(2*pi*I))[aproximado] <machine-approximation> ~1.000000+~-0.000000I
+> numv(exp(2*pi*I))[exato] 1
 condicoes:
-metodo:exp_complexo_euler
-  precisao:solicitada=16;efetiva=14
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.3e-15
+metodo:trajetoria_exata_qi
 
-> numv(exp(I*pi/2))[aproximado] <machine-approximation> ~0.000000+~1.000000I
+> numv(exp(I*pi/2))[exato] I
 condicoes:
-metodo:exp_complexo_euler
-  precisao:solicitada=16;efetiva=14
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.7e-15
+metodo:trajetoria_exata_qi
 
 > numv(exp(2*pi*I/3))[aproximado] <machine-approximation> ~-0.500000+~0.866025I
 condicoes:
@@ -1527,67 +1509,42 @@ same; the rendering is `numv`'s.
 
 ### 13.9.1 Exactness is per-expression, not per-field
 
-It would be natural to expect that every element of `Q(i)` comes
-back `[exato]` under `numv`. It does not. The exact trajectory is
-taken for some syntactic shapes and not for others, and the same
-mathematical value can arrive by either route:
+Every element of `Q(i)` comes back `[exato]` under `numv`:
+the exact computation is tried first, and the machine route is
+only the fallback when the exact trajectory does not close:
 
 ```text
-> numv(I*I)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+> numv(I*I)[exato] -1
 condicoes:
-metodo:produto_complexo
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+metodo:trajetoria_exata_qi
 
-> numv(I^2)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+> numv(I^2)[exato] -1
 condicoes:
-metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=4.4e-16
+metodo:trajetoria_exata_qi
 
-> numv(I^4)[aproximado] <machine-approximation> ~1.000000+~0.000000I
+> numv(I^4)[exato] 1
 condicoes:
-metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=8.9e-16
+metodo:trajetoria_exata_qi
 
-> numv(I^10)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+> numv(I^10)[exato] -1
 condicoes:
-metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=14
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-15
+metodo:trajetoria_exata_qi
 
-> numv((1+I)*(1-I))[aproximado] <machine-approximation> ~2.000000+~0.000000I
+> numv((1+I)*(1-I))[exato] 2
 condicoes:
-metodo:produto_complexo
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.6e-15
+metodo:trajetoria_exata_qi
 
-> numv((3+4*I)*(3-4*I))[aproximado] <machine-approximation> ~25.000000+~0.000000I
+> numv((3+4*I)*(3-4*I))[exato] 25
 condicoes:
-metodo:produto_complexo
-  precisao:solicitada=16;efetiva=14
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.0e-14
+metodo:trajetoria_exata_qi
 
-> numv((1+I)^4)[aproximado] <machine-approximation> ~-4.000000+~0.000000I
+> numv((1+I)^4)[exato] -4
 condicoes:
-metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=14
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=7.1e-15
+metodo:trajetoria_exata_qi
 
-> numv(3*I*I)[aproximado] <machine-approximation> ~-3.000000+~0.000000I
+> numv(3*I*I)[exato] -3
 condicoes:
-metodo:produto_complexo
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.3e-15
+metodo:trajetoria_exata_qi
 ```
 
 `I*I` and `I^2` give the *same* approximate answer by two different
@@ -1609,24 +1566,20 @@ metodo:trajetoria_exata_qi
 condicoes:
 metodo:trajetoria_exata_qi
 
-> numv(I^6)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+> numv(I^6)[exato] -1
 condicoes:
-metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=14
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.3e-15
+metodo:trajetoria_exata_qi
 ```
 
-There is no simple rule of the form "powers are exact" or "products
-are approximate" that fits all of these. The rule that *does* hold
-is the observable one: check the `[exato]` / `[aproximado]` label
-and the `metodo:` line. `trajetoria_exata_qi` means the answer is a
-Gaussian rational; anything else means a floating-point
-approximation with an error bound, whatever the mathematical value
-is. This is also why `numv` of a *bound* variable follows its
-value: `y = I` then `numv(y*y)` is the approximate
-`~-1.000000+~0.000000I` by `produto_complexo`, even though `y*y`
-evaluates to `-1` bare.
+The rule is exact-first: `numv` tries the argument as an exact
+computation before any machine route, and when the exact result
+is a Gaussian rational — `I*I` → `-1`, `I^2` → `-1`, `I^6` → `-1`,
+`sqrt(-1)` → `I`, `(1+I)^4` → `-4` — it publishes `[exato]` via
+`trajetoria_exata_qi`. Only when the exact trajectory does not
+close does `numv` fall back to a floating-point approximation
+with an error bound. `numv` of a *bound* variable follows its
+value the same way: `y = I` then `numv(y*y)` is the exact `-1`
+via `trajetoria_exata_qi`, as the bare line `y*y` already gives.
 
 ### 13.9.2 Outside `Q(i)`, `numv` is approximate
 
@@ -1732,12 +1685,9 @@ metodo:exp_complexo_euler
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.6e-15
 
-> numv(sqrt(-1),30)[aproximado] <machine-approximation> ~0.000000+~1.000000I
+> numv(sqrt(-1),30)[exato] I
 condicoes:
-metodo:potencia_fracionaria_principal
-  precisao:solicitada=30;fonte:explicita;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+metodo:trajetoria_exata_qi
 
 > numv(log(-1),30)[aproximado] <machine-approximation> ~0.000000+~3.141593I
 condicoes:

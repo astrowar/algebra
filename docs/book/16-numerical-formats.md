@@ -1003,7 +1003,7 @@ values, each with a captured example:
 | `fn_digitizada` | `numv(exp(pi))`, `numv(sin(pi/4))` | `erro_acotado:max=8.0e-15`, `7.1e-16`; `efetiva=14` for `sin(pi/4)` |
 | `potencia_inteira_iterada` | `numv(2^10)`, `numv(pi^2)`, `numv(e^2)` | `erro_acotado:max=0.0e+00` / `5.2e-15` / `4.1e-15` |
 | `potencia_expoente_complexo_principal` | `numv(2^pi)` | `erro_acotado:max=2.9e-15`, value `~8.824978+~0.000000I` |
-| `produto_complexo` | `numv(I*I)` | `erro_acotado:max=2.2e-16` |
+| `produto_complexo` | `numv(I*pi)` | `erro_acotado:max=8.2e-16` |
 | `soma_complexa` | `numv(sin(1)+I)`, `numv(pi+I)` | `erro_acotado:max=1.9e-16`, `1.2e-16` |
 | `trajetoria_exata_qi` | `numv(I)`, `numv((1+I)^2)` | no `precisao`/`erro_acotado` lines at all |
 
@@ -1034,24 +1034,23 @@ condicoes:
 metodo:trajetoria_exata_qi
 ```
 
-But one power too far and the trajectory leaves the exact road:
-`numv(I^2)` is a machine approximation with a `~` and an error bound,
-while `numv(I^3)` is exact again. And `numv(I*I)` goes the machine
-route, printing `~0.000000I` for a part that is exactly zero:
+Exactness is tried first, not by shape: `numv(I^2)`, `numv(I^3)`
+and `numv(I*I)` all close in `Q(i)` and all publish `[exato]` —
+`I*I` prints `-1`, not `~0.000000I` for a part that is exactly zero:
 
 ```text
-> numv(I*I)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+> numv(I^2)[exato] -1
 condicoes:
-metodo:produto_complexo
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+metodo:trajetoria_exata_qi
+
+> numv(I*I)[exato] -1
+condicoes:
+metodo:trajetoria_exata_qi
 ```
 
-The `~0.000000I` is honest: it says the imaginary part was computed
-numerically and happened to come out zero. The exact trajectory would
-have printed `-1`. `numv` is not one algorithm; it is a dispatcher,
-and the receipt is how it tells you which one ran.
+`numv` is not one algorithm; it is a dispatcher, and the receipt is
+how it tells you which one ran — exact trajectory when the argument
+closes in `Q(i)`, machine route only when it does not.
 
 Session bindings participate normally. After `a = 2`, `numv(a)` and
 `numv(a*pi)` evaluate through the binding, and even `numv(a,10)`

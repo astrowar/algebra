@@ -1,11 +1,8 @@
 eval(I*I)[exato] -1
-numv(I*I)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+numv(I*I)[exato] -1
 condicoes:
-metodo:produto_complexo
-precisao:solicitada=16;efetiva=15
-arredondamento:ieee754-round-nearest
-erro_acotado:max=2.2e-16
-numv(-1)[aproximado] <machine-approximation> ~-1.000000
+metodo:trajetoria_exata_qi
+numv(-1)[aproximado] <machine-approximation> -1.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
 precisao:solicitada=16;efetiva=15

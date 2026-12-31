@@ -659,19 +659,26 @@ single identifier, not a product:
 So `xy` names one symbol and `x y` multiplies two. The same applies to
 `pi2` and `x2`: these are symbols, not `pi^2` or `x^2`.
 
-A function name without parentheses is not a call — it is an ordinary
-symbol, multiplied by whatever follows:
+A function name without parentheses is not a call. When a catalog
+function name is followed by another atom — `sin x`, `sin 2` — it is
+an arity error, not an implicit product: the function is known, and
+it needs its argument in parentheses:
 
 ```text
-> sin x[exato] sin * x
+> sin xerro[aridade] coluna 1: function needs parentheses around its argument
+
+> sin 2erro[aridade] coluna 1: function needs parentheses around its argument
 
 > 2^2 3[exato] 12
 
 > x 2[exato] x * 2
 ```
 
-So `2sin(1)` is `2 * sin(1)` because of the parentheses, but `sin x` is
-`sin * x`. The sharpest trap is a symbol immediately followed by a parenthesis.
+So `2sin(1)` is `2 * sin(1)` because of the parentheses, and `sin x`
+refuses instead of silently becoming `sin * x`. A bare function name
+with nothing after it (`sin`, `2*sin`) still reads as a symbol, as
+does `map(sin,...)`, where the name is a head, not an operand. The
+sharpest trap is a symbol immediately followed by a parenthesis.
 That is parsed as a *function call*, and unknown function names are
 refused — a space does not save it: `x (x+1)` is refused exactly like
 `x(x+1)`. Use `*` (or a parenthesis on the left, as in `(x+1)(x+2)`)
@@ -768,9 +775,9 @@ accordingly — `i^2` stays `i^2`, and `numv(i)` is refused:
 
 > i+i[exato] i + i
 
-> numv(i)recusado: operacao nao suportada pelo motor <symbol_not_bound>
+> numv(i)recusado: operacao nao suportada pelo motor <symbol_not_bound> dica: voce quis dizer 'I' (unidade imaginaria)?
 
-> numv(i^2)recusado: operacao nao suportada pelo motor <symbol_not_bound>
+> numv(i^2)recusado: operacao nao suportada pelo motor <symbol_not_bound> dica: voce quis dizer 'I' (unidade imaginaria)?
 ```
 
 Decimal values for `pi` and `e` appear only under `numv`:
@@ -944,29 +951,24 @@ principal branch and, unlike real `numv` results, print with a `~`
 prefix on each part (a `+~...I` part):
 
 ```text
-> numv((-1)^(1/2))[aproximado] <machine-approximation> ~0.000000+~1.000000I
+> numv((-1)^(1/2))[exato] I
 condicoes:
-metodo:potencia_fracionaria_principal
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+metodo:trajetoria_exata_qi
 
-> numv(I*I)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
+> numv(I*I)[exato] -1
 condicoes:
-metodo:produto_complexo
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+metodo:trajetoria_exata_qi
 ```
 
-The label does not follow the mathematical result type:
-`numv(I*I)` (above) and `numv((1+I)^2)` (below) are both
-Gaussian integers, yet the first is `[aproximado]` via
-`produto_complexo` and the second is `[exato]` via
-`trajetoria_exata_qi`. The route the engine takes, not the
-shape of the answer, decides the marker. When a `numv`
-argument reduces exactly along a Gaussian
-(`trajetoria_exata_qi`) trajectory, the answer is `[exato]`,
+`numv` tries the argument as an exact computation first, and
+only falls back to the machine when the exact trajectory does
+not close. Both `numv(I*I)` and `numv((1+I)^2)` are Gaussian
+integers, and both come back `[exato]` via
+`trajetoria_exata_qi` — including forms whose exact result is
+real, such as `I*I` (→ `-1`) and `sqrt(-1)` (→ `I`). The
+machine routes below are only for arguments whose exact value
+is not a Gaussian rational. When a `numv` argument reduces
+exactly along a Gaussian trajectory, the answer is `[exato]`,
 not `[aproximado]`, and the conditions block has only the `metodo:` line:
 
 ```text
@@ -1324,8 +1326,9 @@ Three closing rules distil the chapter:
 2. **Write `*` when in doubt.** Juxtaposition is allowed and often
    convenient (`2pi`, `2x`, `(x+1)(x+2)`), but glued identifiers
    (`xy`, `x2`) are single symbols, `2e` is scientific notation,
-   `sin x` is `sin * x` (no parentheses, no call), and `x(x+1)` is a
-   call. The explicit `*` is unambiguous in every case.
+   `sin x` is an arity error (a known function needs parentheses
+   around its argument), and `x(x+1)` is a call. The explicit `*` is
+   unambiguous in every case.
 3. **Exact mode never invents a number.** It leaves `pi`, `sin(1)`,
    `2^(1/2)`, `0^0` and `1/0` as expressions rather than approximating
    them. Approximation is a request you make, with `numv`, and the

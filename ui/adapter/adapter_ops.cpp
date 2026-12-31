@@ -954,6 +954,67 @@ bool carries_symbolic_constant(const Expression& e) {
   return false;
 }
 
+/* Valor exato em Q(i): racional puro, I puro, multiplo racional de I,
+ * soma de parcelas racionais/imaginarias, ou no Complex com partes racionais. */
+bool is_gaussian_rational_expr(const Expression& v) {
+  if (v.is_null()) return false;
+  if (v.try_rational()) return true;
+  if (is_complex_number(v)) {
+    const auto re = complex_real_part(v);
+    const auto im = complex_imaginary_part(v);
+    return re && im && re->try_rational() && im->try_rational();
+  }
+  if (expr_equal(v, imaginary_unit())) return true;
+  if (v.type() == identity_of(AlgebraicNodeType::Mul)) {
+    bool saw_i = false;
+    for (const Expression& factor : v.args()) {
+      if (factor.type() == identity_of(AlgebraicNodeType::Mul)) {
+        if (!is_gaussian_rational_expr(factor)) return false;
+        continue;
+      }
+      if (expr_equal(factor, imaginary_unit())) {
+        if (saw_i) return false;
+        saw_i = true;
+      } else if (!factor.try_rational()) {
+        return false;
+      }
+    }
+    return saw_i;
+  }
+  if (v.type() == identity_of(AlgebraicNodeType::Add)) {
+    bool any = false;
+    for (const Expression& term : v.args()) {
+      if (term.type() == identity_of(AlgebraicNodeType::Add)) {
+        if (!is_gaussian_rational_expr(term)) return false;
+        any = true;
+        continue;
+      }
+      if (term.try_rational() || expr_equal(term, imaginary_unit()) ||
+          (term.type() == identity_of(AlgebraicNodeType::Mul) &&
+           is_gaussian_rational_expr(term))) {
+        any = true;
+        continue;
+      }
+      return false;
+    }
+    return any;
+  }
+  return false;
+}
+
+/* A entrada menciona a unidade imaginaria 'I' (no Constant, nao Symbol)? */
+bool mentions_imaginary_unit(const Expression& e) {
+  if (e.is_null()) return false;
+  if (expr_equal(e, imaginary_unit())) return true;
+  if (is_complex_number(e)) {
+    const auto im = complex_imaginary_part(e);
+    if (im && !im->try_rational().value_or(Rational{0}).is_zero()) return true;
+  }
+  for (const Expression& child : e.args())
+    if (mentions_imaginary_unit(child)) return true;
+  return false;
+}
+
 sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -1006,14 +1067,38 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
      * 12/67·I imprime 12/67·I, não 12·I (bug corrigido junto com esta restauração). */
     if (val.is_null() || !is_approximate(val)) {
       const auto gauss_result = n_value_complex(e, 16);
+      /* [NUMV/QI-REAL] Resultado real exato de entrada complexa (ex.: I*I -> -1,
+       * (1+I)*(1-I) -> 2) tambem fecha por trajetoria exata: a condicao im!=0
+       * antiga deixava esses casos cairem em produto_complexo/potencia_inteira
+       * aproximados, mesmo com re/im exatos. Racionais puros (sem I) seguem
+       * pela rota antiga — goldens preservados. */
       const bool gauss_genuino =
           ok(gauss_result) && value_of(gauss_result).re.trustworthy() &&
-          value_of(gauss_result).im.trustworthy() && !value_of(gauss_result).im.value.is_zero();
+          value_of(gauss_result).im.trustworthy() && value_of(gauss_result).re.exact() &&
+          value_of(gauss_result).im.exact() &&
+          (!value_of(gauss_result).im.value.is_zero() ||
+           mentions_imaginary_unit(e));
       if (gauss_genuino) {
         const ComplexApproximation& gauss = value_of(gauss_result);
         Expression pub = complex_point_expr(gauss);
         if (!expr_to_text(pub, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
         out->exact = gauss.re.exact() && gauss.im.exact();   // rótulo honesto: Rigorous+erro zero em ambos
+        out->approximate = false;
+        copy_capped("metodo:trajetoria_exata_qi", out->conditions, sizeof(out->conditions), NULL_BOOL());
+        return SYM_OP_OK;
+      }
+    }
+    /* [NUMV/EXATO-PRIMEIRO] Tenta o argumento como exato (simplify) antes de
+     * qualquer digitalização: sqrt(-1) -> I, sqrt(-4) -> 2*I, formas que
+     * n_value_complex não cobre. Se o resultado exato é gaussiano (e o I
+     * aparece no resultado ou na entrada), publica-se exato; caso contrário
+     * a máquina segue. Racionais sem I seguem à máquina. */
+    {
+      const Expression exact = simplify(e);
+      if (!exact.is_null() && is_gaussian_rational_expr(exact) &&
+          (mentions_imaginary_unit(exact) || mentions_imaginary_unit(e))) {
+        if (!expr_to_text(exact, out, &too_big)) return SYM_OP_RESOURCE_LIMIT;
+        out->exact = true;
         out->approximate = false;
         copy_capped("metodo:trajetoria_exata_qi", out->conditions, sizeof(out->conditions), NULL_BOOL());
         return SYM_OP_OK;
@@ -1035,7 +1120,7 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
                                          ? TranscendentDigits{}
                                          : transcendental_digits(val, requested_digits);
       if (dig.available) {
-        Expression pub = approximate(Numeric{dig.value});
+        Expression pub = approximate(dig.value);
         char line_prec[96];
         if (digits_fonte != nullptr) {
           std::snprintf(line_prec, sizeof(line_prec),
@@ -1071,9 +1156,9 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
           numv_eval(e, requested_digits);
       if (rec.available && (rec.is_complex || rec.value.to_double().has_value())) {
         Expression pub = rec.is_complex
-                             ? complex_number(approximate(Numeric{rec.complex_re}),
-                                              approximate(Numeric{rec.complex_im}))
-                             : approximate(Numeric{rec.value.to_double().value_or(0.0)});
+                             ? complex_number(approximate(rec.complex_re),
+                                              approximate(rec.complex_im))
+                             : approximate(rec.value.to_double().value_or(0.0));
         char line_prec[96];
         if (digits_fonte != nullptr) {
           std::snprintf(line_prec, sizeof(line_prec),
@@ -1101,7 +1186,17 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
          * ao que é genuinamente não-numérico — função bloqueando árvore com π/e (motivo via
          * fn_name nas condições); símbolo livre/divisão/expoente têm nomes próprios append-only.
          * Demais formas seguem a recusa histórica SEM qualificador (goldens byte-a-byte). */
-        if (rec.refusal == NumvRefusal::SymbolNotBound ||
+        /* [NUMV/I] 'i' minusculo nao e a unidade imaginaria (e 'I'): com simbolo
+       * livre 'i' na recusa, a dica aponta a confusao de caso, sem afirmar
+       * que o usuario a cometeu — so sugere, como o 'did you mean' do parser. */
+      if (rec.refusal == NumvRefusal::SymbolNotBound && contains_symbol_of(e, symbol("i"))) {
+        copy_capped(numv_refusal_name(rec.refusal), out->qualifier, sizeof(out->qualifier),
+                    NULL_BOOL());
+        copy_capped("dica: voce quis dizer 'I' (unidade imaginaria)?", out->conditions,
+                    sizeof(out->conditions), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      if (rec.refusal == NumvRefusal::SymbolNotBound ||
             rec.refusal == NumvRefusal::DivisionByZero ||
             rec.refusal == NumvRefusal::DenominatorNearZero ||
             rec.refusal == NumvRefusal::ExponentBeyondCap ||
@@ -1234,6 +1329,90 @@ sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
    * (mesmo canal onde dsolve deposita solucoes_singulares — facts do motor nunca somem). */
   copy_capped(std::string("completude:") + (r.complete ? "completa" : "parcial"),
               out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+/* [NSOLVE] Resolucao numerica por Newton sobre a lib (find_root): forma unica
+ * (eq, x, inicio) e forma sistema diagonal ([eqs], [vars], [inicios]).
+ * Eq aceita funcao (f==0) ou relacao 'a==b' (diagonal_plan da lib converte);
+ * inicio nao-racional e' recusa nomeada da lib (find_root_start_not_rational).
+ * Sistemas ACOPLADOS ficam fora (gap declarado da lib) — ausencia honesta. */
+sm_status op_nsolve(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 3) return SYM_OP_INVALID_ARG;
+  Expression first, vars_e, starts_e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (!text_to_expr(argv[0], &first, &cat) || !text_to_expr(argv[1], &vars_e, &cat) ||
+      !text_to_expr(argv[2], &starts_e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  std::vector<Expression> equations;
+  std::vector<StartPoint> starts;
+  if (is_list(first)) {
+    if (!is_list(vars_e) || !is_list(starts_e) || first.args().size() != vars_e.args().size() ||
+        first.args().size() != starts_e.args().size() || first.args().empty()) {
+      return SYM_OP_INVALID_ARG;
+    }
+    for (const Expression& eq : first.args()) equations.push_back(eq);
+    for (size_t i = 0; i < vars_e.args().size(); i++) {
+      if (const auto refusal = unbound_variable_refusal(vars_e.args()[i])) {
+        copy_capped(*refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      starts.push_back(StartPoint{vars_e.args()[i], starts_e.args()[i]});
+    }
+  } else {
+    if (is_list(vars_e) || is_list(starts_e)) return SYM_OP_INVALID_ARG;
+    if (const auto refusal = unbound_variable_refusal(vars_e)) {
+      copy_capped(*refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
+    equations.push_back(first);
+    starts.push_back(StartPoint{vars_e, starts_e});
+  }
+  FindRootResult r = find_root(equations, starts);
+  const sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    deq_refuse_qualifier(r.reason != FailureDetail::None ? failure_detail_name(r.reason)
+                                                         : failure_kind_name(r.failure),
+                         out);
+    return fs;
+  }
+  if (r.point.empty()) {
+    return SYM_OP_ABSENT; /* sem testemunha: ausencia honesta, nunca zero mudo */
+  }
+  /* Publicacao: forma unica devolve o valor (como find_root); sistema devolve
+   * 'var=valor' por entrada, no padrao do op_solve. */
+  std::string joined;
+  bool all_exact = true;
+  for (size_t k = 0; k < r.point.size(); k++) {
+    Expression val = complex_point_expr(r.point[k]);
+    std::size_t need = format_into(val, nullptr, 0);
+    std::string piece(need + 1u, '\0');
+    format_into(val, piece.data(), piece.size());
+    piece.resize(need);
+    if (!point_is_exact(r.point[k])) all_exact = false;
+    if (starts.size() > 1u) {
+      if (k > 0) joined += "\n";
+      std::size_t vneed = format_into(starts[k].variable, nullptr, 0);
+      std::string vname(vneed + 1u, '\0');
+      format_into(starts[k].variable, vname.data(), vname.size());
+      vname.resize(vneed);
+      joined += vname;
+      joined += "=";
+    } else if (k > 0) {
+      joined += "\n";
+    }
+    joined += piece;
+    if (joined.size() + 1u > SYM_UI_MAX_TEXT) return SYM_OP_RESOURCE_LIMIT;
+  }
+  out->n_entries = (sm_u16)r.point.size();
+  copy_capped(joined, out->text, sizeof(out->text), &too_big);
+  if (too_big) return SYM_OP_RESOURCE_LIMIT;
+  out->exact = all_exact;
+  out->approximate = !all_exact;
+  copy_capped(numeric_status_name(r.status), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  copy_capped("metodo:newton", out->conditions, sizeof(out->conditions), NULL_BOOL());
   return SYM_OP_OK;
 }
 
@@ -1638,13 +1817,138 @@ static bool eq_arg_fallback(const char* text, Expression* out) {
   return false;
 }
 
+/* [APPROX-UNC] Numero com incerteza explicita: approx(valor, eps) declara o
+ * intervalo [valor-eps, valor+eps] como o numero. Em eq/== decide por
+ * CONTENCAO (provas exatas prevalecem: pi/e/sqrt decidem antes); fora de
+ * igualdade, o valor fica como ~valor com a incerteza no canal conditions.
+ * A incerteza NUNCA e' descartada silenciosamente: aritmetica sobre approx
+ * nao e' suportada nesta fatia (o no approx nao entra na AST). */
+bool parse_approx_arg(const char* text, double* value, double* eps) {
+  const char* p = text;
+  while (*p == ' ' || *p == '\t') p++;
+  if (std::strncmp(p, "approx", 6) != 0 || p[6] != '(') return false;
+  p += 7;
+  char* end = nullptr;
+  const double v = std::strtod(p, &end);
+  if (end == p || !std::isfinite(v)) return false;
+  p = end;
+  while (*p == ' ' || *p == '\t') p++;
+  if (*p != ',') return false;
+  p++;
+  while (*p == ' ' || *p == '\t') p++;
+  const double e = std::strtod(p, &end);
+  if (end == p || !(e > 0.0) || !std::isfinite(e)) return false;
+  p = end;
+  while (*p == ' ' || *p == '\t') p++;
+  if (*p != ')') return false;
+  *value = v;
+  *eps = e;
+  return true;
+}
+
+sm_status op_approx(const char* const* argv, int argc, sm_result* out) {
+  if (argc != 2) return SYM_OP_INVALID_ARG;
+  char* end = nullptr;
+  const double v = std::strtod(argv[0], &end);
+  if (end == argv[0] || *end != '\0' || !std::isfinite(v)) return SYM_OP_INVALID_ARG;
+  const double e = std::strtod(argv[1], &end);
+  if (end == argv[1] || *end != '\0' || !(e > 0.0) || !std::isfinite(e)) return SYM_OP_INVALID_ARG;
+  out->n_entries = 1;
+  out->exact = false;
+  out->approximate = true;
+  char text[SYM_UI_MAX_TEXT];
+  /* [APPROX-UNC] Linha principal com a incerteza explicita: 'valor +- eps'
+   * (o '~' nao duplica o rotulo [aproximado]). */
+  std::snprintf(text, sizeof(text), "%.10g \xc2\xb1 %.10g", v, e);
+  copy_capped(text, out->text, sizeof(out->text), NULL_BOOL());
+  char conds[SYM_UI_MAX_TEXT];
+  std::snprintf(conds, sizeof(conds), "incerteza:<=%.10g", e);
+  copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+/* Decide eq(approx(v,eps), other): contem o valor avaliado de other no
+ * intervalo? Racional exato (simplify+try_rational) decide sem double; senao,
+ * avaliacao numerica (n_evaluate) com a mesma banda. Retorna nullopt se o
+ * lado nao avaliar (preserva a relacao). */
+std::optional<RelationVerdict> decide_approx_containment(const char* other_text, double v, double eps) {
+  Expression other;
+  sm_err_cat cat = SYM_ERR_NONE;
+  if (!text_to_expr(other_text, &other, &cat)) return std::nullopt;
+  const Expression simplified = simplify(other);
+  if (const auto rat = simplified.try_rational()) {
+    const double dv = static_cast<double>(rat->numerator().to_long_long()) /
+                      static_cast<double>(rat->denominator().to_long_long());
+    if (!std::isfinite(dv)) return std::nullopt;
+    return std::fabs(dv - v) <= eps ? RelationVerdict::True_ : RelationVerdict::False_;
+  }
+  const Expression evaluated = n_evaluate(simplified);
+  if (const auto num = evaluated.numeric_payload()) {
+    return std::fabs(num - v) <= eps ? RelationVerdict::True_ : RelationVerdict::False_;
+  }
+  if (const auto rat = evaluated.try_rational()) {
+    const double dv = static_cast<double>(rat->numerator().to_long_long()) /
+                      static_cast<double>(rat->denominator().to_long_long());
+    return std::isfinite(dv) && std::fabs(dv - v) <= eps ? RelationVerdict::True_ : RelationVerdict::False_;
+  }
+  /* Avaliador recursivo (cobre pi/e brutos e formas que n_evaluate nao fecha). */
+  const NumvEvaluated numv = numv_eval(simplified, 16);
+  if (numv.available && !numv.is_complex) {
+    const double dv = numv.value.to_double().value_or(0.0);
+    return std::isfinite(dv) && std::fabs(dv - v) <= eps ? RelationVerdict::True_ : RelationVerdict::False_;
+  }
+  return std::nullopt;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
   bool decided = false;
   bool too_big = false;
-  if (argc != 2 ||
-      !(text_to_expr(argv[0], &l, &cat) || eq_arg_fallback(argv[0], &l)) ||
+  if (argc != 2) return SYM_OP_INVALID_ARG;
+  /* [APPROX-UNC] Um lado approx(valor, eps): decide por contencao no intervalo
+   * (provas exatas do lado nao-approx prevalecem via decide_approx_containment
+   * apenas quando nao ha prova exata de desigualdade — o caminho normal abaixo
+   * ja cobre pi/e/sqrt antes de qualquer banda). */
+  {
+    double v0 = 0.0, e0 = 0.0, v1 = 0.0, e1 = 0.0;
+    const bool a0 = parse_approx_arg(argv[0], &v0, &e0);
+    const bool a1 = parse_approx_arg(argv[1], &v1, &e1);
+    if (a0 && a1) {
+      /* dois intervalos: disjuntos decide falso; sobrepostos preserva (unknown). */
+      if (v0 + e0 < v1 - e1 || v1 + e1 < v0 - e0) {
+        out->n_entries = 1;
+        out->exact = false;
+        out->approximate = true;
+        copy_capped("falso", out->text, sizeof(out->text), NULL_BOOL());
+        copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        char conds[SYM_UI_MAX_TEXT];
+        std::snprintf(conds, sizeof(conds), "incerteza: intervalos disjuntos (eps=%.10g, %.10g)", e0, e1);
+        copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+        return SYM_OP_OK;
+      }
+      copy_capped("unknown", out->text, sizeof(out->text), NULL_BOOL());
+      return SYM_OP_OK;
+    }
+    if (a0 || a1) {
+      const char* other_text = a0 ? argv[1] : argv[0];
+      const double v = a0 ? v0 : v1;
+      const double e = a0 ? e0 : e1;
+      if (const auto verdict = decide_approx_containment(other_text, v, e)) {
+        out->n_entries = 1;
+        out->exact = false;
+        out->approximate = true;
+        copy_capped(*verdict == RelationVerdict::True_ ? "verdadeiro" : "falso",
+                    out->text, sizeof(out->text), NULL_BOOL());
+        copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        char conds[SYM_UI_MAX_TEXT];
+        std::snprintf(conds, sizeof(conds), "incerteza:<=%.10g (decisao aproximada)", e);
+        copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+        return SYM_OP_OK;
+      }
+    }
+  }
+  if (!(text_to_expr(argv[0], &l, &cat) || eq_arg_fallback(argv[0], &l)) ||
       !(text_to_expr(argv[1], &r, &cat) || eq_arg_fallback(argv[1], &r))) {
     return SYM_OP_INVALID_ARG;
   }
@@ -2709,6 +3013,23 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
         return SYM_OP_INVALID_ARG;
       }
       g_precision_setting_digits = digits;
+      return SYM_OP_OK;
+    }
+    case SYM_OP_APPROX: return op_approx(argv, argc, out);
+    case SYM_OP_NSOLVE: return op_nsolve(argv, argc, out);
+    case SYM_OP_SET_TOLERANCE: {
+      /* 'off' limpa (volta a banda da maquina); decimal > 0 e finito configura. */
+      if (argc != 1) return SYM_OP_INVALID_ARG;
+      if (strcmp(argv[0], "off") == 0) {
+        set_decision_tolerance(0.0);
+        return SYM_OP_OK;
+      }
+      char* end = nullptr;
+      const double v = std::strtod(argv[0], &end);
+      if (end == argv[0] || *end != '\0' || !(v > 0.0) || !std::isfinite(v)) {
+        return SYM_OP_INVALID_ARG;
+      }
+      set_decision_tolerance(v);
       return SYM_OP_OK;
     }
     default:
