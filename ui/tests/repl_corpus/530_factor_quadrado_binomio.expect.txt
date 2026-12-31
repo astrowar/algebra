@@ -1,0 +1,4 @@
+factor((u+sin(u))^2 + 2u + 2 sin(u) + 1)[exato] (u + sin(u) + 1)^2
+factor((u+sin(u))^2 - 1)[exato] (u + sin(u) - 1) * (u + sin(u) + 1)
+factor((x+y)^2 + 2*(x+y) + 1)[exato] (y + x + 1)^2
+factor((u+sin(u))^2 - sin(u)^2)[exato] u * (u + 2 * sin(u))

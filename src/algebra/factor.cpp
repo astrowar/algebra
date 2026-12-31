@@ -13,6 +13,8 @@
 #include <vector>
 
 #include "algebra/expand_factor_detail.hpp"
+#include "internal/ast_args.hpp"     /* ast_arg_at/ast_arg_count */
+#include "internal/node_build.hpp"   /* rebuild_node: reescrita exp(k*u) -> exp(u)^k */
 
 namespace symmath {
 
@@ -77,8 +79,106 @@ struct FactorCall {
  * @note Partial (complete == false) NÃO é publicado como fatoração: a face pura
  * cai na identidade fiel e o report ecoa a entrada, como no corte por orçamento.
  */
+/* exp(k*u) com k inteiro >= 2 vira exp(u)^k, para o canon ver um unico
+ * atomo exponencial: exp(2*s) + 2*exp(s) + 1 fatora como (exp(s)+1)^2,
+ * como exp(s)^2 ja fatorava. Identidade valida em C para k inteiro;
+ * expoentes racionais/negativos seguem intactos. */
+Expression exp_integer_power_form(const Expression& expr) {
+  if (expr.is_null()) return expr;
+  std::vector<Expression> kids;
+  bool changed = false;
+  for (const Expression& child : expr.args()) {
+    Expression rewritten = exp_integer_power_form(child);
+    if (!expr_equal(rewritten, child)) changed = true;
+    kids.push_back(rewritten);
+  }
+  Expression node = changed ? Expression(rebuild_node(expr, kids, "factor/exp_integer_power")) : expr;
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Exp &&
+      ast_arg_count(node) == 1) {
+    const Expression arg = ast_arg_at(node, 0);
+    if (arg.type() == identity_of(AlgebraicNodeType::Mul)) {
+      const auto factors = arg.args();
+      if (factors.size() >= 2) {
+        std::optional<Rational> k;
+        std::vector<Expression> rest;
+        for (const Expression& factor : factors) {
+          const auto r = factor.try_rational();
+          if (r && r->is_integer() && r->sign() > 0 && !r->is_one()) {
+            if (k) return node;  // dois coeficientes inteiros: forma ambigua, intacta
+            k = r;
+          } else if (r && r->is_one()) {
+            continue;  // fator 1: nao altera o argumento
+          } else {
+            rest.push_back(factor);
+          }
+        }
+        if (k && rest.size() == 1) {
+          return make_pow(make_fn(FnKind::Exp, {rest.front()}), canon_rat_expr(*k));
+        }
+      }
+    }
+  }
+  return node;
+}
+
+FactorCall factor_polynomial(const Expression& expression, const Assumptions& assumptions);
+
+/* A² − B² na forma de expressão: Add(Pow(A,2), −Pow(B,2)) ou Add(Pow(A,2), −c)
+ * com c quadrado perfeito racional. O canon expande A²−B² em monômios e a
+ * detecção de dois termos perde o padrão (ex.: (u+sin(u))² − 1 vira
+ * u²+sin(u)²+2·u·sin(u)−1); aqui fatora-se (A−B)(A+B) recursivamente. */
+std::optional<Expression> diff_squares_expression(const Expression& expression,
+                                                  const Assumptions& assumptions) {
+  if (expression.type() != identity_of(AlgebraicNodeType::Add) ||
+      expression.args().size() != 2) {
+    return std::nullopt;
+  }
+  const Expression sides[2] = {ast_arg_at(expression, 0), ast_arg_at(expression, 1)};
+  const Expression* square_side = nullptr;
+  const Expression* other_side = nullptr;
+  for (int i = 0; i < 2; ++i) {
+    const Expression& side = sides[i];
+    if (side.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(side) == 2 &&
+        side.args()[1].try_rational() && *side.args()[1].try_rational() == Rational(2)) {
+      if (square_side) return std::nullopt;
+      square_side = &side;
+      other_side = &sides[1 - i];
+    }
+  }
+  if (!square_side || !other_side) return std::nullopt;
+  const Expression base = ast_arg_at(*square_side, 0);
+  Expression other_base;
+  if (other_side->type() == identity_of(AlgebraicNodeType::Mul)) {
+    // −Pow(B,2) chega como Mul(−1, Pow(B,2)).
+    const auto factors = other_side->args();
+    if (factors.size() == 2 && factors[0].try_rational() &&
+        *factors[0].try_rational() == Rational(-1) &&
+        factors[1].type() == identity_of(AlgebraicNodeType::Pow) &&
+        ast_arg_count(factors[1]) == 2 && factors[1].args()[1].try_rational() &&
+        *factors[1].args()[1].try_rational() == Rational(2)) {
+      other_base = ast_arg_at(factors[1], 0);
+    } else {
+      return std::nullopt;
+    }
+  } else if (const auto c = other_side->try_rational()) {
+    if (!c->is_negative()) return std::nullopt;
+    const auto root = exact_sqrt(canon_rat_neg(*c));
+    if (!root) return std::nullopt;
+    other_base = canon_rat_expr(*root);
+  } else {
+    return std::nullopt;
+  }
+  if (expr_equal(base, other_base)) return number(0);
+  const FactorCall minus = factor_polynomial(base - other_base, assumptions);
+  const FactorCall plus = factor_polynomial(base + other_base, assumptions);
+  if (!minus.value || !plus.value) return std::nullopt;
+  return assemble({*minus.value, *plus.value});
+}
+
 FactorCall factor_polynomial(const Expression& expression, const Assumptions& assumptions) {
-  const auto normalized = ef::normalize(expression, assumptions);
+  if (const auto diff_squares = diff_squares_expression(expression, assumptions))
+    return FactorCall{*diff_squares, FailureKind::None, FailureDetail::None};
+  const auto normalized = ef::normalize(exp_integer_power_form(expression), assumptions);
   if (!normalized) {  // fora do domínio: entrada é a resposta (precedente DES12-F/collect_report)
     return FactorCall{std::nullopt, FailureKind::InvalidArgument, FailureDetail::OutsidePolynomialDomain};
   }

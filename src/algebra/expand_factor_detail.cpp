@@ -511,6 +511,106 @@ std::optional<std::pair<MonoKey, Rational>> square_monomial(const MonoKey& mono,
   return std::make_pair(std::move(half), *exact);
 }
 
+/* Divide um monômio pelo líder: expoentes componente a componente, ou nullopt
+ * quando o líder não divide (átomo ausente no dividendo ou expoente menor). */
+std::optional<MonoKey> mono_divide(const MonoKey& dividend, const MonoKey& divisor) {
+  MonoKey quotient;
+  std::size_t i = 0, j = 0;
+  while (i < dividend.size() || j < divisor.size()) {
+    if (j < divisor.size() && (i >= dividend.size() || divisor[j].first < dividend[i].first))
+      return std::nullopt;  // átomo do divisor ausente no dividendo
+    if (i < dividend.size() && (j >= divisor.size() || dividend[i].first < divisor[j].first)) {
+      quotient.emplace_back(dividend[i]);
+      ++i;
+      continue;
+    }
+    if (dividend[i].second < divisor[j].second) return std::nullopt;
+    if (dividend[i].second != divisor[j].second)
+      quotient.emplace_back(dividend[i].first, dividend[i].second - divisor[j].second);
+    ++i;
+    ++j;
+  }
+  return quotient;
+}
+
+/**
+ * @details Extrai a raiz quadrada exata de um polinômio: devolve S com S² = poly,
+ * ou nullopt quando poly não é um quadrado perfeito sobre Q.
+ * Algoritmo: o termo de maior grau de S² é o quadrado do termo de maior grau de
+ * S (expoentes pares, coeficiente quadrado perfeito); cada resíduo de maior
+ * grau é 2·(líder de S)·(novo termo), cuja divisão resolve o coeficiente do
+ * novo termo. Termina com verificação S² == poly via canon_poly_mul.
+ * @param poly Polinômio a testar.
+ * @param budget Orçamento consumido pela multiplicação de verificação.
+ * @return Raiz quadrada S quando poly é um quadrado perfeito; nullopt caso contrário.
+ */
+std::optional<CanonPoly> extract_square_root(const CanonPoly& poly, CanonBudget& budget) {
+  if (poly.empty() || canon_is_zero(poly)) return std::nullopt;
+  const CanonPoly::value_type* lead_entry = nullptr;
+  MonoKeyNumericLess less;
+  for (auto it = poly.begin(); it != poly.end(); ++it) {
+    if (!lead_entry || mono_degree(it->first) > mono_degree(lead_entry->first) ||
+        (mono_degree(it->first) == mono_degree(lead_entry->first) &&
+         less(lead_entry->first, it->first)))
+      lead_entry = &*it;
+  }
+  MonoKey half;
+  for (const auto& pair : lead_entry->first) {
+    if (pair.second % 2u != 0u) return std::nullopt;
+    half.emplace_back(pair.first, pair.second / 2u);
+  }
+  const auto root_coeff = detail::exact_sqrt(lead_entry->second);
+  if (!root_coeff || root_coeff->sign() <= 0) return std::nullopt;
+  CanonPoly root;
+  root.emplace(half, *root_coeff);
+  const auto first_square = canon_poly_mul(root, root, budget);
+  if (!first_square) return std::nullopt;
+  CanonPoly residual = canon_poly_sub(poly, *first_square);
+  // Guarda anti-laço: cada iteração consome um termo de resíduo estritamente
+  // menor em grau que o anterior; o teto é o número de termos de poly.
+  for (std::size_t guard = 0; guard <= poly.size(); ++guard) {
+    if (residual.empty()) return root;
+    const CanonPoly::value_type* top = nullptr;
+    const auto is_square_monomial = [](const MonoKey& mono) {
+      for (const auto& pair : mono)
+        if (pair.second % 2u != 0u) return false;
+      return true;
+    };
+    for (auto it = residual.begin(); it != residual.end(); ++it) {
+      if (!top || mono_degree(it->first) > mono_degree(top->first) ||
+          (mono_degree(it->first) == mono_degree(top->first) &&
+           (is_square_monomial(it->first) != is_square_monomial(top->first)
+                ? is_square_monomial(it->first)
+                : less(top->first, it->first))))
+        top = &*it;
+    }
+    if (mono_degree(top->first) == 2 * mono_degree(half)) {
+      // Termo de mesmo grau que o líder: só cabe como outro termo de S
+      // quando é monômio quadrado perfeito (ex.: x² ao lado de y²).
+      MonoKey squared;
+      bool square = true;
+      for (const auto& pair : top->first) {
+        if (pair.second % 2u != 0u) square = false;
+        else squared.emplace_back(pair.first, pair.second / 2u);
+      }
+      const auto sq_coeff = square ? detail::exact_sqrt(top->second) : std::nullopt;
+      if (!sq_coeff || sq_coeff->sign() <= 0) return std::nullopt;
+      root.emplace(squared, *sq_coeff);
+    } else {
+      const auto quotient = mono_divide(top->first, half);
+      if (!quotient) return std::nullopt;
+      const auto coeff = canon_rat_div(
+          top->second, canon_rat_mul(Rational(static_cast<long long>(2)), *root_coeff));
+      if (!coeff) return std::nullopt;
+      root.emplace(*quotient, *coeff);
+    }
+    const auto squared = canon_poly_mul(root, root, budget);
+    if (!squared) return std::nullopt;
+    residual = canon_poly_sub(poly, *squared);
+  }
+  return std::nullopt;
+}
+
 /**
  * @details Reconhece um polinômio de dois termos como diferença de quadrados perfeitos.
  * @param poly Polinômio canônico com exatamente dois termos.
@@ -655,6 +755,12 @@ FactorPiecesOutcome recurse_factor(const CanonPoly& poly, CanonBudget& budget, S
     return univariate_factor(poly, atoms.front().first, budget, work);
   }
   if (depth < kMaxRecDepth) {
+    if (const auto root = extract_square_root(poly, budget)) {
+      // Quadrado perfeito: fatora a raiz e dobra as multiplicidades.
+      FactorPiecesOutcome inner = recurse_factor(*root, budget, work, depth + 1);
+      for (FactorPiece& piece : inner.pieces) piece.exponent *= 2;
+      return inner;
+    }
     if (const auto sq = try_diff_squares(poly)) {
       // Ambas as metades são sempre exploradas, mesmo após truncamento/motivo da primeira.
       FactorPiecesOutcome outcome;

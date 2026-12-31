@@ -1,0 +1,4 @@
+factor((u+sin(u))^2 + 2u + 2 sin(u) + 1)
+factor((u+sin(u))^2 - 1)
+factor((x+y)^2 + 2*(x+y) + 1)
+factor((u+sin(u))^2 - sin(u)^2)
