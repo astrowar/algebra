@@ -161,9 +161,14 @@ static const char* const catalog_fns[] = {
   /* [REPL-COV] funções especiais já no FnKind da lib (fn_kind_of): zeta/polygamma/
    * binomial/harmonic_number/zeta_deriv — só faltava o nome na tabela fechada. */
   "zeta", "polygamma", "binomial", "harmonic_number", "zeta_deriv",
+  /* [HARMONIC-ALIAS] 'harmonic' alias de 'harmonic_number' (Σ 1/k) no adaptador. */
+  "harmonic",
+  /* [BESSEL/HYPER] FnKind ja na lib (fn_kind_of): BesselJ/BesselY e Hypergeometric2F1
+   * faltavam na tabela fechada — mesmo gap do 'ci'. */
+  "besselj", "bessely", "hypergeometric_2f1",
   /* [REPL-COV] aliases definicionais sec/csc (padrão [HYP-ALIAS]: fábricas sec()/csc()
    * da lib, zero nó novo). */
-  "sec", "csc",
+  "sec", "csc", "cot",
   /* [REPL-COV] faces de linalg sem comando: autovalores/autovetores, polinômio
    * característico e programação linear exata (adapter_expr_ops). */
   "eigenvalues", "eigenvectors", "charpoly", "lp_minimize", "lp_maximize",

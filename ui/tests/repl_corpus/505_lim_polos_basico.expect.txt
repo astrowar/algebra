@@ -1,0 +1,8 @@
+lim(0/0,x,0)recusado: entrada invalida para esta operacao <unknown>
+lim(x^0,x,inf)[exato] <exists> 1
+lim(tan(x),x,pi/2)ausente: o motor nao produziu resultado matematico <unknown>
+lim(tan(x),x,3*pi/2)ausente: o motor nao produziu resultado matematico <unknown>
+lim(cot(x),x,0)ausente: o motor nao produziu resultado matematico <unknown>
+lim(cot(x),x,pi/2)[exato] <exists> 0
+lim(sin(x)/x,x,0)[exato] <exists> 1
+lim(0/x,x,0)[exato] <exists> 0

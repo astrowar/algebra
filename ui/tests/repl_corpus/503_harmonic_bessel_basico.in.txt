@@ -1,0 +1,7 @@
+harmonic(4)
+harmonic(1)
+harmonic(10)
+besselj(0,0)
+besselj(1,0)
+bessely(0,1)
+numv(besselj(0,0))

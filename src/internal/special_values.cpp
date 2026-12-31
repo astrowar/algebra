@@ -812,7 +812,10 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
  * @return Potência estendida exata, ou std::nullopt para expoentes fracionários não negativos em -∞.
  */
 std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& exponent) {
-  // REVIEW(defect)[confirmed]: extended_pow_value(ComplexInfinity, 2) -> +infinity e (Indeterminate, -1) -> 0; expected nullopt (funcao so e definida para Pos/NegInfinity, mas trata qualquer outro ExtendedKind como -infinity por paridade).
+  // Só Pos/NegInfinity têm paridade de sinal decidível; ComplexInfinity e
+  // Indeterminate não são bases reais — fora da tabela, ausência honesta.
+  if (base != ExtendedKind::PosInfinity && base != ExtendedKind::NegInfinity)
+    return exponent.is_zero() ? std::optional<Expression>{number(1)} : std::nullopt;
   if (exponent.is_zero()) return number(1);  // (±∞)^0 = 1 (convenção de fold_pow)
   if (exponent.is_negative()) return number(0);   // (±∞)^k, k<0 -> 0
   if (exponent.is_integer() && exponent.numerator().fits_long_long()) {

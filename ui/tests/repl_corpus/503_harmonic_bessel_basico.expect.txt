@@ -1,0 +1,12 @@
+harmonic(4)[exato] 2.08
+harmonic(1)[exato] 1
+harmonic(10)[exato] 2.93
+besselj(0,0)[exato] besselj(0,0)
+besselj(1,0)[exato] besselj(1,0)
+bessely(0,1)[exato] bessely(0,1)
+numv(besselj(0,0))[aproximado] <machine-approximation> ~1.000000
+condicoes:
+metodo:folha_digitada_2arg
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=4.4e-16

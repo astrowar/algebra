@@ -1464,6 +1464,47 @@ bool vanishing_denominator_at(const Expression& expr, const Expression& variable
  * @details Continuidade simbólica: eval_at (substituição + fold_exact) PUBLICADO somente se o denominador não some no alvo (0/0 ou polo: fold_exact colapsa 0·0⁻¹ → 0 e esconde a singularidade) e o valor é publicável (livre da variável, sem risco de domínio).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
+// Divisão por zero residual após substituição: Pow com base racional zero e expoente
+// racional negativo (ex.: 0/0 vira mul(0, pow(0,-1))). Nunca publicar como valor.
+bool contains_zero_division(const Expression& expr) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    if (const auto base = ast_arg_at(expr, 0).try_rational(); base && base->is_zero())
+      if (const auto exponent = ast_arg_at(expr, 1).try_rational();
+          exponent && exponent->is_negative())
+        return true;
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (contains_zero_division(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
+// Argumento é múltiplo ímpar de pi/2 (forma Mul com fator racional k/2, k ímpar,
+// vezes a constante pi) — polo de tan/sec/csc.
+bool is_odd_half_pi_multiple(const Expression& arg) {
+  if (arg.type() != identity_of(AlgebraicNodeType::Mul)) return false;
+  bool has_pi = false;
+  bool has_odd_half = false;
+  for (std::size_t i = 0; i < ast_arg_count(arg); ++i) {
+    const Expression& factor = ast_arg_at(arg, i);
+    if (is_constant_named(factor, "pi")) { has_pi = true; continue; }
+    if (const auto rat = factor.try_rational(); rat && rat->denominator() == Integer{2} &&
+        !(rat->numerator() % Integer{2}).is_zero())
+      has_odd_half = true;
+  }
+  return has_pi && has_odd_half;
+}
+
+// Polo trigonométrico residual: tan de múltiplo ímpar de pi/2 após substituição
+// (sec/csc são aliases estruturais 1/cos, 1/sin — caem na guarda de denominador).
+bool contains_pole_trig(const Expression& expr) {
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1 &&
+      expr.fn_kind() == FnKind::Tan && is_odd_half_pi_multiple(ast_arg_at(expr, 0)))
+    return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (contains_pole_trig(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
 std::optional<Expression> symbolic_continuity(const Expression& expression,
                                               const Expression& variable,
                                               const Expression& target) {
@@ -1474,6 +1515,9 @@ std::optional<Expression> symbolic_continuity(const Expression& expression,
     if (den_rat->is_zero()) return std::nullopt;   // denominador some no alvo
   }
   const Expression evaluated = calc_detail::eval_at(expression, variable, target);
+  // Domínio residual: divisão por zero (0/0) ou polo de tan/sec/csc em pi/2 —
+  // fold_exact deixa a forma intacta, mas publicar como Exists seria palpite.
+  if (contains_zero_division(evaluated) || contains_pole_trig(evaluated)) return std::nullopt;
   if (!publishable_value(evaluated, variable)) return std::nullopt;
   return evaluated;
 }
@@ -1732,8 +1776,9 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   // (coeficientes como expressões). Só age sobre formas que split_rat rejeita;
   // formas racionais numéricas seguem a rota de polo canônica abaixo, intacta.
   if (const auto symbolic_coeff =
-          symbolic_coeff_finite_limit(expression, variable, target, direction))
+          symbolic_coeff_finite_limit(expression, variable, target, direction)) {
     return *symbolic_coeff;
+  }
   auto parts = split_rat(expression, variable, budget);
   if (!parts || canon_is_zero(parts->den)) {
     if (parts && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;
@@ -2772,6 +2817,10 @@ std::optional<PointResult> lhopital_core(const Expression& expression, const Exp
   const auto [num, den] = split_num_den(expression);
   if (!vanishes_at(num, variable, target) || !vanishes_at(den, variable, target))
     return std::nullopt;   // L'Hôpital só para 0/0 (den == 1 nunca some ⇒ fora)
+  // Num e den CONSTANTES idênticos a zero (0/0 em todo ponto): não é 0/0 removível —
+  // é indeterminado em todo lugar; derivar dá 0/0 outra vez e o fold publicaria 0.
+  if (calc_detail::free_of(num, variable) && calc_detail::free_of(den, variable))
+    return std::nullopt;
   if (!smooth_for_lhopital(num) || !smooth_for_lhopital(den)) return std::nullopt;
   const Expression dnum = differentiate(num, variable);
   const Expression dden = differentiate(den, variable);
@@ -3345,6 +3394,7 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
       const ExtendedKind base_kind = extended_kind_of(*base.value);
       if (base_kind != ExtendedKind::PosInfinity && base_kind != ExtendedKind::NegInfinity)
         return std::nullopt;
+      if (exponent->is_zero()) return number(1);   // (±∞)^0 = 1 (mesma convenção de fold_pow)
       if (exponent->is_negative()) return number(0);   // (±∞)^(-k) → 0
       if (base_kind == ExtendedKind::PosInfinity) return positive_infinity();
       // (−∞)^k: par → +∞, ímpar → −∞ (expoente gigante sem paridade decidida: ausência)

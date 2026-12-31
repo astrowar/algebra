@@ -1246,6 +1246,13 @@ SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
     result.failure = FailureKind::InvalidArgument;   // r ou K ausentes: não há família declarada
     return result;
   }
+  // Relação lógica (x <= 2) não é expressão numérica: differentiate() devolve nulo sobre
+  // ela e a subtração do resíduo abortaria em push_operand. Recusa nomeada na entrada.
+  if (is_kind(spec.rate.type(), LogicNodeType::Relation) ||
+      is_kind(spec.carrying_capacity.type(), LogicNodeType::Relation)) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
   if (residual_zero(spec.carrying_capacity)) {
     result.failure = FailureKind::InvalidArgument;   // K≡0: a forma canônica divide por K
     return result;
@@ -1269,7 +1276,8 @@ SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
   auto verify_equilibrium = [&](const Expression& candidate) {
     const Expression substituted =
         full_simplify(substitute(slope, {Replacement{y_variable, candidate}}));
-    return residual_zero(differentiate(candidate, x_variable) - substituted);
+    const Expression deriv = differentiate(candidate, x_variable);
+    return !deriv.is_null() && residual_zero(deriv - substituted);
   };
   auto push_singular = [&](const Expression& candidate) {
     for (const Expression& seen : result.singular)
@@ -1288,8 +1296,10 @@ SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
       (number(1) + exp(make_mul({number(-1), spec.rate, x_variable})) * C);
   const Expression explicit_slope_at_F =
       full_simplify(substitute(slope, {Replacement{y_variable, F_of_x}}));
-  const bool explicit_proven =
-      residual_zero(full_simplify(differentiate(F_of_x, x_variable) - explicit_slope_at_F));
+  const bool explicit_proven = [&] {
+    const Expression deriv = differentiate(F_of_x, x_variable);
+    return !deriv.is_null() && residual_zero(full_simplify(deriv - explicit_slope_at_F));
+  }();
 
   if (explicit_proven) {
     result.family = cond_equal(y_variable, F_of_x);

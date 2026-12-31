@@ -1,0 +1,2 @@
+hypergeometric_2f1(1,2,3,1/2)[exato] hypergeometric_2f1(1,2,3,1/2)
+hypergeometric_2f1(-1,2,3,x)[exato] hypergeometric_2f1(-1,2,3,x)

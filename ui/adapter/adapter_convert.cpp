@@ -715,6 +715,11 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
   if (kind == FnKind::None && fn_name == "ln") {
     kind = FnKind::Log;
   }
+  /* [HARMONIC-ALIAS] 'harmonic' é o MESMO objeto de 'harmonic_number' (Σ 1/k): alias de
+   * apresentação como 'ln' — mesma fábrica, sem semântica paralela. */
+  if (kind == FnKind::None && fn_name == "harmonic") {
+    kind = FnKind::HarmonicNumber;
+  }
   /* [HYP-ALIAS] coth/sech/csch: aliases DEFINICIONAIS dos hiperbólicos faltantes (spec calc-cot-sech,
    * commit lib 6b3b786; mesmo padrão do [LN-ALIAS] acima mas com construção estrutural — são OUTROS
    * objetos que cosh/sinh, só definidos por eles). ZERO nó/enum novo na AST (arquitetura-int §3):
@@ -746,6 +751,10 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     }
     if (fn_name == "csc") {
       *out = csc(a);   /* fábrica pública da lib: definicional 1/sin(a) */
+      return true;
+    }
+    if (fn_name == "cot") {
+      *out = make_fn(FnKind::Cos, {a}) / make_fn(FnKind::Sin, {a});  /* definicional cos/sin */
       return true;
     }
     /* [SQRT-ALIAS] gap b9 do repl_gap_audit (§3/§7): 'sqrt(2)' era recusado enquanto limits.md

@@ -1,0 +1,8 @@
+lim(0/0,x,0)
+lim(x^0,x,inf)
+lim(tan(x),x,pi/2)
+lim(tan(x),x,3*pi/2)
+lim(cot(x),x,0)
+lim(cot(x),x,pi/2)
+lim(sin(x)/x,x,0)
+lim(0/x,x,0)
