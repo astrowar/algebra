@@ -1,6 +1,6 @@
-harmonic(4)[exato] 2.08
+harmonic(4)[exato] 25/12
 harmonic(1)[exato] 1
-harmonic(10)[exato] 2.93
+harmonic(10)[exato] 7381/2520
 besselj(0,0)[exato] besselj(0,0)
 besselj(1,0)[exato] besselj(1,0)
 bessely(0,1)[exato] bessely(0,1)

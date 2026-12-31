@@ -943,6 +943,67 @@ arithmetic. When a session starts refusing things that worked
 before, `assume` is the first thing to check, and `assume clear`
 the first thing to try.
 
+### 14.4.5 Guardable hypotheses: `assumptions`, `ask`, `assuming`
+
+`assume` (§14.4) records hypotheses in the session. The three
+commands in this subsection do something narrower and safer: they
+build a *scoped* set of hypotheses, use it for one operation, and
+discard it. Nothing persists, and nothing is read from the session
+state.
+
+`assumptions(rel, ...)` collects relational hypotheses into a
+list. Only relations are accepted — `integer(n)`, `real(x)`, and
+other non-relational facts are refused in this first cut:
+
+```text
+> assumptions(a>b, b>0)[exato] list((a > b),(b > 0))
+```
+
+`ask(pred, H)` checks a predicate against a hypothesis set built
+by `assumptions`. The answer is one of `true`, `false`, or
+`unknown` — never a guess:
+
+```text
+> ask(a>b, assumptions(a>b))[exato] true
+> ask(x>z, assumptions(x>y, y>z))[exato] true
+> ask(z>0, assumptions(x>y, y>z, z>=0))[exato] unknown
+> ask(a>b, assumptions(b>a))[exato] false
+```
+
+The second line is transitivity: `x > y` and `y > z` give `x > z`.
+The third is the honest case: `z >= 0` does not prove `z > 0`, so
+the answer is `unknown`, not `true`. The implementation is a
+difference graph over the atoms, with a three-bit mask for
+less-than / equal / greater-than and transitive composition;
+`ask` decides only what the graph proves.
+
+`assuming(H, expr)` evaluates `expr` under the hypothesis set `H`
+for exactly one call, then restores the previous context:
+
+```text
+> assuming(assumptions(a>b), refine(sqrt((a-b)^2)))[exato] a - b
+> refine(sqrt((a-b)^2))[exato] ((a - b)^2)^(1/2)
+```
+
+The second line is the same expression without `assuming`: the
+context is gone, and `refine` leaves the square root alone. The
+injection reaches only `simplify`, `full_simplify`, `refine`, and
+`solve` in this first cut — other commands ignore `H` entirely.
+And `simplify` still does not fold `abs` under hypotheses (that
+is `refine`'s job):
+
+```text
+> assuming(assumptions(a>b), simplify(abs(a-b)))[exato] abs(a - b)
+> assuming(assumptions(a>b), solve((a-b)*x==1,x))[exato] list((x==(-b + a)^(-1)))
+```
+
+Unlike `assume`, `assuming` never poisons a session: a refused or
+malformed call leaves nothing behind. What is not yet available:
+chains like `0 < b < a`, facts such as `integer(n)` or `real(x)`,
+negations and disjunctions, and `consistent()` / `implies()` /
+`reduce(H)` queries. Those are documented as future work, not
+silently approximated.
+
 ## 14.5 How assumptions affect other commands
 
 The effect of an assumption is operation-specific. This section

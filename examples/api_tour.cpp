@@ -478,6 +478,54 @@ void sec_series() {
 //   Laurent 1/sin  => <null> null?=sim (ausencia honesta)
 //   ponto 1/no-inf => expansion_point=1: add(mul(1/2,e,pow(x,2)),mul(1/2,e),O(pow(add(-1,x),3))) | at_inf(inf)=sim
 
+// ------------------------------------------------------------------ sum_product: faces satélite
+
+void sec_sum_product_faces() {
+  section("sum_product — fábricas de polinômios ortogonais, toolkit combinatório/inteiro, gosper/guess");
+  say("  legendre_p(2,x) => " + format(value_of(legendre_p(2LL, x))));
+  say("  chebyshev_t(3,x) => " + format(value_of(chebyshev_t(3LL, x))));
+  say("  chebyshev_u(2,x) => " + format(value_of(chebyshev_u(2LL, x))));
+  say("  hermite_h(2,x)  => " + format(value_of(hermite_h(2LL, x))));
+  say("  laguerre_l(2,x) => " + format(value_of(laguerre_l(2LL, x))));
+  const FactorialResult fat = factorial(5LL);
+  say("  factorial(5)    => " + format(number(fat.value)) + " falta=" + std::string(failure_kind_name(fat.failure)));
+  const BinomialResult bin = binomial_coefficient(5LL, 2LL);
+  say("  binomial(5,2)   => " + format(number(bin.value)) + " falta=" + std::string(failure_kind_name(bin.failure)));
+  const PrimalityReport pr = primeQ(17LL);
+  say("  primeQ(17)      => is_prime=" + yes_no(pr.is_prime) + " falta=" + std::string(failure_kind_name(pr.failure)));
+  const EulerPhiResult phi = euler_phi(12LL);
+  say("  euler_phi(12)   => " + format(number(phi.value)) + " falta=" + std::string(failure_kind_name(phi.failure)));
+  const Expression k = symbol("k");
+  const GosperOutcome gos = gosper(number(1) / (k * (k + number(1))), k);
+  say("  gosper(1/k(k+1)) => " + format(gos.value) + " resolvido=" + yes_no(gos.resolved()) +
+      " falta=" + std::string(failure_kind_name(gos.failure)));
+  const GuessOutcome guess_out = guess(number(1) / (k * (k + number(1))), k);
+  say("  guess(1/k(k+1))  => resolvido=" + yes_no(guess_out.resolved()) +
+      " falta=" + std::string(failure_kind_name(guess_out.failure)) +
+      " (recusa nomeada: a fatia Guess ainda nao produz valor)");
+  const Expression delta = finite_difference(pow(x, number(3)), x, number(1));
+  say("  finite_diff     => " + format(delta) + " (x^3 -> (x+1)^3 - x^3, forma composicao pura)");
+  say("  hyperexpand     => " + format(value_of(hyperexpand(hypergeometric_2f1(number(-1), rational(1, 2), rational(3, 2), x)))) +
+      " (2F1(-1,1/2;3/2;x) = 1 - x/3)");
+  say("  sum_term        => " + format(sum_term(make_sum(number(1) / k, k, number(1), symbol("n")))) +
+      " (acessor de no sum preservado)");
+}
+// saída real:
+//   legendre_p(2,x) => add(mul(3/2,pow(x,2)),-1/2)
+//   chebyshev_t(3,x) => add(mul(4,pow(x,3)),mul(-3,x))
+//   chebyshev_u(2,x) => add(mul(4,pow(x,2)),-1)
+//   hermite_h(2,x)  => add(mul(4,pow(x,2)),-2)
+//   laguerre_l(2,x) => add(mul(1/2,pow(x,2)),mul(-2,x),1)
+//   factorial(5)    => 120 falta=none
+//   binomial(5,2)   => 10 falta=none
+//   primeQ(17)      => is_prime=sim falta=none
+//   euler_phi(12)   => 4 falta=none
+//   gosper(1/k(k+1)) => mul(add(-1,mul(-1,k)),pow(mul(k,add(1,k)),-1)) resolvido=sim falta=none
+//   guess(1/k(k+1))  => resolvido=nao falta=not-supported (recusa nomeada: a fatia Guess ainda nao produz valor)
+//   finite_diff     => add(add(pow(x,3),mul(3,pow(x,2)),mul(3,x),1),mul(-1,pow(x,3))) (x^3 -> (x+1)^3 - x^3, forma composicao pura)
+//   hyperexpand     => add(mul(-1/3,x),1) (2F1(-1,1/2;3/2;x) = 1 - x/3)
+//   sum_term        => mul(1,pow(k,-1)) (acessor de no sum preservado)
+
 // ------------------------------------------------------------------ motor: regras
 
 void sec_motor_regras() {
@@ -932,7 +980,7 @@ std::vector<void (*)()> tour_secoes() {
           sec_simbolos, sec_equivalencia, sec_racional_guardado, sec_guarded_pipeline,
           sec_estrutura, sec_polinomios, sec_polinomios_coef, sec_trigonometria,
           sec_simplificacao, sec_derivadas, sec_integrais_indefinidas,
-          sec_integrais_definidas, sec_limites, sec_limites_vetorial, sec_series,
+          sec_integrais_definidas, sec_limites, sec_limites_vetorial, sec_series, sec_sum_product_faces,
           sec_motor_regras, sec_motor_matching, sec_motor_combinatorio,
           sec_motor_niveis, sec_linalg_sistemas, sec_linalg_determinantes,
           sec_matmul_valores, sec_espectro_lp, sec_lp_simplex, sec_numeric_valores,

@@ -400,7 +400,17 @@ bool is_expression_op_name(const std::string& n) {
                                          "gcd", "lcm", "numerator", "denominator", "degree", "coefficient",
                                          "collect", "part", "first", "last", "min", "max", "argmin", "argmax", "map", "lt", "le", "gt", "ge", "select", "where", "groebner", "find_maximum",
                                          "roots_system", "ndsolve", "ode_series", "logistic",
-                                         "transform"};
+                                         "transform",
+                                         /* [ASSUMPTIONS-REPL] hipóteses guardáveis/consultáveis */
+                                         "assumptions", "ask", "assuming",
+                                         /* [SUM-PROD-EXP] faces satélite de sum_product.hpp: fábricas
+                                          * de polinômios ortogonais, toolkit combinatório/inteiro,
+                                          * gosper/guess e acessores de nós Sum/Product. */
+                                         "legendre_p", "chebyshev_t", "chebyshev_u", "hermite_h",
+                                         "laguerre_l", "factorial", "binomial_coefficient",
+                                         "primeQ", "is_prime", "euler_phi",
+                                         "finite_difference", "hyperexpand", "gosper", "guess",
+                                         "sum_term", "sum_index", "sum_lower", "sum_upper"};
   for (const char* k : kExprOps) {
     if (n == k) return true;
   }

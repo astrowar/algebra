@@ -2,7 +2,7 @@ degree((x^2)/(x),x)[exato] 1
 degree(sqrt(x),x)[exato] 1/2
 degree(1/x,x)[exato] -1
 degree((x^2+1)/(x+1),x)[exato] 1
-degree(x^(2/3),x)[exato] 0.67
+degree(x^(2/3),x)[exato] 2/3
 degree(x^(1/2),x)[exato] 1/2
 degree(exp(x),x)recusado: entrada invalida para esta operacao <degree_not_polynomial>
 degree(sin(x),x)recusado: entrada invalida para esta operacao <degree_not_polynomial>

@@ -1622,6 +1622,51 @@ chapter is therefore: use `assume` when you are integrating
 check the transcript with and without it, and believe the
 transcript.
 
+### 6.12.1 Stored hypotheses: `assumptions()`, `ask()`, `assuming()`
+
+The session verb above activates hypotheses for the rest of the
+process. Relations can also be *stored as a value* — a list of
+relations — consulted, and applied to one calculation without
+activating them:
+
+```text
+> H = assumptions(a>b, b>0)[exato] list((a > b),(b > 0))
+
+> ask(a>b, assumptions(a>b))[exato] true
+> ask(x>z, assumptions(x>y, y>z))[exato] true
+> ask(x>0, assumptions(x>y, y>z, z>=0))[exato] true
+> ask(z>0, assumptions(x>y, y>z, z>=0))[exato] unknown
+> ask(a-b > 0, assumptions(a>b))[exato] true
+> ask(a == c, assumptions(0<b, b<a, a<=c))[exato] unknown
+
+> assuming(assumptions(a>b), refine(sqrt((a-b)^2)))[exato] a - b
+> assuming(assumptions(a>0), refine(sqrt(a^2)))[exato] a
+> assuming(assumptions(a>b), solve((a-b)*x==1,x))[exato] list((x==(-b + a)^(-1)))
+```
+
+`assumptions(...)` validates that every argument is a relation and
+that the set is consistent — an inconsistent set is refused before
+any list is returned (unlike the session verb, which records
+contradictions silently). `ask(pred, H)` consults a difference
+graph over atoms (symbols and constants), composing `<`/`=`/`>`
+transitively; what is neither provable nor refutable comes back
+`unknown`, never a guess. Relations are normalised to sign
+predicates on the difference (`greater(a,b)` becomes `positive(a-b)`),
+which is what `refine` uses — `simplify` under `assuming` stops at
+`abs(a-b)` by contract. `assuming(H, expr)` injects `H` only for
+`simplify`/`full_simplify`/`refine`/`solve` and restores the previous
+context afterwards; other inner calls are refused. As with `solve`
+in Chapter 8, the list form produced by `assuming` does **not**
+carry the hypotheses: `assuming` is evaluation under a context, not
+persisted provenance.
+
+Limitations of this slice: chained comparisons (`0 < b < a`) are
+not accepted — write `0<b, b<a`; predicate facts such as
+`integer(n)` or `real(x)` are not yet accepted by `assumptions`
+(relations only); `assume(H)` activating a named group and
+`assumptions()` with no arguments inspecting the active context are
+not implemented.
+
 ## 6.13 Refusals, collected
 
 The refusals of this chapter, by family:

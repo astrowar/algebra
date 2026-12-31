@@ -1669,6 +1669,28 @@ sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
       copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       return SYM_OP_OK;
     }
+    /* [REPL/pi] Lados FECHADOS (sem simbolos livres) que a diferenca nao prova
+     * (ex.: pi vs racional: pi - q nao canonicaliza em Q) decidem via
+     * verify_relation da lib (camada pi-vs-racional, prova exata). Com simbolo
+     * livre preserva a equacao nao decidida — ausencia de prova nunca e' palpite. */
+    {
+      std::vector<Expression> free_symbols;
+      collect_free_symbols(l, free_symbols);
+      collect_free_symbols(r, free_symbols);
+      if (free_symbols.empty()) {
+        const RelationWitness witness = verify_relation(cond_equal(l, r), {});
+        if (witness.verdict == RelationVerdict::True_) {
+          copy_capped("verdadeiro", out->text, sizeof(out->text), NULL_BOOL());
+          copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          return SYM_OP_OK;
+        }
+        if (witness.verdict == RelationVerdict::False_) {
+          copy_capped("falso", out->text, sizeof(out->text), NULL_BOOL());
+          copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          return SYM_OP_OK;
+        }
+      }
+    }
   if (!expr_to_text(cond_equal(l, r), out, &too_big)) {
     return SYM_OP_RESOURCE_LIMIT;
   }

@@ -183,7 +183,16 @@ static const char* const catalog_fns[] = {
   /* [REPL-COV] acesso/extremo de listas (adapter_expr_ops): first/last (primeiro/
    * último elemento) e min/max (extremo variádico ou sobre lista). */
   "first", "last", "min", "max", "argmin", "argmax", "map", "lt", "le", "gt", "ge", "select", "where",
+  /* [SUM-PROD-EXP] faces satélite de sum_product.hpp (adapter_expr_ops): fábricas
+   * de polinômios ortogonais, toolkit combinatório/inteiro, gosper/guess e
+   * acessores de nós Sum — só entram na tabela fechada; a avaliação vive no
+   * adaptador (mesmo padrão de gcd/eigenvalues). */
+  "legendre_p", "chebyshev_t", "chebyshev_u", "hermite_h", "laguerre_l",
+  "factorial", "binomial_coefficient", "primeQ", "is_prime", "euler_phi",
+  "finite_difference", "hyperexpand", "gosper", "guess",
+  "sum_term", "sum_index", "sum_lower", "sum_upper",
   /* [REPL-COV] motor de regras: transform(expr, conjunto) sobre os RuleSets públicos */
+  "assumptions", "ask", "assuming",
   "transform"
 };
 static const char* const catalog_consts[] = { "pi", "e", "I" };  /* unidade imaginaria: I (WL); i eh simbolo livre (indice) */

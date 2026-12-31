@@ -1,0 +1,7 @@
+solve(x == 987654321/1000000, x)[exato] <complete> x=987.654321
+solve(2*x==1,x)[exato] <complete> x=1/2
+solve(1000*x==123,x)[exato] <complete> x=0.123
+solve(x^2==1/4,x)[exato] <complete> resultados:
+1) x=-1/2
+2) x=1/2
+solve(3*x==1,x)[exato] <complete> x=1/3

@@ -1,0 +1,16 @@
+legendre_p(2,x)[exato] 3/2 * x^2 - 1/2
+chebyshev_t(3,x)[exato] 4 * x^3 - 3 * x
+chebyshev_u(2,x)[exato] 4 * x^2 - 1
+hermite_h(2,x)[exato] 4 * x^2 - 2
+laguerre_l(2,x)[exato] 1/2 * x^2 - 2 * x + 1
+factorial(5)[exato] 120
+binomial_coefficient(5,2)[exato] 10
+primeQ(17)[exato] 1
+is_prime(17)[exato] 1
+euler_phi(12)[exato] 4
+gosper(1/(k*(k+1)),k)[exato] (-1 - k) * (k * (1 + k))^(-1)
+guess(1/(k*(k+1)),k)recusado: entrada invalida para esta operacao <guess_outside_slice>
+finite_difference(x^3,x,1)[exato] x^3 + 3 * x^2 + 3 * x + 1 - x^3
+sum_term(sum(sin(k),k,1,n))[exato] sin(k)
+sum_index(sum(sin(k),k,1,n))[exato] k
+sum_upper(sum(sin(k),k,1,n))[exato] n

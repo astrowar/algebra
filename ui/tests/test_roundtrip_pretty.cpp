@@ -579,23 +579,26 @@ void test_lists_and_factorial(void) {  /* [FIX-ROUNDTRIP-4] lista e '!' */
 }
 
 void test_lossy_decimal_is_presentation_only(void) {  /* [FIX-ROUNDTRIP-5] */
-  /* Pin da apresentacao perdedora: 1/3 -> '0.33' -> 33/100, NAO equivalente.
-   * O round_trip de um racional solto >2 casas e excluido (ver guard acima). */
+  /* Regra revisada (ui/docs/grammar.md, CONVENCAO-430): fracao solta vira
+   * decimal EXATO somente se terminar em <=6 casas e for estritamente mais
+   * curta que p/q — nunca arredonda. 1/3 e nao-terminante: mantem p/q e
+   * faz round-trip exato; 123/1000 vira 0.123, que tambem round-trip exato. */
   char pretty[64];
   HT_CHECK(sm_render_pretty(format(rational(1, 3)).c_str(), pretty,
                             sizeof(pretty)) > 0);
-  HT_CHECK_STR(pretty, "0.33");
+  HT_CHECK_STR(pretty, "1/3");
   HT_CHECK(sm_render_pretty(format(rational(-1, 3)).c_str(), pretty,
                             sizeof(pretty)) > 0);
-  HT_CHECK_STR(pretty, "-0.33");
+  HT_CHECK_STR(pretty, "-1/3");
   HT_CHECK(sm_render_pretty(format(rational(3, 2)).c_str(), pretty,
                             sizeof(pretty)) > 0);
-  HT_CHECK_STR(pretty, "3/2");  /* <=2 casas: mantem a fracao */
-  Expression got;
-  HT_CHECK(convert_text("0.33", &got) && expr_equal(got, rational(33, 100)));
-  HT_CHECK(!equivalent(rational(1, 3), got));
+  HT_CHECK_STR(pretty, "3/2");  /* empate com 1.5: fica a fracao */
+  HT_CHECK(sm_render_pretty(format(rational(123, 1000)).c_str(), pretty,
+                            sizeof(pretty)) > 0);
+  HT_CHECK_STR(pretty, "0.123");
   round_trip("standalone-third-presentation-only", rational(1, 3));
   round_trip("standalone-neg-third-presentation-only", rational(-1, 3));
+  round_trip("standalone-123-1000-decimal-exact", rational(123, 1000));
 }
 
 }  // namespace

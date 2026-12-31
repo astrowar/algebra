@@ -716,6 +716,25 @@ bool run_session_cmd(sm_session* s, const char* line) {
     }
     return true;
   }
+  if (cmd_prefix(line, "rat", &hit)) {
+    tcol = (unsigned)(hit.tail - line);
+    if (sm_streq(hit.tail, "auto")) {
+      s->ropts.rat_mode = SM_RAT_AUTO;
+      s->io.puts(s->io.user, "rat: auto (decimal exato de <=6 casas so se estritamente mais curto que p/q)\n");
+    } else if (sm_streq(hit.tail, "frac")) {
+      s->ropts.rat_mode = SM_RAT_FRAC;
+      s->io.puts(s->io.user, "rat: frac (fracao solta sempre como p/q)\n");
+    } else if (sm_streq(hit.tail, "dec")) {
+      s->ropts.rat_mode = SM_RAT_DEC;
+      s->io.puts(s->io.user, "rat: dec (decimal exato de <=6 casas mesmo mais longo)\n");
+    } else if (sm_streq(hit.tail, "sci")) {
+      s->ropts.rat_mode = SM_RAT_SCI;
+      s->io.puts(s->io.user, "rat: sci (cientifica quando expoente <= -3 ou >= 6)\n");
+    } else {
+      emit_err(s, SYM_ERR_SYNTAX, tcol, "rat expects 'auto', 'frac', 'dec' or 'sci'");
+    }
+    return true;
+  }
   /* [SPEC-A4/§5-alt-2] Setting de precisão da sessão: NUNCA mudo. A configuração é confirmada na
    * tela e cada saída numv subsequente rotula a procedência ('fonte:session') — a procedência vira
    * dado visível, preservando auditoria e goldens auto-contidos (§5-alt-2 do autor da spec).

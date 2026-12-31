@@ -1,0 +1,15 @@
+assumptions(a>b, b>0)[exato] list((a > b),(b > 0))
+ask(a>b, assumptions(a>b))[exato] true
+ask(x>z, assumptions(x>y, y>z))[exato] true
+ask(x>0, assumptions(x>y, y>z, z>=0))[exato] true
+ask(z>0, assumptions(x>y, y>z, z>=0))[exato] unknown
+ask(a-b > 0, assumptions(a>b))[exato] true
+ask(a == c, assumptions(0<b, b<a, a<=c))[exato] unknown
+ask(a>b, assumptions(b>a))[exato] false
+assuming(assumptions(a>b), refine(sqrt((a-b)^2)))[exato] a - b
+refine(sqrt((a-b)^2))[exato] ((a - b)^2)^(1/2)
+assuming(assumptions(a>b), refine(abs(a-b)))[exato] a - b
+assuming(assumptions(a>0), refine(sqrt(a^2)))[exato] a
+assuming(assumptions(a>b), solve((a-b)*x==1,x))[exato] list((x==(-b + a)^(-1)))
+assuming(assumptions(a>b), simplify(abs(a-b)))[exato] abs(a - b)
+assuming(assumptions(a>b), full_simplify(abs(a-b)))[exato] abs(a - b)

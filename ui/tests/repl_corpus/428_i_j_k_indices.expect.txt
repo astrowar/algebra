@@ -1,4 +1,4 @@
-n_sum(1/(i*i*i),i,1,10)[exato] <direct> 1.20
+n_sum(1/(i*i*i),i,1,10)[exato] <direct> 19164113947/16003008000
 condicoes:
 convergencia:verificada
 diff(x^2,i)[exato] 0

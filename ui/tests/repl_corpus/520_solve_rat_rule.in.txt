@@ -1,0 +1,5 @@
+solve(x == 987654321/1000000, x)
+solve(2*x==1,x)
+solve(1000*x==123,x)
+solve(x^2==1/4,x)
+solve(3*x==1,x)

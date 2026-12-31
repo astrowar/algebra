@@ -25,10 +25,22 @@ typedef enum {
   SYM_FMT_2D         /* grade ASCII; cai para linear quando nao couber */
 } sm_format;
 
+/* Politica de impressao de racionais soltos no pretty (sempre exata: nunca
+ * arredonda). AUTO: decimal exato de <=6 casas so se estritamente mais curto
+ * que p/q. FRAC: sempre p/q. DEC: decimal exato de <=6 casas mesmo mais
+ * longo. SCI: como AUTO, mas expansao longa/pequena vira notacao cientifica. */
+typedef enum {
+  SM_RAT_AUTO = 0,
+  SM_RAT_FRAC,
+  SM_RAT_DEC,
+  SM_RAT_SCI
+} sm_rat_mode;
+
 typedef struct {
   sm_format mode;
   sm_u16 width;  /* <= SYM_UI_GRID_MAX_W */
   sm_u16 height; /* <= SYM_UI_GRID_MAX_H */
+  sm_rat_mode rat_mode; /* padrao SM_RAT_AUTO (comando de sessao 'rat') */
   /* [PRETTY] true = publicar resultados em forma legivel (sm_render_pretty) em vez da
    * sintaxe de chamada canonica. Decide-se em tempo de sessao ('format pretty' / 'format
    * canonical') e o PADRAO vem de SYM_UI_PRETTY_DEFAULT (config.h), sobrescrevivel por -D:
@@ -41,6 +53,7 @@ static inline void sm_render_opts_init(sm_render_opts* o) {
   o->width = (sm_u16)SYM_UI_GRID_DEF_W;
   o->height = (sm_u16)SYM_UI_GRID_DEF_H;
   o->pretty = (SYM_UI_PRETTY_DEFAULT != 0);
+  o->rat_mode = SM_RAT_AUTO;
 }
 
 /* LINEAR: escreve a forma linear sem ambiguedade (-(x+1), (a/b)^2, a/(b c)).
@@ -85,6 +98,14 @@ size_t sm_render_result(char* buf, size_t cap, sm_status st, const sm_result* re
  * nunca se inventa uma leitura. Mesmo contrato de buffer de sm_render_result (devolve bytes
  * necessarios sem NUL; escreve sse caber com NUL). Reentrante: sem malloc nem estado global. */
 size_t sm_render_pretty(const char* src, char* buf, size_t cap);
+/* Variante para resultados APROXIMADOS ([aproximado]): fracao solta com
+ * expansao de mais de 2 casas volta a ser arredondada a 2 casas (half-up),
+ * como antes da regra de fracao exata. Resultados exatos usam sm_render_pretty. */
+size_t sm_render_pretty_approx(const char* src, char* buf, size_t cap);
+/* Como sm_render_pretty, mas com politica de racionais selecionada (so afeta
+ * fracao solta; resultados aproximados continuam com o modo decimal 2 casas
+ * via sm_render_pretty_approx). */
+size_t sm_render_pretty_rat(const char* src, char* buf, size_t cap, sm_rat_mode mode);
 
 #ifdef __cplusplus
 }

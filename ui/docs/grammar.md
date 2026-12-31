@@ -67,9 +67,14 @@ pelo MESMO parser antes de chegar ao motor.
 | `lim(f,x,a)` / `lim(f,x,a,d)` | 3–4 | limit; `[DESIG-REPL/b2-audit]` slot OPCIONAL `d` = direção lateral na convenção Wolfram (`limit.hpp`): `-1` pela esquerda (x→a⁻), `+1` pela direita (x→a⁺), `0` bilateral explícito; fora de {-1,0,1} ⇒ `<limit_direction_invalid>` |
 | `taylor(f,x,x0,n)` | 4 | série de Taylor em torno de x0 (lib: `series()`; x0=0 = Maclaurin) |
 | `sum(termo,idx,inf,sup)` / `product(fator,idx,inf,sup)` | 4 | [SUM-PROD] somatório/produtório SIMBÓLICO (`evaluate_sum`/`evaluate_product`): limites simbólicos fecham em `harmonic_number`/`zeta`/Faulhaber/geométrico; fora das famílias prováveis o nó `sum`/`product` é PRESERVADO (`<unevaluated>`), nunca expandido. `n_sum`/`n_product` com limite simbólico ou `infinity` delegam a esta porta |
+| `legendre_p(n,x)` `chebyshev_t/u(n,x)` `hermite_h(n,x)` `laguerre_l(n,x)` | 2 | [SUM-PROD-EXP] fábricas de polinômios ortogonais (`legendre_p`/`chebyshev_t`/`chebyshev_u`/`hermite_h`/`laguerre_l` de `calculus/sum_product.hpp`): grau inteiro ≥0, devolvem a forma fechada; recusa nomeada fora do domínio |
+| `factorial(n)` `binomial_coefficient(n,k)` `primeQ(n)` `is_prime(n)` `euler_phi(n)` | 1–2 | [SUM-PROD-EXP] toolkit combinatório/inteiro exato (`factorial`, `binomial_coefficient`, `primeQ` → `1`/`0`, `euler_phi`): inteiros ≥0; recusa nomeada por `FailureKind`/`FailureDetail` |
+| `finite_difference(f,x[,step[,ordem]])` `hyperexpand(e)` `gosper(termo,idx)` `guess(termo,idx)` | 2–4 / 1 / 2 | [SUM-PROD-EXP] diferença finita, expansão hipergeométrica e telescopia de Gosper (`guess` recusa nomeada `guess_outside_slice` nesta fatia) |
+| `sum_term(e)` `sum_index(e)` `sum_lower(e)` `sum_upper(e)` | 1 | [SUM-PROD-EXP] acessores de nó `sum` não avaliado (recusa se `e` não for nó `sum`); `product_*` são TU-locais e não expostos |
+| `assumptions(rel, ...)` `ask(pred[, H])` `assuming(H, expr)` | 1+ / 1–2 / 2 | [ASSUMPTIONS-REPL] hipóteses guardáveis como lista de relações, consulta por grafo de diferenças (transitiva, `true`/`false`/`unknown`) e avaliação sob contexto — ver “Hipóteses guardáveis” abaixo |
 | `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
 | `full_simplify(e) expand_all(e) trig_factor(e) function_expand(e) power_expand(e) complex_expand(e) refine(e) piecewise_expand(e)` | 1 | [EXPAND-SIMPLIFY] família expand/simplify (docs/expand_simplify_replica.md): faces da lib que o REPL não alcançava; `piecewise(cond, valor, ...)` constrói o nó `Piecewise` (condições infix, `otherwise` opcional no fim) |
-| `assume`-slot em `simplify`/`full_simplify`/`expand`/`expand_all`/`factor`/`refine`/`power_expand`/`complex_expand` | — | hipóteses da sessão (`assume x>0`, `assume x!=0`) viajam como slot extra de argv, como `intg`; forma-expressão aninhada usa `Assumptions{}` (sem hipótese declarada, nada é inventado) |
+| `assume`-slot em `simplify`/`full_simplify`/`expand`/`expand_all`/`factor`/`refine`/`power_expand`/`complex_expand` | — | hipóteses da sessão (`assume x>0`, `assume x!=0`) viajam como slot extra de argv, como `intg`; forma-expressão aninhada usa `Assumptions{}` — exceto sob `assuming(H, expr)`, que injeta o contexto de `H` em `simplify`/`full_simplify`/`refine`/`solve` (ver “Hipóteses guardáveis”) |
 | `numv(e[,N])` | 1–2 | `[DESIG-REPL/b1-audit]` slot OPCIONAL `N` = dígitos SOLICITADOS (inteiro ≥1); a lib rotula solicitada-vs-efetiva (clamp honesto na precisão da máquina); inválido ⇒ `<numv_digits_invalid>` |
 | `n_integrate(f,var,lo,hi)` / `n_integrate(f,[v,lo,hi],…)` | 4 ou 2–9 | quadratura numérica ([UIW/G3]): forma plana LEGADA intacta; RANGES-LISTA R1 (listas completas de 3) ativa o Fubini adaptativo-aninhado da lib — saídas rotulam `[aproximado] <converged>` + witness `origem:machine-approximation` nas condições (molde n_ode/laudos numv); bordas puramente numéricas são DOBRADAS na borda (`0-1`→`-1`; precedente UI-R1/FOLD — dependentes/π intactos); ordem inválida/variável duplicada caem em `<invalid-argument>` GENÉRICO (pedido-de-lib: causa tipada no canal numérico — evidence/uiW_progress.md); forma malformada ⇒ `<n_integrate_range_shape_invalid>` |
 | `apart(e[,x])` | 1–2 | apart |
@@ -81,6 +86,19 @@ pelo MESMO parser antes de chegar ao motor.
 | `apply(g,[a1,..])` | 2 | troca de cabeça: catálogo valida aridade por espécie; identificador-as vira custom_function (alvo não-List ⇒ `apply_fn_target_not_a_list`) — docs/list_map_apply.md |
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
+
+### Formatação de racionais (`rat`) — apresentação apenas
+
+Comando de sessão (sem `:` no prompt de texto; mesmo padrão de `format`):
+
+| comando | efeito sobre fração solta |
+|---|---|
+| `rat auto` (padrão) | decimal exato de ≤6 casas só se terminar (denominador 2ᵃ×5ᵇ) **e** for estritamente mais curto que `p/q` (empate fica fração); nunca arredonda |
+| `rat frac` | sempre `p/q` |
+| `rat dec` | decimal exato de ≤6 casas mesmo mais longo que `p/q`; não-terminante fica `p/q` |
+| `rat sci` | como `auto`, mas quando o expoente decimal é ≤ −3 ou ≥ 6, usa notação científica (`1/1000000` → `1e-6`); não-terminante fica `p/q` |
+
+A política só afeta frações **soltas** no pretty. Frações dentro de expressões simbólicas (`1/2*x`, `x^(1/2)`) e relações (`x==22/7`) sempre ficam `p/q`, em qualquer modo. Resultados `[aproximado]` usam decimal de 2 casas independentemente do modo. A representação nunca altera o valor interno.
 
 ### Causas nomeadas do solve() ([AUDIT-REPL/E1] — bateria exaustiva, evidence/repl_exhaustivo)
 
@@ -652,6 +670,44 @@ Três detalhes medidos e tratados nesta fatia:
 Resultados implícitos (`==(...)`) saem em forma canônica porque a gramática da linha não tem relações;
 isso é limitação registrada, não erro silencioso. Condições e soluções singulares perdidas por divisão
 viajam no canal de condições.
+
+## Hipóteses guardáveis: `assumptions()` / `ask()` / `assuming()` `[ASSUMPTIONS-REPL]`
+
+Além das hipóteses da sessão (`assume`, acima), relações podem ser guardadas como
+**valor** — uma lista de relações — e consultadas ou aplicadas sem ativá-las:
+
+```text
+> H = assumptions(a>b, b>0)[exato] list((a > b),(b > 0))
+
+> ask(a>b, assumptions(a>b))[exato] true
+> ask(x>z, assumptions(x>y, y>z))[exato] true
+> ask(x>0, assumptions(x>y, y>z, z>=0))[exato] true
+> ask(z>0, assumptions(x>y, y>z, z>=0))[exato] unknown
+> ask(a-b > 0, assumptions(a>b))[exato] true
+> ask(a == c, assumptions(0<b, b<a, a<=c))[exato] unknown
+
+> assuming(assumptions(a>b), refine(sqrt((a-b)^2)))[exato] a - b
+> assuming(assumptions(a>0), refine(sqrt(a^2)))[exato] a
+> assuming(assumptions(a>b), solve((a-b)*x==1,x))[exato] list((x==(-b + a)^(-1)))
+```
+
+Semântica (medida, não proposta): `assumptions(...)` valida que cada argumento é uma
+relação e que o conjunto é consistente — inconsistência recusa (`assumptions_requires_relations_and_consistent`)
+antes de devolver a lista. `ask(pred, H)` consulta um grafo de diferenças sobre átomos
+(símbolos/constantes), com composição transitiva de máscaras `<`/`=`/`>`: o que não for
+provável nem refutável sai `unknown` (nunca palpite). `assuming(H, expr)` injeta `H` como
+contexto apenas para `simplify`/`full_simplify`/`refine`/`solve` (o contexto é restaurado
+depois; outros internos recusam `<assuming_inner_unsupported>`). Relações viram predicados
+de sinal sobre a diferença (`greater(a,b)` → `positive(a-b)`), que é o que `refine` usa —
+`simplify` sob `assuming` para em `abs(a-b)` por contrato (é `refine` quem dobra sob
+hipóteses). Como no `solve` de §8, a forma-lista resultante **não carrega as hipóteses**:
+`assuming` é avaliação sob contexto, não proveniência persistida.
+
+Limitações atuais: cadeias `0 < b < a` não são aceitas (escrever `0<b, b<a`); predicados
+como `integer(n)`/`real(x)` ainda não são fatos aceitos por `assumptions` (só relações
+`cond_*`); `assume(H)` ativando um grupo nomeado e `assumptions()` sem argumentos
+consultando o contexto ativo estão fora desta fatia (o verbo `assume` da sessão segue
+como está). Acessores `product_*` de `sum_product` são TU-locais e não expostos.
 
 ## Padrões: `matchq` / `match` / `cases` / `replace` `[PATTERNS-REPL]`
 

@@ -58,6 +58,14 @@ static void test_pow_minus_one_division(void) {
   golden("pow(add(pow(x,2),mul(-1,1)),-1)", "(x^2 - 1)^(-1)"); /* fora de Mul: ^(-1) */
   golden("mul(x,pow(add(x,mul(-1,2)),-1))", "x * (x - 2)^(-1)"); /* Add linear: ^(-1) */
   golden("pow(cosh(x),-1)", "cosh(x)^(-1)"); /* base funcao: ^(-1) */
+  golden("mul(22,pow(7,-1))", "22/7"); /* denominador numerico: fracao, nao 22 * 7^(-1) */
+  golden("mul(3141592653589793,pow(1000000000000000,-1))", "3141592653589793/1000000000000000");
+  golden("mul(1,pow(3,-1))", "1/3");
+  golden("pow(3,-1)", "1/3"); /* pow numerico solto */
+  golden("x=123/1000", "x=0.123"); /* solucao x=p/q: politica de fracao solta */
+  golden("x=987654321/1000000", "x=987.654321");
+  golden("x=1/2", "x=1/2"); /* empate: fracao */
+  golden("1) x=123/1000", "1) x=0.123"); /* prefixo numerado de lista */
 }
 
 /* Soma dentro de soma e produto dentro de produto sao associativos: sem parentese de ruido. */
@@ -287,26 +295,82 @@ static void test_relational_goldens(void) {
   golden(">(==(x,1),0)", ">(==(x,1),0)");               /* relação aninhada: verbatim honesto */
 }
 
-/* [CONVENCAO-430] Fracao SOLTA (token unico p/q na entrada do pretty) com expansao
- * decimal de mais de 2 casas exibe-se arredondada a 2 casas (half-up) — APENAS
- * apresentacao: corpus 430_fracao_solta_duas_casas + INDEX.md §430. NAO eh erro
- * de parsing: 1/2 e 3/2 (<=2 casas) mantem p/q; fracoes DENTRO de expressoes
- * (mul(2/3,x), pow(1806,-1)) nunca passam por try_frac_decimal e saem exatas.
- * Pins aqui fixam a CONVENCAO atual (2/3 -> 0.67, 1/1806 -> 0.00) para que uma
- * decisao futura do lead de exibir racionais exatos falhe visivelmente aqui e
- * nos goldens do corpus, em vez de passar silenciosamente. */
+/* [CONVENCAO-430, revisada] Fracao SOLTA (token unico p/q, reduzida) vira
+ * decimal EXATO somente se a expansao terminar em no maximo 6 casas e for
+ * ESTRITAMENTE mais curta que "p/q" (empate fica a fracao): 123/1000 ->
+ * 0.123, 1/1000 -> 0.001. Nao-terminante (1/3), >6 casas (1/10000000) ou
+ * mais longo (1/8) mantem p/q — nunca se arredonda. APENAS apresentacao:
+ * corpus 430_fracao_solta_duas_casas. Fracoes DENTRO de expressoes
+ * (mul(2/3,x), pow(1806,-1)) nunca passam por try_rational_display e
+ * saem exatas. */
+/* Modo APROXIMADO (sm_render_pretty_approx): fracao solta com expansao de
+ * mais de 2 casas volta ao arredondado half-up a 2 casas (antes da regra de
+ * fracao exata) — usado pelo session apenas para resultados [aproximado]. */
+static void golden_approx(const char* in, const char* want) {
+  char buf[64];
+  size_t n = sm_render_pretty_approx(in, buf, sizeof(buf));
+  HT_CHECK(n > 0u && n < sizeof(buf));
+  HT_CHECK_STR(buf, want);
+}
+
+/* Modos :rat (sm_render_pretty_rat): FRAC nunca decimaliza; DEC decimaliza
+ * terminante de <=6 casas mesmo mais longo; SCI usa cientifica quando o
+ * expoente e' <= -3 ou >= 6 (e cai para AUTO nos demais). */
+static void golden_rat(sm_rat_mode mode, const char* in, const char* want) {
+  char buf[64];
+  size_t n = sm_render_pretty_rat(in, buf, sizeof(buf), mode);
+  HT_CHECK(n > 0u && n < sizeof(buf));
+  HT_CHECK_STR(buf, want);
+}
+
+static void test_rat_modes(void) {
+  golden_rat(SM_RAT_FRAC, "123/1000", "123/1000");
+  golden_rat(SM_RAT_FRAC, "1/2", "1/2");
+  golden_rat(SM_RAT_DEC, "1/64", "0.015625");
+  golden_rat(SM_RAT_DEC, "1/2", "0.5");
+  golden_rat(SM_RAT_DEC, "1/3", "1/3"); /* nao-terminante */
+  golden_rat(SM_RAT_SCI, "1/1000000", "1e-6");
+  golden_rat(SM_RAT_SCI, "123/1000000000000", "1.23e-10");
+  golden_rat(SM_RAT_SCI, "1/1000", "1e-3");
+  golden_rat(SM_RAT_SCI, "1/3", "1/3");
+  golden_rat(SM_RAT_SCI, "12345/100", "123.45"); /* expoente 2: cai para AUTO */
+  golden_rat(SM_RAT_AUTO, "1/1000", "0.001");
+}
+
+static void test_approx_fraction_two_decimals(void) {
+  golden_approx("1/3", "0.33");
+  golden_approx("2/3", "0.67");
+  golden_approx("1/1806", "0.00");
+  golden_approx("3141592653589793/1000000000000000", "3.14");
+  golden_approx("1999999999999999/1000000000000000", "2.00");
+  golden_approx("123/1000", "0.12");
+  golden_approx("3/2", "3/2"); /* <=2 casas: mantem fracao */
+}
+
 static void test_bare_fraction_two_decimal_convention(void) {
   golden("1/2", "1/2");
   golden("3/2", "3/2");
-  golden("2/3", "0.67");
-  golden("1/1806", "0.00");
+  golden("2/3", "2/3");
+  golden("1/3", "1/3");
+  golden("-1/3", "-1/3");
+  golden("1/8", "1/8");
+  golden("1/1806", "1/1806");
+  golden("22/7", "22/7");
+  golden("355/113", "355/113");
+  golden("123/1000", "0.123");
+  golden("1/1000", "0.001");
+  golden("199/200", "0.995");
+  golden("1/10000000", "1/10000000");
+  golden("3141592653589793/1000000000000000", "3141592653589793/1000000000000000");
   golden("mul(2/3,x)", "2/3 * x");
   golden("mul(1/1806,x)", "1/1806 * x");
-  golden("pow(1806,-1)", "1806^(-1)");
+  golden("pow(1806,-1)", "1/1806");
 }
 
 int main(void) {
   HT_RUN(test_bare_fraction_two_decimal_convention);
+  HT_RUN(test_approx_fraction_two_decimals);
+  HT_RUN(test_rat_modes);
   HT_RUN(test_relational_goldens);
   HT_RUN(test_infix_goldens);
   HT_RUN(test_pow_minus_one_division);

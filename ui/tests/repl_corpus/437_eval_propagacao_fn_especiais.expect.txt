@@ -24,7 +24,7 @@ x = 2[exato] 2
 y = 3[exato] 3
 eval(x * y + x)[exato] 8
 eval(x^y)[exato] 8
-eval(x / y)[exato] 0.67
+eval(x / y)[exato] 2/3
 eval(z)[exato] 6
 x = 0[exato] 0
 eval(exp(x))[exato] 1

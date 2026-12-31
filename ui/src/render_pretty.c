@@ -86,9 +86,16 @@ typedef struct {
   unsigned short n_kids; /* entradas usadas em kids */
   unsigned short depth;
   bool bad; /* construcao nao reconhecida ou limite: chamador faz fallback verbatim */
+  sm_rat_mode rat_mode; /* politica de racionais (ver sm_render_pretty_mode) */
+  bool approx;          /* resultado aproximado: decimal 2 casas em fracao solta */
 } pk_arena;
 
 /* ---- arena ------------------------------------------------------------------ */
+
+#define FRAC_DISP_MAX 400u
+/* Forward: definicoes em [FRAC-DISP] abaixo; PK_REL (solucao x=p/q) usa-as. */
+static bool try_frac_decimal_2dp(const char* src, char* out, size_t cap);
+static bool try_rational_display(const char* src, char* out, size_t cap, sm_rat_mode mode);
 
 static void arena_init(pk_arena* a, const char* src) {
   a->src = src;
@@ -728,6 +735,15 @@ static bool pk_contains_pow(const pk_arena* a, unsigned idx, unsigned depth) {
   return false;
 }
 
+/* Litera numerica inteira sem sinal (denominador canonico de racional): so digitos. */
+static bool pk_num_is_int_literal(const pk_arena* a, unsigned idx) {
+  const pk_node* nd = &a->nodes[unwrap_group(a, idx)];
+  if (nd->kind != PK_NUM || nd->len == 0u) return false;
+  for (unsigned i = 0; i < nd->len; i++)
+    if (a->src[(size_t)nd->off + i] < '0' || a->src[(size_t)nd->off + i] > '9') return false;
+  return true;
+}
+
 static bool pk_num_is_minus_one(const pk_arena* a, unsigned idx) {
   const pk_node* nd = &a->nodes[unwrap_group(a, idx)];
   return nd->kind == PK_NUM && nd->len == 2u && a->src[(size_t)nd->off] == '-' &&
@@ -803,8 +819,11 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
       unsigned k = kids[i];
       if (a->nodes[k].kind == PK_POW && a->nodes[k].nkids == 2u &&
           pk_num_is_minus_one(a, kid_at(a, k, 1)) &&
-          a->nodes[kid_at(a, k, 0)].kind == PK_ADD &&
-          pk_contains_pow(a, kid_at(a, k, 0), 0u)) {
+          ((a->nodes[kid_at(a, k, 0)].kind == PK_ADD &&
+            pk_contains_pow(a, kid_at(a, k, 0), 0u)) ||
+           (pk_num_is_int_literal(a, kid_at(a, k, 0)) &&
+            !(a->nodes[kid_at(a, k, 0)].len == 1u &&
+              a->src[(size_t)a->nodes[kid_at(a, k, 0)].off] == '0')))) {
         di = i;
         dcnt++;
       }
@@ -816,8 +835,8 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
         if (i != di && pk_num_negative(a, kids[i])) nneg++;
       }
       if ((nneg % 2) != 0) sm_buf_ch(out, '-');
+      bool first_num = true;
       {
-        bool first_num = true;
         for (i = 0; i < n; i++) {
           if (i == di) continue;
           unsigned k = kids[i];
@@ -839,7 +858,13 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
           }
         }
       }
-      sm_buf_puts(out, " / ");
+      if (first_num) sm_buf_ch(out, '1'); /* numerador so '1'/'-1' (ex.: mul(1,pow(3,-1))) */
+      /* Denominador numerico: '22/7' (como fracao solta); simbolico: 'x / (x^2 - 2)'. */
+      if (pk_num_is_int_literal(a, base)) {
+        sm_buf_ch(out, '/');
+      } else {
+        sm_buf_puts(out, " / ");
+      }
       emit_node(a, base, PP_MUL, out, depth + 1u);
       return;
     }
@@ -1005,6 +1030,22 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
     case PK_POW: {
       unsigned base = kid_at(a, idx, 0);
       unsigned expo = kid_at(a, idx, 1); /* [MSVC-W4] tipo explicito: indices sao unsigned internos */
+      /* Base 1: pow(1,-1) e' 1 (sem '1/1'). */
+      if (pk_num_is_minus_one(a, expo) && a->nodes[unwrap_group(a, base)].kind == PK_NUM &&
+          a->nodes[unwrap_group(a, base)].len == 1u &&
+          a->src[(size_t)a->nodes[unwrap_group(a, base)].off] == '1') {
+        sm_buf_ch(out, '1');
+        break;
+      }
+      /* Denominador numerico solto: pow(3,-1) -> 1/3 (reparseia para o mesmo). */
+      if (pk_num_is_minus_one(a, expo) && pk_num_is_int_literal(a, base) &&
+          !(a->nodes[unwrap_group(a, base)].len == 1u &&
+            a->src[(size_t)a->nodes[unwrap_group(a, base)].off] == '0')) {
+        sm_buf_ch(out, '1');
+        sm_buf_ch(out, '/');
+        emit_node(a, base, PP_MUL, out, depth + 1u);
+        break;
+      }
       /* [POW-BASE/ROUNDTRIP] Base numerica COM '/' ou COMECANDO com '-' ganha parenteses:
        * '2/5^1/2' reparseia como ((2/5)^1)/2 e '-3^x' como -(3^x) — ambos trocam o valor. */
       if (leaf_num_has_slash(a, base) || leaf_num_begins_with(a, base, '-')) {
@@ -1090,6 +1131,32 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
       if (spaced_rel) {
         sm_buf_ch(out, ' ');
       }
+      /* [SOLUCAO-RAT] Linha de solucao 'x=p/q' (operador '=' simples): o RHS e'
+       * um valor de solucao, nao coeficiente de expressao — aplica-se a mesma
+       * politica de fracao solta (rat auto/frac/dec/sci; 2 casas se aproximado),
+       * em vez de imprimir p/q literal. */
+      {
+        unsigned rhs = unwrap_group(a, kid_at(a, idx, 1));
+        const pk_node* rn = &a->nodes[rhs];
+        /* RHS token unico [-]digitos/digitos (span PK_NUM com '/'): valor de
+         * solucao que passa pela politica de fracao solta. */
+        bool lone_rat = nd->len == 1u && a->src[(size_t)nd->off] == '=' &&
+                        rn->kind == PK_NUM && rn->len > 0u && rn->len <= FRAC_DISP_MAX;
+        if (lone_rat) {
+          char pq[FRAC_DISP_MAX + 4u];
+          size_t w = 0;
+          while (w < rn->len) pq[w] = a->src[(size_t)rn->off + w], w++;
+          pq[w] = '\0';
+          char rendered[FRAC_DISP_MAX + 16u];
+          bool ok = a->approx ? try_frac_decimal_2dp(pq, rendered, sizeof(rendered))
+                              : (a->rat_mode != SM_RAT_FRAC &&
+                                 try_rational_display(pq, rendered, sizeof(rendered), a->rat_mode));
+          if (ok) {
+            sm_buf_puts(out, rendered);
+            break;
+          }
+        }
+      }
       emit_node(a, kid_at(a, idx, 1), PP_REL, out, depth + 1u);
       break;
     }
@@ -1114,14 +1181,18 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
 }
 
 /* ---- racional solto: decimal de 2 casas (APRESENTAÇÃO) ----------------------
- * Quando o resultado inteiro é UMA fração p/q e a expansão decimal tem MAIS de
- * duas casas, exibe-se o arredondado a 2 casas (half-up, afastando de zero).
- * O valor interno continua racional exato: isto é só apresentação na borda
- * pretty — o dump canônico e coeficientes dentro de expressões NÃO mudam.
- * Divisão longa sobre strings de dígitos: vale para numeradores de 24+ dígitos
- * (ex.: fração do n_sum). Token maior que FRAC_DISP_MAX mantém p/q (seguro). */
+ * Quando o resultado inteiro é UMA fração solta p/q (q > 0, reduzida), ela
+ * só vira decimal se a expansão for EXATA em no máximo 6 casas e for
+ * ESTRITAMENTE mais curta que "p/q" (empate fica a fração): 123/1000 ->
+ * 0.123, mas 1/2 -> 1/2, 1/8 -> 1/8 e 1/3 -> 1/3. Nunca se arredonda:
+ * expansao finita somente quando q = 2^a * 5^b com max(a,b) <= 6. O valor
+ * interno continua racional exato: isto é só apresentação na borda pretty
+ * — o dump canônico e coeficientes dentro de expressões NÃO mudam.
+ * Divisão longa sobre strings de dígitos: vale para numeradores de 24+
+ * dígitos (ex.: fração do n_sum). Token maior que FRAC_DISP_MAX mantém
+ * p/q (seguro). */
 
-#define FRAC_DISP_MAX 400u
+
 
 static bool frac_digits_only(const char* s, size_t n) {
   if (n == 0u) return false;
@@ -1179,6 +1250,31 @@ static void frac_mul10(const char* a, int d, char* dst) {
   dst[j] = '\0';
 }
 
+/* dst = a / d (d pequeno: 2 ou 5), normalizado; retorna o resto (0 ou 1..d-1). */
+static int frac_div_small(const char* a, int d, char* dst) {
+  size_t la = sm_strlen(a);
+  int rem = 0;
+  size_t j = 0;
+  for (size_t i = 0; i < la; i++) {
+    int cur = rem * 10 + (a[i] - '0');
+    if (j > 0u || cur / d != 0) dst[j++] = (char)('0' + (cur / d));
+    rem = cur % d;
+  }
+  if (j == 0u) dst[j++] = '0';
+  dst[j] = '\0';
+  return rem;
+}
+
+/* Tenta reescrever src (token unico [-]p/q, racional ja reduzido, q > 0)
+ * como decimal EXATO: so quando q = 2^a * 5^b com max(a,b) <= 6 casas e o
+ * decimal for ESTRITAMENTE mais curto que "p/q" (empate fica a fracao).
+ * Nos demais casos (inteiro, nao-terminante, >6 casas, mais longo ou
+ * empate, token longo, den=0) retorna false e o chamador segue o caminho
+ * normal (mantem p/q). Nunca arredonda: expansao finita via divisao longa
+ * sobre strings de digitos, sem ponto flutuante. */
+/* Estagios: (1) parse num/den inteiros; (2) normaliza (remove zeros a
+ * esquerda); (3) fatora q em 2^a * 5^b com teto de 6; (4) divisao longa
+ * exata com exatamente max(a,b) casas; (5) compara comprimentos. */
 /* dst = a + 1 (normalizado). */
 static void frac_inc(const char* a, char* dst) {
   size_t la = sm_strlen(a);
@@ -1196,13 +1292,7 @@ static void frac_inc(const char* a, char* dst) {
   dst[j] = '\0';
 }
 
-/* Tenta reescrever src (token único [-]p/q) como decimal de 2 casas.
- * Retorna true e escreve em out SOMENTE se a expansão tem mais de 2 casas;
- * nos demais casos (inteiro, ≤2 casas, token longo, den=0) retorna false e
- * o chamador segue o caminho normal (mantém p/q). */
-/* Estágios: (1) parse num/den inteiros; (2) normaliza (remove zeros à
- * esquerda); (3) divisão longa com resto -> fração decimal de 2 casas. */
-static bool try_frac_decimal(const char* src, char* out, size_t cap) {
+static bool try_frac_decimal_2dp(const char* src, char* out, size_t cap) {
   size_t len = sm_strlen(src);
   if (len == 0u || len > FRAC_DISP_MAX || cap < 2u) return false;
   size_t i = 0;
@@ -1272,12 +1362,126 @@ static bool try_frac_decimal(const char* src, char* out, size_t cap) {
   return true;
 }
 
+static bool try_rational_display(const char* src, char* out, size_t cap, sm_rat_mode mode) {
+  size_t len = sm_strlen(src);
+  if (len == 0u || len > FRAC_DISP_MAX || cap < 2u) return false;
+  size_t i = 0;
+  bool neg = false;
+  if (src[i] == '-') { neg = true; i++; }
+  size_t n0 = i;
+  while (i < len && src[i] >= '0' && src[i] <= '9') i++;
+  if (!frac_digits_only(src + n0, i - n0) || i >= len || src[i] != '/') return false;
+  size_t d0 = i + 1u, j = d0;
+  while (j < len && src[j] >= '0' && src[j] <= '9') j++;
+  if (j != len || !frac_digits_only(src + d0, j - d0)) return false;
+  char num[FRAC_DISP_MAX + 4u], den[FRAC_DISP_MAX + 4u];
+  frac_norm(src + n0, i - n0, num);
+  frac_norm(src + d0, j - d0, den);
+  if (sm_streq(den, "0") || sm_streq(num, "0") || sm_streq(den, "1")) return false;
+  /* Fatora den em 2^a * 5^b, com teto por modo (6 em AUTO/DEC; 30 em SCI). */
+  const unsigned places_cap = (mode == SM_RAT_SCI) ? 30u : 6u;
+  char q[FRAC_DISP_MAX + 4u], tmp[FRAC_DISP_MAX + 4u];
+  sm_cpy(q, sizeof(q), den);
+  unsigned a = 0, b = 0;
+  while (frac_div_small(q, 2, tmp) == 0) {  /* resto 0 <=> q divisivel por 2 */
+    sm_cpy(q, sizeof(q), tmp);
+    if (++a > places_cap) return false;
+  }
+  while (frac_div_small(q, 5, tmp) == 0) {  /* resto 0 <=> q divisivel por 5 */
+    sm_cpy(q, sizeof(q), tmp);
+    if (++b > places_cap) return false;
+  }
+  if (!sm_streq(q, "1")) return false; /* denominador nao e' 2^a * 5^b */
+  const unsigned places = a > b ? a : b;
+  /* Divisao longa exata: parte inteira + exatamente `places` casas. */
+  char rem[FRAC_DISP_MAX + 4u], intpart[FRAC_DISP_MAX + 4u];
+  rem[0] = '0'; rem[1] = '\0';
+  intpart[0] = '\0';
+  for (size_t k = 0; num[k] != '\0'; k++) {
+    frac_mul10(rem, num[k] - '0', tmp);
+    sm_cpy(rem, sizeof(rem), tmp);
+    int qd = 0;
+    while (frac_cmp(rem, den) >= 0) {
+      frac_sub(rem, den, tmp);
+      sm_cpy(rem, sizeof(rem), tmp);
+      qd++;
+    }
+    if (intpart[0] == '\0' && qd == 0) continue; /* zeros a esquerda do inteiro */
+    size_t li = sm_strlen(intpart);
+    intpart[li] = (char)('0' + qd);
+    intpart[li + 1u] = '\0';
+  }
+  if (intpart[0] == '\0') sm_cpy(intpart, sizeof(intpart), "0");
+  char dec[FRAC_DISP_MAX + 4u];
+  for (unsigned t = 0; t < places; t++) {
+    frac_mul10(rem, 0, tmp);
+    sm_cpy(rem, sizeof(rem), tmp);
+    int dv = 0;
+    while (frac_cmp(rem, den) >= 0) {
+      frac_sub(rem, den, tmp);
+      sm_cpy(rem, sizeof(rem), tmp);
+      dv++;
+    }
+    dec[t] = (char)('0' + dv);
+  }
+  dec[places] = '\0';
+  /* Decisao por modo: DEC sempre decimal (<=cap); AUTO exige mais curto
+   * estrito; SCI usa notacao cientifica quando o expoente e' <= -3 ou >= 6
+   * (e cai para a regra AUTO nos demais). FRAC nunca chega aqui. */
+  const size_t dec_len = sm_strlen(intpart) + 1u + (size_t)places;
+  const size_t frac_len = sm_strlen(num) + 1u + sm_strlen(den);
+  char res[FRAC_DISP_MAX + 16u];
+  size_t w = 0;
+  if (neg) res[w++] = '-';
+  if (mode == SM_RAT_SCI) {
+    /* Expoente: posicao do primeiro digito nao nulo em intpart||dec. */
+    size_t k = 0;
+    while (k < sm_strlen(intpart) && intpart[k] == '0') k++;
+    size_t total = sm_strlen(intpart) + (size_t)places;
+    while (k < total && (k < sm_strlen(intpart) ? intpart[k] : dec[k - sm_strlen(intpart)]) == '0') k++;
+    long expo = (long)sm_strlen(intpart) - 1L - (long)k;
+    if (expo <= -3L || expo >= 6L) {
+      res[w++] = (k < sm_strlen(intpart) ? intpart[k] : dec[k - sm_strlen(intpart)]);
+      size_t mstart = k + 1u; /* mantissa: digitos ate o ultimo nao nulo */
+      size_t mend = total;
+      while (mend > mstart &&
+             (mend - 1u < sm_strlen(intpart) ? intpart[mend - 1u] : dec[mend - 1u - sm_strlen(intpart)]) == '0')
+        mend--;
+      if (mend > mstart) {
+        res[w++] = '.';
+        for (size_t m = mstart; m < mend; m++)
+          res[w++] = (m < sm_strlen(intpart) ? intpart[m] : dec[m - sm_strlen(intpart)]);
+      }
+      res[w++] = 'e';
+      if (expo < 0) { res[w++] = '-'; expo = -expo; }
+      char etmp[16]; size_t ei = 0;
+      if (expo == 0) etmp[ei++] = '0';
+      while (expo > 0) { etmp[ei++] = (char)('0' + (expo % 10L)); expo /= 10L; }
+      while (ei > 0u) res[w++] = etmp[--ei];
+      res[w] = '\0';
+      if (w + 1u > cap) return false;
+      sm_cpy(out, cap, res);
+      return true;
+    }
+    if (dec_len >= frac_len) return false;
+  } else if (mode != SM_RAT_DEC) {
+    if (dec_len >= frac_len) return false; /* AUTO: mais curto estrito */
+  }
+  for (size_t k = 0; intpart[k] != '\0'; k++) res[w++] = intpart[k];
+  res[w++] = '.';
+  for (unsigned t = 0; t < places; t++) res[w++] = dec[t];
+  res[w] = '\0';
+  if (w + 1u > cap) return false;
+  sm_cpy(out, cap, res);
+  return true;
+}
+
 /* ---- API -------------------------------------------------------------------- */
 
 /* Pipeline: (1) guarda de aliasing buf/src -> verbatim; (2) fração solta
- * com decimal -> try_frac_decimal; (3) parse para arena; (4) rewrite_ops;
+ * -> try_rational_display; (3) parse para arena; (4) rewrite_ops;
  * (5) passe de medida (sm_buf) + passe de escrita; falha -> verbatim. */
-size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
+static size_t sm_render_pretty_mode(const char* src, char* buf, size_t cap, bool approx, sm_rat_mode rat_mode) {
   pk_arena a;
   sm_buf measure;
   sm_buf writer;
@@ -1308,13 +1512,26 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
   /* Fração solta com expansão decimal de mais de 2 casas: decimal de 2
    * casas (apresentação; interno segue racional). Demais casos seguem o
    * caminho normal abaixo. */
-  if (buf != NULL && cap > 1u && try_frac_decimal(src, buf, cap)) {
+  if (buf != NULL && cap > 1u &&
+      (approx ? try_frac_decimal_2dp(src, buf, cap)
+              : (rat_mode != SM_RAT_FRAC && try_rational_display(src, buf, cap, rat_mode)))) {
     size_t n = 0;
     while (buf[n] != '\0') n++;
     return n;
   }
+  /* Prefixo numerado de entrada de lista ('1) x=...'): fora da gramatica de
+   * expressao; renderiza-se o prefixo verbatim e o resto como expressao. */
+  const char* prefix_end = src;
+  while (*prefix_end >= '0' && *prefix_end <= '9') prefix_end++;
+  const bool has_num_prefix = prefix_end != src && *prefix_end == ')';
+  const char* orig_src = src;
+  const char* parse_src = has_num_prefix ? prefix_end + 1 : src;
+  while (*parse_src == ' ' || *parse_src == '\t') parse_src++;
+  src = parse_src; /* spans da arena sao relativos a parse_src */
   arena_init(&a, src);
-  p = src;
+  a.rat_mode = rat_mode;
+  a.approx = approx;
+  p = parse_src;
   root = parse_add(&a, &p);
   if (root != PK_NONE && !a.bad) {
     /* [BUG-2] Estruturas de TOPO que não são aritmética e antes faziam fallback verbatim:
@@ -1404,6 +1621,7 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
     rewrite_ops(&a, root, 0);
   }
   if (root == PK_NONE || a.bad || *eat_ws(p) != '\0') {
+    src = orig_src; /* fallback verbatim sobre o texto original, com prefixo */
     /* Fallback verbatim: a canonica continua valendo, sem reinterpretacao possivel. */
     needed = 0;
     while (src[needed] != '\0') {
@@ -1423,8 +1641,24 @@ size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
   needed = measure.len;
   if (buf != NULL && cap >= needed + 1u) {
     sm_buf_init(&writer, buf, cap);
+    if (has_num_prefix) {
+      size_t pi = 0;
+      while (pi < (size_t)(parse_src - orig_src)) sm_buf_ch(&writer, orig_src[pi++]);
+    }
     emit_node(&a, root, PP_REL, &writer, 0);
-    buf[needed] = '\0';
+    buf[writer.len] = '\0';
+    needed = writer.len;
   }
   return needed;
+}
+size_t sm_render_pretty(const char* src, char* buf, size_t cap) {
+  return sm_render_pretty_mode(src, buf, cap, false, SM_RAT_AUTO);
+}
+
+size_t sm_render_pretty_approx(const char* src, char* buf, size_t cap) {
+  return sm_render_pretty_mode(src, buf, cap, true, SM_RAT_AUTO);
+}
+
+size_t sm_render_pretty_rat(const char* src, char* buf, size_t cap, sm_rat_mode mode) {
+  return sm_render_pretty_mode(src, buf, cap, false, mode);
 }

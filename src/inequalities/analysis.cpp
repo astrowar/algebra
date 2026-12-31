@@ -707,6 +707,220 @@ RelationWitness refused_witness(RelationWitnessRefusal refusal) {
 }
 }  // namespace
 
+/* CAMADA 1.5 — pi vs racional: limites racionais RIGOROSOS de pi via formula de
+ * Machin (pi = 16*atan(1/5) - 4*atan(1/239)) com serie de Taylor alternada
+ * (resto limitado pelo primeiro termo omitido). Multiplo racional c*pi (c != 0)
+ * e irracional (Lambert), logo nunca igual a racional: igualdade decide sem
+ * limites. Ordem: refine os termos ate o intervalo de c*pi separar o alvo —
+ * sem ponto flutuante, prova exata. */
+void atan_bounds_rational(long long q, unsigned terms, Rational& lo, Rational& hi) {
+  const Rational x(1, q);
+  Rational x_pow = x;                 /* x^(2k+1) */
+  Rational sum(0);
+  Rational first_omitted(0);
+  for (unsigned k = 0; k < terms; k++) {
+    const Rational term = canon_rat_div(x_pow, Rational(2LL * (long long)k + 1LL)).value_or(Rational(0));
+    sum = (k % 2u == 0u) ? canon_rat_add(sum, term) : canon_rat_add(sum, canon_rat_neg(term));
+    if (k + 1u < terms) {
+      /* proximo termo: x_pow *= x^2, denominador 2(k+1)+1 */
+      x_pow = canon_rat_mul(canon_rat_mul(x_pow, x), x);
+    } else {
+      first_omitted = canon_rat_div(canon_rat_mul(canon_rat_mul(x_pow, x), x),
+                                    Rational(2LL * (long long)k + 3LL)).value_or(Rational(0));
+    }
+  }
+  lo = canon_rat_add(sum, canon_rat_neg(first_omitted));
+  hi = canon_rat_add(sum, first_omitted);
+}
+
+void pi_bounds_rational(unsigned terms, Rational& lo, Rational& hi) {
+  Rational a5_lo, a5_hi, a239_lo, a239_hi;
+  atan_bounds_rational(5, terms, a5_lo, a5_hi);
+  atan_bounds_rational(239, terms, a239_lo, a239_hi);
+  lo = canon_rat_add(canon_rat_mul(Rational(16), a5_lo), canon_rat_neg(canon_rat_mul(Rational(4), a239_hi)));
+  hi = canon_rat_add(canon_rat_mul(Rational(16), a5_hi), canon_rat_neg(canon_rat_mul(Rational(4), a239_lo)));
+}
+
+/* Coeficiente racional c tal que expr == c * pi (pi puro -> 1); ausencia fora disso. */
+std::optional<Rational> as_pi_multiple(const Expression& expression) {
+  if (is_constant_named(expression, "pi")) return Rational(1);
+  if (head_of(expression) == HeadKind::Mul) {
+    Rational coeff(1);
+    bool seen_pi = false;
+    for (std::size_t i = 0; i < ast_arg_count(expression); i++) {
+      const Expression factor = ast_arg_at(expression, i);
+      if (is_constant_named(factor, "pi")) {
+        if (seen_pi) return std::nullopt;
+        seen_pi = true;
+      } else if (const auto part = eval_exact(factor)) {
+        coeff = canon_rat_mul(coeff, *part);
+      } else {
+        return std::nullopt;
+      }
+    }
+    if (seen_pi) return coeff;
+  }
+  return std::nullopt;
+}
+
+std::optional<RelationVerdict> decide_pi_vs_rational(const Rational& coeff, const Rational& target, Relation relation) {
+  if (coeff.is_zero()) return std::nullopt;
+  if (relation == Relation::Equal) return RelationVerdict::False_;   /* pi irracional */
+  if (relation == Relation::NotEqual) return RelationVerdict::True_;
+  for (unsigned terms : {16u, 32u, 64u, 128u, 256u}) {
+    Rational lo, hi;
+    pi_bounds_rational(terms, lo, hi);
+    Rational slo = canon_rat_mul(coeff, lo);
+    Rational shi = canon_rat_mul(coeff, hi);
+    if (coeff < Rational(0)) std::swap(slo, shi);
+    if (target < slo) {  /* c*pi > target */
+      switch (relation) {
+        case Relation::Less: return RelationVerdict::False_;
+        case Relation::LessEqual: return RelationVerdict::False_;
+        case Relation::Greater: return RelationVerdict::True_;
+        case Relation::GreaterEqual: return RelationVerdict::True_;
+        default: break;
+      }
+    }
+    if (target > shi) {  /* c*pi < target */
+      switch (relation) {
+        case Relation::Less: return RelationVerdict::True_;
+        case Relation::LessEqual: return RelationVerdict::True_;
+        case Relation::Greater: return RelationVerdict::False_;
+        case Relation::GreaterEqual: return RelationVerdict::False_;
+        default: break;
+      }
+    }
+  }
+  return std::nullopt;  /* intervalo ainda contem o alvo apos 256 termos: cai para double */
+}
+
+/* e vs racional: limites rigorosos via serie e = sum 1/k! — parcial S_n e resto
+ * limitado por 1/(n*n!) (cauda geometrica em 1/(n+2) < 1). e e' irracional
+ * (Euler): igualdade com racional decide sem limites. */
+std::optional<RelationVerdict> decide_e_vs_rational(const Rational& target, Relation relation) {
+  if (relation == Relation::Equal) return RelationVerdict::False_;
+  if (relation == Relation::NotEqual) return RelationVerdict::True_;
+  for (unsigned n : {4u, 8u, 16u, 24u, 32u, 48u}) {
+    Rational sum(0);
+    Rational fact(1);
+    for (unsigned k = 0; k <= n; k++) {
+      if (k > 0) fact = canon_rat_mul(fact, Rational((long long)k));
+      sum = canon_rat_add(sum, canon_rat_div(Rational(1), fact).value_or(Rational(0)));
+    }
+    const Rational tail = canon_rat_div(Rational(1), canon_rat_mul(Rational((long long)n), fact)).value_or(Rational(0));
+    const Rational hi = canon_rat_add(sum, tail);
+    if (target < sum) {  /* e > target */
+      switch (relation) {
+        case Relation::Less: return RelationVerdict::False_;
+        case Relation::LessEqual: return RelationVerdict::False_;
+        case Relation::Greater: return RelationVerdict::True_;
+        case Relation::GreaterEqual: return RelationVerdict::True_;
+        default: break;
+      }
+    }
+    if (target > hi) {  /* e < target */
+      switch (relation) {
+        case Relation::Less: return RelationVerdict::True_;
+        case Relation::LessEqual: return RelationVerdict::True_;
+        case Relation::Greater: return RelationVerdict::False_;
+        case Relation::GreaterEqual: return RelationVerdict::False_;
+        default: break;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+/* sqrt(n) vs racional r (n racional > 0): comparar r^2 com n decide a ordem
+ * exata para r >= 0; r < 0 implica sqrt(n) > r. Igualdade: r^2 == n. */
+std::optional<RelationVerdict> decide_sqrt_vs_rational(const Rational& n, const Rational& target, Relation relation) {
+  if (n < Rational(0)) return std::nullopt; /* raiz complexa: fora da reta real */
+  if (target < Rational(0)) {
+    /* sqrt(n) >= 0 > target */
+    switch (relation) {
+      case Relation::Less: return RelationVerdict::False_;
+      case Relation::LessEqual: return RelationVerdict::False_;
+      case Relation::Greater: return RelationVerdict::True_;
+      case Relation::GreaterEqual: return RelationVerdict::True_;
+      case Relation::Equal: return RelationVerdict::False_;
+      case Relation::NotEqual: return RelationVerdict::True_;
+    }
+  }
+  const Rational sq = canon_rat_mul(target, target);
+  const bool equal = (sq == n);
+  const bool less = (sq < n); /* sqrt(n) > target */
+  switch (relation) {
+    case Relation::Equal: return equal ? RelationVerdict::True_ : RelationVerdict::False_;
+    case Relation::NotEqual: return equal ? RelationVerdict::False_ : RelationVerdict::True_;
+    case Relation::Less: return less ? RelationVerdict::False_ : RelationVerdict::True_;
+    case Relation::LessEqual: return less ? RelationVerdict::False_ : !equal ? RelationVerdict::False_ : RelationVerdict::True_;
+    case Relation::Greater: return less ? RelationVerdict::True_ : RelationVerdict::False_;
+    case Relation::GreaterEqual: return less ? RelationVerdict::True_ : !equal ? RelationVerdict::False_ : RelationVerdict::True_;
+  }
+  return std::nullopt;
+}
+
+/* n de sqrt(n) quando expr e' Pow(n, 1/2) (sqrt dobrado por simplify); ausencia fora. */
+std::optional<Rational> as_sqrt(const Expression& expression) {
+  if (head_of(expression) != HeadKind::Pow || ast_arg_count(expression) != 2u) return std::nullopt;
+  const auto exponent = ast_arg_at(expression, 1).try_rational();
+  if (!exponent || *exponent != Rational(1, 2)) return std::nullopt;
+  return eval_exact(ast_arg_at(expression, 0));
+}
+
+std::optional<RelationVerdict> decide_const_vs_rational(const Expression& lhs, const Expression& rhs, Relation relation) {
+  if (const auto coeff = as_pi_multiple(lhs)) {
+    if (const auto target = eval_exact(rhs)) return decide_pi_vs_rational(*coeff, *target, relation);
+  }
+  if (const auto coeff = as_pi_multiple(rhs)) {
+    if (const auto target = eval_exact(lhs)) {
+      Relation flipped = relation;
+      switch (relation) {
+        case Relation::Less: flipped = Relation::Greater; break;
+        case Relation::Greater: flipped = Relation::Less; break;
+        case Relation::LessEqual: flipped = Relation::GreaterEqual; break;
+        case Relation::GreaterEqual: flipped = Relation::LessEqual; break;
+        default: break;
+      }
+      if (const auto verdict = decide_pi_vs_rational(*coeff, *target, flipped)) return verdict;
+    }
+  }
+  if (is_constant_named(lhs, "e")) {
+    if (const auto target = eval_exact(rhs)) return decide_e_vs_rational(*target, relation);
+  }
+  if (is_constant_named(rhs, "e")) {
+    if (const auto target = eval_exact(lhs)) {
+      Relation flipped = relation;
+      switch (relation) {
+        case Relation::Less: flipped = Relation::Greater; break;
+        case Relation::Greater: flipped = Relation::Less; break;
+        case Relation::LessEqual: flipped = Relation::GreaterEqual; break;
+        case Relation::GreaterEqual: flipped = Relation::LessEqual; break;
+        default: break;
+      }
+      return decide_e_vs_rational(*target, flipped);
+    }
+  }
+  if (const auto n = as_sqrt(lhs)) {
+    if (const auto target = eval_exact(rhs)) return decide_sqrt_vs_rational(*n, *target, relation);
+  }
+  if (const auto n = as_sqrt(rhs)) {
+    if (const auto target = eval_exact(lhs)) {
+      Relation flipped = relation;
+      switch (relation) {
+        case Relation::Less: flipped = Relation::Greater; break;
+        case Relation::Greater: flipped = Relation::Less; break;
+        case Relation::LessEqual: flipped = Relation::GreaterEqual; break;
+        case Relation::GreaterEqual: flipped = Relation::LessEqual; break;
+        default: break;
+      }
+      return decide_sqrt_vs_rational(*n, *target, flipped);
+    }
+  }
+  return std::nullopt;
+}
+
 RelationWitness verify_relation(const Expression& relation,
                                 const std::vector<Replacement>& bindings) {
   RelationWitness witness;
@@ -740,6 +954,14 @@ RelationWitness verify_relation(const Expression& relation,
                        *parsed == Relation::GreaterEqual)
                           ? RelationVerdict::True_
                           : RelationVerdict::False_;
+    witness.exact = true;
+    return witness;
+  }
+
+  // CAMADA 1.5 — constantes vs racional: pi (Machin), e (serie com resto), sqrt(n)
+  // (comparacao ao quadrado) — prova exata, sem double.
+  if (const auto verdict = decide_const_vs_rational(lhs, rhs, *parsed)) {
+    witness.verdict = *verdict;
     witness.exact = true;
     return witness;
   }

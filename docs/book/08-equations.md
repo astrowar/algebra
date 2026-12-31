@@ -93,9 +93,14 @@ Four shapes, four meanings:
    vazio provado)` — "no solutions (empty set proved)". The `[exato]`
    tag and the `<complete>` status mean the engine has shown the set to
    be empty, for example `x+1==x+2` (which reduces to `1==2`). The
-   claim is over the engine's full domain, including complex values,
-   which is why `x^2+1==0` is *not* empty (§8.3.1): it has the
-   solutions `x=I` and `x=0-1I`.
+   claim is over the engine's full domain, including complex values
+   (for polynomial and rational routes — §8.7's trigonometric route
+   is real), which is why `x^2+1==0` is *not* empty (§8.3.1): it has
+   the solutions `x=I` and `x=0-1I`. `<complete>` is completeness
+   *under the conditions presented*: a parametric answer such as
+   `x=-b/a` (§8.4) is complete only under `nonzero(a)`, and the
+   excluded case (`a=0`) is a different problem, not a gap in the
+   list.
 4. **Every value** is `x: qualquer valor` — "any value". This is the
    identity case: `x==x`, `1==1`, `0*x==0`, `sin(x)==sin(x)` (§8.7).
    `x==y` is the parametric cousin: every `x`, because `x` is expressed
@@ -136,17 +141,33 @@ condicoes:
 integer(k)
 ```
 
-Three kinds recur. `nonzero(a)` says the derivation divided by `a`:
-if `a` is zero the equation is `b==0`, a different problem (§8.4).
-`x != 1` says the equation was a rational expression with a pole there,
-and the pole is excluded even though the cleared polynomial would
-accept it (§8.3.4). `integer(k)` says the solution is a periodic
-family indexed by an integer (§8.7). Inequality answers carry a fourth
-kind — a `metodo:` line (§8.9). The rule is absolute: **a solution
-printed with `condicoes:` is conditional, and quoting it without the
-condition changes its meaning.** `solve(a*x+b==0,x)` is not "the
-solution is `-b/a`"; it is "if `a` is nonzero, the solution is
-`-b * a^(-1)`."
+Three kinds recur, but they are not all the same kind of thing.
+Separate them:
+
+| Information | Example | What to do with it |
+|---|---|---|
+| Input hypothesis | `a > 0` | Use it to deduce `a != 0`. |
+| Original domain | `x != 1` | Preserve even after clearing denominators. |
+| Case condition | `nonzero(a)` | Attach it to the formula `x=-b/a`; treat `a=0` separately. |
+| Generated parameter | `integer(k)` | Keep it with the periodic family; it indexes the family, it does not restrict the parameter. |
+| Method information | `metodo:...` | Display separately; it does not restrict the solution. |
+
+`nonzero(a)` says the derivation divided by `a`: if `a` is zero the
+equation is `b==0`, a different problem, and the full classification
+is: `a != 0` gives `x = -b/a`; `a == 0` and `b == 0` gives any `x`
+in the domain; `a == 0` and `b != 0` gives the empty set (§8.4).
+`x != 1` says the equation was a rational expression with a pole
+there (for `(x^2-1)/(x-1)` at `x=1` it is a *removable*
+singularity, §8.3.4), and the point is excluded even though the
+cleared polynomial would accept it. `integer(k)` says the solution
+is a periodic family indexed by an integer (§8.7). Inequality
+answers carry a fourth kind — a `metodo:` line (§8.9). The rule is
+absolute: **a solution printed with `condicoes:` is conditional, and
+quoting it without the condition changes its meaning.**
+`solve(a*x+b==0,x)` is not "the solution is `-b/a`"; it is "if `a`
+is nonzero, the solution is `-b * a^(-1)`." The same applies to the
+quadratic formula of §8.4: with `a=0` it does not apply — the
+equation falls back to the linear case `b*x + c == 0`.
 
 ### 8.1.2 The pretty form and the list form
 
@@ -168,13 +189,21 @@ of `(variable == value)` rules, in the same order as the `resultados:`:
 > eval(solve(x^3-2==0,x))[exato] list((x==rootof(-2 + x^3,0)),(x==rootof(-2 + x^3,1)),(x==rootof(-2 + x^3,2)))
 ```
 
-The mathematics is identical; only the presentation differs. The list
-form is the one `at` consumes (§8.10), and it is the form that survives
-in a binding. Two consequences follow. First, `eval(solve(...))` is
-not a second solver — it is the same solver with the pretty printer
-switched off, and it can expose internal spellings such as
+The mathematics of the *solutions* is identical; the presentation is
+not the only difference. **The list form does not carry
+`condicoes:`** — a binding drops them. The list form is the one `at`
+consumes (§8.10), and it is the form that survives in a binding, but
+a stored `s` no longer says `nonzero(a)`, `x != 1`, or `integer(k)`.
+Three consequences follow. First, `eval(solve(...))` is not a second
+solver — it is the same solver with the pretty printer switched off,
+and it can expose internal spellings such as
 `rootof(-2 + x^3, 0)`. Second, a binding does not re-solve: `s` above
-is a stored list, and `at(x, s)` substitutes from it (§8.10).
+is a stored list, and `at(x, s)` substitutes from it (§8.10) without
+re-checking the original conditions. Third, to recover the conditions
+after `s = solve(...)`, re-run the call in the pretty form (top-level
+`solve`, not `eval`): only that form prints `condicoes:`. The same
+applies to an identity family: `s = solve(x+1==x+2,x)` is refused
+(`<solve_no_solutions>`, §8.10.1), so no binding is ever made.
 
 The pretty form is the default display. Changing the display mode
 changes the notation of the same values, as one capture shows:
@@ -195,6 +224,14 @@ All transcripts in this chapter are in the default (infix) display,
 except the two lines above, which are there precisely to show what
 `format` does and does not change: the solutions, the order, and the
 `<complete>` status are untouched.
+
+Stored hypotheses (Chapter 6, §6.12.1) interact with this section
+through `assuming(H, solve(...))` and `assuming(H, refine(...))`:
+the evaluation uses `H` (e.g. `assuming(assumptions(a>b),
+refine(sqrt((a-b)^2)))` gives `a - b`), but the resulting list form
+carries no conditions, exactly as with a plain `solve`. The
+conditions of the original call are only recoverable by re-running
+it in the pretty form.
 
 ### 8.1.3 `=` binds, `==` relates
 
@@ -685,12 +722,15 @@ x != 1
 ```
 
 Clearing a denominator multiplies both sides by it, which can
-introduce the pole as a spurious root. The engine reports the pole
-in `condicoes:` and, in the last example, shows the extreme case:
-`(x^2-1)/(x-1)` simplifies to `x+1` for `x != 1`, so `==2` would need
-`x=1` — exactly the pole — and the answer is a proved empty set *with*
-the condition `x != 1` attached. The condition is not decoration: it
-is what makes the empty-set claim true. Contrast `solve(x/x==2,x)`,
+introduce the excluded point as a spurious root. The engine reports
+the point in `condicoes:` and, in the last example, shows the extreme
+case: `(x^2-1)/(x-1)` simplifies to `x+1` for `x != 1`, so `==2`
+would need `x=1` — exactly the excluded point, which for this
+function is a *removable* singularity (the limit `x+1` exists), not
+a pole — and the answer is a proved empty set *with* the condition
+`x != 1` attached. The condition is not decoration: it is what makes
+the empty-set claim true. (For `1/x` and `1/(x-1)`, by contrast, the
+excluded point is a genuine pole.) Contrast `solve(x/x==2,x)`,
 which *is* empty but only with `nonzero(x)`, and `solve(x/x==1,x)`:
 
 ```text
@@ -751,7 +791,11 @@ three complex roots, and the engine prints all three. `solve(a*x^3-b==0,x)`
 similarly prints three roots with `nonzero(a)`.
 
 Powers of a parameter introduce `abs`: for a real parameter `a`,
-`x^2==a^2` has roots `±|a|`, not `±a`:
+`x^2==a^2` has roots `±|a|`, not `±a` — no sign assumption on `a`
+is needed, since `±|a|` is the same set for either sign (possibly in
+a different order). The symbolic presentation treats a free parameter
+as real for this face; bound to a concrete complex value first, the
+engine substitutes and returns the complex roots instead (see below):
 
 ```text
 > solve(x^2==a^2,x)[exato] <complete> resultados:
@@ -772,10 +816,11 @@ The last line is the parametric double root of §8.3.1: here the root
 formula, whereas the numeric `(x-1)^2==0` collapsed to one line. Do
 not generalise from either example to a multiplicity rule; read the
 capture. The `abs` forms are the engine's real-parameter presentation,
-not the complex solution set: without a sign assumption on `a`,
-`x^2==a^2` cannot be solved as `x=±a` over the reals, and the
-engine says so. Bound to a concrete value the engine substitutes
-first and returns `±a` instead (for `a=I`, `±I`, not `±abs(I) = ±1`):
+not the complex solution set: `x=±a` would be wrong for real `a`
+without a sign, and `±abs(a)` is the sign-free way to write the
+real roots. Bound to a concrete value the engine substitutes
+first and returns the roots in that domain instead (for `a=I`,
+`±I`, not `±abs(I) = ±1`):
 
 ```text
 > a=I[exato] I
@@ -946,10 +991,13 @@ system whose solution set is not finite is
 `<groebner_not_zero_dimensional>` — the solution set is not
 zero-dimensional, i.e. it is a curve or a surface, not a finite set
 of points. A symbolic-coefficient system that falls outside the
-supported slice is `<nonlinear_system_out_of_slice>`. All three mean
-the same thing mathematically — *the system does not determine a
-finite list* — and none of them is a licence to invent a parametric
-answer by hand in the transcript. (Contrast §8.4: `solve(x+y==3,x)`
+supported slice is `<nonlinear_system_out_of_slice>` — and that is a
+different fact: the set *is* finite, but the engine has no route to
+it. For example `x^2+y^2==a, x*y==b` has at most four pairs `(x,y)`
+for fixed `a, b` (since `(x+y)^2 = a+2b` and `(x-y)^2 = a-2b`), so
+the refusal is lack of support, not evidence of indeterminacy. None
+of the three is a licence to invent a parametric answer by hand in
+the transcript. (Contrast §8.4: `solve(x+y==3,x)`
 with a *single* variable in the second argument is parametric and
 allowed; `solve([x+y==1],[x,y])` with *two* variables listed is
 underdetermined and refused. The difference is what the second
@@ -1141,9 +1189,13 @@ metodo:bissecao_racional
 > find_root(sin(x)-1/2,x,0,1)recusado: operacao nao suportada pelo motor <not-supported>
 ```
 
-`x^2-2` has no sign change on `[0,1]` (both endpoints positive), so
-the bracket is refused with `<no_sign_change_in_bracket>` — the
-method's precondition, not a claim that no root exists. Transcendental
+`x^2-2` has no sign change on `[0,1]` (the endpoints are `-2` and
+`-1`, both negative), so the bracket is refused with
+`<no_sign_change_in_bracket>` — the method's precondition, not a
+claim that no root exists. `x^3-3*x+1` on `[0,2]` is the sharper
+version: the endpoints are `1` and `3`, both positive, yet the
+function changes sign twice inside the bracket (it is `-1` at
+`x=1`) — the bracket test only looks at the endpoints. Transcendental
 subjects are refused outright with `<not-supported>`, even though
 `exp(x)-2` has the obvious root `x=log(2)` and `sin(x)-1/2` has
 `x=pi/6`. `find_root` is a polynomial bisection tool: one bracket,
@@ -1155,7 +1207,12 @@ one root, one decimal. For transcendental equations, `solve` (§8.7,
 
 Trigonometric equations have infinitely many solutions, and the
 engine prints them as a family indexed by an integer `k`, with
-`integer(k)` under `condicoes:`:
+`integer(k)` under `condicoes:`. The trigonometric solver works over
+the *reals*: `sin(x)==2` is proved empty because `|sin(x)| <= 1`
+for real `x` (§8.7, below), not because no complex solution exists
+(`x = pi/2 + I * log(2 + 2^(1/2))` gives `sin(x) = 2`). For a real
+`sin(x)==a`, the range condition is `-1 <= a <= 1`; `integer(k)`
+restricts the family index, never the parameter `a`.
 
 ```text
 > solve(sin(x)==0,x)[exato] <complete> resultados:
@@ -1252,10 +1309,11 @@ integer(k)
 > solve(sin(x)==2,x)[exato] <complete> sem solucoes (conjunto vazio provado)
 ```
 
-`2*sin(x)==3` and `sin(x)==2` are proved empty: `|sin(x)| <= 1`
-is a decidable bound here, and the answer is `<complete>` with the
-empty-set proof, not a refusal. The equation `sin(x)==sin(x)` is the
-identity case of §8.1: `x: qualquer valor`.
+`2*sin(x)==3` and `sin(x)==2` are proved empty *over the reals*:
+`|sin(x)| <= 1` is a decidable bound here, and the answer is
+`<complete>` with the empty-set proof, not a refusal. The proof is
+about the real domain of the trigonometric solver; the complex
+solutions of `sin(x)==2` are not in scope of this face.
 
 ### 8.7.1 `<branch-limited>`: inverse-trig families the engine will not vouch for
 
@@ -1287,7 +1345,9 @@ The tag is `[estado-desconhecido]` ("unknown state") and the status
 is `<branch-limited>`, not `<complete>`. The family is correct in
 form — `arcsin(a)` and `pi - arcsin(a)` are the two families — but
 the engine will not certify the branch structure for a symbolic `a`
-or for `sqrt(2)/2` written as `2^(-1/2)`. Contrast `solve(sin(x)==1/2,x)`,
+or for `sqrt(2)/2` written as `2^(-1/2)`. The family is stated over
+the reals, so it presupposes `-1 <= a <= 1`; `integer(k)` indexes
+the family and does not add that range condition. Contrast `solve(sin(x)==1/2,x)`,
 which *is* `<complete>`, because `1/2` is recognised as `sin(pi/6)`.
 The practical rule: **an inverse-trig answer is a family you may use,
 but its `<branch-limited>` status means the engine has not proved
@@ -1400,9 +1460,12 @@ integer(k)
 
 `exp(x)==exp(1)` is a clean family (`x=1` plus imaginary periods).
 `log(exp(x))==1` is only `<unknown> x=1`: the engine finds the root
-and does not prove the identity `log(exp(x))==x` that would let it
-return a family. This is §8.2.3's undecided `eq(log(exp(x)),x)`
-returning in solving form.
+and does not return the family. With the principal branch of `log`,
+`log(exp(x))==1` has the whole family `x = 1 + 2 * I * pi * k` —
+`log(exp(x))==x` is *not* a global identity over the complexes, so
+there is no identity for the engine to prove; what is missing is
+branch analysis, not a lemma. This is §8.2.3's undecided
+`eq(log(exp(x)),x)` returning in solving form.
 
 ### 8.8.1 `W` and `Wm1`: the Lambert branches, as `<unknown>`
 
@@ -1489,9 +1552,12 @@ complete the picture:
 > solve(x==W(x),x)recusado: operacao nao suportada pelo motor
 ```
 
-`x^x` is not a power equation in the engine's sense, and `2^x==x` is
-a genuinely transcendental equation with no closed form — the bare
-refusal is the honest answer.
+`x^x` is not a power equation in the engine's sense. `2^x==x`
+does have a closed form, through the Lambert `W` of §8.8.1:
+`x = -W_k(-log(2)) / log(2)` for the branches `k` — but the engine
+has no route to that form for this shape, so the bare refusal is
+the honest answer *for this engine*, not a claim that no closed
+form exists.
 
 ## 8.9 Inequalities: `solve` with `>`, `>=`, `<`, `<=`
 
@@ -1668,7 +1734,13 @@ Periodic families substitute as families, with `k` intact:
 analogue of the `list(0,0)` check, and it needs no `nonzero(a)`
 condition to be *substituted*: `at` substitutes the rule; whether the
 rule is valid depends on `a`, which is the `condicoes:` of the
-original `solve`.
+original `solve`. The transcription alone does not show whether the
+condition was discarded or only omitted from the print — §8.1.2
+settles it: the bound list carries no conditions, so `at` checks
+nothing about `a` (with `a=0, b=1` bound first, this call refuses
+only because `-b/a` is not formed). The `list(0)` above is a formal
+substitution under `nonzero(a)`, not a proof that `a*x+b` is `0`
+for every `a`.
 
 ### 8.10.1 `at` refusals: not a list, not a rule
 

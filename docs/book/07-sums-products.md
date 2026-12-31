@@ -2207,6 +2207,41 @@ the binary answering a typed request.
   condition; symbolic and infinite `n_` results
   carry neither marker nor condition.
 
+### Satellite faces of `sum_product`
+
+Beyond `sum`/`product`, the `calculus/sum_product.hpp` faces are
+exposed as expression calls. Orthogonal-polynomial factories take a
+non-negative integer degree and return the closed form:
+
+```text
+> legendre_p(2,x)[exato] 3/2 * x^2 - 1/2
+> chebyshev_t(3,x)[exato] 4 * x^3 - 3 * x
+> chebyshev_u(2,x)[exato] 4 * x^2 - 1
+> hermite_h(2,x)[exato] 4 * x^2 - 2
+> laguerre_l(2,x)[exato] 1/2 * x^2 - 2 * x + 1
+```
+
+The exact integer toolkit returns `Integer` values, with refusals
+named by `FailureKind`/`FailureDetail`:
+
+```text
+> factorial(5)[exato] 120
+> binomial_coefficient(5,2)[exato] 10
+> primeQ(17)[exato] 1
+> is_prime(17)[exato] 1
+> euler_phi(12)[exato] 4
+```
+
+`finite_difference(f,x[,step[,order]])`, `hyperexpand(e)`,
+`gosper(term,idx)` (telescoping certificate) and `guess(term,idx)`
+complete the set; `guess` currently refuses with
+`<guess_outside_slice>` (its slice is a named refusal, not a value).
+Accessors `sum_term`/`sum_index`/`sum_lower`/`sum_upper` read an
+unevaluated `sum` node (they refuse if the argument is not one); the
+`product_*` accessors stay TU-local and are not exposed. Not yet
+exposed: `laguerre_l_alpha`, `multinomial_coefficient`, `mod_pow`,
+`modular_inverse`, `chinese_remainder`, `convergence_analysis`.
+
 ### Quick reference
 
 ```text

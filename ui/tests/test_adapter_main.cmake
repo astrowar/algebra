@@ -175,7 +175,7 @@ elseif(SMU_MODE STREQUAL "c_mode")
   execute_process(COMMAND "${SMU_ADAPTER_EXE}" -c "x^2 + 2*y > 0"
                   OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
   check_rc("${rc}" 0 "-c x^2 + 2*y > 0")
-  check_contains(out "[exato] y > -x^2 * 2^(-1)" "-c x^2 + 2*y > 0")
+  check_contains(out "[exato] y > -x^2/2" "-c x^2 + 2*y > 0")
   check_not_contains(err "recusado:" "-c x^2 + 2*y > 0")
 
 elseif(SMU_MODE STREQUAL "script")

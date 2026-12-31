@@ -152,7 +152,7 @@ unsigned sm_command_arity(unsigned i, unsigned* min_args, unsigned* max_args) {
  * (scripts/-c/--script) nao ve TAB e nao muda um byte. */
 static const char* const completion_verbs[] = {
   "help", "banner", "version", "hist", "vars", "clear", "quit", "exit",
-  "assume", "verbose", "format", "precision", "width", "height"
+  "assume", "verbose", "format", "precision", "width", "height", "rat"
 };
 #define N_COMPLETION_VERBS ((int)(sizeof(completion_verbs) / sizeof(completion_verbs[0])))
 
@@ -452,8 +452,9 @@ static void emit_parser_err(sm_session* s) {
  * Nenhuma perda de informacao: quando o leitor nao reconhece a construcao, sm_render_pretty
  * devolve o texto ORIGINAL verbatim; se o resultado nao couber no destino, tambem cai na
  * canonica. So se encurta/legibiliza quando ha como fazer isso com fidelidade. */
-static void pretty_line(const char* src, char* dst, size_t cap) {
-  size_t n = sm_render_pretty(src, dst, cap);
+static void pretty_line(const char* src, char* dst, size_t cap, bool approx, sm_rat_mode rat_mode) {
+  size_t n = approx ? sm_render_pretty_approx(src, dst, cap)
+                    : sm_render_pretty_rat(src, dst, cap, rat_mode);
   if (cap == 0 || n + 1u > cap) {
     size_t i = 0;
     while (i + 1u < cap && src[i] != '\0') {
@@ -466,7 +467,7 @@ static void pretty_line(const char* src, char* dst, size_t cap) {
 
 /* Reescreve um bloco de linhas ( cada linha eh uma expressao ). Destino recebe o mesmo numero
  * de linhas; espaco insuficiente cai na canonica verbatim. */
-static void pretty_block(const char* src, char* dst, size_t cap) {
+static void pretty_block(const char* src, char* dst, size_t cap, bool approx, sm_rat_mode rat_mode) {
   const char* p = src;
   size_t w = 0;
   if (cap == 0) {
@@ -497,7 +498,7 @@ static void pretty_block(const char* src, char* dst, size_t cap) {
        * A cópia fiel da canônica vive em raw[]; a reescrita legível happens só em line[]. */
       char raw[SYM_UI_MAX_TEXT + 64u];
       sm_cpy(raw, sizeof(raw), line);
-      pretty_line(raw, line, sizeof(line));
+      pretty_line(raw, line, sizeof(line), approx, rat_mode);
       for (j = 0; line[j] != '\0'; j++) {
         if (w + 2u >= cap) {
           break; /* nao cabe: para e devolve o que ja foi escrito fielmente */
@@ -526,12 +527,15 @@ static void apply_pretty(sm_session* s, const sm_result* in, sm_result* out) {
   }
   if (in->text[0] != '\0') {
     char tmp[SYM_UI_MAX_TEXT];
-    pretty_block(in->text, tmp, sizeof(tmp));
+    /* Texto de resultado APROXIMADO usa o modo decimal 2 casas; exato usa a
+     * regra de fracao exata (nunca arredonda). Condicoes sao metadados:
+     * sempre modo exato. */
+    pretty_block(in->text, tmp, sizeof(tmp), in->approximate, s->ropts.rat_mode);
     sm_cpy(out->text, sizeof(out->text), tmp);
   }
   if (in->conditions[0] != '\0') {
     char tmp[SYM_UI_MAX_TEXT];
-    pretty_block(in->conditions, tmp, sizeof(tmp));
+    pretty_block(in->conditions, tmp, sizeof(tmp), false, SM_RAT_AUTO);
     sm_cpy(out->conditions, sizeof(out->conditions), tmp);
   }
 }
@@ -825,7 +829,7 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
      * tentativas seguintes de fix. */
     if (res.text[0] != '\0') {
       char pretty[SYM_UI_MAX_TEXT];
-      pretty_block(res.text, pretty, sizeof(pretty));
+      pretty_block(res.text, pretty, sizeof(pretty), false, SM_RAT_AUTO);
       if (pretty[0] != '\0' && sm_parse(&s->pctx, pretty) != (sm_u16)-1)
         set_last_result(s, pretty);
     }
@@ -1268,7 +1272,7 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
   }
   if (res.exact && res.text[0] != '\0' && has_d_application) {
     char pretty[SYM_UI_MAX_TEXT];
-    pretty_block(res.text, pretty, sizeof(pretty));
+    pretty_block(res.text, pretty, sizeof(pretty), false, SM_RAT_AUTO);
     /* Round-trip: a forma pretty só é guardada se reparsear E reavaliar
      * reproduzir EXATAMENTE res.text. Sem o round-trip, decimais arredondados
      * pela apresentação (40.816327 -> 40.82) contaminariam o binding. */

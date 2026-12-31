@@ -739,7 +739,7 @@ static bool op_solve(const std::string& name, const sm_parse_ctx& pc,
     if (!system_has_equation(eqs)) return conv_refuse("solve_requires_relation");
     SolutionSet set;
     
-      set = solve(eqs, unk, Assumptions(), SolveOptions());
+      set = solve(eqs, unk, g_active_assumptions ? *g_active_assumptions : Assumptions(), SolveOptions());
     
     const sm_status fs = map_failure(set.failure);
     /* [GROEBNER-REPL] paridade CMD≡expressão: sistemas polinomiais nao-lineares
@@ -854,10 +854,11 @@ static bool op_simplify(const std::string& name, const sm_parse_ctx& pc,
     /* Funções declaradas chegam demotadas a cabeçalho; restaurar antes da porta
      * (sem isto, simplify(y(x)^2) devolvia y^2, perdendo a aplicação). */
     const Expression restored = restore_declared_for_solve(args[0], std::vector<Expression>{});
-    FrontierReport rep = (name == "simplify") ? simplify_report(restored)
-                          : (name == "factor") ? factor_report(restored)
-                          : (name == "together") ? together_report(restored)
-                                                 : cancel_report(restored);
+    FrontierReport rep = (name == "simplify")
+                             ? simplify_report(restored, g_active_assumptions ? *g_active_assumptions : Assumptions())
+                             : (name == "factor") ? factor_report(restored)
+                             : (name == "together") ? together_report(restored)
+                                                    : cancel_report(restored);
     if (rep.failed()) {
       return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : "frontier_refused");
     }
@@ -909,9 +910,10 @@ static bool op_full_simplify(const std::string& name, const sm_parse_ctx& pc,
                     Expression* out) {
     if (args.size() != 1u) return conv_refuse("frontier_arity");
     const Expression restored = restore_declared_for_solve(args[0], std::vector<Expression>{});
-    FrontierReport rep = (name == "full_simplify") ? full_simplify_report(restored)
-                          : (name == "expand_all") ? expand_all_report(restored)
-                                                   : trig_factor_report(restored);
+    FrontierReport rep = (name == "full_simplify")
+                             ? full_simplify_report(restored, g_active_assumptions ? *g_active_assumptions : Assumptions())
+                             : (name == "expand_all") ? expand_all_report(restored)
+                                                      : trig_factor_report(restored);
     if (rep.failed()) return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : "frontier_refused");
     if (rep.expression.is_null()) return conv_refuse("frontier_absent");
     *out = rep.expression;
@@ -925,9 +927,9 @@ static bool op_function_expand(const std::string& name, const sm_parse_ctx& pc,
     const Expression restored = restore_declared_for_solve(args[0], std::vector<Expression>{});
     Expression r;
     if (name == "function_expand") r = function_expand(restored);
-    else if (name == "power_expand") r = power_expand(restored, Assumptions{});
-    else if (name == "complex_expand") r = complex_expand(restored, Assumptions{});
-    else if (name == "refine") r = refine(restored, Assumptions{});
+    else if (name == "power_expand") r = power_expand(restored, g_active_assumptions ? *g_active_assumptions : Assumptions{});
+    else if (name == "complex_expand") r = complex_expand(restored, g_active_assumptions ? *g_active_assumptions : Assumptions{});
+    else if (name == "refine") r = refine(restored, g_active_assumptions ? *g_active_assumptions : Assumptions{});
     else r = piecewise_expand(restored);
     if (r.is_null()) return conv_refuse("expand_simplify_absent");
     *out = r;
@@ -2697,13 +2699,425 @@ static bool op_classify_critical_point(const std::string& name, const sm_parse_c
     return true;
 }
 
+/* --- [SUM-PROD-EXP] Faces satélite de calculus/sum_product.hpp -----------------
+ * Fábricas de polinômios ortogonais, toolkit combinatório/inteiro, gosper/guess
+ * e acessores de nós Sum/Product — expostas como ops de expressão (mesma
+ * disciplina de gcd/permanent: ok()/error_of() e recusas nomeadas). Nada de
+ * motor novo: só a borda textual. */
+static bool refuse_with(const std::string& s) {
+  static thread_local std::string buffer;
+  buffer = s;
+  return conv_refuse(buffer.c_str());
+}
+
+static bool publish_result_expr(const Result<Expression>& r, Expression* out) {
+  if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
+  *out = value_of(r);
+  return true;
+}
+
+static bool op_special_poly(const std::string& name, const sm_parse_ctx& pc,
+                            const sm_node& nd, const std::vector<Expression>& args,
+                            Expression* out) {
+  (void)pc; (void)nd;
+  if (args.size() != 2u) return refuse_with(name + "_arity");
+  long n = 0;
+  if (!conv_int_arg(args[0], 0, &n)) return refuse_with(name + "_degree_not_nonnegative_int");
+  const auto r = name == "legendre_p" ? legendre_p(static_cast<long long>(n), args[1])
+              : name == "chebyshev_t" ? chebyshev_t(static_cast<long long>(n), args[1])
+              : name == "chebyshev_u" ? chebyshev_u(static_cast<long long>(n), args[1])
+              : name == "hermite_h" ? hermite_h(static_cast<long long>(n), args[1])
+                                    : laguerre_l(static_cast<long long>(n), args[1]);
+  return publish_result_expr(r, out);
+}
+
+static bool op_integer_result(const std::string& name, const sm_parse_ctx& pc,
+                              const sm_node& nd, const std::vector<Expression>& args,
+                              Expression* out) {
+  (void)pc; (void)nd;
+  if (args.size() == 1u && name == "factorial") {
+    long n = 0;
+    if (!conv_int_arg(args[0], 0, &n)) return conv_refuse("factorial_arg_not_nonnegative_int");
+    const FactorialResult r = factorial(static_cast<long long>(n));
+    if (r.failed()) return conv_refuse(r.reason != FailureDetail::None
+                                           ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
+    *out = number(r.value);
+    return true;
+  }
+  if (args.size() == 1u && (name == "primeQ" || name == "is_prime")) {
+    long n = 0;
+    if (!conv_int_arg(args[0], 0, &n)) return refuse_with(name + "_arg_not_nonnegative_int");
+    const PrimalityReport r = primeQ(static_cast<long long>(n));
+    if (r.failed()) return conv_refuse(r.reason != FailureDetail::None
+                                           ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
+    *out = number(r.is_prime ? 1 : 0);
+    return true;
+  }
+  if (args.size() == 1u && name == "euler_phi") {
+    long n = 0;
+    if (!conv_int_arg(args[0], 0, &n)) return conv_refuse("euler_phi_arg_not_nonnegative_int");
+    const EulerPhiResult r = euler_phi(static_cast<long long>(n));
+    if (r.failed()) return conv_refuse(r.reason != FailureDetail::None
+                                           ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
+    *out = number(r.value);
+    return true;
+  }
+  if (args.size() == 2u && name == "binomial_coefficient") {
+    long n = 0, k = 0;
+    if (!conv_int_arg(args[0], 0, &n) || !conv_int_arg(args[1], 0, &k))
+      return conv_refuse("binomial_coefficient_args_not_nonnegative_ints");
+    const BinomialResult r = binomial_coefficient(static_cast<long long>(n), static_cast<long long>(k));
+    if (r.failed()) return conv_refuse(r.reason != FailureDetail::None
+                                           ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
+    *out = number(r.value);
+    return true;
+  }
+  return refuse_with(name + "_arity");
+}
+
+static bool op_finite_difference(const std::string& name, const sm_parse_ctx& pc,
+                                 const sm_node& nd, const std::vector<Expression>& args,
+                                 Expression* out) {
+  (void)pc; (void)nd; (void)name;
+  if (args.size() < 2u || args.size() > 4u) return conv_refuse("finite_difference_arity");
+  if (args.size() == 2u) {
+    *out = finite_difference(args[0], args[1]);
+    return !out->is_null();
+  }
+  if (args.size() == 3u) {
+    *out = finite_difference(args[0], args[1], args[2]);
+    return !out->is_null();
+  }
+  long order = 0;
+  if (!conv_int_arg(args[3], 0, &order)) return conv_refuse("finite_difference_order_not_nonnegative_int");
+  return publish_result_expr(finite_difference(args[0], args[1], args[2], static_cast<long long>(order)), out);
+}
+
+static bool op_hyperexpand(const std::string& name, const sm_parse_ctx& pc,
+                           const sm_node& nd, const std::vector<Expression>& args,
+                           Expression* out) {
+  (void)pc; (void)nd; (void)name;
+  if (args.size() != 1u) return conv_refuse("hyperexpand_arity");
+  return publish_result_expr(hyperexpand(args[0]), out);
+}
+
+static bool op_gosper_guess(const std::string& name, const sm_parse_ctx& pc,
+                            const sm_node& nd, const std::vector<Expression>& args,
+                            Expression* out) {
+  (void)pc; (void)nd;
+  if (args.size() != 2u) return refuse_with(name + "_arity");
+  if (name == "gosper") {
+    const GosperOutcome r = gosper(args[0], args[1]);
+    if (!r.resolved())
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason)
+                                                         : failure_kind_name(r.failure));
+    *out = r.value;
+    return true;
+  }
+  /* guess: fatia atual só devolve recusa nomeada (guess_outside_slice). */
+  const GuessOutcome r = guess(args[0], args[1]);
+  return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason)
+                                                     : failure_kind_name(r.failure));
+}
+
+static bool op_sum_product_accessor(const std::string& name, const sm_parse_ctx& pc,
+                                    const sm_node& nd, const std::vector<Expression>& args,
+                                    Expression* out) {
+  (void)pc; (void)nd;
+  if (args.size() != 1u) return refuse_with(name + "_arity");
+  if (!is_sum_node(args[0])) return refuse_with(name + "_requires_sum_node");
+  if (name == "sum_term") *out = sum_term(args[0]);
+  else if (name == "sum_index") *out = sum_index(args[0]);
+  else if (name == "sum_lower") *out = sum_lower(args[0]);
+  else *out = sum_upper(args[0]);
+  return true;
+}
+
+/* --- [ASSUMPTIONS-REPL] Hipóteses de primeira classe na borda textual ---------
+ * `assumptions(...)` guarda uma lista de relações (cond_*); `ask(...)`
+ * consulta um grafo de diferenças com máscaras de 3 bits (LT/EQ/GT) sobre
+ * átomos — composição transitiva, sem inferência de desigualdades lineares
+ * gerais; `assuming(H, expr)` avalia simplify/full_simplify/solve sob um
+ * contexto ambiente (save/restore, como g_derivative_computed_mode).
+ * Ausência de prova é `unknown`, nunca palpite. */
+thread_local const Assumptions* g_active_assumptions = nullptr;
+
+namespace {
+
+constexpr unsigned kRelLT = 1u;
+constexpr unsigned kRelEQ = 2u;
+constexpr unsigned kRelGT = 4u;
+constexpr unsigned kRelAny = 7u;
+
+unsigned rel_reverse(unsigned mask) {
+  return ((mask & kRelLT) ? kRelGT : 0u) | ((mask & kRelEQ) ? kRelEQ : 0u) |
+         ((mask & kRelGT) ? kRelLT : 0u);
+}
+
+unsigned rel_compose_single(int s1, int s2) {
+  if (s1 == 0) return static_cast<unsigned>(s2 < 0 ? kRelLT : s2 > 0 ? kRelGT : kRelEQ);
+  if (s2 == 0) return static_cast<unsigned>(s1 < 0 ? kRelLT : kRelGT);
+  if (s1 < 0 && s2 < 0) return kRelLT;
+  if (s1 > 0 && s2 > 0) return kRelGT;
+  return kRelAny;  /* sentidos opostos estritos: qualquer sinal é possível */
+}
+
+unsigned rel_compose(unsigned a, unsigned b) {
+  unsigned out = 0;
+  for (int s1 : {-1, 0, 1})
+    for (int s2 : {-1, 0, 1}) {
+      if (!(a & (s1 < 0 ? kRelLT : s1 > 0 ? kRelGT : kRelEQ))) continue;
+      if (!(b & (s2 < 0 ? kRelLT : s2 > 0 ? kRelGT : kRelEQ))) continue;
+      out |= rel_compose_single(s1, s2);
+    }
+  return out;
+}
+
+struct RelGraph {
+  std::vector<Expression> nodes;
+  std::vector<std::vector<unsigned>> edges;  /* edges[i][j]: máscara de nodes[i] vs nodes[j] */
+
+  int find_node(const Expression& e) const {
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+      if (expr_equal(nodes[i], e)) return static_cast<int>(i);
+    return -1;
+  }
+  int add_node(const Expression& e) {
+    const int existing = find_node(e);
+    if (existing >= 0) return existing;
+    nodes.push_back(e);
+    edges.emplace_back(nodes.size(), 0u);
+    for (auto& row : edges) row.push_back(0u);
+    return static_cast<int>(nodes.size()) - 1;
+  }
+  /* Máscara possível de nodes[src] vs nodes[dst] (fixpoint de composição). */
+  unsigned reach(int src, int dst) const {
+    if (src < 0 || dst < 0) return 0;
+    std::vector<unsigned> best(nodes.size(), 0u);
+    best[static_cast<std::size_t>(src)] = kRelEQ;
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (std::size_t u = 0; u < nodes.size(); ++u) {
+        if (best[u] == 0) continue;
+        for (std::size_t v = 0; v < nodes.size(); ++v) {
+          const unsigned via = rel_compose(best[u], edges[u][v]);
+          /* Só relaxa por subconjunto estrito: ir e voltar pela mesma aresta
+           * reversa não pode poluir a máscara com ANY. */
+          if (via != 0 && (best[v] == 0 || ((via & ~best[v]) == 0u && via != best[v]))) {
+            best[v] = via;
+            changed = true;
+          }
+        }
+      }
+    }
+    return best[static_cast<std::size_t>(dst)];
+  }
+  /* Insere u r v; false se contradiz o já inserido (transacional: nada muda). */
+  bool add_relation(const Expression& u, unsigned mask, const Expression& v) {
+    const int iu = add_node(u);
+    const int iv = add_node(v);
+    const unsigned already = reach(iu, iv);
+    if (already != 0 && (already & mask) == 0u) return false;
+    edges[static_cast<std::size_t>(iu)][static_cast<std::size_t>(iv)] |= mask;
+    edges[static_cast<std::size_t>(iv)][static_cast<std::size_t>(iu)] |= rel_reverse(mask);
+    return true;
+  }
+};
+
+unsigned rel_mask_of(RelationKind kind) {
+  switch (kind) {
+    case RelationKind::Equal: return kRelEQ;
+    case RelationKind::NotEqual: return kRelLT | kRelGT;
+    case RelationKind::Less: return kRelLT;
+    case RelationKind::Greater: return kRelGT;
+    case RelationKind::LessEq: return kRelLT | kRelEQ;
+    case RelationKind::GreaterEq: return kRelEQ | kRelGT;
+    default: return 0;
+  }
+}
+
+bool is_atom_expr(const Expression& e) {
+  return e.type() == identity_of(AtomicNodeType::Symbol) || e.try_rational().has_value();
+}
+
+bool split_difference(const Expression& e, Expression* a, Expression* b) {
+  /* e == a - b como Add(a, Mul(-1, b)) (forma canônica do REPL). */
+  if (e.type() != identity_of(AlgebraicNodeType::Add) || e.args().size() != 2u) return false;
+  const auto& args = e.args();
+  for (int side = 0; side < 2; ++side) {
+    const Expression& other = args[1 - side];
+    if (other.type() != identity_of(AtomicNodeType::Symbol)) continue;
+    if (args[static_cast<std::size_t>(side)].type() != identity_of(AlgebraicNodeType::Mul)) continue;
+    const auto& factors = args[static_cast<std::size_t>(side)].args();
+    if (factors.size() != 2u) continue;
+    const auto coeff = factors[0].try_rational();
+    if (coeff && coeff->is_integer() && coeff->numerator().is_negative() &&
+        coeff->numerator() == Integer(-1) && factors[1].type() == identity_of(AtomicNodeType::Symbol)) {
+      *a = other;
+      *b = factors[1];
+      return true;
+    }
+  }
+  return false;
+}
+
+Assumptions relation_to_assumptions(const Expression& rel) {
+  /* Normaliza comparacoes para predicados de sinal sobre a diferenca:
+   * greater(a,b) = positive(a-b), less(a,b) = negative(a-b),
+   * GreaterEq = nonnegative(a-b), LessEq = nonnegative(b-a). Assim a
+   * maquinaria de sinal da lib enxerga diferencas, nao so simbolos. */
+  std::vector<Assumption> items;
+  const auto kind = relation_kind_of(rel);
+  if (!kind || rel.args().size() != 2u) return Assumptions();
+  const std::vector<Expression> rel_args = rel.args();  /* copia: args() devolve por valor */
+  const Expression& l = rel_args[0];
+  const Expression& r = rel_args[1];
+  const auto rz = r.try_rational();
+  switch (*kind) {
+    case RelationKind::Equal: items.push_back(equal(l, r)); break;
+    case RelationKind::NotEqual: items.push_back(nonzero(l - r)); break;
+    case RelationKind::Greater:
+      if (rz && rz->is_zero()) items.push_back(positive(l));
+      else items.push_back(positive(l - r));
+      break;
+    case RelationKind::Less:
+      if (rz && rz->is_zero()) items.push_back(negative(l));
+      else items.push_back(negative(l - r));
+      break;
+    case RelationKind::GreaterEq:
+      if (rz && rz->is_zero()) items.push_back(nonnegative(l));
+      else items.push_back(nonnegative(l - r));
+      break;
+    case RelationKind::LessEq:
+      if (rz && rz->is_zero()) items.push_back(nonnegative(l - r));
+      else items.push_back(nonnegative(r - l));
+      break;
+    default: break;
+  }
+  return Assumptions(std::move(items));
+}
+
+bool build_graph_and_assumptions(const std::vector<Expression>& rels, RelGraph* graph,
+                                 Assumptions* out_assumptions) {
+  std::vector<Assumption> items;
+  for (const Expression& rel : rels) {
+    const auto kind = relation_kind_of(rel);
+    if (!kind || rel.args().size() != 2u) return false;
+    const unsigned mask = rel_mask_of(*kind);
+    if (mask == 0) return false;
+    if (!graph->add_relation(rel.args()[0], mask, rel.args()[1])) return false;
+    const Assumptions one = relation_to_assumptions(rel);
+    for (const Assumption& item : one.items()) items.push_back(item);
+  }
+  *out_assumptions = Assumptions(std::move(items));
+  return true;
+}
+
+}  // namespace
+
+static bool op_assumptions(const std::string& name, const sm_parse_ctx& pc,
+                           const sm_node& nd, const std::vector<Expression>& args,
+                           Expression* out) {
+  (void)pc; (void)nd; (void)name;
+  RelGraph graph;
+  Assumptions dummy;
+  if (!build_graph_and_assumptions(args, &graph, &dummy))
+    return conv_refuse("assumptions_requires_relations_and_consistent");
+  *out = list(args);
+  return true;
+}
+
+static bool op_ask(const std::string& name, const sm_parse_ctx& pc,
+                   const sm_node& nd, const std::vector<Expression>& args,
+                   Expression* out) {
+  (void)pc; (void)nd; (void)name;
+  if (args.size() < 1u || args.size() > 2u) return conv_refuse("ask_arity");
+  std::vector<Expression> rels;
+  if (args.size() == 2u) {
+    if (!is_list(args[1])) return conv_refuse("ask_context_requires_list");
+    rels = args[1].args();
+  }
+  RelGraph graph;
+  Assumptions assumptions;
+  if (!build_graph_and_assumptions(rels, &graph, &assumptions))
+    return conv_refuse("ask_context_inconsistent");
+  const Expression& query = args[0];
+  const auto kind = relation_kind_of(query);
+  if (!kind || query.args().size() != 2u) return conv_refuse("ask_query_requires_relation");
+  const unsigned wanted = rel_mask_of(*kind);
+  const std::vector<Expression> query_args = query.args();  /* cópia: args() devolve por valor */
+  const Expression& l = query_args[0];
+  const Expression& r = query_args[1];
+  /* Caminho do grafo: átomos (símbolos/constantes) ou diferença de símbolos. */
+  Expression qa = l, qb = r;
+  bool graph_query = is_atom_expr(l) && is_atom_expr(r);
+  if (!graph_query && r.try_rational() && r.try_rational()->is_zero()) {
+    if (split_difference(l, &qa, &qb)) {
+      /* l > 0 com l = a - b: consulta a vs b (máscara invertida se preciso). */
+      const int ia = graph.add_node(qa);
+      const int ib = graph.add_node(qb);
+      const unsigned reach = graph.reach(ia, ib);
+      if (reach == 0) { *out = symbol("unknown"); return true; }
+      if ((reach & wanted) == reach) { *out = boolean_literal(true); return true; }
+      if ((reach & wanted) == 0u) { *out = boolean_literal(false); return true; }
+      *out = symbol("unknown");
+      return true;
+    }
+  }
+  if (graph_query) {
+    const int il = graph.add_node(l);
+    const int ir = graph.add_node(r);
+    const unsigned reach = graph.reach(il, ir);
+    if (reach == 0) { *out = symbol("unknown"); return true; }
+    if ((reach & wanted) == reach) { *out = boolean_literal(true); return true; }
+    if ((reach & wanted) == 0u) { *out = boolean_literal(false); return true; }
+    *out = symbol("unknown");
+    return true;
+  }
+  /* Fallback: inferência de sinal da lib sobre a expressão inteira vs. 0. */
+  const auto rz = r.try_rational();
+  if (rz && rz->is_zero()) {
+    if (*kind == RelationKind::Greater && assumptions.implies_positive(l)) { *out = boolean_literal(true); return true; }
+    if (*kind == RelationKind::Less && assumptions.has_negative(l)) { *out = boolean_literal(true); return true; }
+    if (*kind == RelationKind::NotEqual && assumptions.has_nonzero(l)) { *out = boolean_literal(true); return true; }
+    if (*kind == RelationKind::Greater && assumptions.has_negative(l)) { *out = boolean_literal(false); return true; }
+    if (*kind == RelationKind::Less && assumptions.implies_positive(l)) { *out = boolean_literal(false); return true; }
+    if (*kind == RelationKind::NotEqual && fold_if_pure_numeric(l) == number(0)) { *out = boolean_literal(false); return true; }
+  }
+  *out = symbol("unknown");
+  return true;
+}
+
 static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers[] = {
   {"diff", op_diff},
   {"intg", op_intg},
   {"lim", op_lim},
   {"taylor", op_taylor},
   {"sum", op_sum},
+  {"assumptions", op_assumptions},
+  {"ask", op_ask},
+
   {"product", op_sum},
+  {"legendre_p", op_special_poly},
+  {"chebyshev_t", op_special_poly},
+  {"chebyshev_u", op_special_poly},
+  {"hermite_h", op_special_poly},
+  {"laguerre_l", op_special_poly},
+  {"factorial", op_integer_result},
+  {"binomial_coefficient", op_integer_result},
+  {"primeQ", op_integer_result},
+  {"is_prime", op_integer_result},
+  {"euler_phi", op_integer_result},
+  {"finite_difference", op_finite_difference},
+  {"hyperexpand", op_hyperexpand},
+  {"gosper", op_gosper_guess},
+  {"guess", op_gosper_guess},
+  {"sum_term", op_sum_product_accessor},
+  {"sum_index", op_sum_product_accessor},
+  {"sum_lower", op_sum_product_accessor},
+  {"sum_upper", op_sum_product_accessor},
+
   {"conj", op_conj},
   {"abs_c", op_abs_c},
   {"solve", op_solve},
@@ -2854,6 +3268,28 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
   if (name == "simplify" || name == "full_simplify") g_derivative_computed_mode = true;
   const bool saved_bare_mode = g_bare_function_call_mode;
   if (name == "ndsolve") g_bare_function_call_mode = true;
+  if (name == "assuming") {
+    /* assuming(H, expr): filho bruto — o argumento interno NÃO é avaliado
+     * antes; ele é despachado com o contexto ambiente posto (save/restore). */
+    if (nd.n_kids != 2u) return conv_refuse("assuming_arity");
+    Expression h_expr;
+    if (!convert(pc, pc.kids[nd.kids_off], &h_expr) || !is_list(h_expr))
+      return conv_refuse("assuming_context_requires_list");
+    RelGraph graph;
+    Assumptions ambient;
+    if (!build_graph_and_assumptions(h_expr.args(), &graph, &ambient))
+      return conv_refuse("assuming_context_inconsistent");
+    const sm_node& inner_nd = pc.nodes[pc.kids[nd.kids_off + 1u]];
+    const std::string inner_name = span_to_string(pc, inner_nd);
+    if (inner_name != "simplify" && inner_name != "full_simplify" &&
+        inner_name != "refine" && inner_name != "solve" && inner_name != "assuming")
+      return conv_refuse("assuming_inner_unsupported");
+    const Assumptions* saved_active = g_active_assumptions;
+    g_active_assumptions = &ambient;
+    const bool ok_inner = eval_expression_op(inner_name, pc, inner_nd, out);
+    g_active_assumptions = saved_active;
+    return ok_inner;
+  }
   std::vector<Expression> args;
   const bool collected = collect_call_args(pc, nd, args);
   g_derivative_computed_mode = saved_deriv_mode;
