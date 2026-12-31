@@ -125,6 +125,7 @@ target_sources(symmath PRIVATE
   src/core/gaussian_value.cpp
   src/core/attributes.cpp
   src/core/assumptions.cpp
+  src/core/assumptions_sos.cpp  # fatia SOS (gram_sos_nonnegative)
   src/core/proof_origin.cpp
   src/core/identifier.cpp
   src/core/identifier_generator.cpp
