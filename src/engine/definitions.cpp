@@ -274,8 +274,6 @@ std::vector<RewriteRule> RewriteTable::rules_for(const Identifier& subject) cons
  * @param initial Pares símbolo-regra já na ordem de tentativa.
  * @return Tabela com as regras acrescentadas em ordem.
  */
-// REVIEW(contract)[LIKELY]: definition_table is defined here but declared in no header, so external
-// callers cannot name it (the header only documents it in an example); expected a declaration in definitions.hpp.
 RewriteTable definition_table(
     std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial) {
   RewriteTable table;

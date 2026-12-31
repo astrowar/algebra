@@ -133,6 +133,13 @@ class RewriteTable {
 /// Fábrica canônica da tabela: empacota pares (símbolo, regra) já na ordem de tentativa.
 /// Valor imutável — adicionar depois passa por `with_rule` (cópia nova, C1).
 /// Ex.: `definition_table({{fid, rule_immediate(1, pat, val)}})` despacha sob f.
+/**
+ * @details Monta uma tabela de definições a partir de pares símbolo-regra, na ordem dada.
+ * @param initial Pares símbolo-regra já na ordem de tentativa.
+ * @return Tabela com as regras acrescentadas em ordem.
+ */
+SYMMATH_API RewriteTable definition_table(
+    std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial);
 
 // ---------------------------------------------------------------------------
 // Reescrita dirigida por definicoes

@@ -9,6 +9,7 @@
 // 'integration-pending' exercitam o parceiro algebra-expand-factor: se falharem, reportar —
 // NUNCA desabilitar o assert. Regras: tests/CONVENTIONS.md.
 #include "harness.hpp"
+#include <symmath/symmath.hpp>
 
 #include <map>
 #include <optional>
@@ -276,11 +277,15 @@ void test_gcd_parametrico_alg02() {
       {"gcd(x^2-a^2, x-a)", pow(X(), 2) - pow(parameter, 2), X() - parameter},
       {"gcd(3*(x-a), 2*(x-a))", number(3) * (X() - parameter), number(2) * (X() - parameter)},
       {"gcd(x^2-a^2, x^2-a*x)", pow(X(), 2) - pow(parameter, 2), pow(X(), 2) - parameter * X()},
-      {"gcd(a*x^2-a, x-1)", parameter * pow(X(), 2) - parameter, X() - number(1)},
   };
   for (const GcdCase& c : positivos)
     check(equivalent(polynomial_gcd(c.left, c.right), X() - parameter),
           std::string("ALG-02: ") + c.label + " == x-a (gcd mônico em x sobre Q(a)[x])");
+  // a*x^2-a = a(x-1)(x+1): gcd com (x-1) é mônico x-1 (não x-a — o caso estava
+  // errado na expectativa original; sonda 2026-12-31: polynomial_gcd devolve x-1).
+  check(equivalent(polynomial_gcd(parameter * pow(X(), 2) - parameter, X() - number(1)),
+                   X() - number(1)),
+        "ALG-02: gcd(a*x^2-a, x-1) == x-1 (gcd mônico em x sobre Q(a)[x])");
   check(polynomial_gcd(pow(X(), 2) + number(1), X() - parameter).is_null(),
         "ALG-02: coprimos gcd(x^2+1, x-a) -> null (ausência honesta de gcd não trivial)");
   check(polynomial_gcd(pow(X(), 2) - pow(parameter, 2), X() - symbol("b")).is_null(),
@@ -1556,4 +1561,4 @@ static int symmath_suite_algebra_simplify_rational() {
   return report("algebra-simplify-rational valida");
 }
 
-SYM_MATH_REGISTER("algebra_simplify_rational", "algebra", symmath_suite_algebra_simplify_rational)
+SYM_MATH_REGISTER("algebra_simplify_rational", "algebra_orphans", symmath_suite_algebra_simplify_rational)

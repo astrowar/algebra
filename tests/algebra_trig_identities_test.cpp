@@ -7,6 +7,7 @@
 // safe_points() são os pontos racionais seguros por família (domínios respeitados). Cada bloco roda
 // por run(fn) e chama group(...) próprio. Regras: tests/CONVENTIONS.md.
 #include "harness.hpp"
+#include <symmath/symmath.hpp>
 
 #include <cmath>
 #include <string>
@@ -24,9 +25,8 @@ double rat_double(const Rational& value) {
          static_cast<double>(value.denominator().to_long_long());
 }
 
-// REVIEW(defect)[CONFIRMED]: fn_double(kind, value) -> case labels with no switch(kind) and a stray '} else' (g++-13 -fsyntax-only fails); expected switch(kind) with default returning nan.
 double fn_double(FnKind kind, double value) {
-  
+  switch (kind) {
     case FnKind::Sin: return std::sin(value);
     case FnKind::Cos: return std::cos(value);
     case FnKind::Tan: return std::tan(value);
@@ -38,9 +38,7 @@ double fn_double(FnKind kind, double value) {
     case FnKind::Sinh: return std::sinh(value);
     case FnKind::Cosh: return std::cosh(value);
     case FnKind::Tanh: return std::tanh(value);
-    
-  } else { return std::nan("");
-  
+    default: return std::nan("");
   }
 }
 
@@ -284,12 +282,12 @@ void test_simplificacao_com_identidades() {
 }
 
 // Fronteira de domínio e recusas honestas: fábrica recusa denominador zero (A016, EXPECT_REJECT/A2);
-// sqrt(-1)≠i aqui (gap Complex incompleto); aproximado fora do normalizador racional (D29).
+// sqrt(-1)=I no ramo principal; aproximado fora do normalizador racional (D29).
 void test_dominio_recusas_simbolicas() {
   group("dominio_recusas");
   EXPECT_REJECT(rational(1, 0), "denominador zero é recusado na fábrica (A016)");
-  check(!equivalent(sqrt(number(-1)), constant("I")),
-        "sqrt(-1)=i fora do alcance (Complex incompleto — gap documentado)");
+  check(equivalent(sqrt(number(-1)), constant("I")),
+        "sqrt(-1)=I no ramo principal (complex.cpp:276; a expectativa de ausência era obsoleta)");
   check(!equivalent(add({sin(X()), number(1)}), add({cos(X()), number(1)})),
         "ADVERSARIAL: somas distintas permanecem distintas");
   check(!equivalent(approximate(Numeric(0.5)), rational(1, 2)),
@@ -874,4 +872,4 @@ static int symmath_suite_algebra_trig_identities() {
   return report("MÓDULO TRANSCENDENTES OK");
 }
 
-SYM_MATH_REGISTER("algebra_trig_identities", "algebra", symmath_suite_algebra_trig_identities)
+SYM_MATH_REGISTER("algebra_trig_identities", "algebra_orphans", symmath_suite_algebra_trig_identities)

@@ -471,12 +471,6 @@ DivideOutcome divide_full_report(const Expression& numerator, const Expression& 
   return {.quotient = quotient, .remainder = remainder};
 }
 
-std::pair<std::optional<Expression>, std::optional<Expression>> divide_full(
-    const Expression& numerator, const Expression& denominator, const Expression& variable) {
-  const DivideOutcome outcome = divide_full_report(numerator, denominator, variable);
-  return {outcome.quotient, outcome.remainder};
-}
-
 }  // namespace
 
 /**
@@ -775,7 +769,7 @@ DegreeResult degree(const Expression& expression, const Expression& variable) {
  * @param numerator Dividendo.
  * @param denominator Divisor.
  * @param variable Variável da divisão.
- * @return Quociente de divide_full; Expression nulo fora do domínio.
+ * @return Quociente de divide_full_report; Expression nulo fora do domínio.
  */
 Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
                                const Expression& variable) {
@@ -803,7 +797,7 @@ FrontierReport polynomial_quotient_report(const Expression& numerator, const Exp
  * @param numerator Dividendo.
  * @param denominator Divisor.
  * @param variable Variável da divisão.
- * @return Resto de divide_full; Expression nulo fora do domínio.
+ * @return Resto de divide_full_report; Expression nulo fora do domínio.
  */
 Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
                                 const Expression& variable) {

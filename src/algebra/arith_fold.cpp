@@ -1038,26 +1038,6 @@ Expression fold_pow(const Expression& expr) {
 // x^(I+1)·x^(-1) e x^a·x^b ficavam sem dobrar, o que recusava intg(x^I·x^(2I),x) e deixava
 // simplify/expand sem dobrar): x^{1/2}·x^{-1} → x^{-1/2}; (1+x)·(1+x)^{1/2} → (1+x)^{3/2};
 // x^I·x^(2I) → x^(3I) — dá ao oráculo uma forma única nos dois lados.
-// Fator como par (base, expoente): nó Pow usa seu expoente; QUALQUER outro fator é a base
-// elevada a 1 — assim x·x⁻¹ funde (x⁰ desaparece do produto) sem exigir que o símbolo chegue
-// already-wrapped em Pow. Bases distintas permanecem grupos singletons (inócuos). Soma de
-// expoentes que não dobra (fold_exact nulo) mantém os fatores separados (nunca chute).
-struct BasePower {
-  Expression base;
-  Expression exponent;
-};
-
-/**
- * @details Representa um fator como par base-expoente, tratando fator nu como expoente 1.
- * @param factor Fator representado.
- * @return Par com a base e o expoente; Pow de dois argumentos usa seus próprios base e expoente.
- */
-BasePower as_powered_factor(const Expression& factor) {
-  if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2)
-    return BasePower{ast_arg_at(factor, 0), ast_arg_at(factor, 1)};
-  return BasePower{factor, number(1)};
-}
-
 /**
  * @details Funde potências da mesma base somando expoentes segundo a regra indicada.
  * @param factors Fatores do produto.

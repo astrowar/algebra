@@ -1,0 +1,1232 @@
+# Funções não usadas pelo REPL (HEAD atual, 2026-12-31)
+
+Medição: `build-repl-cov-20261231` (`--coverage -O0`), só os 469 testes `repl_corpus`/`adapter`/`smu_adapter` rodados, `.gcda` limpos antes. `FNDA` mesclado por (arquivo, símbolo) — `c++filt`. Zero = nunca executado por esses testes.
+
+- Zero-exec total (pares arquivo+símbolo, incl. templates/headers): **12680**
+- Em `src/*.cpp`: **1550**; lista filtrada (sem templates/ctor/dtor/std::): **1146**
+
+## Por módulo (funções filtradas)
+
+| Módulo | Funções zero-exec |
+|---|---:|
+| `src/calculus/` | 258 |
+| `src/core/` | 183 |
+| `src/algebra/` | 150 |
+| `src/solver/` | 122 |
+| `src/numeric/` | 120 |
+| `src/linalg/` | 73 |
+| `src/engine/` | 69 |
+| `src/localize/` | 62 |
+| `src/inequalities/` | 60 |
+| `src/internal/` | 41 |
+| `src/?/` | 8 |
+
+## Funções não usadas por módulo (filtradas)
+
+### `src/?/`
+
+- `adapter_convert.cpp` — `normalize_basic(symmath::Expression const&)::{lambda(symmath::Rational const&, symmath::Rational const&)#2}::operator()(symmath::Rational const&, symmath::Rational const&) const`
+- `adapter_dsolve.cpp` — `declared_chain_peel(symmath::Expression const&, symmath::Expression*, long long*)`
+- `adapter_dsolve.cpp` — `deq_add(symmath::Expression const&, symmath::Expression const&)`
+- `adapter_dsolve.cpp` — `deq_rational_is_square(symmath::Rational const&)`
+- `adapter_ops.cpp` — `carries_symbolic_constant(symmath::Expression const&)`
+- `adapter_ops.cpp` — `smu_expr_op_count`
+- `adapter_ops.cpp` — `smu_expr_op_name`
+- `adapter_patterns.cpp` — `(anonymous namespace)::refuse_qualifier(char const*, sm_result*)`
+
+### `src/algebra/`
+
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::closed_radical_sign(symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::contains_zero_zero(symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::exp_identity_of(symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::is_even_root_top(symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::is_provably_real_expr(symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::merge_exponent(symmath::Expression const&, symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::parse_radical_pow(symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::parse_radical_term(symmath::Expression const&)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::rational_pow_ll(symmath::Rational const&, long long)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::squarefree_decomp_integer_ll(long long)`
+- `arith_fold.cpp` — `symmath::calc_detail::(anonymous namespace)::squarefree_decomp_rational(symmath::Rational const&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::assumed_real_expr(symmath::Expression const&, symmath::Assumptions const&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::assumed_real_expr(symmath::Expression const&, symmath::Assumptions const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `complex.cpp` — `symmath::(anonymous namespace)::assumed_real_expr(symmath::Expression const&, symmath::Assumptions const&)::{lambda(symmath::Expression const&)#2}::operator()(symmath::Expression const&) const`
+- `complex.cpp` — `symmath::(anonymous namespace)::conj_under_assumptions(symmath::Expression const&, symmath::Assumptions const&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::exp_euler_under(symmath::Expression const&, symmath::Assumptions const&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::integer_exponent(symmath::Expression const&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::inv_c(symmath::detail::Gauss const&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::negated_part(symmath::Expression const&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::split_complex_argument(symmath::Expression const&, symmath::(anonymous namespace)::ComplexParts&)`
+- `complex.cpp` — `symmath::(anonymous namespace)::trig_complex_under(symmath::Expression const&, symmath::Assumptions const&)`
+- `complex.cpp` — `symmath::complex_abs_report(symmath::Expression const&)`
+- `complex.cpp` — `symmath::complex_conjugate_report(symmath::Expression const&)`
+- `complex.cpp` — `symmath::complex_expand_report(symmath::Expression const&)`
+- `complex.cpp` — `symmath::complex_expand_report(symmath::Expression const&, symmath::Assumptions const&)`
+- `expand.cpp` — `symmath::(anonymous namespace)::euclidean_residue(symmath::Integer const&, symmath::Integer const&)`
+- `expand.cpp` — `symmath::(anonymous namespace)::mod_pow_integer(symmath::Integer, long long, symmath::Integer const&)`
+- `expand.cpp` — `symmath::(anonymous namespace)::modulus_prime_verdict(long long)`
+- `expand.cpp` — `symmath::(anonymous namespace)::reduce_expanded_mod_p(symmath::Expression const&, long long, bool&)`
+- `expand.cpp` — `symmath::(anonymous namespace)::reduce_rational_mod_p(symmath::Rational const&, long long, bool&)`
+- `expand.cpp` — `symmath::expand(symmath::Expression const&, symmath::Modulus)`
+- `expand.cpp` — `symmath::expand_all_report(symmath::Expression const&)`
+- `expand.cpp` — `symmath::expand_all_report(symmath::Expression const&, symmath::Assumptions const&)`
+- `expand.cpp` — `symmath::expand_log(symmath::Expression const&, symmath::Assumptions const&)`
+- `expand.cpp` — `symmath::expand_report(symmath::Expression const&)`
+- `expand.cpp` — `symmath::expand_report(symmath::Expression const&, symmath::Assumptions const&)`
+- `expand.cpp` — `symmath::expand_report(symmath::Expression const&, symmath::Modulus)`
+- `expand_factor_detail.cpp` — `symmath::ef::reciprocal(symmath::Rational const&)`
+- `expand_factor_detail.cpp` — `symmath::ef::scale_coefficient(symmath::Rational const&, symmath::Rational const&)`
+- `factor.cpp` — `symmath::(anonymous namespace)::factor_terms_impl(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `factor.cpp` — `symmath::(anonymous namespace)::variable_atom(symmath::Expression const&, symmath::Assumptions const&)`
+- `factor.cpp` — `symmath::factor_complete(symmath::Expression const&)`
+- `factor.cpp` — `symmath::factor_complete(symmath::Expression const&, symmath::Assumptions const&)`
+- `factor.cpp` — `symmath::factor_content_and_primitive(symmath::Expression const&)`
+- `factor.cpp` — `symmath::factor_list(symmath::Expression const&)`
+- `factor.cpp` — `symmath::factor_list_report(symmath::Expression const&)`
+- `factor.cpp` — `symmath::factor_terms(symmath::Expression const&, symmath::Expression const&)`
+- `groebner.cpp` — `symmath::(anonymous namespace)::Coeff::gf_value(long long, long long)`
+- `groebner.cpp` — `symmath::(anonymous namespace)::Ctx::fail(symmath::GroebnerStatus, symmath::FailureDetail)`
+- `groebner.cpp` — `symmath::(anonymous namespace)::coeff_mul(symmath::(anonymous namespace)::Coeff const&, symmath::(anonymous namespace)::Coeff const&)::{lambda(long long, long long)#1}::operator()(long long, long long) const`
+- `groebner.cpp` — `symmath::groebner_gf(long long)`
+- `groebner.cpp` — `symmath::groebner_is_prime(long long)`
+- `parity.cpp` — `symmath::parity_assumption(symmath::ParityReport const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::(anonymous namespace)::exponent_of_variable(symmath::MonoKey const&, unsigned int)`
+- `polynomial.cpp` — `symmath::(anonymous namespace)::frontier_collect(symmath::(anonymous namespace)::CollectResult const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::(anonymous namespace)::parametric_gcd(symmath::(anonymous namespace)::PolyContext const&, symmath::(anonymous namespace)::PolyContext const&, symmath::(anonymous namespace)::GcdResult&)`
+- `polynomial.cpp` — `symmath::(anonymous namespace)::rational_slice(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::(anonymous namespace)::render_monic(symmath::(anonymous namespace)::PolyContext const&)`
+- `polynomial.cpp` — `symmath::coefficient(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::coefficient_list(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::coefficient_rules(symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::collect_report(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::exponent(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::monomial_list(symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_discriminant(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_discriminant_report(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_gcd_report(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_quotient_report(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_remainder(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_remainder_report(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_resultant(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::polynomial_resultant_report(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::square_free_decomposition(symmath::Expression const&, symmath::Expression const&)`
+- `polynomial.cpp` — `symmath::terms_list(symmath::Expression const&)`
+- `rational.cpp` — `symmath::(anonymous namespace)::already_condioned(symmath::Assumptions&, symmath::Expression const&)`
+- `rational.cpp` — `symmath::(anonymous namespace)::nonzero_of(symmath::Expression const&)`
+- `rational.cpp` — `symmath::(anonymous namespace)::note_denominator_conditions(symmath::Assumptions&, symmath::Expression const&)`
+- `rational.cpp` — `symmath::(anonymous namespace)::restriction_for(symmath::Expression const&)`
+- `rational.cpp` — `symmath::apart(symmath::Expression const&)`
+- `rational.cpp` — `symmath::apart_report(symmath::Expression const&, symmath::Expression const&)`
+- `rational.cpp` — `symmath::cancel_with_domain(symmath::Expression const&)`
+- `rational.cpp` — `symmath::domain_restrictions(symmath::Expression const&)`
+- `rational.cpp` — `symmath::fu_with_domain(symmath::Expression const&)`
+- `rational.cpp` — `symmath::rational_equivalent(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::(anonymous namespace)::generate_denominator_conditions(symmath::Expression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::(anonymous namespace)::guard_result(symmath::Expression const&, symmath::Assumptions)`
+- `simplify.cpp` — `symmath::(anonymous namespace)::negated_core(symmath::Expression const&)`
+- `simplify.cpp` — `symmath::(anonymous namespace)::parity_conflicted(symmath::Expression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::(anonymous namespace)::periodic_declared_for(symmath::Assumption const&, symmath::Expression const&)`
+- `simplify.cpp` — `symmath::(anonymous namespace)::simplified_or_original(symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::(anonymous namespace)::term_is_negative(symmath::Expression const&)`
+- `simplify.cpp` — `symmath::candidate_forms(symmath::Expression const&, symmath::Assumptions const&, symmath::SimplifyOptions const&)`
+- `simplify.cpp` — `symmath::default_rewrite_functors(symmath::TransformationScope)`
+- `simplify.cpp` — `symmath::default_transformations(symmath::TransformationScope)`
+- `simplify.cpp` — `symmath::default_transformations(symmath::TransformationScope)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `simplify.cpp` — `symmath::full_simplify_with_domain(symmath::Expression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::full_simplify_with_domain(symmath::Expression const&, symmath::Assumptions const&, symmath::SimplifyOptions const&)`
+- `simplify.cpp` — `symmath::refine_with_domain(symmath::Expression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::simplify(symmath::Expression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::simplify(symmath::GuardedExpression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::simplify_with_domain(symmath::Expression const&, symmath::Assumptions const&)`
+- `simplify.cpp` — `symmath::simplify_with_domain(symmath::Expression const&, symmath::Assumptions const&, symmath::SimplifyOptions const&)`
+- `structural.cpp` — `symmath::(anonymous namespace)::condition_collapsed(symmath::Assumption const&)`
+- `structural.cpp` — `symmath::(anonymous namespace)::cover_result_denominators(symmath::Assumptions const&, symmath::Expression const&)`
+- `structural.cpp` — `symmath::(anonymous namespace)::eval_complex_node(symmath::Expression const&)`
+- `structural.cpp` — `symmath::(anonymous namespace)::fold_pow(symmath::Expression const&, symmath::Expression const&)::{lambda()#1}::operator()() const`
+- `structural.cpp` — `symmath::(anonymous namespace)::fold_pow(symmath::Expression const&, symmath::Expression const&)::{lambda()#1}::operator()() const::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `structural.cpp` — `symmath::(anonymous namespace)::fold_pow(symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Expression const&)#2}::operator()(symmath::Expression const&) const`
+- `structural.cpp` — `symmath::(anonymous namespace)::substitute_kind_tree(symmath::Expression const&, symmath::FnKind, symmath::FnKind)`
+- `structural.cpp` — `symmath::first(symmath::Expression const&)`
+- `structural.cpp` — `symmath::last(symmath::Expression const&)`
+- `structural.cpp` — `symmath::length(symmath::Expression const&)`
+- `structural.cpp` — `symmath::n_evaluate(symmath::Expression const&, symmath::Assumptions const&)`
+- `structural.cpp` — `symmath::n_evaluate_report(symmath::Expression const&)`
+- `structural.cpp` — `symmath::n_evaluate_report(symmath::Expression const&, symmath::Assumptions const&)`
+- `structural.cpp` — `symmath::substitute(symmath::Expression const&, symmath::FnKind, symmath::FnKind)`
+- `structural.cpp` — `symmath::substitute(symmath::GuardedExpression const&, symmath::Expression const&, symmath::Expression const&)`
+- `structural.cpp` — `symmath::try_denominator(symmath::Expression const&)`
+- `structural.cpp` — `symmath::try_numerator(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::assemble_trig(symmath::(anonymous namespace)::EulerShape const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::contains_imaginary(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::denest_sqrt_node(symmath::Expression const&)::{lambda(symmath::Rational const&)#1}::operator()(symmath::Rational const&) const`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::euler_form(symmath::FnKind, symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::euler_trig_part(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::exp_pair(symmath::Expression const&, bool)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::exp_power_to_trig(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::exponential_fn_conversion(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::flatten_mul_factors(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::gamma_factorial_rat(long long)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::imaginary_inverse()`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::neg_sqrt_of_rational(symmath::Rational const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::negated_argument(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::parse_euler(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::peel_add_summand(symmath::Expression const&, symmath::(anonymous namespace)::EulerShape const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::peel_exp_term(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::quotient_formula(symmath::FnKind, symmath::Expression const&, symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::scale_by_integer(symmath::Expression const&, long long)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::scaled_circular_angle(symmath::(anonymous namespace)::EulerShape const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::single_exp_to_trig(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::split_imaginary_exponent(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::split_imaginary_term(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::sqrt_of_rational(symmath::Rational const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::strip_imaginary(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::tangent_euler(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::to_exp_tree(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::(anonymous namespace)::to_trig_tree(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::exp_to_trig(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::power_expand(symmath::Expression const&, bool)`
+- `trigonometric.cpp` — `symmath::trig_factor(symmath::Expression const&)`
+- `trigonometric.cpp` — `symmath::trig_to_exp(symmath::Expression const&)`
+
+### `src/calculus/`
+
+- `calc_detail.cpp` — `symmath::calc_detail::(anonymous namespace)::pow_domain_real(symmath::Rational const&, symmath::Rational const&)`
+- `calc_detail.cpp` — `symmath::calc_detail::band_declared(symmath::Expression const&, symmath::Assumptions const&)`
+- `continuity.cpp` — `symmath::(anonymous namespace)::contains_log_fn_node(symmath::Expression const&)`
+- `continuity.cpp` — `symmath::residue(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `continuity.cpp` — `symmath::singularities(symmath::Expression const&, symmath::Expression const&)`
+- `diff_detail.cpp` — `symmath::(anonymous namespace)::inv_sqrt(symmath::Expression const&)`
+- `diff_detail.cpp` — `symmath::(anonymous namespace)::one_minus(symmath::Expression const&)`
+- `diff_detail.cpp` — `symmath::(anonymous namespace)::rational_slope_mul_of(symmath::Expression const&, symmath::Expression const&)`
+- `differentiate.cpp` — `symmath::(anonymous namespace)::blocked(symmath::DerivativeVectorResult, unsigned long, symmath::FailureKind)`
+- `differentiate.cpp` — `symmath::(anonymous namespace)::invalid_container()`
+- `differentiate.cpp` — `symmath::(anonymous namespace)::mixed_pair(symmath::DiffVar const&)`
+- `differentiate.cpp` — `symmath::derivative_orders(symmath::Expression const&)`
+- `differentiate.cpp` — `symmath::derive_vector(symmath::Expression const&, symmath::Expression const&)`
+- `differentiate.cpp` — `symmath::differentiate(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `differentiate.cpp` — `symmath::differentiate(symmath::Expression const&, symmath::Expression const&, symmath::RewriteTable const&)`
+- `differentiate.cpp` — `symmath::differentiate_checked(symmath::Expression const&, symmath::Expression const&, symmath::RewriteTable const&)`
+- `differentiate.cpp` — `symmath::is_derivative_operator(symmath::Expression const&)`
+- `differentiate.cpp` — `symmath::operator_form(symmath::Expression const&)`
+- `differentiate.cpp` — `symmath::operator_form(symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `differentiate.cpp` — `symmath::total_order(symmath::Expression const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::build_pv_value(symmath::calc_integ::(anonymous namespace)::ScaledReciprocal const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::classify_risk_node(symmath::calc_integ::(anonymous namespace)::RiskNode const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::constant_argument_verdict(symmath::calc_integ::(anonymous namespace)::RiskNode const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::kPiHi()`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::kPiLo()`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::lattice_multiple(symmath::Integer const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::match_scaled_reciprocal(symmath::Expression const&, symmath::Expression const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::negative_integer_order(symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::node_collect_pow_poles(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&, symmath::calc_integ::PoleAudit const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::parse_pv_term(symmath::Expression const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::pi_scaled_side(symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::pv_audit_eligible(symmath::calc_integ::PoleAudit const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::pv_rat_pow(symmath::Rational const&, long long)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::pv_term_contribution(symmath::calc_integ::(anonymous namespace)::PvTermParts const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::pv_term_contribution(symmath::calc_integ::(anonymous namespace)::PvTermParts const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::calc_integ::PvVerdict)#1}::operator()(symmath::calc_integ::PvVerdict) const`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::ray_pole_status_pi_pow_impl(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, bool, bool)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::read_elementary_term(symmath::Expression const&, symmath::Expression const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::residue_is_blown_up(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::risk_node_lattice_hit(symmath::calc_integ::(anonymous namespace)::RiskNode const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::risk_node_order(symmath::calc_integ::(anonymous namespace)::RiskNode const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::(anonymous namespace)::scan_lattice(bool, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::audit_poles(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::integrates_symmetric_argument(symmath::Expression const&, symmath::Expression const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::linear_power_part(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&, symmath::Expression const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::log_branch_primitive(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&, symmath::Rational const&, symmath::Assumptions const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::log_branch_primitive(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&, symmath::Rational const&, symmath::Assumptions const&)::{lambda(int)#2}::operator()(int) const`
+- `integ_detail.cpp` — `symmath::calc_integ::log_branch_primitive(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&, symmath::Rational const&, symmath::Assumptions const&)::{lambda(symmath::Expression const&, int)#3}::operator()(symmath::Expression const&, int) const`
+- `integ_detail.cpp` — `symmath::calc_integ::log_branch_primitive(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&, symmath::Rational const&, symmath::Assumptions const&)::{lambda(symmath::Expression const&, symmath::Expression const&)#1}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `integ_detail.cpp` — `symmath::calc_integ::net_two_face_parity(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::principal_value_form(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&, symmath::calc_integ::PoleAudit const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::pv_definite_route(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::quad_power_primitive(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::quadratic_derivative(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::ray_pole_status_pi(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::transcendental_pole_parity(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integ_detail.cpp` — `symmath::calc_integ::unit_power_chain(symmath::calc_integ::QuadraticPiece const&, symmath::Expression const&, symmath::Rational const&, symmath::Assumptions const&)`
+- `integ_radical.cpp` — `symmath::calc_integ::(anonymous namespace)::merge_mono(symmath::MonoKey const&, symmath::MonoKey const&)`
+- `integ_radical.cpp` — `symmath::calc_integ::(anonymous namespace)::subst_radical_pow_base(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)`
+- `integ_trigpow.cpp` — `symmath::calc_integ::(anonymous namespace)::free_symbol_of(symmath::Expression const&)`
+- `integ_trigpow.cpp` — `symmath::calc_integ::(anonymous namespace)::ring_angle(symmath::Expression const&)`
+- `integ_trigpow.cpp` — `symmath::calc_integ::(anonymous namespace)::scale_half(symmath::Expression const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::gr_binom(long long, long long)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::gr_fact(long long)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::gr_positive_scale(symmath::Expression const&, symmath::Expression const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::gr_pow_x(symmath::Expression const&, long long)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::abs_wrapped_log_args(symmath::Expression const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::canonical_half_inverse_root(symmath::Expression const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::collapses_to_zero_base(symmath::Expression const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::denominator_positive_add_under(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::generic_reciprocal_denominator(symmath::Expression const&, symmath::Rational const&, symmath::Assumptions const*)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::multiply_powers_combined(symmath::Expression const&, symmath::Expression const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::multiply_powers_combined(symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `integrate.cpp` — `symmath::(anonymous namespace)::term_is_nonnegative(symmath::Expression const&, symmath::Assumptions const&)`
+- `integrate.cpp` — `symmath::is_one_minus_var(symmath::Expression const&, symmath::Expression const&)`
+- `integrate.cpp` — `symmath::rat_diff(symmath::Rational const&, symmath::Rational const&)`
+- `integrate.cpp` — `symmath::sqrt_greater_or_equal(symmath::Rational const&, symmath::Rational const&)`
+- `integrate.cpp` — `symmath::sqrt_less_or_equal(symmath::Rational const&, symmath::Rational const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::LaplaceTermCandidate::ok() const`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_factorial(long long)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_flatten(symmath::Expression const&, symmath::NodeIdentity)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_fold_rational_mul(symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_free_of(symmath::Expression const&, symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_is_unit(symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_matches_integral(symmath::Expression const&, symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_mentions(symmath::Expression const&, symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_term_candidate(symmath::(anonymous namespace)::LaplaceTerm const&, symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::laplace_verified_by_integral(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::parse_laplace_term(symmath::Expression const&, symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::(anonymous namespace)::parse_linear_arg(symmath::Expression const&, symmath::Expression const&)`
+- `integrate_faces.cpp` — `symmath::integrate_over_rectangle(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::IntegrateOptions const&)`
+- `integrate_faces.cpp` — `symmath::laplace_transform(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Expression const&)#4}::operator()(symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Expression const&, symmath::(anonymous namespace)::ParsedPvFace&, symmath::Expression&)#1}::operator()(symmath::Expression const&, symmath::(anonymous namespace)::ParsedPvFace&, symmath::Expression&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::FnKind, symmath::Rational const&)#2}::operator()(symmath::FnKind, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&)#3}::operator()(symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&)#5}::operator()(symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&)#5}::operator()(symmath::Rational const&) const::{lambda(symmath::FnKind, long long)#1}::operator()(symmath::FnKind, long long) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_odd_order(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&)#5}::operator()(symmath::Rational const&) const::{lambda(symmath::Rational const&, symmath::Expression const&)#2}::operator()(symmath::Rational const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(bool, long long, symmath::Rational const&)#6}::operator()(bool, long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(bool, long long, symmath::Rational const&)#6}::operator()(bool, long long, symmath::Rational const&) const::{lambda(symmath::Rational const&, symmath::Expression const&)#1}::operator()(symmath::Rational const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(bool, symmath::Rational const&)#5}::operator()(bool, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, long long, symmath::Rational const&)#12}::operator()(long long, long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, long long, symmath::Rational const&)#13}::operator()(long long, long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, long long, symmath::Rational const&)#13}::operator()(long long, long long, symmath::Rational const&) const::{lambda()#1}::operator()() const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, long long, symmath::Rational const&)#13}::operator()(long long, long long, symmath::Rational const&) const::{lambda()#1}::operator()() const::{lambda(symmath::Expression const&, symmath::Expression const&)#1}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, long long, symmath::Rational const&)#13}::operator()(long long, long long, symmath::Rational const&) const::{lambda()#1}::operator()() const::{lambda(symmath::Rational const&, symmath::Expression const&)#2}::operator()(symmath::Rational const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, long long, symmath::Rational const&)#14}::operator()(long long, long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, symmath::Rational const&)#10}::operator()(long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, symmath::Rational const&)#10}::operator()(long long, symmath::Rational const&) const::{lambda(symmath::Rational const&, symmath::Expression const&)#1}::operator()(symmath::Rational const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, symmath::Rational const&)#11}::operator()(long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(long long, symmath::Rational const&)#11}::operator()(long long, symmath::Rational const&) const::{lambda(symmath::Rational const&, symmath::Expression const&)#1}::operator()(symmath::Rational const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Expression const&)#4}::operator()(symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Expression const&, symmath::Expression const&)#1}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::FnKind, long long, symmath::Rational const&)#3}::operator()(symmath::FnKind, long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::FnKind, long long, symmath::Rational const&)#9}::operator()(symmath::FnKind, long long, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::FnKind, symmath::Rational const&)#2}::operator()(symmath::FnKind, symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&, symmath::Expression const&)#7}::operator()(symmath::Rational const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_product(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&, symmath::Expression const&)#8}::operator()(symmath::Rational const&, symmath::Expression const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_pure_power_factor(int, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_pure_power_factor(int, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Expression const&, symmath::(anonymous namespace)::pv_transcendental_pure_power_factor(int, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::PurePowerFace&)#1}::operator()(symmath::Expression const&, symmath::(anonymous namespace)::pv_transcendental_pure_power_factor(int, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::PurePowerFace&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::pv_transcendental_pure_power_factor(int, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&)#2}::operator()(symmath::Rational const&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::quartic_x_factor_attempt(symmath::Expression const&, symmath::Expression const&)`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::quartic_x_factor_attempt(symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::(anonymous namespace)::quartic_x_factor_attempt(symmath::Expression const&, symmath::Expression const&)::QuarticXFace&)#1}::operator()(symmath::Expression const&, symmath::(anonymous namespace)::quartic_x_factor_attempt(symmath::Expression const&, symmath::Expression const&)::QuarticXFace&) const`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::single_face_no_close_attempt(symmath::Expression const&, symmath::Expression const&, long long)`
+- `integrate_pv.cpp` — `symmath::(anonymous namespace)::single_face_no_close_attempt(symmath::Expression const&, symmath::Expression const&, long long)::{lambda(symmath::Expression const&, symmath::(anonymous namespace)::ParsedPvFace&, symmath::Expression&)#1}::operator()(symmath::Expression const&, symmath::(anonymous namespace)::ParsedPvFace&, symmath::Expression&) const`
+- `limit.cpp` — `symmath::(anonymous namespace)::blocking_kind(symmath::LimitResult const&)`
+- `limit.cpp` — `symmath::(anonymous namespace)::invalid_container()`
+- `limit.cpp` — `symmath::(anonymous namespace)::make_unknown()`
+- `limit.cpp` — `symmath::LimitResult::LimitResult(symmath::LimitResult const&)`
+- `limit.cpp` — `symmath::LimitResult::operator=(symmath::LimitResult const&)`
+- `limit.cpp` — `symmath::limit_vector(symmath::Expression const&, symmath::LimitPoint const&, symmath::Assumptions const&, symmath::LimitOptions const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::(anonymous namespace)::provably_nonzero(symmath::Expression const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::(anonymous namespace)::reciprocal_term(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::(anonymous namespace)::smooth_for_lhopital(symmath::Expression const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::(anonymous namespace)::split_scaled_pole(symmath::Expression const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::constant_sign(symmath::Expression const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::is_log_term(symmath::Expression const&, symmath::Expression const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::lhopital_rational(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::DirectionKind, symmath::CanonBudget&, int)::{lambda(symmath::Expression const&, symmath::DirectionKind, symmath::CanonBudget&)#1}::operator()(symmath::Expression const&, symmath::DirectionKind, symmath::CanonBudget&) const`
+- `limit_detail.cpp` — `symmath::limit_detail::lhopital_symbolic(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::DirectionKind, symmath::CanonBudget&, int)::{lambda(symmath::Expression const&, symmath::DirectionKind, symmath::CanonBudget&)#1}::operator()(symmath::Expression const&, symmath::DirectionKind, symmath::CanonBudget&) const`
+- `limit_detail.cpp` — `symmath::limit_detail::log_exp_power_limit(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::DirectionKind, symmath::CanonBudget&, int)::{lambda()#1}::operator()() const`
+- `limit_detail.cpp` — `symmath::limit_detail::log_power_ratio_tail(symmath::Expression const&, symmath::Expression const&, symmath::ExtendedKind)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `limit_detail.cpp` — `symmath::limit_detail::symbolic_coeff_ratio(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `limit_detail.cpp` — `symmath::limit_detail::symbolic_coeff_refusal()`
+- `limit_detail.cpp` — `symmath::limit_detail::symbolic_coeff_sign(symmath::Expression const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::absorb_part(symmath::SeriesSumOutcome const&, symmath::(anonymous namespace)::SplitAccumulator)`
+- `series.cpp` — `symmath::(anonymous namespace)::band_assumptions(symmath::Expression const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::base_positive_at(symmath::Expression const&, symmath::(anonymous namespace)::BranchCtx const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::classify_reading(symmath::(anonymous namespace)::GeometricReading const&, long long, symmath::Assumptions const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::exponent_expr(symmath::Rational const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::integrate_monomial(symmath::(anonymous namespace)::MonoTerm const&, symmath::Expression const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::merge_condition(symmath::Assumptions, symmath::Assumptions const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::rational_closed_form(symmath::Rational const&, symmath::Rational const&, long long)`
+- `series.cpp` — `symmath::(anonymous namespace)::rational_outcome(symmath::Rational const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::rational_path(symmath::Rational const&, symmath::Rational const&, long long, bool)`
+- `series.cpp` — `symmath::(anonymous namespace)::rational_poly_closed_form(symmath::Rational const&, symmath::Rational const&, long long)`
+- `series.cpp` — `symmath::(anonymous namespace)::rational_power(symmath::Rational const&, long long)`
+- `series.cpp` — `symmath::(anonymous namespace)::read_scaled_mul_exponent(symmath::Expression const&, symmath::Expression const&)`
+- `series.cpp` — `symmath::(anonymous namespace)::symbolic_closed_form(symmath::Expression const&, symmath::Expression const&, long long)`
+- `series.cpp` — `symmath::(anonymous namespace)::symbolic_path(symmath::Expression const&, symmath::Expression const&, long long, symmath::Assumptions const&, bool)`
+- `series.cpp` — `symmath::(anonymous namespace)::symbolic_poly_closed_form(symmath::Expression const&, symmath::Expression const&, long long)`
+- `series.cpp` — `symmath::antiderivative_series(symmath::Expression const&, symmath::Expression const&, long long, symmath::Expression const&)`
+- `series.cpp` — `symmath::compose_series(symmath::Expression const&, symmath::Expression const&)`
+- `series.cpp` — `symmath::has_residual_term(symmath::Expression const&)`
+- `series.cpp` — `symmath::integrate_series(symmath::SeriesData const&)`
+- `series.cpp` — `symmath::normal_series(symmath::SeriesData const&)`
+- `series.cpp` — `symmath::series_coefficient(symmath::SeriesData const&, long long)`
+- `series.cpp` — `symmath::taylor(symmath::Expression const&, symmath::Expression const&, long long)`
+- `series.cpp` — `symmath::truncate_to_order(symmath::Expression const&, symmath::Expression const&, long long)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::band(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::binomial_core(symmath::Integer const&, symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::divergent()`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::euclidean_mod(symmath::Integer const&, symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::evaluate_product_rational_gamma(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Rational&)#1}::operator()(symmath::Expression const&, symmath::Rational&) const`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::evaluate_product_telescoping(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Expression&, symmath::Rational&)#2}::operator()(symmath::Expression const&, symmath::Expression&, symmath::Rational&) const`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::evaluate_product_telescoping(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Rational&)#1}::operator()(symmath::Expression const&, symmath::Rational&) const`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::evaluate_sum_node(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::extended_gcd(symmath::Integer, symmath::Integer)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::factorial_core(symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::faulhaber(long long, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::finite_geometric(symmath::(anonymous namespace)::GeoRead const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::finite_geometric(symmath::(anonymous namespace)::GeoRead const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::geometric_closed_form(symmath::(anonymous namespace)::GeoRead const&, symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::gosper_binom(long long, long long)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::gosper_rat_mul(symmath::(anonymous namespace)::GosperRatFunc const&, symmath::(anonymous namespace)::GosperRatFunc const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::gosper_rat_sub(symmath::(anonymous namespace)::GosperRatFunc const&, symmath::(anonymous namespace)::GosperRatFunc const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::gosper_ratio_dense(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::gosper_rational_pow(symmath::Rational const&, long long, symmath::Rational&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::modular_inverse_internal(symmath::Integer const&, symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::nonzero_minus_one_add_declared(symmath::Expression const&, symmath::Assumptions const&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::range_part(symmath::Expression const&, symmath::CalculusNodeType, unsigned long)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::read_exponent(symmath::Expression const&, symmath::Expression const&, long long&, long long&)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::shift_expr(symmath::Expression const&, long long)`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::unknown()`
+- `sum_product.cpp` — `symmath::(anonymous namespace)::verdict(symmath::ConvergenceVerdict, symmath::ConvergenceTest, symmath::Assumptions)`
+- `sum_product.cpp` — `symmath::binomial(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::binomial_coefficient(long long, long long)`
+- `sum_product.cpp` — `symmath::binomial_coefficient(symmath::Integer const&, symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::chebyshev_t(long long, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::chebyshev_t(long long, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, symmath::Expression const&, long long) const`
+- `sum_product.cpp` — `symmath::chebyshev_t(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::chebyshev_u(long long, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::chebyshev_u(long long, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, symmath::Expression const&, long long) const`
+- `sum_product.cpp` — `symmath::chebyshev_u(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::convergence_analysis(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `sum_product.cpp` — `symmath::convergence_test_name(symmath::ConvergenceTest)`
+- `sum_product.cpp` — `symmath::euler_phi(long long)`
+- `sum_product.cpp` — `symmath::euler_phi(symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::factorial(long long)`
+- `sum_product.cpp` — `symmath::factorial(symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::finite_difference(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::finite_difference(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, long long)`
+- `sum_product.cpp` — `symmath::gosper(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::guess(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::hermite_h(long long, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::hermite_h(long long, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, symmath::Expression const&, long long) const`
+- `sum_product.cpp` — `symmath::hermite_h(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::hyperexpand(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::hyperexpand(symmath::Expression const&)::{lambda(symmath::Rational const&)#1}::operator()(symmath::Rational const&) const`
+- `sum_product.cpp` — `symmath::hyperexpand(symmath::Expression const&)::{lambda(symmath::Rational const&, symmath::Rational const&, symmath::Rational const&, long long)#2}::operator()(symmath::Rational const&, symmath::Rational const&, symmath::Rational const&, long long) const`
+- `sum_product.cpp` — `symmath::hyperexpand_3f2(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::hyperexpand_3f2(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Rational const&)#1}::operator()(symmath::Rational const&) const`
+- `sum_product.cpp` — `symmath::hyperexpand_4f3(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::hyperexpand_4f3(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Rational const&)#1}::operator()(symmath::Rational const&) const`
+- `sum_product.cpp` — `symmath::hyperexpand_5f4(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::hyperexpand_5f4(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Rational const&)#1}::operator()(symmath::Rational const&) const`
+- `sum_product.cpp` — `symmath::is_binomial(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::is_prime(long long)`
+- `sum_product.cpp` — `symmath::is_prime(symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::is_product_node(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::laguerre_l(long long, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::laguerre_l(long long, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, symmath::Expression const&, long long) const`
+- `sum_product.cpp` — `symmath::laguerre_l(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::laguerre_l_alpha(long long, symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::laguerre_l_alpha(long long, symmath::Rational const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::laguerre_l_alpha(long long, symmath::Rational const&, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, symmath::Expression const&, long long) const`
+- `sum_product.cpp` — `symmath::laguerre_l_alpha(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::legendre_p(long long, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::legendre_p(long long, symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, symmath::Expression const&, long long) const`
+- `sum_product.cpp` — `symmath::legendre_p(symmath::Expression const&, symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::mod_pow(long long, long long, long long)`
+- `sum_product.cpp` — `symmath::mod_pow(symmath::Integer const&, symmath::Integer const&, symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::modular_inverse(long long, long long)`
+- `sum_product.cpp` — `symmath::modular_inverse(symmath::Integer const&, symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::primeQ(long long)`
+- `sum_product.cpp` — `symmath::primeQ(symmath::Integer const&)`
+- `sum_product.cpp` — `symmath::product_index(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::product_lower(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::product_term(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::product_upper(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::sum_index(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::sum_lower(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::sum_term(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::sum_upper(symmath::Expression const&)`
+- `sum_product.cpp` — `symmath::zeta_deriv(symmath::Expression const&, symmath::Expression const&)`
+- `vector_ops.cpp` — `symmath::classify_quadratic_form(symmath::Matrix const&)`
+- `vector_ops.cpp` — `symmath::scalar_curl_2d_checked(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+
+### `src/core/`
+
+- `assumptions.cpp` — `symmath::(anonymous namespace)::checked_comparison(symmath::PredicateKind, symmath::FailureDetail, symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::expand_item(symmath::Assumption const&)::{lambda()#2}::operator()() const`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::hi_at_most_half_pi(symmath::(anonymous namespace)::Interval const&, long long)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::hi_at_most_pi_multiple(symmath::(anonymous namespace)::Interval const&, long long)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::hi_below_half_pi(symmath::(anonymous namespace)::Interval const&, long long)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::hi_below_pi_multiple(symmath::(anonymous namespace)::Interval const&, long long)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::interval_includes_zero(symmath::(anonymous namespace)::Interval const&)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::is_positive_even_integer(symmath::Rational const&)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::lo_above_half_pi(symmath::(anonymous namespace)::Interval const&, long long)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::lo_at_least_half_pi(symmath::(anonymous namespace)::Interval const&, long long)`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::pow_sign(symmath::Expression const&, symmath::Property, symmath::Assumptions const&)::{lambda()#2}::operator()() const`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::pow_sign(symmath::Expression const&, symmath::Property, symmath::Assumptions const&)::{lambda(bool)#1}::operator()(bool) const`
+- `assumptions.cpp` — `symmath::(anonymous namespace)::rat_pow_int(symmath::Rational const&, long long)`
+- `assumptions.cpp` — `symmath::Assumptions::has_complex(symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_complex(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_decreasing(symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_decreasing(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_equal(symmath::Expression const&, symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_equal(symmath::Expression const&, symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_even(symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_even(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_imaginary(symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_imaginary(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_increasing(symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_increasing(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_injective(symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_injective(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_odd(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::has_real(symmath::Expression const&) const::{lambda(symmath::Assumption const&)#1}::operator()(symmath::Assumption const&) const`
+- `assumptions.cpp` — `symmath::Assumptions::implies_positive(symmath::Expression const&) const`
+- `assumptions.cpp` — `symmath::complex(symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::decreasing_on(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::equal(symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::equal_checked(symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::even(symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::greater_checked(symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::imaginary(symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::increasing_on(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::injective(symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::less_checked(symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::make_function_parity(symmath::PredicateKind, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::make_monotone(symmath::PredicateKind, char const*, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::negative(symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::nonnegative(symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::odd(symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::parity_item_matches(symmath::Assumption const&, symmath::PredicateKind, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::periodic(symmath::Expression const&, symmath::Expression const&)`
+- `assumptions.cpp` — `symmath::real(symmath::Expression const&)`
+- `assumptions_sos.cpp` — `symmath::gram_sos_nonnegative_impl(symmath::Expression const&, bool)::{lambda(int, int)#5}::operator()(int, int) const`
+- `assumptions_sos.cpp` — `symmath::gram_sos_nonnegative_impl(symmath::Expression const&, bool)::{lambda(int, int)#6}::operator()(int, int) const`
+- `assumptions_sos.cpp` — `symmath::gram_sos_nonnegative_impl(symmath::Expression const&, bool)::{lambda(unsigned long)#18}::operator()(unsigned long) const`
+- `complexity.cpp` — `symmath::leaf_count_cost()`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::angle_residue_mod2(symmath::Rational const&)`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::compare_double(double, double)`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::half_pi_cos_sin(symmath::Rational const&)`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::hash_expression_impl(symmath::Expression const&)`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::hash_identifier(unsigned long&, symmath::Identifier const&)`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::mix_hash(unsigned long, unsigned long)`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::normalized_complex_value(symmath::Rational const&, symmath::Rational const&)`
+- `equivalence.cpp` — `symmath::(anonymous namespace)::payload_alpha_equal(symmath::Expression const&, symmath::Expression const&)`
+- `equivalence.cpp` — `symmath::alpha_equivalent(symmath::Expression const&, symmath::Expression const&)`
+- `equivalence.cpp` — `symmath::equivalent(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `equivalence.cpp` — `symmath::expression_hash(symmath::Expression const&)`
+- `expression.cpp` — `symmath::(anonymous namespace)::numeric_payload_bits(double)`
+- `expression.cpp` — `symmath::(anonymous namespace)::reject_wrong_payload(symmath::NodeIdentity, char const*)`
+- `expression.cpp` — `symmath::abs(symmath::Expression const&)`
+- `expression.cpp` — `symmath::arccosh(symmath::Expression const&)`
+- `expression.cpp` — `symmath::arcsinh(symmath::Expression const&)`
+- `expression.cpp` — `symmath::arctanh(symmath::Expression const&)`
+- `expression.cpp` — `symmath::bessel_j(symmath::Expression const&, symmath::Expression const&)`
+- `expression.cpp` — `symmath::bessel_y(symmath::Expression const&, symmath::Expression const&)`
+- `expression.cpp` — `symmath::beta(symmath::Expression const&, symmath::Expression const&)`
+- `expression.cpp` — `symmath::ceiling(symmath::Expression const&)`
+- `expression.cpp` — `symmath::conj(symmath::Expression const&)`
+- `expression.cpp` — `symmath::ei(symmath::Expression const&)`
+- `expression.cpp` — `symmath::erf(symmath::Expression const&)`
+- `expression.cpp` — `symmath::expression_head(symmath::Expression const&)`
+- `expression.cpp` — `symmath::floor(symmath::Expression const&)`
+- `expression.cpp` — `symmath::hypergeometric_2f1(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `expression.cpp` — `symmath::is_equal(symmath::Expression const&, symmath::Expression const&)`
+- `expression.cpp` — `symmath::make_pow(symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Rational const&, symmath::Rational const&)#2}::operator()(symmath::Rational const&, symmath::Rational const&) const`
+- `expression.cpp` — `symmath::node_category(symmath::NodeIdentity)`
+- `expression.cpp` — `symmath::numeric_value_of(symmath::Expression const&)`
+- `expression.cpp` — `symmath::operator+(symmath::Expression)`
+- `expression.cpp` — `symmath::si(symmath::Expression const&)`
+- `expression.cpp` — `symmath::sign(symmath::Expression const&)`
+- `expression.cpp` — `symmath::tan(symmath::Expression const&)`
+- `expression.cpp` — `symmath::tanh(symmath::Expression const&)`
+- `failure_matrix.cpp` — `symmath::failure_family_name(symmath::FailureFamily)`
+- `failure_matrix.cpp` — `symmath::failure_matrix_lookup(symmath::FailureDetail)`
+- `failure_matrix.cpp` — `symmath::failure_matrix_lookup(symmath::FailureFamily, symmath::FailureKind)`
+- `failure_matrix.cpp` — `symmath::failure_matrix_lookup(symmath::FailureFamily, symmath::FailureKind, symmath::FailureDetail)`
+- `format.cpp` — `symmath::(anonymous namespace)::dump_scoped_fn_predicate(symmath::Assumption const&)`
+- `format.cpp` — `symmath::(anonymous namespace)::view_arity_rejection(symmath::NodeIdentity, unsigned long)`
+- `format.cpp` — `symmath::format_into(symmath::Assumptions const&, char*, unsigned long)`
+- `gaussian_value.cpp` — `symmath::gaussian_collapsed_rational(symmath::GaussianValue const&)`
+- `gaussian_value.cpp` — `symmath::gaussian_to_double(symmath::GaussianValue const&)`
+- `identifier.cpp` — `symmath::Identifier::generated() const`
+- `integer.cpp` — `symmath::Integer::Integer(long long, bool)`
+- `integer.cpp` — `symmath::Limbs::begin()`
+- `integer.cpp` — `symmath::Limbs::clear_sign()`
+- `integer.cpp` — `symmath::Limbs::end()`
+- `integer.cpp` — `symmath::hash_integer(symmath::Integer const&)`
+- `interval.cpp` — `symmath::(anonymous namespace)::max_of(symmath::Rational const&, symmath::Rational const&)`
+- `interval.cpp` — `symmath::(anonymous namespace)::min_of(symmath::Rational const&, symmath::Rational const&)`
+- `interval.cpp` — `symmath::(anonymous namespace)::refused_result(symmath::IntervalRefusal)`
+- `interval.cpp` — `symmath::RationalInterval::add(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::contains(symmath::Rational const&) const`
+- `interval.cpp` — `symmath::RationalInterval::disjoint(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::div(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::div_report(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::intersection(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::intersection_report(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::mul(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::neg() const`
+- `interval.cpp` — `symmath::RationalInterval::overlaps(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::RationalInterval::pow(long long) const`
+- `interval.cpp` — `symmath::RationalInterval::pow_report(long long) const`
+- `interval.cpp` — `symmath::RationalInterval::scale(symmath::Rational const&) const`
+- `interval.cpp` — `symmath::RationalInterval::sqrt() const`
+- `interval.cpp` — `symmath::RationalInterval::sqrt_report() const`
+- `interval.cpp` — `symmath::RationalInterval::sub(symmath::RationalInterval const&) const`
+- `interval.cpp` — `symmath::interval_order_valid(symmath::Rational const&, symmath::Rational const&)`
+- `interval.cpp` — `symmath::interval_refusal_failure_kind(symmath::IntervalRefusal)`
+- `machine_precision.cpp` — `symmath::machine_decimal_digits()`
+- `machine_precision.cpp` — `symmath::machine_precision_from_ieee(unsigned int, unsigned int)`
+- `machine_precision.cpp` — `symmath::set_machine_precision(symmath::MachinePrecision)`
+- `node_identity.cpp` — `symmath::family_of(symmath::Expression const&)`
+- `node_identity.cpp` — `symmath::is_valid_family(symmath::NodeFamily)`
+- `node_identity.cpp` — `symmath::node_family_name(symmath::NodeFamily)`
+- `node_identity.cpp` — `symmath::node_identity_count(symmath::NodeFamily)`
+- `node_identity.cpp` — `symmath::node_identity_name[abi:cxx11](symmath::NodeIdentity)`
+- `nodes.cpp` — `symmath::(anonymous namespace)::LogicAtomsResult::ok() const`
+- `nodes.cpp` — `symmath::(anonymous namespace)::collect_logic_atoms(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::(anonymous namespace)::collect_logic_atoms(symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `nodes.cpp` — `symmath::(anonymous namespace)::collect_logic_atoms(symmath::Expression const&)::{lambda(symmath::Expression const&)#2}::operator()(symmath::Expression const&) const`
+- `nodes.cpp` — `symmath::abstract_function(symmath::Identifier const&)`
+- `nodes.cpp` — `symmath::apply_to_args(symmath::Expression const&, symmath::Expression const&)`
+- `nodes.cpp` — `symmath::cond_implies(symmath::Expression const&, symmath::Expression const&)`
+- `nodes.cpp` — `symmath::cond_not(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::hold_kind_of(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::inactive(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::integral_term(symmath::Expression const&, symmath::Expression const&)`
+- `nodes.cpp` — `symmath::integral_term(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `nodes.cpp` — `symmath::is_conditional(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::is_held(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::is_inactive(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::is_limit(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::is_matrix_node(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::is_root_object(symmath::Expression const&)`
+- `nodes.cpp` — `symmath::limit_term(symmath::Expression const&, symmath::Expression const&)`
+- `nodes.cpp` — `symmath::series_term(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, long long)`
+- `nodes.cpp` — `symmath::validate_formula(symmath::Expression const&, unsigned long)`
+- `numeric_core.cpp` — `symmath::(anonymous namespace)::promote_mixed(symmath::NumericValue const&, symmath::NumericValue const&, double (*)(double, double))`
+- `numeric_core.cpp` — `symmath::NumericValue::NumericValue(int)`
+- `numeric_core.cpp` — `symmath::NumericValue::NumericValue(long long)`
+- `numeric_core.cpp` — `symmath::NumericValue::integer(long long)`
+- `numeric_core.cpp` — `symmath::NumericValue::kind() const`
+- `numeric_core.cpp` — `symmath::NumericValue::rational(symmath::Rational)`
+- `numeric_core.cpp` — `symmath::expression_from_numeric(symmath::NumericValue const&)`
+- `numeric_core.cpp` — `symmath::numeric_accepts(symmath::Rational const&)`
+- `numeric_core.cpp` — `symmath::numeric_add(symmath::NumericValue const&, symmath::NumericValue const&)`
+- `numeric_core.cpp` — `symmath::numeric_add(symmath::NumericValue const&, symmath::NumericValue const&)::{lambda(double, double)#1}::operator()(double, double) const`
+- `numeric_core.cpp` — `symmath::numeric_div(symmath::NumericValue const&, symmath::NumericValue const&)::{lambda(double, double)#1}::operator()(double, double) const`
+- `numeric_core.cpp` — `symmath::numeric_from_expression(symmath::Expression const&)`
+- `numeric_core.cpp` — `symmath::numeric_mul(symmath::NumericValue const&, symmath::NumericValue const&)::{lambda(double, double)#1}::operator()(double, double) const`
+- `numeric_core.cpp` — `symmath::numeric_neg(symmath::NumericValue const&)`
+- `numeric_core.cpp` — `symmath::numeric_sub(symmath::NumericValue const&, symmath::NumericValue const&)`
+- `numeric_core.cpp` — `symmath::numeric_sub(symmath::NumericValue const&, symmath::NumericValue const&)::{lambda(double, double)#1}::operator()(double, double) const`
+- `numeric_core.cpp` — `symmath::recognize_rational(double, double, long long)`
+- `numeric_core.cpp` — `symmath::recognize_rational(double, double, long long)::{lambda(long long, long long, double)#1}::operator()(long long, long long, double) const`
+- `rational_value.cpp` — `symmath::exact_sqrt(symmath::Integer const&)`
+- `rational_value.cpp` — `symmath::exact_sqrt(symmath::Rational const&)`
+- `rational_value.cpp` — `symmath::exact_sqrt_report(symmath::Integer const&)`
+- `rational_value.cpp` — `symmath::exact_sqrt_report(symmath::Rational const&)`
+- `symbol.cpp` — `symmath::Symbol::Symbol()`
+- `symbol.cpp` — `symmath::Symbol::Symbol(symmath::Identifier const&)`
+- `symbol.cpp` — `symmath::Symbol::generated() const`
+- `symbol.cpp` — `symmath::Symbol::origin() const`
+- `symbol.cpp` — `symmath::constant(symmath::Symbol const&)`
+- `trap.cpp` — `symmath::(anonymous namespace)::trap(char const*, int)`
+- `trap.cpp` — `symmath::reject(char const*)`
+- `trap.cpp` — `symmath::reject_overflow(char const*)`
+
+### `src/engine/`
+
+- `composition.cpp` — `symmath::(anonymous namespace)::collect_pattern_matches(symmath::Expression const&, symmath::Pattern const&)`
+- `composition.cpp` — `symmath::(anonymous namespace)::collect_pattern_matches(symmath::Expression const&, symmath::Pattern const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `composition.cpp` — `symmath::(anonymous namespace)::list_size(symmath::Expression const&)`
+- `composition.cpp` — `symmath::(anonymous namespace)::positive_count(long long)`
+- `composition.cpp` — `symmath::apply_fn(symmath::Expression const&, symmath::Expression const&)`
+- `composition.cpp` — `symmath::apply_term(symmath::Expression const&)`
+- `composition.cpp` — `symmath::apply_term(symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `composition.cpp` — `symmath::apply_term_report(symmath::Expression const&, symmath::Expression const&)`
+- `composition.cpp` — `symmath::map_term(symmath::Expression const&, symmath::Expression const&)`
+- `composition.cpp` — `symmath::select_subexpressions(symmath::Expression const&, symmath::Pattern const&)`
+- `composition.cpp` — `symmath::try_apply_fn(symmath::Expression const&, symmath::Expression const&, symmath::FrontierReport&)`
+- `definitions.cpp` — `symmath::(anonymous namespace)::apply_definitions(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&, symmath::(anonymous namespace)::RewriteState&)`
+- `definitions.cpp` — `symmath::(anonymous namespace)::commit(symmath::RewriteOutcome, symmath::(anonymous namespace)::RewriteState const&, bool, symmath::FailureKind)`
+- `definitions.cpp` — `symmath::(anonymous namespace)::run_pass(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&, symmath::LevelSpec const&, symmath::(anonymous namespace)::RewriteState&)`
+- `definitions.cpp` — `symmath::(anonymous namespace)::run_pass(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&, symmath::LevelSpec const&, symmath::(anonymous namespace)::RewriteState&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `definitions.cpp` — `symmath::(anonymous namespace)::run_pass(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&, symmath::LevelSpec const&, symmath::(anonymous namespace)::RewriteState&)::{lambda(symmath::Expression const&, long long)#2}::operator()(symmath::Expression const&, long long) const`
+- `definitions.cpp` — `symmath::(anonymous namespace)::run_rewrites(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&, symmath::LevelSpec const&)`
+- `definitions.cpp` — `symmath::(anonymous namespace)::run_rewrites(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&, symmath::LevelSpec const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `definitions.cpp` — `symmath::(anonymous namespace)::subject_of(symmath::Expression const&)`
+- `definitions.cpp` — `symmath::RewriteTable::rules_for(symmath::Identifier const&) const`
+- `definitions.cpp` — `symmath::RewriteTable::with_rule(symmath::Identifier const&, symmath::RewriteRule) const`
+- `definitions.cpp` — `symmath::rewrite(symmath::Expression const&, symmath::RewriteTable const&)`
+- `definitions.cpp` — `symmath::rewrite(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&)`
+- `definitions.cpp` — `symmath::rewrite(symmath::Expression const&, symmath::RewriteTable const&, symmath::RewriteOptions const&, symmath::LevelSpec)`
+- `definitions.cpp` — `symmath::rule_immediate(unsigned int, symmath::Pattern, symmath::Expression const&)`
+- `definitions.cpp` — `symmath::rule_immediate(unsigned int, symmath::Pattern, symmath::Expression const&)::{lambda(symmath::MatchResult const&)#1}::operator()(symmath::MatchResult const&) const`
+- `limits.cpp` — `symmath::LimitsScope::LimitsScope(symmath::ResourceLimits)`
+- `limits.cpp` — `symmath::LimitsScope::~LimitsScope()`
+- `limits.cpp` — `symmath::limit_exceeded_name(symmath::LimitExceeded)`
+- `limits.cpp` — `symmath::set_default_limits(symmath::ResourceLimits const&)`
+- `patterns.cpp` — `symmath::(anonymous namespace)::effective_name(symmath::Pattern const&)`
+- `patterns.cpp` — `symmath::(anonymous namespace)::head_swap(symmath::Expression const&, symmath::Expression const&)`
+- `patterns.cpp` — `symmath::(anonymous namespace)::replace_at_position(symmath::Expression const&, long long, symmath::Expression const&)`
+- `patterns.cpp` — `symmath::(anonymous namespace)::replace_at_position_walk(symmath::Expression const&, long long, symmath::Expression const&, long long&)`
+- `patterns.cpp` — `symmath::(anonymous namespace)::replace_list_walk(symmath::Expression const&, symmath::Pattern const&)`
+- `patterns.cpp` — `symmath::apply_at_levels(symmath::Expression const&, symmath::Expression const&, symmath::LevelSpec)`
+- `patterns.cpp` — `symmath::apply_at_levels(symmath::Expression const&, symmath::Expression const&, symmath::LevelSpec)::{lambda(symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, long long) const`
+- `patterns.cpp` — `symmath::conditional(symmath::Pattern, symmath::NamedPredicate const&)`
+- `patterns.cpp` — `symmath::format[abi:cxx11](symmath::MatchResult const&)`
+- `patterns.cpp` — `symmath::match_q(symmath::Expression const&, symmath::Pattern const&)`
+- `patterns.cpp` — `symmath::of_type(symmath::NodeIdentity)`
+- `patterns.cpp` — `symmath::optional(symmath::Pattern, symmath::Expression)`
+- `patterns.cpp` — `symmath::pattern_equal(symmath::Pattern const&, symmath::Pattern const&)`
+- `patterns.cpp` — `symmath::pattern_equality(symmath::Pattern const&, symmath::Pattern const&)`
+- `patterns.cpp` — `symmath::replace_list(symmath::Expression const&, symmath::Pattern const&)`
+- `patterns.cpp` — `symmath::replace_part(symmath::Expression const&, symmath::Index const&, symmath::Expression const&)`
+- `patterns.cpp` — `symmath::sequence_any()`
+- `patterns.cpp` — `symmath::sequence_zero_or_more(symmath::Pattern, symmath::Identifier, bool)`
+- `rules.cpp` — `symmath::(anonymous namespace)::complex_real_rule()`
+- `rules.cpp` — `symmath::(anonymous namespace)::complex_real_rule()::{lambda(symmath::Expression const&, symmath::TransformContext const&)#1}::operator()(symmath::Expression const&, symmath::TransformContext const&) const`
+- `rules.cpp` — `symmath::(anonymous namespace)::drop_from_add(bool (*)(symmath::Expression const&))::{lambda(symmath::Expression const&, symmath::TransformContext const&)#1}::operator()(symmath::Expression const&, symmath::TransformContext const&) const::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `rules.cpp` — `symmath::(anonymous namespace)::reciprocal_cancel_rule()`
+- `rules.cpp` — `symmath::(anonymous namespace)::reciprocal_cancel_rule()::{lambda(symmath::Expression const&, symmath::TransformContext const&)#1}::operator()(symmath::Expression const&, symmath::TransformContext const&) const`
+- `rules.cpp` — `symmath::RuleSet::with_rule(symmath::Rule) const`
+- `rules.cpp` — `symmath::complex_rules()`
+- `rules.cpp` — `symmath::operator|(symmath::RuleSet const&, symmath::RuleSet const&)`
+- `rules.cpp` — `symmath::rational_rules()`
+- `rules.cpp` — `symmath::union_of(symmath::RuleSet const&, symmath::RuleSet const&)`
+- `rules.cpp` — `symmath::union_of(symmath::RuleSet const&, symmath::RuleSet const&)::{lambda(symmath::Rule const&)#1}::operator()(symmath::Rule const&) const`
+- `term_apply.cpp` — `symmath::(anonymous namespace)::alpha_rename(symmath::Identifier const&, symmath::(anonymous namespace)::SubstituteCtx&)`
+- `term_apply.cpp` — `symmath::(anonymous namespace)::beta_once(symmath::Expression const&)`
+- `term_apply.cpp` — `symmath::(anonymous namespace)::beta_run(symmath::Expression const&)`
+- `term_apply.cpp` — `symmath::(anonymous namespace)::beta_top(symmath::Expression const&)`
+- `term_apply.cpp` — `symmath::(anonymous namespace)::subst_calculus_binder(symmath::Expression const&, symmath::BinderInfo const&, symmath::(anonymous namespace)::SubstituteCtx&)`
+- `term_apply.cpp` — `symmath::(anonymous namespace)::subst_lambda(symmath::Expression const&, symmath::(anonymous namespace)::SubstituteCtx&)`
+- `term_apply.cpp` — `symmath::(anonymous namespace)::subst_node(symmath::Expression const&, symmath::(anonymous namespace)::SubstituteCtx&)`
+- `term_apply.cpp` — `symmath::beta_reduce(symmath::Expression const&)`
+- `term_apply.cpp` — `symmath::term_apply(symmath::Expression const&, symmath::Expression const&)`
+- `term_apply.cpp` — `symmath::term_apply_outcome(symmath::Expression const&, symmath::Expression const&)`
+
+### `src/inequalities/`
+
+- `analysis.cpp` — `symmath::(anonymous namespace)::IntervalCriticalsResult::ok() const`
+- `analysis.cpp` — `symmath::(anonymous namespace)::angle_mul_coefficient(symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::eval_double_add(symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::even_positive_exponent(symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::interval_collect_criticals(symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::interval_is_provably_imaginary(symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::interval_rat_to_double(symmath::Rational const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::interval_rat_to_expr(symmath::Rational const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::interval_root_verified(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::interval_split_rational_form(symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::interval_split_rational_form(symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `analysis.cpp` — `symmath::(anonymous namespace)::machin_pi()`
+- `analysis.cpp` — `symmath::(anonymous namespace)::prove_strict_by_sum(symmath::Expression const&, symmath::Assumptions const&, bool)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::refused_witness(symmath::RelationWitnessRefusal)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::series_e()`
+- `analysis.cpp` — `symmath::(anonymous namespace)::term_sign_info(symmath::Expression const&, bool, symmath::Assumptions const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::term_sign_info(symmath::Expression const&, bool, symmath::Assumptions const&)::{lambda(symmath::Expression const&, long long)#1}::operator()(symmath::Expression const&, long long) const`
+- `analysis.cpp` — `symmath::(anonymous namespace)::trig_affine_coeffs(symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::(anonymous namespace)::trig_affine_coeffs(symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `analysis.cpp` — `symmath::(anonymous namespace)::trig_at_quarter(symmath::FnKind, long long)`
+- `analysis.cpp` — `symmath::decide_non_strict_inequality(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `analysis.cpp` — `symmath::decide_non_strict_inequality_by_intervals(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::decide_strict_inequality(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `analysis.cpp` — `symmath::decide_strict_inequality_by_intervals(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::decide_strict_inequality_by_pi_lattice(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::decide_strict_inequality_by_pi_lattice_poly(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::decide_strict_inequality_by_pi_lattice_poly(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::FnKind, long long)#1}::operator()(symmath::FnKind, long long) const`
+- `analysis.cpp` — `symmath::decide_strict_inequality_by_pi_lattice_poly_mixed(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `analysis.cpp` — `symmath::decide_strict_inequality_by_pi_lattice_poly_mixed(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)::{lambda(symmath::FnKind, long long)#1}::operator()(symmath::FnKind, long long) const`
+- `analysis.cpp` — `symmath::decide_strict_inequality_system(symmath::InequalitySystem const&, symmath::Assumptions const&)`
+- `analysis.cpp` — `symmath::relation_witness_refusal_kind(symmath::RelationWitnessRefusal)`
+- `analysis.cpp` — `symmath::relation_witness_refusal_name(symmath::RelationWitnessRefusal)`
+- `analysis.cpp` — `symmath::sign_implies(symmath::Sign, symmath::Sign)`
+- `analysis.cpp` — `symmath::sign_name(symmath::Sign)`
+- `inequality.cpp` — `symmath::(anonymous namespace)::child_is_constraint(symmath::Expression const&)`
+- `inequality.cpp` — `symmath::(anonymous namespace)::collect_constraints(symmath::Expression const&, symmath::LogicalOperator)`
+- `inequality.cpp` — `symmath::operator!=(symmath::InequalityConstraint const&, symmath::InequalityConstraint const&)`
+- `inequality.cpp` — `symmath::operator==(symmath::InequalityConstraint const&, symmath::InequalityConstraint const&)`
+- `inequality.cpp` — `symmath::relation_is_strict(symmath::Relation)`
+- `inequality.cpp` — `symmath::relation_negate(symmath::Relation)`
+- `inequality.cpp` — `symmath::relation_symbol(symmath::Relation)`
+- `inequality.cpp` — `symmath::system_from_expression(symmath::Expression const&)`
+- `inequality.cpp` — `symmath::system_to_expression(symmath::InequalitySystem const&)`
+- `transformations.cpp` — `symmath::(anonymous namespace)::points_down(symmath::Relation)`
+- `transformations.cpp` — `symmath::(anonymous namespace)::points_up(symmath::Relation)`
+- `transformations.cpp` — `symmath::(anonymous namespace)::weakest_of(symmath::Relation, symmath::Relation)`
+- `transformations.cpp` — `symmath::absolute_value_expansion(symmath::InequalityConstraint const&, symmath::Assumptions const&)`
+- `transformations.cpp` — `symmath::add_both_sides(symmath::InequalityConstraint const&, symmath::Expression const&)`
+- `transformations.cpp` — `symmath::combine_additive(symmath::InequalityConstraint const&, symmath::InequalityConstraint const&)`
+- `transformations.cpp` — `symmath::combine_multiplicative(symmath::InequalityConstraint const&, symmath::InequalityConstraint const&, symmath::Assumptions const&)`
+- `transformations.cpp` — `symmath::divide_both_sides(symmath::InequalityConstraint const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `transformations.cpp` — `symmath::exp_monotone(symmath::InequalityConstraint const&)`
+- `transformations.cpp` — `symmath::multiply_both_sides(symmath::InequalityConstraint const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `transformations.cpp` — `symmath::normalize_linear(symmath::InequalityConstraint const&, symmath::Expression const&, symmath::Assumptions const&)::{lambda()#1}::operator()() const`
+- `transformations.cpp` — `symmath::normalize_linear(symmath::InequalityConstraint const&, symmath::Expression const&, symmath::Assumptions const&)::{lambda()#2}::operator()() const`
+- `transformations.cpp` — `symmath::power_even_exponent(symmath::InequalityConstraint const&, long long, symmath::Assumptions const&)`
+- `transformations.cpp` — `symmath::power_odd_exponent(symmath::InequalityConstraint const&, long long)`
+- `transformations.cpp` — `symmath::reciprocal_transform(symmath::InequalityConstraint const&, symmath::Assumptions const&)`
+- `transformations.cpp` — `symmath::scale_both_sides(symmath::InequalityConstraint const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::ScaleKind)`
+- `transformations.cpp` — `symmath::transitive_chain(symmath::InequalityConstraint const&, symmath::InequalityConstraint const&)`
+
+### `src/internal/`
+
+- `conditional_rules.cpp` — `symmath::bound_between(symmath::Expression const&, symmath::Assumptions const&)`
+- `conditional_rules.cpp` — `symmath::bounded_by(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `exp_rules.cpp` — `symmath::collect_exp_term(symmath::Expression const&, symmath::CanonBudget&)::{lambda(symmath::Expression const&, symmath::Expression const&)#1}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `gauss_detail.cpp` — `symmath::detail::gauss_real_if_collapse(symmath::detail::Gauss const&)`
+- `nonzero_canon.cpp` — `symmath::detail::nonzero_item(symmath::Expression const&)`
+- `notable_angles.cpp` — `symmath::internal::(anonymous namespace)::twelfth_value(symmath::internal::(anonymous namespace)::TwelfthMark const&)`
+- `poly_canon.cpp` — `symmath::(anonymous namespace)::append_numeric_bits(double)`
+- `poly_canon.cpp` — `symmath::canon_budget_spend(symmath::BudgetLease&, unsigned long)`
+- `poly_canon.cpp` — `symmath::canon_rat_form_difference(symmath::CanonRatForm const&, symmath::CanonRatForm const&, symmath::BudgetLease&)`
+- `poly_canon.cpp` — `symmath::canon_rat_form_difference(symmath::CanonRatForm const&, symmath::CanonRatForm const&, symmath::CanonBudget&)`
+- `poly_canon.cpp` — `symmath::canon_rat_form_is_zero(symmath::CanonRatForm const&)`
+- `poly_canon.cpp` — `symmath::canon_rat_form_product(symmath::CanonRatForm const&, symmath::CanonRatForm const&, symmath::BudgetLease&)`
+- `poly_canon.cpp` — `symmath::canon_rat_form_product(symmath::CanonRatForm const&, symmath::CanonRatForm const&, symmath::CanonBudget&)`
+- `poly_canon.cpp` — `symmath::canon_rat_form_quotient(symmath::CanonRatForm const&, symmath::CanonRatForm const&, symmath::BudgetLease&)`
+- `poly_canon.cpp` — `symmath::canon_rat_form_quotient(symmath::CanonRatForm const&, symmath::CanonRatForm const&, symmath::CanonBudget&)`
+- `power_rules.cpp` — `symmath::(anonymous namespace)::power_of_i(long long)`
+- `rat_z.cpp` — `symmath::power_atom_key(symmath::Expression const&, symmath::Rational const&, symmath::CanonBudget&)`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::conjugate_imaginary_term(symmath::Expression const&)`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::flat_ac_candidate(symmath::Expression const&)::{lambda()#1}::operator()() const::{lambda(symmath::MatchResult const&)#14}::operator()(symmath::MatchResult const&) const`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::flat_ac_candidate(symmath::Expression const&)::{lambda()#1}::operator()() const::{lambda(symmath::MatchResult const&)#6}::operator()(symmath::MatchResult const&) const`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::flat_ac_candidate(symmath::Expression const&)::{lambda()#1}::operator()() const::{lambda(symmath::MatchResult const&)#7}::operator()(symmath::MatchResult const&) const`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::flat_ac_candidate(symmath::Expression const&)::{lambda()#1}::operator()() const::{lambda(symmath::MatchResult const&)#8}::operator()(symmath::MatchResult const&) const`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::gaussian_sqrt_candidate(symmath::Expression const&)::{lambda(symmath::Rational const&)#2}::operator()(symmath::Rational const&) const`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::gaussian_sqrt_square_candidate(symmath::Expression const&)::{lambda(symmath::Expression const&, symmath::Rational&, symmath::Rational&, long long&, bool&)#1}::operator()(symmath::Expression const&, symmath::Rational&, symmath::Rational&, long long&, bool&) const`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::imaginary_term_v(symmath::Expression const&, symmath::Expression&)`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::is_zero_rational(symmath::Expression const&)`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::parse_half_sum_sqrt(symmath::Expression const&, symmath::Rational&, symmath::Rational&, long long&)`
+- `simplify_candidate.cpp` — `symmath::(anonymous namespace)::square_expr(symmath::Expression const&)`
+- `special_values.cpp` — `symmath::bernoulli_number(long long)`
+- `special_values.cpp` — `symmath::beta_rational_value(symmath::Rational const&, symmath::Rational const&)::{lambda(symmath::Rational const&)#2}::operator()(symmath::Rational const&) const`
+- `special_values.cpp` — `symmath::digamma_rational_value(symmath::Rational const&)`
+- `special_values.cpp` — `symmath::polygamma_rational_value(symmath::Rational const&, long long)`
+- `special_values.cpp` — `symmath::zeta_deriv_a_deriv(long long, long long)`
+- `special_values.cpp` — `symmath::zeta_deriv_gamma_deriv(long long, long long)`
+- `special_values.cpp` — `symmath::zeta_deriv_trivial_zero_value(long long, long long)`
+- `special_values.cpp` — `symmath::zeta_integer_value(symmath::Rational const&)`
+- `square_collapse.cpp` — `symmath::(anonymous namespace)::collapse_hyper(symmath::(anonymous namespace)::SquareHit const&, symmath::(anonymous namespace)::SquareHit const&, symmath::Expression const&)`
+- `text.cpp` — `symmath::text::(anonymous namespace)::hex_value(char)`
+- `text.cpp` — `symmath::text::Buffer::fixed(double, unsigned int)`
+- `text.cpp` — `symmath::text::Buffer::size() const`
+- `walk.cpp` — `symmath::linear_index(symmath::Expression const&)`
+
+### `src/linalg/`
+
+- `eigen.cpp` — `symmath::(anonymous namespace)::canonically_same(symmath::Expression const&, symmath::Expression const&, symmath::CanonBudget&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::classify_split_mul_term(symmath::Expression const&, symmath::(anonymous namespace)::SplitAccumulator)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::entry_at(symmath::Matrix const&, unsigned long, unsigned long)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::entry_is_parameter(symmath::Expression const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::is_literal_rational_zero(symmath::Expression const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::mono_merge(symmath::MonoKey const&, symmath::MonoKey const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::mono_without(symmath::MonoKey const&, unsigned int const&, int)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::parametric_charpoly(symmath::Matrix const&, symmath::Expression const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::parametric_diagonal(symmath::Matrix const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::parametric_fallback(symmath::Matrix const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::parametric_general(symmath::Matrix const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::parametric_one_by_one(symmath::Matrix const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::parametric_triangular(symmath::Matrix const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::proven_candidate(symmath::Matrix const&, symmath::Expression const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::resource_limited()`
+- `eigen.cpp` — `symmath::(anonymous namespace)::split_add_radical(symmath::Expression const&)`
+- `eigen.cpp` — `symmath::(anonymous namespace)::unsupported()`
+- `eigen.cpp` — `symmath::dec51_entry_participates(symmath::Expression const&)`
+- `eigen.cpp` — `symmath::diagonalize(symmath::Matrix const&)`
+- `eigen.cpp` — `symmath::symbolic_charpoly(symmath::Matrix const&, symmath::Expression const&)`
+- `linear_programming.cpp` — `symmath::(anonymous namespace)::infeasible_result()`
+- `linear_programming.cpp` — `symmath::(anonymous namespace)::phase_one_feasible_point(symmath::(anonymous namespace)::Expansion const&)`
+- `linear_programming.cpp` — `symmath::(anonymous namespace)::solve_without_rows(symmath::(anonymous namespace)::Expansion const&)`
+- `linear_programming.cpp` — `symmath::(anonymous namespace)::sound_parametric_key(symmath::MonoKey const&)`
+- `linear_programming.cpp` — `symmath::(anonymous namespace)::unbounded_result()`
+- `linear_programming.cpp` — `symmath::(anonymous namespace)::unsupported(char const*)`
+- `lp_detail.cpp` — `symmath::detail::(anonymous namespace)::find_exit_column(symmath::detail::SimplexTableau const&, unsigned long)`
+- `lp_detail.cpp` — `symmath::detail::(anonymous namespace)::flip_sense(symmath::ConstraintSense)`
+- `matrix.cpp` — `symmath::(anonymous namespace)::fold_sum(symmath::Expression const&, symmath::Expression const&)`
+- `matrix.cpp` — `symmath::(anonymous namespace)::negate_entry(symmath::Expression const&)`
+- `matrix.cpp` — `symmath::(anonymous namespace)::read_matrix_node(symmath::Expression const&)`
+- `matrix.cpp` — `symmath::(anonymous namespace)::require_dimensions(long long, long long)`
+- `matrix.cpp` — `symmath::(anonymous namespace)::require_same_shape(symmath::Matrix const&, symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::Matrix::identity(long long)`
+- `matrix.cpp` — `symmath::Matrix::identity(long long)::{lambda(long long, long long)#1}::operator()(long long, long long) const`
+- `matrix.cpp` — `symmath::Matrix::with_entry(long long, long long, symmath::Expression const&) const`
+- `matrix.cpp` — `symmath::commutator(symmath::Matrix const&, symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::matrix_add(symmath::Matrix const&, symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::matrix_add(symmath::Matrix const&, symmath::Matrix const&)::{lambda(symmath::Expression const&, symmath::Expression const&)#1}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `matrix.cpp` — `symmath::matrix_negate(symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::matrix_negate(symmath::Matrix const&)::{lambda(long long, long long)#1}::operator()(long long, long long) const`
+- `matrix.cpp` — `symmath::matrix_power(symmath::Matrix const&, long long)`
+- `matrix.cpp` — `symmath::matrix_scale(symmath::Expression const&, symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::matrix_scale(symmath::Expression const&, symmath::Matrix const&)::{lambda(long long, long long)#1}::operator()(long long, long long) const`
+- `matrix.cpp` — `symmath::matrix_sub(symmath::Matrix const&, symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::matrix_sub(symmath::Matrix const&, symmath::Matrix const&)::{lambda(symmath::Expression const&, symmath::Expression const&)#1}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `matrix.cpp` — `symmath::to_expression(symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::trace(symmath::Matrix const&)`
+- `matrix.cpp` — `symmath::try_matrix(symmath::Expression const&)`
+- `matrix.cpp` — `symmath::try_matrix_report(symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::assign_rendered(symmath::CanonRatForm const&, symmath::(anonymous namespace)::ParametricRref const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::eliminate_lu_column(symmath::(anonymous namespace)::LuColumnState, unsigned long)`
+- `solve.cpp` — `symmath::(anonymous namespace)::inconsistent_solution(long long)`
+- `solve.cpp` — `symmath::(anonymous namespace)::mat04_cell(symmath::Expression const&, symmath::(anonymous namespace)::ParametricRref&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::mat04_doolittle_sweep(symmath::(anonymous namespace)::ParametricRref, long long)`
+- `solve.cpp` — `symmath::(anonymous namespace)::mat04_lu_proven(symmath::Matrix const&, symmath::LUFactors const&, symmath::CanonBudget&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::mat04_nullspace(symmath::(anonymous namespace)::ParametricRref const&, unsigned long)`
+- `solve.cpp` — `symmath::(anonymous namespace)::mat04_particular(symmath::(anonymous namespace)::ParametricRref const&, unsigned long)`
+- `solve.cpp` — `symmath::(anonymous namespace)::parametric_lu_factor(symmath::Matrix const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::parametric_row_reduce(symmath::Matrix const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::refused_det(symmath::FailureKind)`
+- `solve.cpp` — `symmath::(anonymous namespace)::refused_lu(symmath::FailureKind, symmath::FactorizationStatus)`
+- `solve.cpp` — `symmath::(anonymous namespace)::refused_rectangular(symmath::FailureKind)`
+- `solve.cpp` — `symmath::(anonymous namespace)::refused_row_reduce(symmath::FailureKind)`
+- `solve.cpp` — `symmath::(anonymous namespace)::sld05_conditions(symmath::(anonymous namespace)::ParametricRref const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::sld05_pivot_step(symmath::(anonymous namespace)::ParametricRref, unsigned long, unsigned long)`
+- `solve.cpp` — `symmath::(anonymous namespace)::sld05_publish(symmath::(anonymous namespace)::ParametricRref const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::sld05_rref(symmath::(anonymous namespace)::ParametricRref)`
+- `solve.cpp` — `symmath::(anonymous namespace)::sld05_symbolic_rows(symmath::Matrix const&, symmath::(anonymous namespace)::ParametricRref&)`
+- `solve.cpp` — `symmath::RectangularLinearSolution::unique() const`
+- `solve.cpp` — `symmath::adjugate(symmath::Matrix const&, symmath::LinalgOptions const&)`
+- `solve.cpp` — `symmath::lu_factor(symmath::Matrix const&, symmath::LinalgOptions const&)`
+- `solve.cpp` — `symmath::rank(symmath::Matrix const&, symmath::LinalgOptions const&)`
+
+### `src/localize/`
+
+- `names.cpp` — `symmath::algebraic_order_name(symmath::AlgebraicOrder)`
+- `names.cpp` — `symmath::algebraic_refusal_name(symmath::AlgebraicRefusal)`
+- `names.cpp` — `symmath::antiderivative_domain_name(symmath::AntiderivativeDomain)`
+- `names.cpp` — `symmath::attribute_name(symmath::Attribute)`
+- `names.cpp` — `symmath::bound_kind_name(symmath::BoundKind)`
+- `names.cpp` — `symmath::closed_form_policy_name(symmath::ClosedFormPolicy)`
+- `names.cpp` — `symmath::component_block_cause_name(symmath::ComponentBlockCause)`
+- `names.cpp` — `symmath::condition_policy_name(symmath::ConditionPolicy)`
+- `names.cpp` — `symmath::consistency_name(symmath::Consistency)`
+- `names.cpp` — `symmath::constant_policy_name(symmath::ConstantPolicy)`
+- `names.cpp` — `symmath::constraint_sense_name(symmath::ConstraintSense)`
+- `names.cpp` — `symmath::convergence_verdict_name(symmath::ConvergenceVerdict)`
+- `names.cpp` — `symmath::definiteness_name(symmath::Definiteness)`
+- `names.cpp` — `symmath::deserialization_refusal_name(symmath::DeserializationRefusal)`
+- `names.cpp` — `symmath::diophantine_verdict_name(symmath::DiophantineVerdict)`
+- `names.cpp` — `symmath::direction_kind_name(symmath::DirectionKind)`
+- `names.cpp` — `symmath::eigen_gate_kind_name(symmath::EigenGateKind)`
+- `names.cpp` — `symmath::eigen_gate_outcome_name(symmath::EigenGateOutcome)`
+- `names.cpp` — `symmath::elementarity_verdict_name(symmath::ElementarityVerdict)`
+- `names.cpp` — `symmath::evaluation_strategy_name(symmath::EvaluationStrategy)`
+- `names.cpp` — `symmath::exact_sqrt_refusal_name(symmath::ExactSqrtRefusal)`
+- `names.cpp` — `symmath::factorization_status_name(symmath::FactorizationStatus)`
+- `names.cpp` — `symmath::failure_matrix_as_text[abi:cxx11]()`
+- `names.cpp` — `symmath::failure_matrix_as_text[abi:cxx11]()::{lambda(symmath::FailureMatrixEntry const&)#1}::operator()(symmath::FailureMatrixEntry const&) const`
+- `names.cpp` — `symmath::finite_sum_status_name(symmath::FiniteSumStatus)`
+- `names.cpp` — `symmath::groebner_order_name(symmath::GroebnerOrder)`
+- `names.cpp` — `symmath::groebner_status_name(symmath::GroebnerStatus)`
+- `names.cpp` — `symmath::groebner_verification_name(symmath::GroebnerVerification)`
+- `names.cpp` — `symmath::hold_kind_name(symmath::HoldKind)`
+- `names.cpp` — `symmath::horizontal_asymptote_case_name(symmath::HorizontalAsymptoteCase)`
+- `names.cpp` — `symmath::index_kind_name(symmath::IndexKind)`
+- `names.cpp` — `symmath::interval_refusal_name(symmath::IntervalRefusal)`
+- `names.cpp` — `symmath::kkt_verdict_name(symmath::KktVerdict)`
+- `names.cpp` — `symmath::lagrange_extremum_kind_name(symmath::LagrangeExtremumKind)`
+- `names.cpp` — `symmath::laplace_refusal_name(symmath::LaplaceRefusal)`
+- `names.cpp` — `symmath::lp_status_name(symmath::LpStatus)`
+- `names.cpp` — `symmath::matrix_status_name(symmath::MatrixStatus)`
+- `names.cpp` — `symmath::node_category_name(symmath::NodeCategory)`
+- `names.cpp` — `symmath::numeric_kind_name(symmath::NumericKind)`
+- `names.cpp` — `symmath::numeric_refusal_name(symmath::NumericRefusal)`
+- `names.cpp` — `symmath::numerical_method_name(symmath::NumericalMethod)`
+- `names.cpp` — `symmath::ode_advanced_face_name(symmath::OdeAdvancedFace)`
+- `names.cpp` — `symmath::ode_class_name(symmath::OdeClass)`
+- `names.cpp` — `symmath::ode_family_name(symmath::OdeFamily)`
+- `names.cpp` — `symmath::ode_method_name(symmath::OdeMethod)`
+- `names.cpp` — `symmath::ode_problem_type_name(symmath::OdeProblemType)`
+- `names.cpp` — `symmath::ode_solution_method_name(symmath::OdeSolutionMethod)`
+- `names.cpp` — `symmath::ode_support_status_name(symmath::OdeSupportStatus)`
+- `names.cpp` — `symmath::order_result_name(symmath::OrderResult)`
+- `names.cpp` — `symmath::pattern_equality_name(symmath::PatternEquality)`
+- `names.cpp` — `symmath::pattern_kind_name(symmath::PatternKind)`
+- `names.cpp` — `symmath::proof_origin_name(symmath::ProofOrigin)`
+- `names.cpp` — `symmath::property_name(symmath::Property)`
+- `names.cpp` — `symmath::real_root_completeness_name(symmath::RealRootCompleteness)`
+- `names.cpp` — `symmath::rectangle_integration_refusal_name(symmath::RectangleIntegrationRefusal)`
+- `names.cpp` — `symmath::relation_verdict_name(symmath::RelationVerdict)`
+- `names.cpp` — `symmath::root_isolation_refusal_name(symmath::RootIsolationRefusal)`
+- `names.cpp` — `symmath::solve_domain_name(symmath::SolveDomain)`
+- `names.cpp` — `symmath::solve_refusal_name(symmath::SolveRefusal)`
+- `names.cpp` — `symmath::stop_reason_name(symmath::StopReason)`
+- `names.cpp` — `symmath::transformation_scope_name(symmath::TransformationScope)`
+- `names.cpp` — `symmath::zero_kind_name(symmath::ZeroKind)`
+
+### `src/numeric/`
+
+- `integrate.cpp` — `symmath::(anonymous namespace)::bb_probe(void const*, symmath::Rational const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::cross2(symmath::detail::Gauss const&, symmath::detail::Gauss const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::cut_at(symmath::Rational const&, int)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::diverged_result(long long)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::edge_scan_result(symmath::(anonymous namespace)::Sampler, symmath::Rational const&, symmath::Rational const&, symmath::NumericOptions const&, bool, bool)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::edge_signature_ok(symmath::(anonymous namespace)::Sampler const&, symmath::Rational const&, symmath::Rational const&, symmath::Rational const&, bool, bool)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::gauss_int_divides(symmath::(anonymous namespace)::GaussInt const&, symmath::(anonymous namespace)::GaussInt const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::gauss_int_divisors(symmath::(anonymous namespace)::GaussInt const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::gauss_is_zero_val(symmath::detail::Gauss const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::halt_rank(symmath::(anonymous namespace)::Halt)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::ladder_step(double, double, double)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::mark_failure(symmath::(anonymous namespace)::QuadKernel&, symmath::Rational const&, symmath::Rational const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::parse_rat_func(symmath::Expression const&, symmath::Expression const&, int)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::probe_side(symmath::(anonymous namespace)::Sampler const&, symmath::Rational const&, symmath::Rational const&, bool, double)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::run_level(symmath::(anonymous namespace)::Sampler const&, symmath::Rational const&, symmath::Rational const&, int, bool, bool, long long, double, symmath::NumericOptions const&)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::scan_ladder(symmath::(anonymous namespace)::Sampler const&, symmath::Rational const&, symmath::Rational const&, symmath::NumericOptions const&, bool, bool, long long)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::status_to_halt(symmath::NumericStatus)`
+- `integrate.cpp` — `symmath::(anonymous namespace)::worse_halt(symmath::(anonymous namespace)::Halt, symmath::(anonymous namespace)::Halt)`
+- `num_detail.cpp` — `symmath::num_detail::(anonymous namespace)::zeta_comb(int, int)`
+- `num_detail.cpp` — `symmath::num_detail::(anonymous namespace)::zeta_fact(int)`
+- `num_detail.cpp` — `symmath::num_detail::bessel_j_series_positive(double, double)`
+- `num_detail.cpp` — `symmath::num_detail::bessel_y_integer_series(long long, double)`
+- `num_detail.cpp` — `symmath::num_detail::ci_series(double)`
+- `num_detail.cpp` — `symmath::num_detail::digamma_positive(double)`
+- `num_detail.cpp` — `symmath::num_detail::digamma_real(double)`
+- `num_detail.cpp` — `symmath::num_detail::equation_as_function(symmath::Expression const&)`
+- `num_detail.cpp` — `symmath::num_detail::erfi_taylor(double)`
+- `num_detail.cpp` — `symmath::num_detail::fn_double_2arg_bessel_y(double, double)`
+- `num_detail.cpp` — `symmath::num_detail::fn_double_2arg_beta(double, double)`
+- `num_detail.cpp` — `symmath::num_detail::fn_double_2arg_beta(double, double)::{lambda(double)#1}::operator()(double) const`
+- `num_detail.cpp` — `symmath::num_detail::fn_double_2arg_binomial(double, double)`
+- `num_detail.cpp` — `symmath::num_detail::fn_double_2arg_polygamma(double, double)`
+- `num_detail.cpp` — `symmath::num_detail::fn_double_2arg_zeta_deriv(double, double)`
+- `num_detail.cpp` — `symmath::num_detail::free_symbol_ids(symmath::Expression const&)`
+- `num_detail.cpp` — `symmath::num_detail::harmonic_number_value(double)`
+- `num_detail.cpp` — `symmath::num_detail::lambert_w_minus1(double)`
+- `num_detail.cpp` — `symmath::num_detail::lambert_w_principal(double)`
+- `num_detail.cpp` — `symmath::num_detail::polygamma_real(int, double)`
+- `num_detail.cpp` — `symmath::num_detail::polygamma_real(int, double)::{lambda(int)#1}::operator()(int) const`
+- `num_detail.cpp` — `symmath::num_detail::si_taylor(double)`
+- `num_detail.cpp` — `symmath::num_detail::trigamma_real(double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_double_prime_euler_maclaurin(double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_double_prime_reflected(double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_euler_maclaurin(double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_kth_euler_maclaurin(int, double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_kth_reflected(int, double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_prime_euler_maclaurin(double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_prime_reflected(double)`
+- `num_detail.cpp` — `symmath::num_detail::zeta_value(double)`
+- `ode.cpp` — `symmath::(anonymous namespace)::adams_bootstrap_step(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::AdamsRun&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::adams_grid_size(symmath::(anonymous namespace)::WalkState const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::adams_pece_step(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::AdamsRun&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::adams_prime(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::AdamsRun&, symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&, symmath::Interpolant&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::adaptive_attempt_cap(symmath::OdeOptions const&, unsigned long, int)`
+- `ode.cpp` — `symmath::(anonymous namespace)::advance_bdf1(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::Bdf1Run&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::advance_low_order(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::LowOrderMethod)`
+- `ode.cpp` — `symmath::(anonymous namespace)::advance_rk4_startup(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::CoupledShape const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::advance_rosenbrock(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::RosenbrockRun&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::advance_stepper(symmath::(anonymous namespace)::WalkState&, symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::RkFamily const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::bdf2_coefficients(double, double)`
+- `ode.cpp` — `symmath::(anonymous namespace)::bdf3_coefficients(double, double, double)`
+- `ode.cpp` — `symmath::(anonymous namespace)::dp_control_factor(double)`
+- `ode.cpp` — `symmath::(anonymous namespace)::dp_rat(long long, long long)`
+- `ode.cpp` — `symmath::(anonymous namespace)::dp_resized_step(symmath::Rational const&, double)`
+- `ode.cpp` — `symmath::(anonymous namespace)::dp_weight(symmath::(anonymous namespace)::DpPair const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::linear_interpolation(symmath::Interpolant const&, long long, symmath::Rational const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::low_order_method_of(symmath::OdeMethod)`
+- `ode.cpp` — `symmath::(anonymous namespace)::low_order_stages(symmath::(anonymous namespace)::LowOrderMethod)`
+- `ode.cpp` — `symmath::(anonymous namespace)::read_tolerance(symmath::OdeOptions const&, symmath::(anonymous namespace)::WalkState const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_adams(symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_adaptive(symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&, symmath::(anonymous namespace)::RkFamily const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_bdf1(symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_bdf2(symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_bdf3(symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_low_order(symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&, symmath::(anonymous namespace)::LowOrderMethod)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_rosenbrock(symmath::(anonymous namespace)::CoupledShape const&, symmath::(anonymous namespace)::InitialValues const&, symmath::OdeRange const&, symmath::OdeOptions const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_second_order_bvp(symmath::OdeSystem const&, symmath::OdeRange const&, symmath::SecondOrderBvpOptions const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_second_order_bvp(symmath::OdeSystem const&, symmath::OdeRange const&, symmath::SecondOrderBvpOptions const&)::{lambda()#1}::operator()() const`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_second_order_bvp(symmath::OdeSystem const&, symmath::OdeRange const&, symmath::SecondOrderBvpOptions const&)::{lambda()#2}::operator()() const`
+- `ode.cpp` — `symmath::(anonymous namespace)::run_second_order_bvp(symmath::OdeSystem const&, symmath::OdeRange const&, symmath::SecondOrderBvpOptions const&)::{lambda(symmath::(anonymous namespace)::BvpTrial&&)#3}::operator()(symmath::(anonymous namespace)::BvpTrial&&) const`
+- `ode.cpp` — `symmath::(anonymous namespace)::second_order_bvp_shape(symmath::OdeSystem const&, symmath::OdeRange const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::second_order_rhs_is_valid(symmath::Expression const&, symmath::Identifier const&, symmath::Identifier const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::shoot_once(symmath::(anonymous namespace)::CoupledShape const&, symmath::OdeRange const&, symmath::Rational const&, symmath::Rational const&, double, symmath::SecondOrderBvpOptions const&, bool)`
+- `ode.cpp` — `symmath::(anonymous namespace)::shrink_after_pole(symmath::(anonymous namespace)::WalkState&, symmath::Rational const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::sign_of(symmath::Rational const&)`
+- `ode.cpp` — `symmath::(anonymous namespace)::stage_node_time(symmath::Rational const&, symmath::Rational const&, int, symmath::(anonymous namespace)::RkFamily const&)`
+- `ode.cpp` — `symmath::dense_available(symmath::Interpolant const&, long long)`
+- `ode.cpp` — `symmath::hermite_segment(symmath::Interpolant const&, long long, unsigned long, symmath::Rational const&)`
+- `ode.cpp` — `symmath::interpolate(symmath::Interpolant const&, long long, symmath::Rational const&)`
+- `ode.cpp` — `symmath::n_ode_solve_bvp(symmath::OdeSystem const&, symmath::OdeRange const&, symmath::SecondOrderBvpOptions const&)`
+- `optimize.cpp` — `symmath::(anonymous namespace)::constraint_form_supported(symmath::Expression const&)`
+- `optimize.cpp` — `symmath::(anonymous namespace)::constraint_le_form(symmath::Expression const&)`
+- `roots.cpp` — `symmath::(anonymous namespace)::newton_component(symmath::Expression const&, symmath::Expression const&, symmath::Rational, symmath::Rational const&, long long)`
+- `roots.cpp` — `symmath::(anonymous namespace)::newton_once(symmath::(anonymous namespace)::NewtonState, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, long long)`
+- `roots.cpp` — `symmath::(anonymous namespace)::newton_once(symmath::(anonymous namespace)::NewtonState, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, long long)::{lambda(symmath::(anonymous namespace)::NewtonStep)#1}::operator()(symmath::(anonymous namespace)::NewtonStep) const`
+- `roots.cpp` — `symmath::(anonymous namespace)::witness_result(symmath::Rational const&, symmath::Rational const&, symmath::BoundKind, symmath::NumericStatus, symmath::FailureKind, long long)`
+- `sum.cpp` — `symmath::(anonymous namespace)::absent_sum()`
+- `sum.cpp` — `symmath::(anonymous namespace)::accelerated_sum(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&, symmath::NSumOptions const&)`
+- `sum.cpp` — `symmath::(anonymous namespace)::em_refusal(symmath::FailureDetail)`
+- `sum.cpp` — `symmath::(anonymous namespace)::estimated_result(symmath::SumMethod, symmath::Rational const&, symmath::Rational const&, bool)`
+- `sum.cpp` — `symmath::(anonymous namespace)::euler_maclaurin_sum(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&, symmath::NSumOptions const&)`
+- `sum.cpp` — `symmath::(anonymous namespace)::ratio(symmath::Rational const&, symmath::Rational const&)`
+- `sum.cpp` — `symmath::(anonymous namespace)::sample_at(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)`
+- `sum.cpp` — `symmath::(anonymous namespace)::sample_window(symmath::Expression const&, symmath::Expression const&, symmath::Rational const&, symmath::Rational const&, long long)`
+- `sum.cpp` — `symmath::(anonymous namespace)::uncalled_sum(symmath::NumericStatus)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::fn_error_bound_ei(double, double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::fn_error_bound_gamma(double, double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::fn_error_bound_lambert(symmath::FnKind, double, double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::fn_error_bound_tan(double, double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::lipschitz_bound(double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::numv_evaluate_complex(symmath::Expression const&, symmath::(anonymous namespace)::NumvContext&)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::numv_fn_2arg_beta_bound(symmath::(anonymous namespace)::NumvTrack const&, symmath::(anonymous namespace)::NumvTrack const&, double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::numv_fn_2arg_beta_bound(symmath::(anonymous namespace)::NumvTrack const&, symmath::(anonymous namespace)::NumvTrack const&, double)::{lambda(double, double)#1}::operator()(double, double) const`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::numv_fn_2arg_polygamma_bound(symmath::(anonymous namespace)::NumvTrack const&, symmath::(anonymous namespace)::NumvTrack const&, double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::numv_fn_2arg_zeta_deriv_error(symmath::(anonymous namespace)::NumvTrack const&, symmath::(anonymous namespace)::NumvTrack const&, double, double)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::numv_fn_exp_complex(symmath::(anonymous namespace)::NumvTrack const&)`
+- `transcendent.cpp` — `symmath::(anonymous namespace)::numv_principal_complex_power(symmath::(anonymous namespace)::NumvTrack const&, symmath::Rational const&)`
+- `transcendent.cpp` — `symmath::transcendent_refusal_name(symmath::TranscendentRefusal)`
+- `value.cpp` — `symmath::n_value(symmath::Expression const&, long long, symmath::Assumptions const&)`
+- `value.cpp` — `symmath::trusted_value(symmath::Approximation const&)`
+
+### `src/solver/`
+
+- `cardano_detail.cpp` — `symmath::solver_detail::(anonymous namespace)::exact_cbrt(symmath::Rational const&)`
+- `cardano_detail.cpp` — `symmath::solver_detail::(anonymous namespace)::ferrari_from_resolvent_root(symmath::solver_detail::(anonymous namespace)::DepressedQuartic const&, symmath::Rational const&)`
+- `cardano_detail.cpp` — `symmath::solver_detail::(anonymous namespace)::icbrt_floor(symmath::Integer const&)`
+- `cardano_detail.cpp` — `symmath::solver_detail::(anonymous namespace)::imaginary_pair(symmath::Rational const&)`
+- `cardano_detail.cpp` — `symmath::solver_detail::(anonymous namespace)::valid_factorization(symmath::solver_detail::(anonymous namespace)::DepressedQuartic const&, symmath::Rational const&, symmath::Rational const&)`
+- `cardano_detail.cpp` — `symmath::solver_detail::complex_y_roots(symmath::Expression const&, bool)`
+- `cardano_detail.cpp` — `symmath::solver_detail::complex_y_roots(symmath::Expression const&, bool)::{lambda(symmath::Rational const&)#1}::operator()(symmath::Rational const&) const`
+- `cardano_detail.cpp` — `symmath::solver_detail::cubic_multiple_roots(symmath::solver_detail::DepressedCubic const&)`
+- `cardano_detail.cpp` — `symmath::solver_detail::cubic_one_real_root(symmath::solver_detail::DepressedCubic const&)`
+- `ode_classify.cpp` — `symmath::classify_ode_equation_decision(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::AtomOrder::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::cardano_residual_is_zero(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::cardano_residual_is_zero(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)::{lambda(long long)#2}::operator()(long long) const`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::cardano_residual_is_zero(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)::{lambda(symmath::Expression const&, symmath::Expression const&)#3}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::cardano_residual_is_zero(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Rational const&)::{lambda(symmath::Expression, symmath::Rational const&, long long)#1}::operator()(symmath::Expression, symmath::Rational const&, long long) const`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::clean_forcing(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::collapse_add_pythagorean(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::combine_exp_terms(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::cyclotomic_prime_fallback_publish(symmath::OdeSpec const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::cyclotomic_prime_fallback_publish(symmath::OdeSpec const&, symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::detect_class(symmath::OdeSpec const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::factor_common_exp(symmath::Expression const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::flatten_algebraic_mul(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::fold_same_base_powers(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::high_order_variation(symmath::OdeSpec const&, symmath::(anonymous namespace)::HomogeneousBasis const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::high_order_variation_result(symmath::OdeSpec const&, symmath::(anonymous namespace)::HomogeneousBasis const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::integer_exponent_value(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::is_prime_small(long long)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::is_unit_power_of(symmath::Expression const&, symmath::FnKind)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::nonhomogeneous_residual_proven(symmath::OdeSpec const&, symmath::Expression const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::ode_contains_custom_function(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::ode_unevaluated_mul_primitive(symmath::Expression const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::publish_variation(symmath::SymbolicOdeResult, symmath::OdeSpec const&, symmath::(anonymous namespace)::HomogeneousBasis const&, symmath::Expression const&, symmath::Assumptions const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::push_euler_pair_chain(symmath::Expression const&, symmath::Expression const&, long long, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::residual_candidate_zero(symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::second_order_variation_result(symmath::OdeSpec const&, symmath::(anonymous namespace)::HomogeneousBasis const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::small_integer_exponent(symmath::Expression const&, long long)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::solve_clairaut(symmath::OdeSpec const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::solve_nonhomogeneous(symmath::OdeSpec const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::solve_reduced_first_order(symmath::OdeSpec const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::solve_riccati(symmath::OdeSpec const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::solve_riccati(symmath::OdeSpec const&, symmath::Expression const&)::{lambda(symmath::Expression const&)#1}::operator()(symmath::Expression const&) const`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::variation_primitives(symmath::OdeSpec const&, symmath::(anonymous namespace)::HomogeneousBasis const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::(anonymous namespace)::wronskian_of_pair(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&)`
+- `ode_exact.cpp` — `symmath::fix_constants_refusal_name(symmath::FixConstantsRefusal)`
+- `ode_families.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::laplace_factorial(unsigned int)`
+- `ode_families.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::laplace_parse_rat(symmath::Expression const&, symmath::Expression const&)`
+- `ode_families.cpp` — `symmath::(anonymous namespace)::primitive_without_constants(symmath::Expression const&, symmath::Expression const&)`
+- `ode_families.cpp` — `symmath::(anonymous namespace)::solve_exact_differential(symmath::OdeExactSpec const&)`
+- `ode_families.cpp` — `symmath::ode_family_of_class(symmath::OdeClass)`
+- `ode_families.cpp` — `symmath::ode_family_support_status(symmath::OdeFamily)`
+- `ode_families.cpp` — `symmath::ode_solve_exact_differential(symmath::OdeExactSpec const&)`
+- `ode_families.cpp` — `symmath::ode_support_status(symmath::OdeSpec const&, symmath::SymbolicOdeResult const&)`
+- `ode_special.cpp` — `symmath::(anonymous namespace)::checked_long_sum(long long, long long)`
+- `ode_special.cpp` — `symmath::is_special_function(symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::match_parabolic_cylindrical_ode(symmath::OdeSpec const&)`
+- `ode_special.cpp` — `symmath::parabolic_cylindrical_value(long long, double)`
+- `ode_special.cpp` — `symmath::special::factor_prime_exponents(long long)`
+- `ode_special.cpp` — `symmath::special::parabolic_cylindrical_alpha_plus2(symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special::parabolic_cylindrical_monomial_proven(symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special::parabolic_cylindrical_second_alpha(symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special::parabolic_cylindrical_step(long long, symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special::parabolic_cylindrical_step_at_expr(symmath::Expression const&, symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special::parabolic_cylindrical_term_proven(symmath::OdeSpec const&, symmath::Expression const&, symmath::Expression const&, bool, symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special::parse_residual_monomial(symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special::prime_power_rational(long long, long long)`
+- `ode_special.cpp` — `symmath::special::split_add_terms(symmath::Expression const&, unsigned int)`
+- `ode_special.cpp` — `symmath::special::verify_parabolic_cylindrical_equation(symmath::Expression const&, symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special_function_kind(symmath::Expression const&)`
+- `ode_special.cpp` — `symmath::special_function_name(symmath::SpecialFunction)`
+- `ode_special.cpp` — `symmath::verify_parabolic_cylindrical_equation(symmath::Expression const&, symmath::Expression const&)`
+- `recurrence.cpp` — `symmath::(anonymous namespace)::polynomial_forcing_is_zero(symmath::ForcingTerm const&)`
+- `recurrence.cpp` — `symmath::(anonymous namespace)::quad_is_zero(symmath::(anonymous namespace)::QuadElem const&)`
+- `recurrence.cpp` — `symmath::solve_diophantine_linear(symmath::Integer const&, symmath::Integer const&, symmath::Integer const&)`
+- `recurrence.cpp` — `symmath::solve_diophantine_linear(symmath::Integer const&, symmath::Integer const&, symmath::Integer const&)::{lambda(symmath::Integer const&, symmath::Integer const&)#1}::operator()(symmath::Integer const&, symmath::Integer const&) const`
+- `root_isolation.cpp` — `symmath::(anonymous namespace)::refused(symmath::RootIsolationRefusal, symmath::FailureKind, unsigned long)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::affine_expr_coeffs(symmath::Expression const&, symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::affine_target_set(symmath::Expression const&, symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::exp_side_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::SolveOptions const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::exp_value_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::SolveDomain)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::injectivity_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::SolveOptions const&, bool)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::is_circular_call(symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::lambert_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::SolveOptions const&, bool)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::log_domain_travel(symmath::Assumptions const&, symmath::Expression const&, symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::log_side_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::SolveOptions const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::log_value_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::SolveDomain)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::merge_travel_conditions(symmath::Assumptions, symmath::Assumptions const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::power_injectivity_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::SolveOptions const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::power_rhs_decision(symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::power_unit_base_set(symmath::Expression const&, symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::power_value_route(symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&, symmath::SolveOptions const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::refuse_exp_log_route(symmath::Expression const&, char const*)`
+- `solve.cpp` — `symmath::(anonymous namespace)::(anonymous namespace)::refuse_exp_trig_kernel(symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::literal_rational_exponent(symmath::Expression const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::literal_rational_exponent(symmath::Expression const&)::{lambda()#1}::operator()() const`
+- `solve.cpp` — `symmath::(anonymous namespace)::parametric_cubic_set(symmath::Expression const&, symmath::Expression const&, symmath::SolveDomain)::{lambda(symmath::Expression const&)#4}::operator()(symmath::Expression const&) const`
+- `solve.cpp` — `symmath::(anonymous namespace)::parametric_cubic_set(symmath::Expression const&, symmath::Expression const&, symmath::SolveDomain)::{lambda(symmath::Expression const&, bool)#3}::operator()(symmath::Expression const&, bool) const`
+- `solve.cpp` — `symmath::(anonymous namespace)::parametric_cubic_set(symmath::Expression const&, symmath::Expression const&, symmath::SolveDomain)::{lambda(symmath::Expression const&, symmath::Expression const&)#1}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `solve.cpp` — `symmath::(anonymous namespace)::parametric_cubic_set(symmath::Expression const&, symmath::Expression const&, symmath::SolveDomain)::{lambda(symmath::Expression const&, symmath::Expression const&)#2}::operator()(symmath::Expression const&, symmath::Expression const&) const`
+- `solve.cpp` — `symmath::(anonymous namespace)::refuse_radical_rhs(symmath::Expression const&, char const*)`
+- `solve.cpp` — `symmath::(anonymous namespace)::symbolic_hypothesis_root_set(symmath::(anonymous namespace)::PureRootCase const&, symmath::Expression const&, symmath::Expression const&, symmath::Assumptions const&)`
+- `solve.cpp` — `symmath::(anonymous namespace)::traveling_symbol_hypotheses(symmath::Assumptions const&, symmath::Expression const&)`
+- `solve.cpp` — `symmath::ReductionResult::ReductionResult(symmath::ReductionResult const&)`
+- `solve.cpp` — `symmath::ReductionResult::ReductionResult(symmath::ReductionResult&&)`
+- `solve.cpp` — `symmath::ReductionResult::operator=(symmath::ReductionResult const&)`
+- `solve.cpp` — `symmath::ReductionResult::operator=(symmath::ReductionResult&&)`
+- `solve.cpp` — `symmath::SolutionSet::operator=(symmath::SolutionSet const&)`
+- `solve.cpp` — `symmath::fill_provenance(symmath::SolutionSet const&)`
+- `solve.cpp` — `symmath::project_instance(symmath::SolutionSet const&)`
+- `solve.cpp` — `symmath::project_values(symmath::SolutionSet const&)`
+- `solve_detail.cpp` — `symmath::solver_detail::(anonymous namespace)::canon_side(symmath::Expression const&, symmath::Assumptions const&)`
+- `solve_detail.cpp` — `symmath::solver_detail::(anonymous namespace)::casus_roots(symmath::solver_detail::(anonymous namespace)::DiscCasus, symmath::solver_detail::(anonymous namespace)::BhaskaraParts const&, symmath::Expression const&)`
+- `solve_detail.cpp` — `symmath::solver_detail::isqrt_floor(symmath::Integer const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::collect_mul_factors(symmath::Expression const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::collect_negative_power_bases(symmath::Expression const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::fresh_parameter(symmath::Expression const&, symmath::solver_detail::(anonymous namespace)::SymbolicLinear const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::negative_power_of(symmath::Expression const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::read_affine_folded(symmath::Expression const&, symmath::Expression const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::read_symbolic_add_linear(symmath::Expression const&, symmath::Expression const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::symbolic_slope_mul_of(symmath::Expression const&, symmath::Expression const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::zeros_conditions(symmath::Expression const&, symmath::solver_detail::(anonymous namespace)::SymbolicLinear const&)`
+- `trig_solve.cpp` — `symmath::solver_detail::(anonymous namespace)::zeros_numerator(symmath::FnKind, symmath::Expression const&, symmath::solver_detail::(anonymous namespace)::SymbolicLinear const&)`
+
+## Arquivos sem nenhum .gcda (TU não linkada no adapter — 100% fora do REPL)
+
+- `src/numeric/ode_advanced.cpp`
+- `src/numeric/result.cpp`
+- `src/calculus/finite_sum.cpp`
+- `src/calculus/integ_non_elementary.cpp`
+- `src/calculus/series_extensions.cpp`
+- `src/calculus/vector_ops_theorems.cpp`
+- `src/internal/embedded_eh_shim.cpp`
+- `src/internal/expr_vector_instantiation.cpp`
+- `src/internal/stack_budget.cpp`
+- `src/internal/trace.cpp`
+- `src/core/attributes.cpp`
+- `src/core/free_symbols.cpp`
+- `src/core/head.cpp`
+- `src/core/index.cpp`
+- `src/core/node_invariants.cpp`
+- `src/core/proof_origin.cpp`
+- `src/core/serialization.cpp`
+- `src/core/node/node_descriptor.cpp`
+- `src/core/node/node_properties.cpp`
+- `src/engine/status.cpp`
+- `src/engine/traversal.cpp`
+- `src/solver/algebraic.cpp`
+- `src/solver/numeric.cpp`
+- `src/algebra/rational_reduce.cpp`
+
+*Filtros: templates (`<...>`), construtores/destrutores e `std::` foram excluídos da lista acima; o total bruto inclui essas instanciações. Função presente mas não chamada ≠ código morto: pode ser API pública exercida só por suítes da lib.*
