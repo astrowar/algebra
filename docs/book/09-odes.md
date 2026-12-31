@@ -482,7 +482,10 @@ separable case $y' = y - y^2 = y(1 - y)$.
 
 The Cauchy–Euler (equidimensional) form — every term the same
 total degree in $x$ and differentiation — is reduced to constant
-coefficients by $x = e^t$:
+coefficients by $t = \log|x|$: the substitution covers both
+$x > 0$ and $x < 0$ (the answers print `abs(x)` powers and
+`log(abs(x))` accordingly), and the constants $C_1$, $C_2$
+may be chosen separately on each interval:
 
 ```text
 > dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y)[exato] <cauchy-euler> C1 * x^(-1) + C2 * x
@@ -760,7 +763,10 @@ nonzero(y), y != 1, y != 0
 
 The implicit answer is the integrated form
 $\log|y| - \log|1 - y| = x + C_1$, equivalently
-$y/(1 - y) = C\, e^x$. The parameters scale as they should:
+$y/(1 - y) = C\, e^x$ with $C = \pm e^{C_1}$: the sign
+matters, since $y/(1 - y)$ is negative for $y < 0$ or
+$y > 1$, and those solutions are included only with the
+negative sign. The parameters scale as they should:
 doubling the growth rate doubles the right-hand side, changing
 the carrying capacity moves the singular solution, and a
 parameterised rate stays symbolic:
@@ -1125,10 +1131,13 @@ polynomial:
 > ode_series([1,0,1],[1,0])[exato] 1/24 * x^4 - 1/2 * x^2 + 1
 ```
 
-The first line is $\cos x$ to five terms, the second is the same
-polynomial because the sixth term of $\cos x$ is zero, and the
-third exposes it. `ode_series([1,1],[2],[0,4])` is $2e^{-x}$ to
-four terms. The initial values matter, as they should:
+The first line is $\cos x$ to degrees $0$ through $4$ ($n = 5$
+counts degrees, not non-zero terms: the cosine has only three
+non-zero terms there), the second is the same polynomial
+because the degree-5 coefficient of $\cos x$ is zero, and the
+third ($n = 7$) exposes the degree-6 term. `ode_series([1,1],
+[2],[0,4])` is $2e^{-x}$ to degrees $0$ through $3$. The initial
+values matter, as they should:
 
 ```text
 > ode_series([1,0,1],[0,1],[0,5])[exato] -1/6 * x^3 + x
@@ -1140,7 +1149,7 @@ four terms. The initial values matter, as they should:
 > ode_series([0,0,1],[1,0],[0,5])[exato] 1
 ```
 
-`[0,1]` is $\sin x$ to five terms. `[1,2,1]` is
+`[0,1]` is $\sin x$ to degrees $0$ through $4$. `[1,2,1]` is
 $y'' + 2y' + y = 0$ with $y(0) = 1$, $y'(0) = 0$, whose closed
 form is $(1 + x)e^{-x}$; the series is its expansion, and the
 reader can check the coefficients against $e^{-x}$ term by
@@ -1436,7 +1445,7 @@ greater(x,0)
 ```
 
 The `fix` answer is `cos(x)`; the series is its Taylor
-expansion to five terms; the Bessel call succeeds because its
+expansion to degrees $0$ through $4$; the Bessel call succeeds because its
 shape matches the gate exactly; and the Hermite call with
 coefficient `2` refuses because `2` is not an eigenvalue. Four
 different outcomes, four different reasons — all of them
