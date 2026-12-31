@@ -229,6 +229,15 @@ static int symmath_suite_algebra_rational_reduce() {
                                          make_pow(Y(), number(-1))}))) ==
             "mul(add(y,x),pow(mul(x,y),-1))",
         "1/x + 1/y combina sobre MMC das bases (x+y)/(x*y) — aritmetica manual confere");
+  // Denominador constante != 1 não é unidade: 1/2 e 1/2+1/3 reduzem de fato.
+  const FrontierReport meia = rational_reduce_report(rational(1, 2));
+  check(!meia.failed() && !rational_reduce(rational(1, 2)).is_null() &&
+            n_evaluate(rational_reduce(rational(1, 2))).rational_value() == Rational(1, 2),
+        "rational_reduce(1/2) == 1/2 (denominador 2 não é unidade)");
+  const Expression soma_meias = make_add({rational(1, 2), rational(1, 3)});
+  check(!rational_reduce(soma_meias).is_null() &&
+            n_evaluate(rational_reduce(soma_meias)).rational_value() == Rational(5, 6),
+        "rational_reduce(1/2 + 1/3) == 5/6 (aritmética manual)");
   // Face pura == report em sucesso (corpo unico: value_or do mesmo veredito).
   const Expression base = make_pow(X(), number(2));
   const FrontierReport rep = rational_reduce_report(base);

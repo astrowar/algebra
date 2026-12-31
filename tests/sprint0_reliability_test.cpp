@@ -201,6 +201,8 @@ void scenario_recusas_cruas_solve() {
   // Literal default estavel + literais dentro do teto do canal de presentation.
   check(std::strcmp(solve_refusal_name(SolveRefusal::None), "none") == 0,
         "[RECUSA] SolveRefusal::None => \"none\" (molde de integration_refusal_name)");
+  check(std::strcmp(solve_refusal_name(static_cast<SolveRefusal>(999)), "?") == 0,
+        "[RECUSA] SolveRefusal fora da tabela => \"?\" (contrato de names.hpp)");
   check(std::strlen(solve_refusal_name(SolveRefusal::NonlinearSystemOutsideSlice)) <= 32 &&
             std::strlen(solve_refusal_name(SolveRefusal::RelationNotAnEquation)) <= 32,
         "[RECUSA] literais ≤ SYM_UI_MAX_QUAL (disciplina de truncamento do canal qualificado)");

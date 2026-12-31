@@ -18,6 +18,7 @@
 #include <symmath/core/format.hpp>
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -259,7 +260,7 @@ void suite_ode_families_power_series() {
 
   run([] {
     // [CONTRACT] Coeficientes racionais puros: y'' + 2y' + y = 0 com y(0)=1, y'(0)=0 dá D₂=−1, D₃=2,
-    // D₄=−3/2... (recorrência exata em Q, sem aproximacao).
+    // D₄=−3 (recorrência exata em Q, sem aproximacao; c₄=−1/8 e D₄ = 4!·c₄ = −3).
     OdePowerSeriesSpec spec{{number(1), number(2), number(1)}, Expression(), Expression(), 5,
                             std::vector<Expression>{number(1), number(0)}};
     const SymbolicSeriesSolution solution = ode_solve_power_series(spec);
@@ -268,7 +269,6 @@ void suite_ode_families_power_series() {
     // Solução fechada real: y = (1+x)·e^{−x} ⇒ c₂=−1/2, c₃=1/3, c₄=−1/8 ⇒ D_k = k!·c_k.
     check(expr_equal(solution.derivative_values[2], number(-1)), "[CONTRACT] D₂ = −1 exato em Q");
     check(expr_equal(solution.derivative_values[3], number(2)), "[CONTRACT] D₃ = 2 exato em Q");
-    // REVIEW(defect)[CONFIRMED]: leading comment says D4=-3/2 for y''+2y'+y=0, y(0)=1, y'(0)=0; recurrence and the assertion give D4=-3 (c4=-1/8, 4!=-3) -- the -3/2 comment is wrong, assertion is right.
     check(expr_equal(solution.derivative_values[4], number(-3)),
           "[CONTRACT] D₄ = −3 exato em Q (cruzado com (1+x)e^{-x}: 4!·(−1/8))");
   });
@@ -399,12 +399,13 @@ void suite_ode_families_laplace_first_order() {
     order_zero.order = 0;
     order_zero.coeffs = {number(1)};
     const std::vector<OdeInitialValue> one{{0, number(0), number(0)}};
+    const OdeSpec valid = laplace_first_order(number(1), X());
     check(ode_solve_ivp_laplace(order_zero, {}).failure == FailureKind::InvalidArgument,
           "[CONTRACT] ordem < 1 recusa InvalidArgument");
-    // REVIEW(contract)[CONFIRMED]: this 'IVP sem condicao' check reuses order_zero with one condition, so it passes on order<1, not on missing conditions; probe shows valid FirstOrderLinear with {} also returns InvalidArgument -- expected a valid-spec empty-conditions case.
-    check(ode_solve_ivp_laplace(order_zero, one).failure == FailureKind::InvalidArgument,
+    // Spec VALIDA (FirstOrderLinear y'+y=x) sem nenhuma condição: a recusa tem de vir da
+    // ausência de condições, não da ordem < 1 de order_zero acima.
+    check(ode_solve_ivp_laplace(valid, {}).failure == FailureKind::InvalidArgument,
           "[CONTRACT] IVP sem condicao recusa InvalidArgument (nao eh IVP)");
-    const OdeSpec valid = laplace_first_order(number(1), X());
     OdeInitialValue broken{0, Expression(), number(0)};
     check(ode_solve_ivp_laplace(valid, {broken}).failure == FailureKind::InvalidArgument,
           "[CONTRACT] condicao com ponto ausente recusa InvalidArgument");
@@ -687,8 +688,35 @@ void suite_ode_families_cubic_complex_pair() {
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None && result.residual_verified,
           "[D28] y'''-y=0 fecha com residuo provado (par conjugado complexo)");
-    // REVIEW(contract)[CONFIRMED]: y'''-y=0 -> only failure/residual/constants checked, no family; probe family is e^x, e^{-x/2}cos(sqrt3 x/2), e^{-x/2}sin(sqrt3 x/2); expected family asserted.
-    check(result.constants.size() == 3, "[D28] tres constantes independentes na familia");
+    if (result.constants.size() != 3u || result.family.is_null()) {
+      check(false, "[D28] familia ausente ou constantes incompletas");
+      return;
+    }
+    // Família: C_a·e^x + e^(−x/2)·(C_b·cos(βx) + C_c·sin(βx)), β = √3/2. A ordem das
+    // constantes segue o solve() da cúbica (não é pinada) e β pode sair como √(3/4) ou
+    // √3/2 — o pin tenta as permutações das constantes e as duas grafias de β.
+    const Expression envelope = exp(make_mul({rational(-1, 2), X()}));
+    const Expression betas[] = {pow(rational(3, 4), rational(1, 2)),
+                                make_mul({pow(number(3), rational(1, 2)), rational(1, 2)}),
+                                make_mul({rational(1, 2), pow(number(3), rational(1, 2))})};
+    std::array<std::size_t, 3> permutation{0, 1, 2};
+    bool family_matches = false;
+    do {
+      for (const Expression& beta : betas) {
+        const Expression expected = make_add({
+            make_mul({symbol(result.constants[permutation[0]]), exp(X())}),
+            make_mul({make_mul({envelope, symbol(result.constants[permutation[1]])}),
+                      make_fn(FnKind::Cos, {make_mul({beta, X()})})}),
+            make_mul({make_mul({envelope, symbol(result.constants[permutation[2]])}),
+                      make_fn(FnKind::Sin, {make_mul({beta, X()})})})});
+        if (expr_equal(full_simplify(result.family), full_simplify(expected))) {
+          family_matches = true;
+          break;
+        }
+      }
+    } while (!family_matches && std::next_permutation(permutation.begin(), permutation.end()));
+    check(family_matches,
+          "[D28] família é C·e^x + e^(−x/2)(C·cos(√3 x/2) + C·sin(√3 x/2)) (raízes 1, −1/2 ± i√3/2)");
   });
   run([] {
     OdeSpec spec;

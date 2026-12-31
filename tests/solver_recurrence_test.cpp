@@ -140,10 +140,22 @@ static int symmath_suite_solver_recurrence() {
     const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
     check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
           "Fibonacci + n resolvido (premissa)");
-// REVIEW(contract)[CONFIRMED]: Fibonacci+n probe -> closed form evaluates to 26 at n=5, but this scenario never evaluates closed_form; its only form evidence is the library's own rule_verified; expected closed_form_matches over n=0..10 pinned.
     check(r.rule_verified && r.terms_checked >= 14u &&
               r.origin == ProofOrigin::VerificationBySubstitution,
           "Fibonacci + n: forma verificada por substituicao nos termos gerados (n=0..13)");
+    // A forma fechada é avaliada independentemente contra o oráculo n=0..10
+    // (26 em n=5), não apenas via a flag rule_verified da própria biblioteca.
+    bool closed_form_ok = true;
+    for (std::size_t n = 0; n <= 10u; ++n) {
+      const std::vector<Rational> oracle{Rational(0LL), Rational(1LL), Rational(3LL),
+                                         Rational(7LL), Rational(14LL), Rational(26LL),
+                                         Rational(46LL), Rational(79LL), Rational(133LL),
+                                         Rational(221LL), Rational(364LL)};
+      closed_form_ok = closed_form_ok &&
+                       closed_form_matches(r.closed_form, static_cast<long long>(n), oracle[n]);
+    }
+    check(closed_form_ok,
+          "Fibonacci + n: closed_form avalia 0,1,3,7,14,26,46,79,133,221,364 em n=0..10");
     // Oraculo independente: geracao exata pela propria recorrencia, n=0..10
     // (e alem, ate o budget de verificacao). Direct substitution: cada termo
     // satisfaz a_n = a_{n-1} + a_{n-2} + n — checado abaixo contra a lista.
@@ -1098,11 +1110,12 @@ static int symmath_suite_solver_recurrence() {
               satisfies_at(dio, Integer{6}, Integer{10}, Integer{14}, 0) &&
               satisfies_at(dio, Integer{6}, Integer{10}, Integer{14}, 3),
           "forma parametrica satisfaz a equacao para t=-1, 0, 3");
-// REVIEW(contract)[CONFIRMED]: -6x+10y=14 probe -> particular (-14,-7), steps (5,3), gcd 2; this check asserts only one t=2 instance; expected particular, steps and gcd pinned.
     const DiophantineSolution negative = solve_diophantine_linear(Integer{-6}, Integer{10}, Integer{14});
-    check(negative.verdict == DiophantineVerdict::Solved &&
+    check(negative.verdict == DiophantineVerdict::Solved && negative.gcd_value == Integer{2} &&
+              negative.particular_x == Integer{-14} && negative.particular_y == Integer{-7} &&
+              negative.step_x == Integer{5} && negative.step_y == Integer{3} &&
               satisfies_at(negative, Integer{-6}, Integer{10}, Integer{14}, 2),
-          "-6x+10y=14 (sinal no Euclides) resolvida e verificada");
+          "-6x+10y=14: gcd=2, particular (-14,-7), passos (5,3), verificada em t=2");
     const DiophantineSolution none = solve_diophantine_linear(Integer{6}, Integer{10}, Integer{7});
     check(none.verdict == DiophantineVerdict::NoSolution &&
               std::strcmp(diophantine_verdict_name(none.verdict), "no_solution") == 0,

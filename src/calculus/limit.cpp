@@ -166,10 +166,17 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
-  // REVIEW(contract)[CONFIRMED]: limit(x, x==x) -> Unknown (status 3, failure None); expected InvalidArgument per the comment below.
-  // The x==x case becomes target=x and no refusal follows; reject both-sides-variable before apply_point.
   // Forma-equação de alvo: lim(f, x, x == a) ≡ lim(f, x, a) (regra de aproximação); vale
-  // também com os lados trocados. Alvo x == x vira x — auto-referente, recusado abaixo.
+  // também com os lados trocados. Alvo x == x é auto-referente: recusado aqui, antes de
+  // virar o alvo x (sem esta guarda, cairia em Unknown em vez de InvalidArgument).
+  if (relation_kind_of(*effective.target) == RelationKind::Equal &&
+      ast_arg_count(*effective.target) == 2 &&
+      expr_equal(ast_arg_at(*effective.target, 0), effective.variable) &&
+      expr_equal(ast_arg_at(*effective.target, 1), effective.variable)) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
   if (relation_kind_of(*effective.target) == RelationKind::Equal &&
       ast_arg_count(*effective.target) == 2) {
     if (expr_equal(ast_arg_at(*effective.target, 0), effective.variable))

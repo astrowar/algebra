@@ -233,9 +233,20 @@ void suite_ode_target_cauchy_euler() {
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None && result.residual_verified,
           "[CONTRACT] CE par complexo 1±2i publica com prova (envelope x^α ≠ 1)");
-    // REVIEW(contract)[CONFIRMED]: CE 1+-2i -> only failure/residual/constants/non-null checked; probe family is x*(C1 cos(2 log|x|)+C2 sin(2 log|x|)); expected same_family assertion like the +-i case.
-    check(result.constants.size() == 2 && !result.family.is_null(),
-          "[CONTRACT] base completa com duas constantes");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente ou constantes incompletas");
+      return;
+    }
+    const Expression log_abs_x = make_fn(FnKind::Log, {make_fn(FnKind::Abs, {X()})});
+    const Expression arg = make_mul({number(2), log_abs_x});
+    const Expression expected_a = make_add({
+        make_mul({symbol(result.constants[0]), make_mul({X(), make_fn(FnKind::Cos, {arg})})}),
+        make_mul({symbol(result.constants[1]), make_mul({X(), make_fn(FnKind::Sin, {arg})})})});
+    const Expression expected_b = make_add({
+        make_mul({symbol(result.constants[1]), make_mul({X(), make_fn(FnKind::Cos, {arg})})}),
+        make_mul({symbol(result.constants[0]), make_mul({X(), make_fn(FnKind::Sin, {arg})})})});
+    check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
+          "[CONTRACT] família é x·(C1·cos(2·log|x|) + C2·sin(2·log|x|)) (envelope x^1)");
   });
 
   run([] {
@@ -488,9 +499,18 @@ void suite_ode_target_riccati() {
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None,
           "[CONTRACT] RIC03 com yp=x verifica o hint e publica");
-    // REVIEW(contract)[CONFIRMED]: RIC03 yp=x -> only failure/residual/non-null checked; probe family is x + x^4/(-2/3 x^3 + C#1); expected family asserted like EXTRAX1.
     check(result.residual_verified && !result.family.is_null(),
           "[CONTRACT] residuo y' − q0 − q1·y − q2·y² ≡ 0 sobre a família reduzida");
+    if (result.constants.size() != 1 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ausente ou constantes incompletas");
+      return;
+    }
+    const Expression expected =
+        X() + make_pow(X(), number(4)) /
+                   (make_mul({rational(-2, 3), make_pow(X(), number(3))}) +
+                    symbol(result.constants[0]));
+    check(same_family(result.family, expected),
+          "[CONTRACT] família é y = x + x^4/(−(2/3)·x^3 + C#1)");
   });
 
   run([] {
@@ -563,10 +583,22 @@ void suite_ode_target_autonomous() {
     spec.kind = OdeClass::Autonomous;
     spec.gy = make_fn(FnKind::Sin, {Y()});
     const SymbolicOdeResult result = ode_solve_exact(spec);
-    // REVIEW(contract)[CONFIRMED]: y'=sin(y) -> only gate/implicit/non-null checked; probe family is log(abs(csc(y)-cot(y))) = x + C#1; expected implicit relation asserted like AUT02.
     check(result.failure == FailureKind::None && result.residual_verified &&
               result.implicit_form && !result.family.is_null(),
           "[FIXADO] y'=sin(y) publica família implícita com resíduo provado");
+    if (result.constants.size() != 1) {
+      check(false, "[FIXADO] exatamente uma constante esperada");
+      return;
+    }
+    // ∫dy/sin(y) = log|csc(y) − cot(y)| (row_sec_csc: csc = sin^−1, cot = cos/sin).
+    const Expression csc_minus_cot = make_add({
+        make_pow(make_fn(FnKind::Sin, {Y()}), number(-1)),
+        make_mul({number(-1), make_fn(FnKind::Cos, {Y()}) / make_fn(FnKind::Sin, {Y()})})});
+    const Expression expected = cond_equal(
+        make_fn(FnKind::Log, {make_fn(FnKind::Abs, {csc_minus_cot})}),
+        make_add({X(), symbol(result.constants[0])}));
+    check(expr_equal(full_simplify(result.family), full_simplify(expected)),
+          "[FIXADO] família é log|csc(y) − cot(y)| = x + C#1");
   });
 }
 

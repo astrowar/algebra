@@ -350,10 +350,13 @@ PatternSearchOutcome run_pattern_search(const Expression& objective,
 /**
  * @details Monta a testemunha complexa de uma coordenada racional.
  * @return ComplexApproximation com parte real Estimated e parte imaginária exata zero.
+ * O raio é o piso de resolução da busca (`resolution_floor()`, ~1e-7 para
+ * binary64): os passos só são halved até ficar abaixo dele, logo a coordenada
+ * não está localizada com o raio de digitalização (1e-15), mas com esse piso.
  */
-// REVIEW(defect)[CONFIRMED]: coordinate_witness publishes a pattern-search point (steps halved only until < 10^-7) with error = decimal_unit(15) = 1e-15; expected an error reflecting the final step/resolution floor (~1e-7), not the digitization unit.
 ComplexApproximation coordinate_witness(const Rational& value, long long digits) {
-  const Approximation re{value, num_detail::decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
+  (void)digits;
+  const Approximation re{value, resolution_floor(), BoundKind::Estimated};
   const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
   return ComplexApproximation{re, im};
 }
@@ -368,9 +371,17 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
   OptimizationResult result;
   const long long digits = num_detail::effective_digits(state.options);
   const auto value = rational_of_double(state.best, digits);
-  // REVIEW(defect)[CONFIRMED]: assemble_result with |best| >= 1e12 (e.g. minimize x^2 + 1e13) -> rational_of_double returns nullopt, result.value becomes the default zero Approximation, yet status/failure are set from `converged` alone; expected GoalNotReached/ResourceLimit (or a value path that does not drop the magnitude) instead of Converged with a zero magic value.
-  result.value = value ? Approximation{*value, num_detail::decimal_unit(digits), BoundKind::Estimated}
-                       : Approximation{};
+  if (!value) {
+    // Magnitude fora da ilha de digitalização (|best| >= 1e12): nunca
+    // publicar Converged com o default zero. Ausência tipada, como o
+    // caminho de assemble_value falho em integrate.cpp.
+    result.scope = OptimizationScope::Local;
+    result.status = NumericStatus::GoalNotReached;
+    result.failure = FailureKind::ResourceLimit;
+    result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
+    return result;
+  }
+  result.value = Approximation{*value, num_detail::decimal_unit(digits), BoundKind::Estimated};
   // Estimativa SEM prova: o aviso viaja como DADO (§princípio 4), nunca silêncio nem impressão.
   for (std::size_t i = 0; i < state.point.size(); ++i)
     result.point.push_back(coordinate_witness(state.point[i], digits));
@@ -656,7 +667,7 @@ OptimizationResult find_minimum(const Expression& objective, const std::vector<S
   if (!outcome.state) return OptimizationResult{};  // ausência: partida/objetivo fora do amostrável
   const bool converged = below_resolution(*outcome.state);
   OptimizationResult result = assemble_result(*outcome.state, converged);
-  if (converged && !constraints.empty())
+  if (result.status == NumericStatus::Converged && !constraints.empty())
     result.kkt = compute_kkt_certificate(objective, outcome.state->vars,
                                          outcome.state->point, constraints);
   return result;

@@ -153,6 +153,50 @@ void test_config_global_reconfigura_canais() {
   }
 }
 
+// PreStepBudget na PRIMEIRA passada: iterate_until_stable devolve last_next (ainda nulo
+// antes de qualquer passo), mas a ultima forma observavel e a expressao inicial, nao ausencia.
+void test_fixed_point_prestep_primeira_passada_devolve_inicial() {
+  LimitsGuard guard;
+  ResourceLimits tight = default_limits();
+  tight.memory_budget_bytes = 1;  // qualquer forma estoura o orcamento pre-passo
+  set_default_limits(tight);
+  CompositionOutcome out = fixed_point_report(symbol("x"), doubling());
+  check(is_failure(out.failure) && out.failure == FailureKind::ResourceLimit,
+        "[MEM-BUDGET] pre-step na primeira passada => ResourceLimit estruturado");
+  check(out.reason == FailureDetail::FixedPointMemoryBudgetExceeded,
+        "[MEM-BUDGET] motivo nomeado do pre-step ('fixed_point_memory_budget_exceeded')");
+  check(out.steps_used == 0, "[MEM-BUDGET] nenhum passo rodou: steps_used == 0");
+  check(!out.converged, "[MEM-BUDGET] pre-step jamais se publica como convergencia");
+  check(out.expression == symbol("x") && !out.expression.is_null(),
+        "[MEM-BUDGET] primeira passada conserva a forma inicial (nao expr_null)");
+}
+
+// Predicado que vai falso EXATAMENTE no teto de iteracoes (2 passos): step==iterations
+// com keep_going(current) falso e convergencia, nao recusa de teto.
+void test_nest_while_predicado_falso_exatamente_no_teto() {
+  LimitsGuard guard;
+  ResourceLimits two_steps = default_limits();
+  two_steps.iterations = 2;
+  set_default_limits(two_steps);
+  const ExprFunction wrap = [](const Expression& form) { return list({form}); };
+  // nos: x=1 -> list(x)=2 -> list(list(x))=3; predicado (nos < 3) falso apos 2 passos.
+  CompositionOutcome out = nest_while_report(
+      symbol("x"), [](const Expression& form) { return count_nodes(form) < 3; }, wrap);
+  check(out.converged && !is_failure(out.failure) && out.reason == FailureDetail::None,
+        "[nest_while] predicado falso apos exatamente 2 passos => converged (nao teto)");
+  check(out.steps_used == 2, "[nest_while] dois passos consumidos ate o predicado falso");
+  check(out.expression == list({list({symbol("x")})}),
+        "[nest_while] ultima forma observavel e a forma apos os 2 passos");
+  // Contraprova: predicado verdadeiro no teto continua recusa de teto.
+  CompositionOutcome held = nest_while_report(
+      symbol("x"), [](const Expression&) { return true; },
+      [](const Expression& form) { return form; });
+  check(!held.converged && held.failure == FailureKind::ResourceLimit &&
+            held.reason == FailureDetail::NestWhilePredicateHoldsAtIterationLimit &&
+            held.steps_used == 2,
+        "[nest_while] predicado verdadeiro no teto continua ResourceLimit nomeado");
+}
+
 // Requisito (6): NENHUM workload representativo pode começar a recusar — picos medidos ≤16 KB
 // (docs/memoria_embarcada_es32.md) ficam muito abaixo dos 256 KB mesmo com a cobrança ×2.
 void test_representativos_nao_recusam() {
@@ -247,6 +291,15 @@ void test_s10_check_recursion_depth_and_time_budget() {
   off.iterations = 0;
   check(!off.exceeds_recursion_depth(9999) && !off.exceeds_time_budget(1h),
         "[S-10] tetos 0 desligam recursion_depth e time_budget explicitamente");
+  ResourceLimits no_nodes = defaults;
+  no_nodes.max_nodes = 0;
+  check(!no_nodes.exceeds(1) && !no_nodes.exceeds(99999) &&
+            no_nodes.check(1, 1, 99999, 100, 0ms) == LimitExceeded::None,
+        "[limits] max_nodes=0 desliga o teto de nos (exceeds/check nao recusam)");
+  ResourceLimits one_node = defaults;
+  one_node.max_nodes = 1;
+  check(!one_node.exceeds(1) && one_node.exceeds(2),
+        "[limits] max_nodes=1: limite inclusivo em 1, estouro em 2");
   check(off.check(1, 999, 1, 100, 1h) == LimitExceeded::None,
         "[S-10] check com tetos 0 desligados não reporta RecursionDepth/Iterations/TimeBudget");
   check(limit_exceeded_name(LimitExceeded::RecursionDepth) == std::string("recursion-depth") &&
@@ -337,6 +390,8 @@ static int symmath_suite_memory_budget() {
   scenario("mb08_s10_limits_scope_restaura", test_s10_limits_scope_restores_previous);
   scenario("mb09_s10_replace_all_por_chamada", test_s10_replace_all_per_call_limits);
   scenario("mb10_t08_operation_registry_fonte_unica", test_t08_operation_registry_single_source);
+  scenario("mb11_fixed_point_prestep_primeira_passada", test_fixed_point_prestep_primeira_passada_devolve_inicial);
+  scenario("mb12_nest_while_predicado_falso_no_teto", test_nest_while_predicado_falso_exatamente_no_teto);
   return report("memory-budget valida");
 }
 

@@ -69,6 +69,16 @@ class Rational {
   SYMMATH_API explicit Rational(long long numerator, long long denominator);
 
   /**
+   * @details Cria um racional a partir de numerador e denominador JÁ normalizados.
+   * @param numerator Numerador (sinal aqui).
+   * @param denominator Denominador positivo.
+   * @note Pré-condição do chamador: gcd(|numerador|, denominador) == 1 e denominador > 0
+   * (ex.: potências de uma base já normalizada). Sem a pré-condição o resultado
+   * NÃO está normalizado. Economiza o gcd Euclidiano sobre potências gigantes.
+   */
+  SYMMATH_API static Rational from_normalized(const Integer& numerator, const Integer& denominator);
+
+  /**
    * @details Retorna o numerador normalizado.
    * @return Integer do numerador.
    */

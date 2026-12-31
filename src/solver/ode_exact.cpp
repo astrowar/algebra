@@ -3795,6 +3795,10 @@ SymbolicOdeResult solve_hermite_eigenfunction(const OdeSpec& spec, const Express
     result.failure = FailureKind::NotSupported;   // fatia HOMOGÊNEA de segunda ordem
     return result;
   }
+  if (spec.order != 2) {
+    result.failure = FailureKind::InvalidArgument;   // 3 coeffs (y, y', y'') são de segunda ordem
+    return result;
+  }
   const auto leading = rational_coefficient(spec.coeffs[2]);
   const auto middle = rational_coefficient(spec.coeffs[1]);
   if (!leading || leading->is_zero() || !middle || !middle->is_zero()) {

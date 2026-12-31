@@ -52,6 +52,16 @@ void test_transformacoes_trig_reducoes() {
   check(exp_to_trig(trig_to_exp(sin(X()))) == sin(X()), "roundtrip Euler sin∘cos fechado");
   check(exp_to_trig(trig_to_exp(sinh(X()))) == sinh(X()), "roundtrip hiperbólico sinh fechado");
   check(exp_to_trig(exp(X())) == exp(X()), "exp puro não é reconhecido (ausência honesta)");
+  // Coeficiente 2 no termo (2e^x - e^-x)/2: não é sinh(x) — magnitude não é descartada.
+  const Expression coef_dois = mul({rational(1, 2),
+      add({mul({number(2), exp(X())}), mul({number(-1), exp(mul({number(-1), X()}))})})});
+  check(exp_to_trig(coef_dois) == coef_dois,
+        "exp_to_trig((2e^x - e^-x)/2) intacto (coeficiente 2 não é ±1)");
+  // Fator trailing não unitário (e^x·y - e^-x·y)/2 também fica intacto.
+  const Expression trailing = mul({rational(1, 2),
+      add({mul({exp(X()), Y()}), mul({number(-1), exp(mul({number(-1), X()})), Y()})})});
+  check(exp_to_trig(trailing) == trailing,
+        "exp_to_trig((e^x·y - e^-x·y)/2) intacto (fator trailing y)");
   check(function_expand(gamma(X())) == gamma(X()), "function_expand cobre especiais sem reclamação");
 }
 
@@ -1011,15 +1021,14 @@ void test_cor03_null_consumption_is_safe() {
   check(truncated.is_null(),
         "COR-03: complex_expand profundo ⇒ AUSÊNCIA (null), nunca forma parcial");
   // Consumo defensivo: is_null() antes de qualquer acesso a type()/args() — padrão seguro.
-// REVIEW(contract)[CONFIRMED]: seguro_consumo is truncated.is_null() || !truncated.is_null(), a tautology that is always true, and the following check(true, ...) also always passes; expected an actual null-consumption assertion (e.g. that a guarded full_simplify path is not taken).
-  const bool seguro_consumo = truncated.is_null() || !truncated.is_null();
-  check(seguro_consumo,
-        "COR-03: consumir null via is_null() não aborta (sem SIGABRT)");
-  // Se não fosse nulo, full_simplify sobre ele seria válido; como é nulo, deve-se pular.
+  // full_simplify só roda na ramificação não-nula; aqui ela deve ser pulada.
+  bool full_simplify_chamado = false;
   if (!truncated.is_null()) {
+    full_simplify_chamado = true;
     (void)full_simplify(truncated);
   }
-  check(true, "COR-03: ramificação nula pulada com segurança (não houve abort)");
+  check(truncated.is_null() && !full_simplify_chamado,
+        "COR-03: truncated nulo -> guarda !is_null() pula full_simplify (consumo seguro, sem abort)");
 }
 
 // [regressão API-trig_reduce] Recomposição de somas pós-redução: cada potência par vira meia-ângulo

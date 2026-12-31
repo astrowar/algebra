@@ -963,6 +963,114 @@ void pin_numeric_command_gaussian_exact_fractional_im() {
   HT_CHECK(std::strstr(out.text, "38763279 * I") == nullptr);
 }
 
+void pin_review_confirmed_adapter_fixes() {
+  auto invoke = [](sm_op op, const char* const* argv, int argc, sm_result* out) {
+    std::memset(out, 0, sizeof(*out));
+    return g_engine.invoke(g_engine.user, op, argv, argc, out);
+  };
+  struct Border {
+    const char* src;
+    const char* qualifier;
+  };
+  const Border borders[] = {
+      {"lim(1/x, x, 0, 2^100)", "limit_direction_invalid"},
+      {"abs_c(x)", "complex_abs_out_of_scope"},
+      {"sin(1, 2)", "fn_arity_invalid"},
+      {"beta(1)", "fn_arity_invalid"},
+      {"scalar_curl(y, x^2, 2, y)", "variable_expected_got_value"},
+  };
+  for (const Border& b : borders) {
+    sm_result br{};
+    std::memset(&br, 0, sizeof(br));
+    const char* argv[1] = {b.src};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &br) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(br.qualifier, b.qualifier) == 0);
+  }
+  sm_result ev{};
+  HT_CHECK(invoke_eval("diff(x^(2^64),x)", &ev));
+  HT_CHECK(invoke_eval("minor([[1,2],[3,4]],1+1,1)", &ev));
+  HT_CHECK(std::strstr(ev.text, "list(2)") != nullptr);
+  HT_CHECK(!invoke_eval("coefficient(x^2,x,2/2)", &ev)); /* 2/2 dobra para 1; monomio x^1 ausente -> coeficiente_absent (contrato: nullopt != zero) */
+  HT_CHECK(invoke_eval("eigenvectors([[1,0],[0,1]])", &ev));
+  HT_CHECK(std::strstr(ev.text, "list(list(1,0),list(0,1))") != nullptr);
+  HT_CHECK(invoke_eval("roots_system([x^2+1],[x])", &ev));
+  HT_CHECK(std::strstr(ev.text, "I") != nullptr);
+  HT_CHECK(invoke_eval("reduce([x<0, x>-1], x)", &ev));
+  HT_CHECK(std::strstr(ev.text, "and") != nullptr);
+  HT_CHECK(invoke_eval("n_sum(1/k, k, 1, n)", &ev));
+  HT_CHECK(invoke_eval("n_sum(1/k, k, 1, 2/2)", &ev));
+  HT_CHECK(invoke_eval("n_integrate(x, x, 0, 1/2)", &ev));
+  {
+    sm_result out{};
+    const char* argv[] = {"1/k", "k", "1", "-infinity"};
+    HT_CHECK(invoke(SYM_OP_N_SUM, argv, 4, &out) == SYM_OP_OK);
+    HT_CHECK(std::strstr(out.text, "harmonic_number") != nullptr);
+    const char* argv2[] = {"1/k", "k", "infinity", "10"};
+    HT_CHECK(invoke(SYM_OP_N_SUM, argv2, 4, &out) == SYM_OP_OK);
+    HT_CHECK(std::strstr(out.text, "harmonic_number") != nullptr);
+  }
+  {
+    sm_result out{};
+    const char* argv[] = {"D(y,x)", "@a>0"};
+    HT_CHECK(invoke(SYM_OP_EVAL, argv, 2, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(out.qualifier, "function_status_undeclared") == 0);
+  }
+  {
+    sm_result out{};
+    const char* argv[] = {"1/(a*x)", "x", "@a!=x"};
+    HT_CHECK(invoke(SYM_OP_INTEGRATE, argv, 3, &out) == SYM_OP_INVALID_ARG);
+  }
+  {
+    sm_result out{};
+    const char* argv[] = {"beta", "[1]"};
+    HT_CHECK(invoke(SYM_OP_MAP, argv, 2, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(out.qualifier, "fn_arity_invalid") == 0);
+    const char* argv2[] = {"sin", "[1]"};
+    HT_CHECK(invoke(SYM_OP_MAP, argv2, 2, &out) == SYM_OP_OK);
+    const char* argv3[] = {"sin", "[1, 2]"};
+    HT_CHECK(invoke(SYM_OP_APPLY, argv3, 2, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(out.qualifier, "fn_arity_invalid") == 0);
+    const char* argv4[] = {"sin", "[1]"};
+    HT_CHECK(invoke(SYM_OP_APPLY, argv4, 2, &out) == SYM_OP_OK);
+  }
+  {
+    sm_result out{};
+    const char* argv[] = {"1", "__Foo"};
+    HT_CHECK(invoke(SYM_OP_MATCHQ, argv, 2, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(out.qualifier, "pattern_syntax_error") == 0);
+    const char* argv2[] = {"1", "___Foo"};
+    HT_CHECK(invoke(SYM_OP_MATCHQ, argv2, 2, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(out.qualifier, "pattern_syntax_error") == 0);
+    const char* argv3[] = {"1", "Repeated(_, 999999999999999999999)"};
+    HT_CHECK(invoke(SYM_OP_MATCHQ, argv3, 2, &out) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(out.qualifier, "pattern_syntax_error") == 0);
+    const char* argv4[] = {"-x", "-x"};
+    HT_CHECK(invoke(SYM_OP_MATCHQ, argv4, 2, &out) == SYM_OP_OK);
+    HT_CHECK(std::strcmp(out.text, "verdadeiro") == 0);
+    const char* argv5[] = {"x", "-x"};
+    HT_CHECK(invoke(SYM_OP_MATCHQ, argv5, 2, &out) == SYM_OP_OK);
+    HT_CHECK(std::strcmp(out.text, "falso") == 0);
+    const char* argv6[] = {"1.5e2", "_"};
+    HT_CHECK(invoke(SYM_OP_MATCHQ, argv6, 2, &out) == SYM_OP_OK);
+    HT_CHECK(std::strcmp(out.text, "verdadeiro") == 0);
+    const char* argv7[] = {"1.5e2", "150"};
+    HT_CHECK(invoke(SYM_OP_MATCHQ, argv7, 2, &out) == SYM_OP_OK);
+    HT_CHECK(std::strcmp(out.text, "verdadeiro") == 0);
+  }
+  {
+    sm_result out{};
+    const char* decl[] = {"y"};
+    HT_CHECK(invoke(SYM_OP_DECLARE_FN, decl, 1, &out) == SYM_OP_OK);
+    HT_CHECK(invoke_eval("diff(D(y,x)*x,x)", &ev));
+    HT_CHECK(std::strstr(ev.text, "derivative(y,list(2))") != nullptr);
+    HT_CHECK(std::strstr(ev.text, "derivative(y,list(1))") != nullptr);
+    HT_CHECK(invoke_eval("diff(D(y,x)+x^2,x,2)", &ev));
+    HT_CHECK(std::strstr(ev.text, "derivative(y,list(3))") != nullptr);
+    const char* undecl[] = {"!y"};
+    HT_CHECK(invoke(SYM_OP_DECLARE_FN, undecl, 1, &out) == SYM_OP_OK);
+  }
+}
+
 int main() {
   symmath_engine_init(&g_engine);
   HT_RUN(pin_simplify_computed_derivative);
@@ -986,5 +1094,6 @@ int main() {
   HT_RUN(pin_fix_constants_family);
   HT_RUN(pin_deriv_computed_mode_restored);
   HT_RUN(pin_named_refusal_channel);
+  HT_RUN(pin_review_confirmed_adapter_fixes);
   return HT_SUMMARY();
 }

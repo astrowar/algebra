@@ -41,8 +41,9 @@ std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational
   long long current_exponent = exponent;
   Rational current_radicand = radicand;
   bool reduced = true;
-// REVIEW(defect)[confirmed]: 9^(1/2), 8^(1/3) -> loop skipped for exponent < 4, polynomial stays x^2-9 / x^3-8; expected minimal polynomial x-3 / x-2.
-  while (reduced && current_exponent >= 4) {
+  // Expoentes 2 e 3 também deflacionam: 4^(1/2) -> x-2, 8^(1/3) -> x-2.
+  // O limiar antigo >= 4 deixava quadrados/cubos perfeitos na forma não-mínima.
+  while (reduced && current_exponent >= 2) {
     reduced = false;
     for (long long factor = 2; factor <= current_exponent; ++factor) {
       if (current_exponent % factor != 0) continue;
@@ -69,21 +70,47 @@ std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational
   return {current_exponent, current_radicand};
 }
 
-// Bisseção determinística: [0, hi] com troca de sinal PROVADA nos extremos; profundidade fixa.
+// Um passo de bisseção preservando o invariante ESTRITO p(lower) < 0 < p(upper):
+// nenhuma extremidade pousa sobre a raiz (`middle` é o ponto médio de [lower, upper]).
+// Acertar o ponto médio exatamente na raiz
+// (só possível com raiz racional, após deflação a expoente 1) re-enquadra o
+// intervalo em ±1/4 da largura anterior em torno do ponto médio, mantendo
+// ambas as extremidades estritamente de lados opostos da raiz.
+void apply_bisection_step(Rational& lower, Rational& upper, const Rational& middle,
+                          const Rational& value_at_middle) {
+  if (value_at_middle.is_negative()) {
+    lower = middle;
+    return;
+  }
+  if (value_at_middle.sign() > 0) {
+    upper = middle;
+    return;
+  }
+  const Rational width = canon_rat_add(upper, canon_rat_neg(lower));
+  const auto half_width = canon_rat_div(width, Rational{2});
+  if (!half_width) return;  // sem largura computável: mantém o bracket estrito atual
+  const auto quarter = canon_rat_div(*half_width, Rational{2});
+  if (!quarter || quarter->is_zero()) return;
+  lower = canon_rat_add(middle, canon_rat_neg(*quarter));
+  upper = canon_rat_add(middle, *quarter);
+}
+
+// Bisseção determinística: [0, hi] com troca de sinal PROVADA e ESTRITA nos
+// extremos (p(lower) < 0 < p(upper), logo lower < raiz < upper); profundidade fixa.
 /**
- * @details Isola a raiz positiva de um polinômio da forma xⁿ − q por expansão da cota superior até trocar de sinal e bisseção determinística de profundidade fixa.
+ * @details Isola a raiz positiva de um polinômio da forma xⁿ − q por expansão da cota superior até p(upper) > 0 estrito e bisseção determinística de profundidade fixa.
  * @param poly polinômio xⁿ − q com coeficientes ascendentes
- * @return testemunho [lower, upper] contendo a raiz positiva, com troca de sinal provada nos extremos.
+ * @return testemunho [lower, upper] contendo a raiz positiva estritamente, com p(lower) < 0 < p(upper).
  */
 AlgebraicWitness isolate_positive_root(const std::vector<Integer>& poly) {
   Rational lower{};                                   // p(0) = −q < 0 para q>0 ✓ borda inferior
   Rational upper{1};
-  while (evaluate_at(poly, upper).is_negative()) {    // dobra até跨过 a raiz (q arbitrário grande)
+  while (evaluate_at(poly, upper).sign() <= 0) {      // dobra até p(upper) > 0 ESTRITO (nunca == raiz)
     upper = canon_rat_add(canon_rat_mul(upper, Rational{2}), Rational{1});
   }
   for (int step = 0; step < kIsolationDepth; ++step) {
     const Rational middle = canon_rat_div(canon_rat_add(lower, upper), Rational{2}).value_or(Rational{});
-    if (evaluate_at(poly, middle).is_negative()) lower = middle; else upper = middle;
+    apply_bisection_step(lower, upper, middle, evaluate_at(poly, middle));
   }
   return AlgebraicWitness{lower, upper, static_cast<std::size_t>(kIsolationDepth)};
 }
@@ -174,12 +201,11 @@ bool algebraic_numbers_equal(const AlgebraicNumber& left, const AlgebraicNumber&
 }
 
 void AlgebraicNumber::refine_by_sign(const std::vector<Integer>& poly) {
-  // p(mid)<0 ⇒ raiz no lado direito (polinômio cresce através da raiz positiva canônica), senão
-  // esquerdo. Determinístico — mesma entrada, mesmo testemunho intermediário.
+  // Mesma bisseção estrita de isolate_positive_root: nunca pousa uma extremidade
+  // sobre a raiz (acertar p(mid)==0 re-enquadra em ±1/4 da largura). Determinístico.
   const Rational middle =
       canon_rat_div(canon_rat_add(witness_.lower, witness_.upper), Rational{2}).value_or(Rational{});
-  if (evaluate_at(poly, middle).is_negative()) witness_.lower = middle;
-  else witness_.upper = middle;
+  apply_bisection_step(witness_.lower, witness_.upper, middle, evaluate_at(poly, middle));
   ++witness_.depth;
 }
 

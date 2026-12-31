@@ -364,8 +364,10 @@ struct OneStepResult {
  * @details Executa um passo puro de RK4 a partir de (t, state) com o passo dado, sem tocar
  * na marcha. É a mesma computação que `advance_once` sempre fez; extraída para a bisseção de
  * eventos re-integrar o passo a partir do seu início com passo reduzido e o mesmo método.
- * @return OneStepResult com próximo estado e reta direita (k4), ou std::nullopt para qualquer
- * amostra não finita.
+ * A reta direita é reamostrada em (t+h, próximo estado) — k4 é amostrada no estado de
+ * estágio y + h·k3, não no nó direito — como em `low_order_one_step`.
+ * @return OneStepResult com próximo estado e reta direita reamostrada, ou std::nullopt para
+ * qualquer amostra não finita.
  */
 std::optional<OneStepResult> rk4_one_step(const CoupledShape& shape, const Rational& t,
                                           const std::vector<double>& state, const Rational& step,
@@ -378,8 +380,9 @@ std::optional<OneStepResult> rk4_one_step(const CoupledShape& shape, const Ratio
     result.next[component] +=
         h / 6.0 * (stages.k1[component] + 2.0 * stages.k2[component] +
                    2.0 * stages.k3[component] + stages.k4[component]);
-  // REVIEW(defect)[CONFIRMED]: rk4_one_step returns k4, sampled at the stage state y + h*k3 (not the final next state), as right_slope; advance_once records it as the derivative at the right node, so Hermite dense output uses a wrong nodal derivative (measured for y'=-y, h=0.1: -0.90475 vs true -0.904837); expected a fresh sample at (t+h, next), as low_order_one_step does.
-  result.right_slope = stages.k4;
+  const auto right = sample_slopes(shape, canon_rat_add(t, step), result.next, digits);
+  if (!right) return std::nullopt;
+  result.right_slope = *right;
   return result;
 }
 
@@ -399,7 +402,7 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, stepped->right_slope);   // EDO-004: k4 é a reta no nó direito
+  record_slope(walk, stepped->right_slope);   // EDO-004: reta reamostrada no estado final
   walk.steps++;
   return Advance::Done;
 }
@@ -716,7 +719,7 @@ OdeSolution run_fixed_step(const CoupledShape& shape, const InitialValues& initi
   solution.reached = walk.current;
   solution.steps = walk.steps;
   const long long stages_per_step =
-      kind == FixedStepKind::Rk4 ? 4 : low_order_stages(method) + 1;   // +1 = reamostragem de borda
+      kind == FixedStepKind::Rk4 ? 5 : low_order_stages(method) + 1;   // +1 = reamostragem de borda
   solution.evaluations = (walk.steps + bisection_steps) * stages_per_step *
                          static_cast<long long>(initial.values.size());
   solution.events = std::move(hits);
@@ -1078,16 +1081,17 @@ OdeSolution run_bdf1(const CoupledShape& shape, const InitialValues& initial,
 
 // ============ L-ODE-NUM/BDF2: BDF de ordem 2, dois passos, passo fixo ============
 // (3·y_{n+1} − 4·y_n + y_{n−1})/(2h) = f(t_{n+1}, y_{n+1}) ⇔
-// G(y) = 3y − 4·y_n + y_{n−1} − 2h·f(t_{n+1}, y) = 0. A grade é a do `prepare_walk` /
-// `dp_effective_step` (passo aparado ao alvo); a fórmula usa o passo efetivo corrente nas
-// duas janelas, como o BDF1 usa o seu — grades não-uniformes exigem coeficientes distintos
-// e seguem fora deste corte (as pinos usam denominadores que dividem o intervalo).
+// G(y) = 3y − 4·y_n + y_{n−1} − 2h·f(t_{n+1}, y) = 0 no caso uniforme. A grade é a do
+// `prepare_walk` / `dp_effective_step` (passo aparado ao alvo); quando o último passo é
+// aparado, os coeficientes são os não-uniformes de `bdf2_coefficients` (derivada da
+// interpolante quadrática nos três nós, com o passo anterior), preservando a ordem 2.
 // Startup: o primeiro passo é o passo BDF1 existente (`advance_bdf1`); a partir de n ≥ 1,
 // cada passo é BDF2 sobre (y_{n−1}, y_n). A disciplina de Newton é a do BDF1 — preditor
-// (extrapolação linear 2·y_n − y_{n−1}, o preditor de dois passos), convergência medida no
-// RESÍDUO max_i |G_i| ≤ 1e-10 checada antes de cada correção e uma vez após a última, teto
-// de 50 correções, Jacobiana por DIFERENÇAS FINITAS à frente
-// J = 3·I − 2h·Df/Dy, δ_j = 1e-6·max(1, |y_j|) — e o sistema linear continua em
+// (extrapolação linear ao longo do passo corrente, 2·y_n − y_{n−1} no uniforme),
+// convergência medida no RESÍDUO max_i |G_i| ≤ 1e-10 checada antes de cada correção e
+// uma vez após a última, teto de 50 correções, Jacobiana por DIFERENÇAS FINITAS à frente
+// J = c0·I + f_coeff·Df/Dy (c0 = 3, f_coeff = −2h no uniforme), δ_j = 1e-6·max(1, |y_j|)
+// — e o sistema linear continua em
 // `solve_dense_system` (pivô ≤ 1e-14 ⇒ singular ⇒ falha do passo). Nós seguem
 // BoundKind::Unknown, como nos demais métodos fixos.
 // Falha de Newton (teto, pivô singular ou amostra não finita) NÃO encolhe o passo nem
@@ -1114,8 +1118,30 @@ std::optional<std::vector<double>> bdf2_sample(const CoupledShape& shape, const 
   return sample_slopes(shape, t, state, digits);
 }
 
+// Coeficientes de BDF2 para passos não-uniformes: com h o passo corrente
+// (t_{n+1}-t_n) e h_prev o passo anterior (t_n-t_{n-1}), a derivada da interpolante
+// quadrática nos três nós é (w0·y + w1·y_n + w2·y_{n-1}) com
+//   w0 = 1/h + 1/(h+h_prev), w1 = -(h+h_prev)/(h·h_prev), w2 = h/(h_prev·(h+h_prev)).
+// O resíduo é 2h vezes essa forma menos 2h·f, reduzindo a 3y - 4·y_n + y_{n-1} - 2h·f
+// quando h == h_prev (caminho uniforme, coeficientes inteiros exatos).
+struct Bdf2Coefficients {
+  double c0 = 0.0;
+  double c1 = 0.0;
+  double c2 = 0.0;
+  double f_coeff = 0.0;   // coeficiente de f(t_{n+1}, y) no resíduo escalado
+};
+std::optional<Bdf2Coefficients> bdf2_coefficients(double h, double h_prev) {
+  if (!std::isfinite(h) || !std::isfinite(h_prev) || h == 0.0 || h_prev == 0.0)
+    return std::nullopt;
+  if (h == h_prev) return Bdf2Coefficients{3.0, -4.0, 1.0, -2.0 * h};
+  const double sum = h + h_prev;
+  if (sum == 0.0) return std::nullopt;
+  return Bdf2Coefficients{2.0 * (2.0 * h + h_prev) / sum, -2.0 * sum / h_prev,
+                          2.0 * h * h / (h_prev * sum), -2.0 * h};
+}
+
 struct Bdf2Residual {
-  std::vector<double> residual;   // G(y) = 3y − 4·y_n + y_{n−1} − 2h·f(t_{n+1}, y)
+  std::vector<double> residual;   // G(y) escalado de bdf2_coefficients(h, h_prev)
   std::vector<double> slope;      // f(t_{n+1}, y) da mesma amostra
 };
 
@@ -1127,15 +1153,18 @@ std::optional<Bdf2Residual> bdf2_residual(const CoupledShape& shape, const Ratio
                                           const std::vector<double>& state,
                                           const std::vector<double>& y_old,
                                           const std::vector<double>& y_prev, double h,
-                                          long long digits, Bdf2Run& run) {
+                                          double h_prev, long long digits, Bdf2Run& run) {
+  const auto coefficients = bdf2_coefficients(h, h_prev);
+  if (!coefficients) return std::nullopt;
   const auto slope = bdf2_sample(shape, t_next, state, digits, run);
   if (!slope) return std::nullopt;
   Bdf2Residual evaluation;
   evaluation.slope = *slope;
   evaluation.residual.assign(state.size(), 0.0);
   for (std::size_t component = 0; component < state.size(); ++component) {
-    evaluation.residual[component] = 3.0 * state[component] - 4.0 * y_old[component] +
-                                     y_prev[component] - 2.0 * h * (*slope)[component];
+    evaluation.residual[component] =
+        coefficients->c0 * state[component] + coefficients->c1 * y_old[component] +
+        coefficients->c2 * y_prev[component] + coefficients->f_coeff * (*slope)[component];
     if (!std::isfinite(evaluation.residual[component])) return std::nullopt;
   }
   return evaluation;
@@ -1149,14 +1178,18 @@ std::optional<Bdf2Residual> bdf2_residual(const CoupledShape& shape, const Ratio
 std::optional<OneStepResult> bdf2_newton_step(const CoupledShape& shape, const Rational& t,
                                               const std::vector<double>& y_old,
                                               const std::vector<double>& y_prev,
-                                              const Rational& step, double h, long long digits,
-                                              Bdf2Run& run) {
+                                              const Rational& step, double h, double h_prev,
+                                              long long digits, Bdf2Run& run) {
+  const auto coefficients = bdf2_coefficients(h, h_prev);
+  if (!coefficients) return std::nullopt;
   const Rational t_next = canon_rat_add(t, step);
   std::vector<double> state(y_old.size());
   for (std::size_t component = 0; component < y_old.size(); ++component)
-    state[component] = 2.0 * y_old[component] - y_prev[component];   // extrapolação linear
+    // Extrapolação linear ao longo do passo corrente: y_n + (h/h_prev)(y_n - y_{n-1}).
+    state[component] = y_old[component] + (h / h_prev) * (y_old[component] - y_prev[component]);
   for (int iteration = 0; iteration < kBdf2NewtonMaxIterations; ++iteration) {
-    const auto evaluation = bdf2_residual(shape, t_next, state, y_old, y_prev, h, digits, run);
+    const auto evaluation =
+        bdf2_residual(shape, t_next, state, y_old, y_prev, h, h_prev, digits, run);
     if (!evaluation) return std::nullopt;
     double worst = 0.0;
     for (const double value : evaluation->residual) worst = std::max(worst, std::fabs(value));
@@ -1170,8 +1203,9 @@ std::optional<OneStepResult> bdf2_newton_step(const CoupledShape& shape, const R
       const auto perturbed_slope = bdf2_sample(shape, t_next, perturbed, digits, run);
       if (!perturbed_slope) return std::nullopt;
       for (std::size_t row = 0; row < state.size(); ++row)
-        jacobian[row][column] = (row == column ? 3.0 : 0.0) -
-                                2.0 * h * ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
+        jacobian[row][column] = (row == column ? coefficients->c0 : 0.0) +
+                                coefficients->f_coeff *
+                                    ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
     }
     std::vector<double> rhs(state.size());
     for (std::size_t component = 0; component < state.size(); ++component)
@@ -1184,7 +1218,8 @@ std::optional<OneStepResult> bdf2_newton_step(const CoupledShape& shape, const R
     }
   }
   // Checagem final após a última correção permitida: só publica iterado dentro da tolerância.
-  const auto final_evaluation = bdf2_residual(shape, t_next, state, y_old, y_prev, h, digits, run);
+  const auto final_evaluation =
+      bdf2_residual(shape, t_next, state, y_old, y_prev, h, h_prev, digits, run);
   if (!final_evaluation) return std::nullopt;
   double worst = 0.0;
   for (const double value : final_evaluation->residual) worst = std::max(worst, std::fabs(value));
@@ -1195,16 +1230,17 @@ std::optional<OneStepResult> bdf2_newton_step(const CoupledShape& shape, const R
 /**
  * @details Executa um passo BDF2 sobre o estado completo, usando o passo efetivo aparado ao alvo.
  * @param y_prev estado de dois passos atrás; ao concluir, passa a ser o estado anterior.
+ * @param h_prev passo (signed, em double) do passo anterior, para os coeficientes
+ * non-uniformes de `bdf2_coefficients` quando o passo corrente foi aparado ao alvo.
  * @return true quando o nó foi completado; false em qualquer falha de Newton (sem encolhimento).
  */
-// REVIEW(defect)[CONFIRMED]: BDF2 (and analogously BDF3) uses the current effective h in both windows of the residual, but after a final trimmed step the previous window used a different h (e.g. [0,1.05], step 0.1: last step 0.05); measured error at 1.05 is ~3x the uniform-grid error; expected non-uniform-step BDF coefficients or refusal when the last step is trimmed.
 bool advance_bdf2(WalkState& walk, const CoupledShape& shape, std::vector<double>& y_prev,
-                  Bdf2Run& run) {
+                  Bdf2Run& run, double h_prev) {
   const auto effective = dp_effective_step(walk);
   if (!effective || effective->h == 0.0) return false;
   const Rational step = effective->step;
   const auto stepped = bdf2_newton_step(shape, walk.current, walk.state, y_prev, step,
-                                        effective->h, walk.digits, run);
+                                        effective->h, h_prev, walk.digits, run);
   if (!stepped) return false;
   y_prev = walk.state;   // y_n vira o estado de dois passos atrás do próximo passo
   walk.state = stepped->next;
@@ -1239,13 +1275,18 @@ OdeSolution run_bdf2(const CoupledShape& shape, const InitialValues& initial,
   std::vector<double> y_prev;
   bool have_prev = false;
   bool newton_failed = false;
+  std::optional<double> previous_h;   // passo aceito mais recente, para BDF2 não-uniforme
   while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    const auto effective = dp_effective_step(walk);
     if (!have_prev) {
       y_prev = walk.state;   // y_0, antes do primeiro passo
       if (!advance_bdf1(walk, shape, startup_run)) { newton_failed = true; break; }
+      if (effective) previous_h = effective->h;
       have_prev = true;
-    } else if (!advance_bdf2(walk, shape, y_prev, run)) {
+    } else if (!previous_h || !advance_bdf2(walk, shape, y_prev, run, *previous_h)) {
       newton_failed = true; break;
+    } else if (effective) {
+      previous_h = effective->h;
     }
   }
   solution.status = newton_failed ? NumericStatus::NotConverged
@@ -1262,19 +1303,21 @@ OdeSolution run_bdf2(const CoupledShape& shape, const InitialValues& initial,
 
 // ============ L-ODE-NUM/BDF3: BDF de ordem 3, três passos, passo fixo ============
 // (11·y_{n+1} − 18·y_n + 9·y_{n−1} − 2·y_{n−2})/(6h) = f(t_{n+1}, y_{n+1}) ⇔
-// G(y) = 11y − 18·y_n + 9·y_{n−1} − 2·y_{n−2} − 6h·f(t_{n+1}, y) = 0. A grade é a do
-// `prepare_walk` / `dp_effective_step` (passo aparado ao alvo); a fórmula usa o passo efetivo
-// corrente nas três janelas, como o BDF1/BDF2 usam o seu — grades não-uniformes exigem
-// coeficientes distintos e seguem fora deste corte (os pinos usam denominadores que dividem
-// o intervalo).
+// G(y) = 11y − 18·y_n + 9·y_{n−1} − 2·y_{n−2} − 6h·f(t_{n+1}, y) = 0 no caso uniforme. A
+// grade é a do `prepare_walk` / `dp_effective_step` (passo aparado ao alvo); quando o
+// último passo é aparado, os coeficientes são os não-uniformes de `bdf3_coefficients`
+// (derivada da interpolante cúbica nos quatro nós, com os dois passos anteriores),
+// preservando a ordem 3.
 // Startup: os dois primeiros passos são RK4 fixo (`advance_rk4_startup` sobre o helper puro
 // `rk4_one_step`, de ordem 4: história com erro global O(h^4), acima da ordem 3 que o BDF3
 // precisa para preservar a ordem 3 global) e, a partir de n ≥ 2, cada passo é BDF3 sobre
 // (y_{n−2}, y_{n−1}, y_n).
 // A disciplina de Newton é a do BDF1/BDF2 — preditor de extrapolação quadrática
-// 3·y_n − 3·y_{n−1} + y_{n−2}, convergência medida no RESÍDUO max_i |G_i| ≤ 1e-10 checada
-// antes de cada correção e uma vez após a última, teto de 50 correções, Jacobiana por
-// DIFERENÇAS FINITAS à frente J = 11·I − 6h·Df/Dy, δ_j = 1e-6·max(1, |y_j|) — e o sistema
+// (3·y_n − 3·y_{n−1} + y_{n−2} no uniforme), convergência medida no RESÍDUO
+// max_i |G_i| ≤ 1e-10 checada antes de cada correção e uma vez após a última, teto de
+// 50 correções, Jacobiana por DIFERENÇAS FINITAS à frente
+// J = c0·I + f_coeff·Df/Dy (c0 = 11, f_coeff = −6h no uniforme),
+// δ_j = 1e-6·max(1, |y_j|) — e o sistema
 // linear continua em `solve_dense_system` (pivô ≤ 1e-14 ⇒ singular ⇒ falha do passo). Nós
 // seguem BoundKind::Unknown, como nos demais métodos fixos.
 // O startup RK4 não encolhe o passo em polo: amostra não finita falha o passo pelo mesmo
@@ -1303,8 +1346,41 @@ std::optional<std::vector<double>> bdf3_sample(const CoupledShape& shape, const 
   return sample_slopes(shape, t, state, digits);
 }
 
+// Coeficientes de BDF3 para passos não-uniformes: com h o passo corrente,
+// h_prev o passo anterior e h_prev2 o passo antes dele, a derivada da interpolante
+// cúbica nos quatro nós é w0·y + w1·y_n + w2·y_{n-1} + w3·y_{n-2} com
+//   w0 = 1/h + 1/(h+h_prev) + 1/(h+h_prev+h_prev2),
+//   w1 = -(h+h_prev)(h+h_prev+h_prev2) / (h·h_prev·(h_prev+h_prev2)),
+//   w2 = +h(h+h_prev+h_prev2) / ((h+h_prev)·h_prev·h_prev2),
+//   w3 = -h(h+h_prev) / ((h+h_prev+h_prev2)·(h_prev+h_prev2)·h_prev2).
+// O resíduo é 6h vezes essa forma menos 6h·f, reduzindo a
+// 11y − 18·y_n + 9·y_{n−1} − 2·y_{n−2} − 6h·f quando h == h_prev == h_prev2.
+struct Bdf3Coefficients {
+  double c0 = 0.0;
+  double c1 = 0.0;
+  double c2 = 0.0;
+  double c3 = 0.0;
+  double f_coeff = 0.0;   // coeficiente de f(t_{n+1}, y) no resíduo escalado
+};
+std::optional<Bdf3Coefficients> bdf3_coefficients(double h, double h_prev, double h_prev2) {
+  if (!std::isfinite(h) || !std::isfinite(h_prev) || !std::isfinite(h_prev2) || h == 0.0 ||
+      h_prev == 0.0 || h_prev2 == 0.0)
+    return std::nullopt;
+  if (h == h_prev && h_prev == h_prev2)
+    return Bdf3Coefficients{11.0, -18.0, 9.0, -2.0, -6.0 * h};
+  const double s1 = h + h_prev;
+  const double s2 = s1 + h_prev2;
+  const double bc = h_prev + h_prev2;
+  if (s1 == 0.0 || s2 == 0.0 || bc == 0.0) return std::nullopt;
+  return Bdf3Coefficients{
+      6.0 * h * (1.0 / h + 1.0 / s1 + 1.0 / s2),
+      6.0 * h * (-s1 * s2 / (h * h_prev * bc)),
+      6.0 * h * (h * s2 / (s1 * h_prev * h_prev2)),
+      6.0 * h * (-h * s1 / (s2 * bc * h_prev2)), -6.0 * h};
+}
+
 struct Bdf3Residual {
-  std::vector<double> residual;   // G(y) = 11y − 18·y_n + 9·y_{n−1} − 2·y_{n−2} − 6h·f(t_{n+1}, y)
+  std::vector<double> residual;   // G(y) escalado de bdf3_coefficients(h, h_prev, h_prev2)
   std::vector<double> slope;      // f(t_{n+1}, y) da mesma amostra
 };
 
@@ -1317,16 +1393,20 @@ std::optional<Bdf3Residual> bdf3_residual(const CoupledShape& shape, const Ratio
                                           const std::vector<double>& y_old,
                                           const std::vector<double>& y_prev,
                                           const std::vector<double>& y_prev2, double h,
-                                          long long digits, Bdf3Run& run) {
+                                          double h_prev, double h_prev2, long long digits,
+                                          Bdf3Run& run) {
+  const auto coefficients = bdf3_coefficients(h, h_prev, h_prev2);
+  if (!coefficients) return std::nullopt;
   const auto slope = bdf3_sample(shape, t_next, state, digits, run);
   if (!slope) return std::nullopt;
   Bdf3Residual evaluation;
   evaluation.slope = *slope;
   evaluation.residual.assign(state.size(), 0.0);
   for (std::size_t component = 0; component < state.size(); ++component) {
-    evaluation.residual[component] = 11.0 * state[component] - 18.0 * y_old[component] +
-                                     9.0 * y_prev[component] - 2.0 * y_prev2[component] -
-                                     6.0 * h * (*slope)[component];
+    evaluation.residual[component] =
+        coefficients->c0 * state[component] + coefficients->c1 * y_old[component] +
+        coefficients->c2 * y_prev[component] + coefficients->c3 * y_prev2[component] +
+        coefficients->f_coeff * (*slope)[component];
     if (!std::isfinite(evaluation.residual[component])) return std::nullopt;
   }
   return evaluation;
@@ -1341,14 +1421,24 @@ std::optional<OneStepResult> bdf3_newton_step(const CoupledShape& shape, const R
                                               const std::vector<double>& y_old,
                                               const std::vector<double>& y_prev,
                                               const std::vector<double>& y_prev2,
-                                              const Rational& step, double h, long long digits,
-                                              Bdf3Run& run) {
+                                              const Rational& step, double h, double h_prev,
+                                              double h_prev2, long long digits, Bdf3Run& run) {
+  const auto coefficients = bdf3_coefficients(h, h_prev, h_prev2);
+  if (!coefficients) return std::nullopt;
   const Rational t_next = canon_rat_add(t, step);
   std::vector<double> state(y_old.size());
-  for (std::size_t component = 0; component < y_old.size(); ++component)
-    state[component] = 3.0 * y_old[component] - 3.0 * y_prev[component] + y_prev2[component];
+  for (std::size_t component = 0; component < y_old.size(); ++component) {
+    // Extrapolação quadrática ao longo do passo corrente (pesos de Lagrange nos
+    // nós y_n, y_{n-1}, y_{n-2} avaliados em h; 3, -3, 1 no caso uniforme).
+    const double w_old = (h + h_prev) * (h + h_prev + h_prev2) / (h_prev * (h_prev + h_prev2));
+    const double w_prev = -h * (h + h_prev + h_prev2) / (h_prev * h_prev2);
+    const double w_prev2 = h * (h + h_prev) / (h_prev2 * (h_prev + h_prev2));
+    state[component] = w_old * y_old[component] + w_prev * y_prev[component] +
+                       w_prev2 * y_prev2[component];
+  }
   for (int iteration = 0; iteration < kBdf3NewtonMaxIterations; ++iteration) {
-    const auto evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h, digits, run);
+    const auto evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h,
+                                          h_prev, h_prev2, digits, run);
     if (!evaluation) return std::nullopt;
     double worst = 0.0;
     for (const double value : evaluation->residual) worst = std::max(worst, std::fabs(value));
@@ -1362,8 +1452,9 @@ std::optional<OneStepResult> bdf3_newton_step(const CoupledShape& shape, const R
       const auto perturbed_slope = bdf3_sample(shape, t_next, perturbed, digits, run);
       if (!perturbed_slope) return std::nullopt;
       for (std::size_t row = 0; row < state.size(); ++row)
-        jacobian[row][column] = (row == column ? 11.0 : 0.0) -
-                                6.0 * h * ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
+        jacobian[row][column] = (row == column ? coefficients->c0 : 0.0) +
+                                coefficients->f_coeff *
+                                    ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
     }
     std::vector<double> rhs(state.size());
     for (std::size_t component = 0; component < state.size(); ++component)
@@ -1376,7 +1467,8 @@ std::optional<OneStepResult> bdf3_newton_step(const CoupledShape& shape, const R
     }
   }
   // Checagem final após a última correção permitida: só publica iterado dentro da tolerância.
-  const auto final_evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h, digits, run);
+  const auto final_evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h,
+                                                h_prev, h_prev2, digits, run);
   if (!final_evaluation) return std::nullopt;
   double worst = 0.0;
   for (const double value : final_evaluation->residual) worst = std::max(worst, std::fabs(value));
@@ -1388,15 +1480,18 @@ std::optional<OneStepResult> bdf3_newton_step(const CoupledShape& shape, const R
  * @details Executa um passo BDF3 sobre o estado completo, usando o passo efetivo aparado ao alvo.
  * @param y_prev estado de um passo atrás; ao concluir, passa a ser o estado anterior.
  * @param y_prev2 estado de dois passos atrás; ao concluir, passa a ser o estado de um passo atrás.
+ * @param h_prev passo (signed, em double) do passo anterior.
+ * @param h_prev2 passo (signed, em double) do passo antes do anterior, para os coeficientes
+ * non-uniformes de `bdf3_coefficients` quando o passo corrente foi aparado ao alvo.
  * @return true quando o nó foi completado; false em qualquer falha de Newton (sem encolhimento).
  */
 bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double>& y_prev,
-                  std::vector<double>& y_prev2, Bdf3Run& run) {
+                  std::vector<double>& y_prev2, Bdf3Run& run, double h_prev, double h_prev2) {
   const auto effective = dp_effective_step(walk);
   if (!effective || effective->h == 0.0) return false;
   const Rational step = effective->step;
   const auto stepped = bdf3_newton_step(shape, walk.current, walk.state, y_prev, y_prev2, step,
-                                        effective->h, walk.digits, run);
+                                        effective->h, h_prev, h_prev2, walk.digits, run);
   if (!stepped) return false;
   y_prev2 = y_prev;      // y_{n−1} vira o estado de dois passos atrás do próximo passo
   y_prev = walk.state;   // y_n vira o estado de um passo atrás do próximo passo
@@ -1417,8 +1512,8 @@ bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double
  * usa na marcha fixa, mas sem o encolhimento de polo de `advance_once`: falha de amostra
  * vira falha do passo (mesmo protocolo sem encolhimento de `advance_bdf1`/`advance_bdf2`/
  * `advance_bdf3`), para que o startup preserve a grade fixa e o canal de falha de `run_bdf3`.
- * @return Avaliações escalares consumidas pelo passo (4 estágios x componentes) quando o
- * nó foi completado; std::nullopt para amostra não finita.
+ * @return Avaliações escalares consumidas pelo passo (4 estágios + reamostragem de borda,
+ * x componentes) quando o nó foi completado; std::nullopt para amostra não finita.
  */
 std::optional<long long> advance_rk4_startup(WalkState& walk, const CoupledShape& shape) {
   const auto effective = dp_effective_step(walk);
@@ -1435,7 +1530,7 @@ std::optional<long long> advance_rk4_startup(WalkState& walk, const CoupledShape
   record_node(walk, walk.current, walk.state);
   record_slope(walk, stepped->right_slope);
   walk.steps++;
-  return 4LL * static_cast<long long>(walk.state.size());
+  return 5LL * static_cast<long long>(walk.state.size());
 }
 
 /**
@@ -1459,20 +1554,32 @@ OdeSolution run_bdf3(const CoupledShape& shape, const InitialValues& initial,
   std::vector<double> y_prev;    // após o startup: y_{n−1} (um passo atrás)
   std::vector<double> y_prev2;   // após o startup: y_{n−2} (dois passos atrás)
   bool newton_failed = false;
+  std::optional<double> previous_h;    // passo aceito mais recente
+  std::optional<double> previous2_h;   // passo aceito antes do mais recente
   while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    const auto effective = dp_effective_step(walk);
     if (walk.steps == 0) {
       y_prev = walk.state;   // y_0, antes do primeiro passo (RK4)
       const auto added = advance_rk4_startup(walk, shape);
       if (!added) { newton_failed = true; break; }
       startup_evaluations += *added;
+      if (effective) previous_h = effective->h;
     } else if (walk.steps == 1) {
       y_prev2 = y_prev;   // y_0, antes do segundo passo (RK4)
       y_prev = walk.state;   // y_1, antes do segundo passo; advance_rk4_startup deixa walk.state = y_2
       const auto added = advance_rk4_startup(walk, shape);
       if (!added) { newton_failed = true; break; }
       startup_evaluations += *added;
-    } else if (!advance_bdf3(walk, shape, y_prev, y_prev2, run)) {
+      if (effective) {
+        previous2_h = previous_h;
+        previous_h = effective->h;
+      }
+    } else if (!previous_h || !previous2_h ||
+               !advance_bdf3(walk, shape, y_prev, y_prev2, run, *previous_h, *previous2_h)) {
       newton_failed = true; break;
+    } else if (effective) {
+      previous2_h = previous_h;
+      previous_h = effective->h;
     }
   }
   solution.status = newton_failed ? NumericStatus::NotConverged

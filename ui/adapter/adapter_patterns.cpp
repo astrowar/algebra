@@ -79,7 +79,6 @@ Pattern typed_node(NodeIdentity target, std::vector<Pattern> parts) {
 Pattern typed_blank(const std::string& name, const std::string& head) {
   NodeIdentity target;
   bool is_integer = false;
-  // REVIEW(defect)[CONFIRMED]: __Foo / ___Foo -> sequence of an empty pattern matches anything, instead of a syntax error; expected typed_blank to set failed (the single-underscore path does).
   if (!head_type_of(head, &target, &is_integer)) return Pattern(); /* erro sinalizado pelo chamador */
   const NamedPredicate pred = is_integer ? integer_predicate() : type_predicate("is_" + head, target);
   if (name.empty()) return is_integer ? satisfying(pred) : of_type(target);
@@ -144,8 +143,12 @@ struct PatternParser : TextCursorParser {
     }
     long long v = 0;
     while (std::isdigit(static_cast<unsigned char>(text[pos]))) {
-      // REVIEW(defect)[CONFIRMED]: Repeated(_, 999999999999999999999) matches a single value (signed overflow in the accumulator, undefined behaviour); expected an overflow guard before accumulating.
-      v = v * 10 + (text[pos] - '0');
+      const long long digit = text[pos] - '0';
+      if (v > (LLONG_MAX - digit) / 10) {
+        failed = true;
+        return false;
+      }
+      v = v * 10 + digit;
       ++pos;
     }
     *out = negative ? -v : v;
@@ -258,8 +261,15 @@ struct PatternParser : TextCursorParser {
       }
       return name.empty() ? any() : variable(Identifier{name});
     }
+    if (!head.empty()) {
+      NodeIdentity t;
+      bool is_int = false;
+      if (!head_type_of(head, &t, &is_int)) {
+        failed = true;
+        return Pattern();
+      }
+    }
     Pattern element = head.empty() ? any() : typed_blank("", head);
-    if (!head.empty() && failed) return Pattern();
     return underscores == 2 ? sequence_one_or_more(element, Identifier{name})
                             : sequence_zero_or_more(element, Identifier{name});
   }
@@ -376,7 +386,6 @@ struct PatternParser : TextCursorParser {
   /* Níveis de precedência sobre folhas (parse_primary devolve a folha já
    * completa): ^ (direita) > * / > + -. Literais compostos viram OfType com
    * parts — precedência única, sem tail recursivo. */
-  // REVIEW(unhandled)[CONFIRMED]: parse_mul/parse_power call parse_primary, never parse_unary, so patterns '-x', '2 * -3' are syntax errors; expected the precedence chain to route through parse_unary.
   Pattern parse_power() {
     Pattern base = parse_primary();
     if (failed) return base;
@@ -405,11 +414,11 @@ struct PatternParser : TextCursorParser {
     return parse_power();
   }
   Pattern parse_mul() {
-    Pattern left = parse_power();
+    Pattern left = parse_unary();
     if (failed) return left;
     while (peek() == '*' || peek() == '/') {
       const char op = text[pos++];
-      Pattern right = parse_power();
+      Pattern right = parse_unary();
       if (failed) return left;
       if (op == '*') {
         left = typed_node(identity_of(AlgebraicNodeType::Mul), {left, right});
@@ -510,13 +519,22 @@ struct TemplateParser : TextCursorParser {
       }
       return list(items);
     }
-    // REVIEW(unhandled)[CONFIRMED]: template/subject '1.5e2' -> pattern_syntax_error, although the pattern parser accepts exponents; expected exponent handling here too.
     if (std::isdigit(static_cast<unsigned char>(c))) {
       const std::size_t start = pos;
       while (std::isdigit(static_cast<unsigned char>(text[pos]))) ++pos;
       if (text[pos] == '.' && std::isdigit(static_cast<unsigned char>(text[pos + 1]))) {
         ++pos;
         while (std::isdigit(static_cast<unsigned char>(text[pos]))) ++pos;
+      }
+      if (text[pos] == 'e' || text[pos] == 'E') {
+        const std::size_t save = pos;
+        ++pos;
+        if (text[pos] == '+' || text[pos] == '-') ++pos;
+        if (std::isdigit(static_cast<unsigned char>(text[pos]))) {
+          while (std::isdigit(static_cast<unsigned char>(text[pos]))) ++pos;
+        } else {
+          pos = save;
+        }
       }
       bool ok = false;
       const Expression num = number_from_text(std::string(text + start, pos - start), &ok);

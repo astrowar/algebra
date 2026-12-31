@@ -787,9 +787,9 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
                                      : machine_eps() * std::fabs(*as_double) + machine_eps();
             track.method = "folha_exata";
           }
-          // REVIEW(defect)[CONFIRMED]: Rational leaf outside double range (e.g. 10^400, or 10^400 + 1) -> MagnitudeOutsideDouble even though track.exact_ok is true and numv_assemble would publish the exact track; expected numv_step_ok(track) whenever exact_ok, with approx_ok = false.
-          return track.approx_ok ? numv_step_ok(track)
-                                 : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+          // Trilha exata vale mesmo sem representação em double (10^400):
+          // numv_assemble publica o exato; approx_ok=false apenas corta a trilha double.
+          return numv_step_ok(track);
         }
         case NumericNodeType::Approximate: {
           const std::optional<double> payload = node.try_numeric_payload();
@@ -1101,8 +1101,14 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
       if (!(lo > 0.0)) return FnErrorBound{true};  // intervalo toca 0: derivada ilimitada
       return lipschitz(1.0 / lo);
     case FnKind::Erf: return lipschitz(2.0 / std::sqrt(std::acos(-1.0)));
-    // REVIEW(defect)[CONFIRMED]: Erfi derivative bound uses hi^2 only, but |erfi'(x)| = (2/sqrt(pi))*exp(x^2) is maximal at the endpoint of largest |x|; for a negative interval (lo=-5, hi=-4) this understates the Lipschitz constant; expected max(|lo|,|hi|).
-    case FnKind::Erfi: return lipschitz(2.0 * std::exp(hi * hi) / std::sqrt(std::acos(-1.0)));
+    // |erfi'(x)| = (2/√π)·e^{x²} cresce com |x|: máximo no endpoint de
+    // maior módulo (em intervalo negativo, hi² subestimaria a cota).
+    case FnKind::Ci:
+      // Ci'(x) = cos(x)/x: singular em 0. Intervalo que toca 0 ⇒ recusa;
+      // senão |Ci'| ≤ 1/|x| ≤ 1/lo (lo é o menor x do intervalo > 0).
+      if (!(lo > 0.0)) return FnErrorBound{true};
+      return lipschitz(1.0 / lo);
+    case FnKind::Erfi: return lipschitz(2.0 * std::exp(max_abs * max_abs) / std::sqrt(std::acos(-1.0)));
     case FnKind::Gamma: return fn_error_bound_gamma(lo, hi);
     case FnKind::Floor:
       return FnErrorBound{false, std::floor(lo) != std::floor(hi), false, 0.0};
@@ -1116,8 +1122,6 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
     case FnKind::Zeta: case FnKind::HarmonicNumber: {
       FnErrorBound b; b.legacy = true; return b;
     }
-    // REVIEW(unhandled)[CONFIRMED]: FnKind::Ci has no fn_error_bound case, so numv_eval(Ci(pi)) (argument error > 0) falls to the default refuse even though digitize_fn computes Ci; expected a Lipschitz case (Si-like, |Ci'| <= 1) or a documented refusal for approximate arguments.
-
     case FnKind::None:
 
     case FnKind::BigO:

@@ -16,8 +16,10 @@
 #include <symmath/symmath.hpp>
 #include "symmath/solver/ode_exact.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <new>
 #include <string>
 #include <vector>
@@ -36,34 +38,54 @@ unsigned long long g_peak_live = 0;
 }  // namespace
 
 namespace {
-struct BlockPrefix { std::size_t size; };
-constexpr std::size_t kPrefix = (sizeof(BlockPrefix) + 15) & ~std::size_t{15};  // alinhado a 16
-}  // namespace
+// Cabeçalho de 16 B imediatamente antes do ponteiro devolvido: tamanho
+// solicitado e deslocamento até o bloco malloc, para que delete recupere
+// o bloco bruto mesmo com padding de alinhamento.
+struct BlockPrefix {
+  std::size_t size;
+  std::size_t offset;
+};
+constexpr std::size_t kPrefix = (sizeof(BlockPrefix) + 15) & ~std::size_t{15};  // 16
 
-// REVIEW(defect)[CONFIRMED]: operator new has no align_val_t overload (only new[] has one), so an over-aligned allocation gets only the 16-byte kPrefix alignment; expected a scalar aligned-new overload honouring align_val_t, otherwise UB for over-aligned types.
-void* operator new(std::size_t n) {
+void* allocate_block(std::size_t n, std::size_t alignment) {
+  const std::size_t eff = alignment > kPrefix ? alignment : kPrefix;
   ++g_allocs;
   g_bytes += n;
-  char* raw = static_cast<char*>(std::malloc(n + kPrefix));
+  char* raw = static_cast<char*>(std::malloc(n + kPrefix + eff));
   if (!raw) std::abort();  // exception-free: operator new sem unwind encerra em vez de lançar
-  auto* prefix = reinterpret_cast<BlockPrefix*>(raw);
-  prefix->size = n;
+  const std::uintptr_t aligned_addr =
+      (reinterpret_cast<std::uintptr_t>(raw) + kPrefix + eff - 1) & ~(eff - 1);
+  char* aligned = reinterpret_cast<char*>(aligned_addr);
+  BlockPrefix header{n, static_cast<std::size_t>(aligned - raw)};
+  std::memcpy(aligned - kPrefix, &header, sizeof(header));
   g_live += n;
   if (g_live > g_peak_live) g_peak_live = g_live;
-  return raw + kPrefix;
+  return aligned;
+}
+}  // namespace
+
+void* operator new(std::size_t n) { return allocate_block(n, kPrefix); }
+void* operator new(std::size_t n, std::align_val_t alignment) {
+  return allocate_block(n, static_cast<std::size_t>(alignment));
 }
 void operator delete(void* p) noexcept {
   if (!p) return;
-  char* raw = static_cast<char*>(p) - kPrefix;
-  g_live -= reinterpret_cast<BlockPrefix*>(raw)->size;
-  std::free(raw);
+  BlockPrefix header;
+  std::memcpy(&header, static_cast<char*>(p) - kPrefix, sizeof(header));
+  g_live -= header.size;
+  std::free(static_cast<char*>(p) - header.offset);
 }
 void operator delete(void* p, std::size_t) noexcept { operator delete(p); }
-void* operator new[](std::size_t n) { return operator new(n); }
-void* operator new[](std::size_t n, std::align_val_t) { return operator new(n); }
+void operator delete(void* p, std::align_val_t) noexcept { operator delete(p); }
+void operator delete(void* p, std::size_t, std::align_val_t) noexcept { operator delete(p); }
+void* operator new[](std::size_t n) { return allocate_block(n, kPrefix); }
+void* operator new[](std::size_t n, std::align_val_t alignment) {
+  return allocate_block(n, static_cast<std::size_t>(alignment));
+}
 void operator delete[](void* p) noexcept { operator delete(p); }
 void operator delete[](void* p, std::size_t) noexcept { operator delete(p); }
 void operator delete[](void* p, std::align_val_t) noexcept { operator delete(p); }
+void operator delete[](void* p, std::size_t, std::align_val_t) noexcept { operator delete(p); }
 
 // ---------------- micro-harness ------------------------------------------------------
 namespace {
@@ -329,9 +351,26 @@ void stress_expand_extremo_dentro_limites() {
         "stress/expand: n=768 continua CONTIDO (recusa nomeada mantida, sem explosão em 769 termos)");
 }
 
+void stress_aligned_new() {
+  struct alignas(32) OverAligned { double value; };
+  OverAligned* single = new OverAligned{1.5};
+  check(reinterpret_cast<std::uintptr_t>(single) % 32 == 0,
+        "stress/aligned: new de tipo alignas(32) devolve endereço 32-alinhado");
+  OverAligned* array = new OverAligned[4]{OverAligned{1.0}, OverAligned{2.0},
+                                          OverAligned{3.0}, OverAligned{4.0}};
+  check(reinterpret_cast<std::uintptr_t>(array) % 32 == 0 &&
+            reinterpret_cast<std::uintptr_t>(&array[3]) % 32 == 0,
+        "stress/aligned: new[] de tipo alignas(32) devolve base e elementos 32-alinhados");
+  check(single->value == 1.5 && array[2].value == 3.0,
+        "stress/aligned: valores preservados nas alocações alinhadas");
+  delete single;
+  delete[] array;
+}
+
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   std::printf("alloc_stress — pins de churn + estresses comportamentais (R3/R1)\n");
+  stress_aligned_new();
   pin_to_decimal_big_pow();
   pin_gcd_big();
   pin_divmod_small_divisor();

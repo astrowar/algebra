@@ -14,6 +14,7 @@ using namespace symmath::testing;
 namespace {
 
 Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
 Expression neg(const Expression& e) { return mul({number(-1), e}); }
 Expression N(long long v) { return number(v); }
 
@@ -48,13 +49,31 @@ void test_distribute_pow_and_default() {
             piecewise({cond_greater(X(), N(0)), add({X(), N(1)})}, N(1)),
         "otherwise 0+1 dobra para 1 (filtro de zeros no Add)");
 
+  // Expoente inteiro zero: distribui por caso, mas 0^0 permanece pow(0,0) (DEC-13,
+  // recusado — o otherwise nao dobra para 1). Expoente inteiro negativo: sem distribuicao.
+  check(piecewise_expand(pow(with_default, N(0))) ==
+            piecewise({cond_greater(X(), N(0)), pow(X(), N(0))}, pow(N(0), N(0))),
+        "expoente 0 distribui por caso: piecewise(pow(x,0), pow(0,0)) — otherwise recusado");
+  check(piecewise_expand(pow(with_default, N(-1))) == pow(with_default, N(-1)),
+        "expoente -1: sem distribuicao (Pow intacto; distribuicao exige expoente >= 0)");
   // Expoente nao inteiro literal: sem distribuicao, forma fiel.
-// REVIEW(unhandled)[CONFIRMED]: piecewise_expand(pow(with_default, 0)) distributes to piecewise(pow(x,0), pow(0,0)) and pow(..., -1) stays a Pow; negative and zero integer exponents are not pinned; expected a stated distribution rule for exponent 0 and -1.
   check(piecewise_expand(pow(with_default, rational(1, 2))) == pow(with_default, rational(1, 2)),
         "expoente fracionario (no Rational): sem distribuicao (identidade honesta)");
   check(piecewise_expand(pow(with_default, mul({N(1), make_pow(N(2), N(-1))}))) ==
             pow(with_default, mul({N(1), make_pow(N(2), N(-1))})),
         "expoente fracionario na forma do REPL (mul(1, 2^(-1))): sem distribuicao");
+}
+
+void test_sum_of_two_piecewise() {
+  const Expression pw_y = piecewise({cond_greater(Y(), N(0)), Y(), cond_leq(Y(), N(0)), neg(Y())});
+  const Expression got = piecewise_expand(add({abs_pw(), pw_y}));
+  const Expression expected = piecewise({
+      cond_and({cond_greater(X(), N(0)), cond_greater(Y(), N(0))}), add({X(), Y()}),
+      cond_and({cond_greater(X(), N(0)), cond_leq(Y(), N(0))}), add({X(), neg(Y())}),
+      cond_and({cond_leq(X(), N(0)), cond_greater(Y(), N(0))}), add({neg(X()), Y()}),
+      cond_and({cond_leq(X(), N(0)), cond_leq(Y(), N(0))}), add({neg(X()), neg(Y())})});
+  check(got == expected,
+        "pw(x) + pw(y): distribui sobre AMBOS os Piecewise (produto cartesiano de casos)");
 }
 
 void test_product_of_two_piecewise() {
@@ -70,10 +89,11 @@ void test_product_of_two_piecewise() {
   check(got.args()[1] == X() && got.args()[3] == mul({N(2), X()}) &&
             got.args()[5] == neg(X()) && got.args()[7] == mul({N(-2), X()}),
         "valores do produto cartesiano: x, 2x, -x, -2x");
-// REVIEW(unhandled)[CONFIRMED]: args()[4] (the (x<=0, x>0) condition) is never asserted; probe shows it is and(<= (x,0), > (x,0)); expected all four cross conditions pinned.
-  check(got.args()[2] == cond_and({cond_greater(X(), N(0)), cond_leq(X(), N(0))}) &&
+  check(got.args()[0] == cond_and({cond_greater(X(), N(0)), cond_greater(X(), N(0))}) &&
+            got.args()[2] == cond_and({cond_greater(X(), N(0)), cond_leq(X(), N(0))}) &&
+            got.args()[4] == cond_and({cond_leq(X(), N(0)), cond_greater(X(), N(0))}) &&
             got.args()[6] == cond_and({cond_leq(X(), N(0)), cond_leq(X(), N(0))}),
-        "condicoes cruzadas tambem combinam com cond_and");
+        "condicoes cruzadas: todos os quatro and(...) combinados, incluindo (x<=0, x>0)");
 }
 
 void test_recursion_inside_generic_nodes() {
@@ -94,6 +114,7 @@ void test_identity_and_null() {
 
 int symmath_suite_algebra_piecewise_expand() {
   test_distribute_mul_and_add();
+  test_sum_of_two_piecewise();
   test_distribute_pow_and_default();
   test_product_of_two_piecewise();
   test_recursion_inside_generic_nodes();

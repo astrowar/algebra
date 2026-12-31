@@ -41,9 +41,8 @@ void test_guards_hold() {
   check(refine(pow(mul({X(), Y()}), rational(1, 2)), positive_x) ==
             pow(mul({X(), Y()}), rational(1, 2)),
         "(x*y)^(1/2) sob so positive(x) fica fiel (y sem hipotese)");
-// REVIEW(contract)[CONFIRMED]: only != X() is asserted, so any non-X() form (including a wrong one) passes; probe returns pow(x,4); expected an exact equality pin for (x*x)^2 under positive(x).
-  check(refine(pow(mul({X(), X()}), N(2)), positive_x) != X(),
-        "(x*x)^2 nao colapsa para x: expoente 2 nao e 1/2 (pode reescrever para x^4)");
+  check(refine(pow(mul({X(), X()}), N(2)), positive_x) == pow(X(), 4),
+        "(x*x)^2 sob positive(x) reescreve para x^4 exato (expoente 2 nao e 1/2)");
 }
 
 int symmath_suite_algebra_refine_literal() {

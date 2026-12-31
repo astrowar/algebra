@@ -210,10 +210,14 @@ std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent
   if (magnitude > kMaxMonomialExponent || base.numerator().is_zero()) return std::nullopt;
   // Sinal preservado NATIVAMENTE por Integer::pow (expoente ímpar mantém negativo, par vira
   // positivo) — sem abs+flip manual: única verdade de potência de inteiro no repo.
-  const Rational value{base.numerator().pow(static_cast<unsigned>(magnitude)),
-                       base.denominator().pow(static_cast<unsigned>(magnitude))};
-  return exponent < 0 ? std::optional<Rational>{Rational(value.denominator(), value.numerator())}
-                      : std::optional<Rational>{value};
+  // A base já é normalizada (gcd(num, den) == 1), logo gcd(num^e, den^e) == 1: monta
+  // direto via from_normalized, sem o gcd Euclidiano sobre potências de 37k dígitos.
+  const Integer num_pow = base.numerator().pow(static_cast<unsigned>(magnitude));
+  const Integer den_pow = base.denominator().pow(static_cast<unsigned>(magnitude));
+  if (exponent > 0) return std::optional<Rational>{Rational::from_normalized(num_pow, den_pow)};
+  if (num_pow.is_negative())
+    return std::optional<Rational>{Rational::from_normalized(-den_pow, -num_pow)};
+  return std::optional<Rational>{Rational::from_normalized(den_pow, num_pow)};
 }
 
 // --- Chaves determinísticas de átomos -----------------------------------------

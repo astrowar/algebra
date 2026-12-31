@@ -127,9 +127,18 @@ int suite() {
             static_cast<int>(PredicateKind::Decreasing) == 12 &&
             static_cast<int>(PredicateKind::FunctionOf) == 13,
         "valores 0..12 intocados; FunctionOf appended em 13 (DEC-35 append-only)");
-  // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT(function_of(null,x)) and next line -> harness macro discards the statement and check(true), so rejection is never executed; expected a Result/err face check.
-  EXPECT_REJECT(function_of(Expression(), x), "function_of com sujeito nulo é reject nomeado");
-  EXPECT_REJECT(function_of(y, Expression()), "function_of sem variável é reject nomeado");
+  // function_of é face Result: sujeito/variável nulos recusam com detalhe nomeado
+  // (sujeito nulo vs. variável obrigatória) — nunca o check(true) de EXPECT_REJECT.
+  const auto null_subject = function_of(Expression(), x);
+  check(!ok(null_subject) && error_of(null_subject).kind == FailureKind::InvalidArgument &&
+            error_of(null_subject).detail == FailureDetail::FunctionOfSujeitoNulo,
+        "function_of com sujeito nulo é Error InvalidArgument + function_of_null_subject");
+  const auto null_variable = function_of(y, Expression());
+  check(!ok(null_variable) && error_of(null_variable).kind == FailureKind::InvalidArgument &&
+            error_of(null_variable).detail ==
+                FailureDetail::FunctionOfVariavelObrigatoriaDependenciaSemAlvoEhClaimVazio,
+        "function_of sem variável é Error InvalidArgument + function_of_variable_required");
+  check(ok(function_of(y, x)), "function_of(y, x) com ambos não-nulos fecha em Result ok");
 
   group("diff_op_recusas_tipadas");
   // §6/E-02: faces Result carregam FailureDetail (enum) — sem tabela de nomes
@@ -151,6 +160,15 @@ int suite() {
   check(!ok(frac) && error_of(frac).kind == FailureKind::NotSupported &&
             error_of(frac).detail == FailureDetail::DifferentiateFractionalOrder,
         "DiffVar com ordem fracionária => FractionalOrder (tipado)");
+  group("diff_op_ordem_fracionaria_vazia");
+  // Ordem fracionaria nao trunca para o numerador: {3/2} => {}.
+  const Expression frac_node =
+      rebuild(identity_of(CalculusNodeType::Derivative), {y, list({rational(3, 2)})});
+  check(derivative_orders(frac_node).empty(),
+        "derivative_orders(Derivative[y, {3/2}]) == {} (sem truncar para {3})");
+  check(derivative_orders(derivative_term(y, {2})) == std::vector<long long>{2},
+        "controle: derivative_orders(Derivative[y, {2}]) == {2}");
+
   const Result<Expression> ok_result = differentiate(pow(x, number(2)), x, 1LL);
   check(ok(ok_result) && format(value_of(ok_result)) == "mul(2,x)",
         "caminho feliz inalterado: d/dx(x^2) = 2x");

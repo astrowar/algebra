@@ -509,9 +509,12 @@ std::optional<double> digamma_positive(double z) {
   return std::isfinite(value) ? std::optional<double>(value - shift) : std::nullopt;
 }
 
-// REVIEW(defect)[CONFIRMED]: digamma_real(-1e10.5) (or PolyGamma(0, z) for large negative non-integer z) -> while (z <= 0.0) { z += 1.0; } needs ~1e10 iterations (polygamma_real's z < -2000 guard is bypassed by its order==0 delegation before the guard); expected a cap/refusal like polygamma_real.
 std::optional<double> digamma_real(double z) {
   if (!std::isfinite(z) || (z == std::floor(z) && z <= 0.0)) return std::nullopt;  // polo de Γ
+  // Teto de recorrência (mesmo de polygamma_real p/ ordens >= 1): z << 0
+  // exigiria ~|z| passos de subida até 0 — ausência honesta em vez de loop
+  // de ~1e10 iterações. A delegação order==0 de polygamma_real passa por aqui.
+  if (z < -2000.0) return std::nullopt;
   if (z > 0.0) return digamma_positive(z);
   // z<0 não-polo: sobe por recorrência ψ(z) = ψ(z+n) − Σ_{k=0}^{n−1} 1/(z+k) até z+n>0.
   double shift = 0.0;

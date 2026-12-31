@@ -184,8 +184,7 @@ void stage6_coulomb_field() {
                                make_pow(make_add({make_pow(X, number(2)), make_pow(Y, number(2)), make_pow(Z, number(2))}),
                                         rational(-3, 2))});
   check(is_zero_diff(gx, expected), "coulomb: dphi/dx = -x/r^3");
-  // REVIEW(defect)[CONFIRMED]: the comment claims int_0^1 dr/r^2 = 1, but that integral diverges at 0 (probe: status Divergent/Unresolved, value null); the test actually integrates 1..2 and correctly expects 1/2, expected the comment corrected to int_1^2.
-  // Fluxo: int_0^1 dr/r^2 = 1 (potencia -2: int r^{-2} dr = -1/r).
+  // Fluxo: int_1^2 dr/r^2 = 1/2 (potencia -2: int r^{-2} dr = -1/r; em 0 o integral diverge).
   const IntegrationResult flux = integrate_definite(make_pow(X, number(-2)),
                                                     IteratedRange{X, number(1), number(2)});
   check(flux.resolved() && is_zero_diff(flux.value, rational(1, 2)),

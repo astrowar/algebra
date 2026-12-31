@@ -436,8 +436,9 @@ static void test_banner(void) {
    * cresceu de 86 para 123 funcs com as ondas de faces (eigen/LP, EDO
    * especiais, etc.) e para 124 com a face seguinte; o numero e lido de
    * sm_catalog_fn_count(). Com 'fix' (fix_constants post-hoc): 124->125.
-   * [ARCTANH] inversas hiperbólicas arcsinh/arccosh/arctanh no parser: 125->128. */
-  HT_CHECK(strstr(buf, "128 funcs") != NULL);
+   * [ARCTANH] inversas hiperbólicas arcsinh/arccosh/arctanh no parser: 125->128.
+   * [LOG2/CBRT] ci, log2, log10, cbrt, nthroot no parser: 128->133. */
+  HT_CHECK(strstr(buf, "133 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

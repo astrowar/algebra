@@ -13,6 +13,7 @@
 // (node_type_name(args,...)); nenhum valor foi lido de volta da saída sob teste.
 #include "harness.hpp"
 
+#include "engine/term_apply.hpp"  // beta_reduce (unidade privada de engine, como node_identity)
 #include "symmath/core/failure_matrix.hpp"
 #include "symmath/engine/composition.hpp"
 
@@ -161,6 +162,79 @@ void test_apply_fn_troca_de_cabeca() {
         "custom_function como cabeca de apply_fn funciona (composicao lambda/custom)");
 }
 
+// --- map_terms: entrada nula e ausencia (std::nullopt), nao optional com null ---------
+void test_map_terms_entrada_nula_eh_ausencia() {
+  group("map_terms_entrada_nula");
+  const ExprFunction identity = [](const Expression& e) { return e; };
+  check(!map_terms(Expression(), identity).has_value(),
+        "map_terms de expressao nula devolve nullopt (nao optional engajado com null)");
+  const auto mapped = map_terms(X(), identity);
+  check(mapped.has_value() && !mapped->is_null(),
+        "map_terms de entrada nao-nula devolve forma presente");
+}
+
+// --- nest_list (face pura): ausencia devolvida por um passo interrompe a rota ---------
+void test_nest_list_ausencia_interrompe() {
+  group("nest_list_ausencia_interrompe");
+  // Passo devolve ausencia ao receber uma List: x -> list(x) (valido), depois null.
+  const ExprFunction wrap_then_absent = [](const Expression& e) {
+    return is_list(e) ? Expression() : list({e});
+  };
+  const std::vector<Expression> history = nest_list(X(), 3, wrap_then_absent);
+  check(history.size() == 2u && history[0] == X() && history[1] == list({X()}),
+        "nest_list para na primeira ausencia: so a inicial + etapas validas (sem nulls)");
+  // Ausencia no primeiro passo: apenas a inicial permanece.
+  const std::vector<Expression> first_absent =
+      nest_list(X(), 3, [](const Expression&) { return Expression(); });
+  check(first_absent.size() == 1u && first_absent[0] == X(),
+        "nest_list com ausencia no primeiro passo devolve somente a inicial");
+  // Sem ausencia, o historico completo e publicado.
+  check(nest_list(X(), 2, [](const Expression& e) { return e; }).size() == 3u,
+        "nest_list sem ausencia devolve inicial + todas as etapas");
+}
+
+// --- map_thread (face pura): zero operandos / functor nulo / ausencia de posicao ------
+void test_map_thread_recusas_e_sucesso() {
+  group("map_thread_recusas");
+  const ExprMultiFunction first = [](const std::vector<Expression>& tuple) {
+    return tuple.front();
+  };
+  const auto zipped = map_thread(first, {list({A(), B()}), list({X(), Y()})});
+  check(zipped.has_value() && *zipped == list({A(), B()}),
+        "map_thread zipa por posicao na ordem literal (sucesso preservado)");
+  check(!map_thread(first, {}).has_value(),
+        "map_thread com zero operandos devolve ausencia (nao lista vazia)");
+  // Functor vazio: recusa nomeada no canal try_*; a face pura devolve ausencia sem lancar.
+  check(!map_thread(ExprMultiFunction(), {list({A()})}).has_value(),
+        "map_thread com functor nulo devolve ausencia (sem bad_function_call)");
+  // Posicao que devolve ausencia: a rota inteira e ausencia, sem null dentro de list().
+  const ExprMultiFunction absent = [](const std::vector<Expression>&) { return Expression(); };
+  check(!map_thread(absent, {list({A(), B()})}).has_value(),
+        "map_thread com ausencia de posicao devolve ausencia da rota inteira");
+  check(!map_thread(first, {list({A(), B()}), list({X()})}).has_value(),
+        "map_thread com comprimentos desalinhados continua devolvendo ausencia");
+}
+
+// Beta: redex aninhado sob Add reduz e substituicao e simultanea
+// (lambda(x,y,x)[y,2] -> y, nao 2; lambda(x,y,x+y)[y,3] -> add(y,3)).
+void test_beta_redex_aninhado_e_substituicao_simultanea() {
+  group("beta_redex_aninhado_subst_simultanea");
+  const Expression inner = apply_function(lambda({Identifier{"y"}}, symbol("y")), {symbol("x")});
+  const Expression nested_app =
+      apply_function(lambda({Identifier{"x"}}, make_add({inner, number(1)})), {number(5)});
+  check(expr_equal(beta_reduce(nested_app), make_add({number(5), number(1)})),
+        "beta: redex aninhado sob Add reduz (lambda(x, add((lambda(y,y) x),1))[5] -> add(5,1))");
+  const Expression first_arg =
+      apply_function(lambda({Identifier{"x"}, Identifier{"y"}}, symbol("x")), {symbol("y"), number(2)});
+  check(expr_equal(beta_reduce(first_arg), symbol("y")),
+        "beta simultaneo: lambda(x,y,x)[y,2] -> y (valor inserido nao e re-substituido)");
+  const Expression sum_arg = apply_function(
+      lambda({Identifier{"x"}, Identifier{"y"}}, make_add({symbol("x"), symbol("y")})),
+      {symbol("y"), number(3)});
+  check(expr_equal(beta_reduce(sum_arg), make_add({symbol("y"), number(3)})),
+        "beta simultaneo: lambda(x,y,x+y)[y,3] -> add(y,3) (nao add(3,3))");
+}
+
 }  // namespace
 
 int symmath_suite_engine_map_apply() {
@@ -168,6 +242,10 @@ int symmath_suite_engine_map_apply() {
   run(test_map_list_recusas_nomeadas);
   run(test_map_term_lambda_por_elemento);
   run(test_apply_fn_troca_de_cabeca);
+  run(test_map_terms_entrada_nula_eh_ausencia);
+  run(test_nest_list_ausencia_interrompe);
+  run(test_map_thread_recusas_e_sucesso);
+  run(test_beta_redex_aninhado_e_substituicao_simultanea);
   return report("engine_map_apply OK");
 }
 

@@ -121,11 +121,12 @@ std::optional<AtomId> variable_atom(const Expression& variable,
   const auto poly = canon_polynomial(variable, assumptions, budget, &registry);
   if (!poly || poly->size() != 1) return std::nullopt;
   const auto& entry = *poly->begin();
-  if (entry.first.size() != 1 || entry.second != Rational(static_cast<long long>(1)))
+  // Átomo puro: expoente 1 também (x^2 não é variável atômica para factor_terms).
+  if (entry.first.size() != 1 || entry.first.front().second != 1 ||
+      entry.second != Rational(static_cast<long long>(1)))
     return std::nullopt;
   // [POLÍTICA-STRINGS docs/politica_strings.md] o AtomId VIVE na chave canônica: devolvido direto,
   // sem round-trip texto→texto (a tabela inversa deixa este caminho quente).
-  // REVIEW(defect)[CONFIRMED]: factor_terms(2x^2+2x, x^2) -> mul(2,x,x+1) as if the variable were x; expected identity for non-atomic x^2 (the exponent of the single monomial is not checked, only its size and coefficient).
   return entry.first.front().first;
 }
 

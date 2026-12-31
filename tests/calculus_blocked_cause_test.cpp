@@ -96,6 +96,9 @@ static int symmath_suite_calculus_blocked_cause() {
             std::string(component_block_cause_name(ComponentBlockCause::OutsideDerivationRules)) ==
                 "outside_derivation_rules",
         "nomes de diagnóstico são ASCII estável (molde hessian_certainty_name)");
+  check(std::string(component_block_cause_name(static_cast<ComponentBlockCause>(999))) ==
+            "unclassified_component_block_cause",
+        "component_block_cause_name fora de faixa e distinto de Unknown");
   });
 
   scenario("ordem_nao_positiva_inteira_recusada", [] {

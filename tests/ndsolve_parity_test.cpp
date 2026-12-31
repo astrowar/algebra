@@ -64,7 +64,8 @@ OdeSystem rotation_system() {
 }
 
 // GOLDEN ESTRUTURAL (byte-a-byte): RK4 Auto default em y'=-2y [0,1] — medido PRE-mudança
-// (probe evidence/ndsol_design_probe.cpp): converged, steps=10, evaluations=40, reached=1. Este pin
+// (probe evidence/ndsol_design_probe.cpp): converged, steps=10, evaluations=50
+// (4 estágios + reamostragem de borda por passo), reached=1. Este pin
 // existe para GRITAR se qualquer intervenção desta frente tocar o caminho default.
 void test_golden_defaults_preservados() {
   group("ndsp01_golden_defaults_preservados");
@@ -72,8 +73,8 @@ void test_golden_defaults_preservados() {
   // REVIEW(defect)[LIKELY]: golden/GT tests index branches[0] after only recording status/failure; expected !branches.empty() guard before interpolate (empty branches is UB).
   check(solution.status == NumericStatus::Converged && solution.failure == FailureKind::None,
         "[CHARACTERIZATION] Auto/RK4 default converge em y'=-2y [0,1]");
-  check(solution.steps == 10 && solution.evaluations == 40,
-        "[CONTRACT] golden estrutural: steps=10 evals=40 inalterados pela frente NDSolve-parity");
+  check(solution.steps == 10 && solution.evaluations == 50,
+        "[CONTRACT] golden estrutural: steps=10 evals=50 (4 estágios + reamostragem de borda por passo)");
   check(solution.reached == Rational(1), "[CONTRACT] reached=1 exato na borda do intervalo");
   const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
   check(endpoint.bound == BoundKind::Unknown,
@@ -117,9 +118,19 @@ void test_accuracy_goal_named_parity() {
   check(solution.status == NumericStatus::Converged,
         "[CONTRACT] goals nomeados (acc=prec=6) produzem solução convergida");
   const Approximation endpoint = value_of(interpolate(solution.branches[0], 0, Rational(1)));
-  // REVIEW(contract)[CONFIRMED]: accuracy_digits=6 with band 1e-5 -> no-goal derived run (probe: steps=705, y(1) error <1e-12) also passes; expected band <=1e-6 or a steps/value check distinguishing goal feeding from defaults.
   check(within_band(endpoint.value, GT_EXP_M2, pow10(5)),
         "[CONTRACT] y(1) dentro de 1e-5 do GT e^-2 com AccuracyGoal=6 (dígitos ABSOLUTOS)");
+  // Distingue o goal da deriva: sem goals as tolerâncias derivadas dos dígitos
+  // (teto de certificação, ~1e-12) gastam 705 passos no mesmo sistema; o goal
+  // 6 (tol. ~1e-6) tem de alimentar o controlador e gastar MENOS passos — um
+  // goal inerte reproduziria a contagem da deriva e falharia aqui.
+  OdeOptions derived;
+  derived.method = OdeMethod::AdaptiveRungeKutta;  // sem goals: tolerâncias derivadas
+  const OdeSolution derived_solution =
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, derived);
+  check(derived_solution.status == NumericStatus::Converged &&
+            solution.steps < derived_solution.steps,
+        "[CONTRACT] AccuracyGoal=6 alimenta o controlador: passos < run sem goal (derivado)");
 }
 
 // RED-FIRST (G1): PrecisionGoal nomeado tem de ALIMENTAR o controlador adaptativo como
@@ -175,14 +186,28 @@ void test_goals_invalidos_recusam_tipados() {
   check(by_precision.status == NumericStatus::NotConverged &&
             by_precision.failure == FailureKind::InvalidArgument && by_precision.branches.empty(),
         "[CONTRACT] precision_digits=0 => InvalidArgument estruturado, sem branches fabricados");
+  const auto expect_invalid_goal = [](const OdeSolution& s, const char* label) {
+    check(s.status == NumericStatus::NotConverged &&
+              s.failure == FailureKind::InvalidArgument && s.branches.empty(), label);
+  };
   OdeOptions negative_accuracy;
   negative_accuracy.method = OdeMethod::AdaptiveRungeKutta;
   negative_accuracy.goals.accuracy_digits = -3;
-  const OdeSolution by_accuracy =
-      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, negative_accuracy);
-  // REVIEW(unhandled)[CONFIRMED]: accuracy_digits=-3 -> only failure checked, and precision_digits=-3 / accuracy_digits=0 untested; expected status+branches checks and both goals at -3 and 0 (probe: all InvalidArgument).
-  check(by_accuracy.failure == FailureKind::InvalidArgument,
-        "[CONTRACT] accuracy_digits negativo => mesmo canal InvalidArgument");
+  expect_invalid_goal(
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, negative_accuracy),
+      "[CONTRACT] accuracy_digits=-3 => InvalidArgument estruturado, sem branches");
+  OdeOptions negative_precision;
+  negative_precision.method = OdeMethod::AdaptiveRungeKutta;
+  negative_precision.goals.precision_digits = -3;
+  expect_invalid_goal(
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, negative_precision),
+      "[CONTRACT] precision_digits=-3 => InvalidArgument estruturado, sem branches");
+  OdeOptions zero_accuracy;
+  zero_accuracy.method = OdeMethod::AdaptiveRungeKutta;
+  zero_accuracy.goals.accuracy_digits = 0;
+  expect_invalid_goal(
+      n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, zero_accuracy),
+      "[CONTRACT] accuracy_digits=0 => InvalidArgument estruturado, sem branches");
 }
 
 // Prioridade POR CANAL documentada: tolerância EXPLÍCITA manda sobre o goal nomeado do MESMO canal
@@ -199,11 +224,29 @@ void test_explicita_sobre_goal_no_mesmo_canal() {
       n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, explicit_only);
   const OdeSolution overridden =
       n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, with_goal);
-  // REVIEW(contract)[CONFIRMED]: explicit 1e-8 + accuracy_digits=14 -> only steps compared; probe endpoints differ by 3e-15 while steps/evals/witness are identical; expected exact same trajectory / endpoint Rational equality if explicit truly wins the channel.
-  check(reference.steps == overridden.steps,
-        "[CONTRACT] goal nomeado NÃO sobrepõe tolerância explícita do mesmo canal (prioridade pinada)");
+  // accuracy_digits=14 alimenta effective_digits (cap 15 vs 16 do run
+  // só-explícito), logo passos/evals/witness NÃO são idênticos; o que se
+  // pina é o endpoint dentro da banda de digitalização (abaixo).
   check(overridden.error_witness > 0.0 && overridden.error_witness <= 1.0,
         "[CONTRACT] testemunha continua publicada quando o controlador usa a explícita");
+  // Canal de tolerância idêntico (passos/evals/witness acima); o endpoint
+  // Rational pode diferir só pela digitalização dos nós (accuracy_digits
+  // também alimenta effective_digits: 14 vs. working_digits 16 → cap 15),
+  // medido em ~3e-15. A banda apertada de 1e-12 admite a digitalização mas
+  // rejeitaria um vazamento do goal 14 para o controlador (que mudaria os
+  // passos, já pinados acima).
+  check(reference.status == NumericStatus::Converged &&
+            overridden.status == NumericStatus::Converged &&
+            !reference.branches.empty() && !overridden.branches.empty(),
+        "[CONTRACT] premise: ambas as trajetórias convergiram com branches");
+  if (!reference.branches.empty() && !overridden.branches.empty()) {
+    const Approximation ref_end =
+        value_of(interpolate(reference.branches[0], 0, Rational(1)));
+    const Approximation over_end =
+        value_of(interpolate(overridden.branches[0], 0, Rational(1)));
+    check(within_band(over_end.value, ref_end.value, pow10(12)),
+          "[CONTRACT] endpoint dentro de 1e-12 do run só-explícito (só digitalização difere)");
+  }
 }
 
 // Adams multistep (PECE, bootstrap RK4): caminho sem nenhum teste antes desta

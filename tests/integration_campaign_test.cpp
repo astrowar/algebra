@@ -90,11 +90,24 @@ bool residuo_provado_param(const char* dsl) {
   return calc_detail::confirms_antiderivative(f, r.value, x);
 }
 
-// REVIEW(defect)[CONFIRMED]: any checa_passa case (e.g. x^2) -> only resolved()+Closed checked, never r.value; a wrong antiderivative with status Closed would pass; expected residual proof or exact value.
 void checa_passa(const Caso& c) {
   const IntegrationResult r = integrar(c.dsl);
   check(r.resolved() && r.status == IntegrationStatus::Closed,
         std::string(c.id) + ": campanha fecha a primitiva (balde PASS na matriz do relatorio)");
+  // Prova de resíduo sobre o MESMO r (sem reintegrar): a primitiva publicada é
+  // re-derivada por calc_detail::confirms_antiderivative — um Closed com primitiva
+  // errada NÃO passa, só o status não bastaria.
+  check(r.resolved() && calc_detail::confirms_antiderivative(net::parse_expression(c.dsl), r.value, symbol("x")),
+        std::string(c.id) + ": prova de resíduo d/dx(F)-f ≡ 0 (confirms_antiderivative)");
+}
+
+// Variante paramétrica: mesmas hipóteses de integrar_param (a>0, a e x reais).
+void checa_passa_param(const Caso& c) {
+  const IntegrationResult r = integrar_param(c.dsl);
+  check(r.resolved() && r.status == IntegrationStatus::Closed,
+        std::string(c.id) + ": campanha fecha a primitiva sob a>0 (balde PASS paramétrico)");
+  check(r.resolved() && calc_detail::confirms_antiderivative(net::parse_expression(c.dsl), r.value, symbol("x")),
+        std::string(c.id) + ": prova de resíduo d/dx(F)-f ≡ 0 sob hipóteses (confirms_antiderivative)");
 }
 
 
@@ -958,13 +971,15 @@ void campanha_hyp_bugs() {
 // ---------------------------------------------------------------------------
 // Familia parametricas com hipoteses a>0.
 // ---------------------------------------------------------------------------
-// REVIEW(contract)[CONFIRMED]: par002 via checa_passa/integrar (no hypotheses) -> 1/(x^2-a^2) closes without a>0, so hypothesis dependence is untested; expected integrar_param as in par001/par009.
 void campanha_par_passa() {
+  // par002 sob as hipóteses paramétricas (a>0, a e x reais), como par001/par009:
+  // 1/(x^2-a^2) fecha também sem elas, logo o pin precisa do canal com hipóteses
+  // para exercitar a dependência declarada (não só o fechamento acidental).
   static const Caso casos[] = {
     {"par002", "1/(x^2-a^2)"},
   };
   group("campanha_par_passa");
-  for (const Caso& c : casos) checa_passa(c);
+  for (const Caso& c : casos) checa_passa_param(c);
 }
 
 void campanha_par_bugs() {

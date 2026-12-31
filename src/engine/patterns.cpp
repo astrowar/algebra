@@ -34,7 +34,9 @@
 // custom_function(nome, args); demais termos (lambda, termo qualquer) caem em apply_function.
 // replace_part exige índice linear pré-order VÁLIDO e substituto não-nulo: fora disso é entrada
 // inválida → reject(). Nada lança exceção próprio: toda falta vira reject()/ausência (C1/D8/D17).
+#include "internal/ast_args.hpp"  // ast_arg_at/count: varredura pre-ordem completa de replace_at_position
 #include "internal/iterate.hpp"   // núcleo de ponto fixo compartilhado com composition
+#include "internal/node_build.hpp"  // rebuild_node: reconstrucao preservando payload de replace_at_position
 #include "internal/text.hpp"      // [L-CORE-DEC] text::escape_name: esquema único de nomes
 #include "internal/walk.hpp"
 
@@ -202,10 +204,13 @@ PatternEquality pattern_equality(const Pattern& left, const Pattern& right) {
   const bool anonymous_right = static_cast<bool>(right.test) && right.predicate_id.empty();
   if (anonymous_left || anonymous_right) return PatternEquality::Indeterminate;
   if (!pattern_equal(left, right)) return PatternEquality::Different;
-  // Estruturas iguais e identidades de predicado ausentes/iguais => mesmo padrao.
-  // REVIEW(defect)[CONFIRMED]: a predicate-bearing pattern and a no-test pattern with the same id
-  // (e.g. conditional(x_,{p,test}) vs conditional(x_,{p,no test})) return Equal;
-  // expected Different, since pattern_equal ignores the presence of the predicate.
+  // pattern_equal ignora predicados: a presenca/ausencia do teste faz parte da
+  // identidade do padrao, mesmo com o mesmo id (um padrao com teste e um sem
+  // teste nao sao o mesmo padrao).
+  if (static_cast<bool>(left.test) != static_cast<bool>(right.test))
+    return PatternEquality::Different;
+  // Estruturas iguais, mesma presenca de teste e identidades de predicado
+  // ausentes/iguais => mesmo padrao.
   if (left.predicate_id.empty() || right.predicate_id.empty())
     return PatternEquality::Equal;
   return left.predicate_id == right.predicate_id ? PatternEquality::Equal
@@ -456,12 +461,17 @@ MatchStatus match_sequence_part(const std::vector<Expression>& args, std::size_t
   const long long lo = pattern.kind == PatternKind::Sequence ? pattern.min_count : 0;
   const long long hi_unbounded =
       static_cast<long long>(args.size() - ai) - static_cast<long long>(count_fixed(parts, pi + 1));
+  // Validacao antes do laco: min_count negativo (ou max_count fora do
+  // sentinela -1/ilimitado, ou abaixo do min) e entrada invalida --
+  // ausencia honesta (NoMatch), nunca contagem negativa / construcao de
+  // vetor a partir de ai+count.
+  if (pattern.kind == PatternKind::Sequence &&
+      (pattern.min_count < 0 || pattern.max_count < -1 ||
+       (pattern.max_count >= 0 && pattern.max_count < pattern.min_count)))
+    return MatchStatus::NoMatch;
   long long hi = pattern.kind == PatternKind::Sequence ? pattern.max_count : -1;
   hi = hi < 0 ? hi_unbounded : std::min(hi, hi_unbounded);
   if (lo > hi) return MatchStatus::NoMatch;
-  // REVIEW(defect)[CONFIRMED]: negative min_count with a binding name and shortest order reaches
-  // negative counts and constructs a vector from ai+count (length_error/abort on f[a]); expected
-  // validation of min_count>=0 / max_count>=min_count, or clamping, before the loop.
   for (long long step = 0; step <= hi - lo; ++step) {
     const long long count = pattern.longest ? hi - step : lo + step;
     Bindings trial = bindings;
@@ -616,10 +626,11 @@ MatchStatus match_node(const Expression& expression, const Pattern& pattern, Bin
         const MatchStatus inner = match_node(expression, pattern.parts[1], trial, search);
         if (inner != MatchStatus::Match) return inner;
       }
-      // REVIEW(defect)[CONFIRMED]: the exception is tested with fresh bindings, ignoring bindings
-      // already accumulated, so headed(f,{x_, except(x_,y_)}) rejects f[a,b]; expected the exception
-      // to respect x=a and match with y=b.
-      Bindings exception_trial;
+      // A excecao e testada com as ligacoes ja acumuladas (as do inner,
+      // sobre as ligacoes de entrada): x_ deve respeitar x=a, logo
+      // headed(f,{x_, except(x_,y_)}) casa f[a,b] com y=b. O resultado do
+      // teste da excecao e descartado -- so a admissao importa.
+      Bindings exception_trial = trial;
       const MatchStatus exception_status = match_node(expression, pattern.parts[0], exception_trial, search);
       if (exception_status == MatchStatus::ResourceLimit) return MatchStatus::ResourceLimit;
       if (exception_status == MatchStatus::Match) return MatchStatus::NoMatch;
@@ -1024,18 +1035,31 @@ namespace {
  * @return Expressão com apenas a posição indicada substituída.
  * @note Posições que alcançam o mesmo ponteiro compartilhado permanecem intactas.
  */
-// REVIEW(defect)[CONFIRMED]: replace_at_position counts only nodes visited by rewrite_levels
-// (Hold(All)/Inactive children are not descended into), while indexed_ord counts every node in
-// linear_index, so replace_part on Hold(All,{add(x,1)}) positions 2-4 is a silent no-op;
-// expected both traversals to count the same nodes.
+// Varredura pre-ordem propria, contando TODOS os nos -- a mesma enumeracao
+// de linear_index (indexed_ord), inclusive filhos de Hold (qualquer modo)
+// e de Inactive, que rewrite_levels nao desce. Troca exatamente a ocorrencia
+// indicada (reconstrui so os ancestrais do caminho); ocorrencias do mesmo
+// ponteiro compartilhado fora do caminho permanecem intactas.
+Expression replace_at_position_walk(const Expression& expression, long long ord,
+                                    const Expression& replacement, long long& seen) {
+  if (expression.is_null()) return expression;
+  if (++seen == ord) return replacement;
+  if (seen > ord) return expression;  // alem do alvo: subarvore intocada
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
+    Expression next = replace_at_position_walk(child, ord, replacement, seen);
+    changed = changed || !(next == child);
+    children.push_back(std::move(next));
+  }
+  return changed ? Expression(rebuild_node(expression, children, "replace_at_position")) : expression;
+}
+
 Expression replace_at_position(const Expression& expression, long long ord,
                                const Expression& replacement) {
   long long seen = -1;
-  return rewrite_levels(expression, LevelSpec{-1, true},
-                        [&](const Expression&, long long) -> std::optional<Expression> {
-                          if (++seen == ord) return replacement;
-                          return std::nullopt;
-                        });
+  return replace_at_position_walk(expression, ord, replacement, seen);
 }
 
 /**

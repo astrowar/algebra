@@ -13,6 +13,7 @@
 //     achatados nem reordenados pelo motor de engine/patterns).
 #include "harness.hpp"
 
+#include <symmath/engine/definitions.hpp>
 #include <symmath/engine/patterns.hpp>
 
 using namespace symmath;
@@ -613,7 +614,104 @@ void test_first_rewrite_attempt_null_rhs_named() {
         "E-03: unmatched() continua não casado");
 }
 
+// pattern_equality: a presença do teste faz parte da identidade, mesmo com o
+// mesmo id (pattern_equal ignora predicados).
+void test_pattern_equality_test_presence() {
+  const NamedPredicate with_test{Identifier{"p"},
+                                 [](const Expression&) { return true; }};
+  const NamedPredicate no_test{Identifier{"p"}, PatternTest{}};
+  const Pattern bearing = conditional(variable(X()), with_test);
+  const Pattern testless = conditional(variable(X()), no_test);
+  check(pattern_equality(bearing, testless) == PatternEquality::Different &&
+            pattern_equality(testless, bearing) == PatternEquality::Different,
+        "pattern_equality: padrao com teste vs sem teste (mesmo id) => Different");
+  check(pattern_equality(bearing, conditional(variable(X()), with_test)) ==
+            PatternEquality::Equal &&
+            pattern_equality(testless, conditional(variable(X()), no_test)) ==
+                PatternEquality::Equal,
+        "pattern_equality: mesma presenca de teste e mesmo id => Equal");
+}
+
+// Sequence com min_count negativo (ou max<min) e nome de ligacao: validacao
+// antes do laco -- NoMatch, nunca contagem negativa/abort em f[a].
+void test_sequence_invalid_counts() {
+  const Pattern shortest_neg =
+      headed(X("f"), {repeated(any(), -1, -1, X("x"), /*longest=*/false)});
+  check(!match(F({A()}), shortest_neg),
+        "Sequence min_count=-1 (shortest, com binding): NoMatch sem abort");
+  const Pattern longest_neg =
+      headed(X("f"), {repeated(any(), -1, -1, X("x"), /*longest=*/true)});
+  check(!match(F({A()}), longest_neg),
+        "Sequence min_count=-1 (longest, com binding): NoMatch sem abort");
+  check(!match(F({A(), B()}), headed(X("f"), {repeated(any(), 2, 1)})),
+        "Sequence max_count<min_count: NoMatch");
+  check(match(F({A(), A()}), headed(X("f"), {repeated(literal(A()), 1, 2)})),
+        "Sequence com limites validos continua casando");
+}
+
+// Except deve respeitar ligacoes ja acumuladas: x_ na excecao respeita x=a.
+void test_except_respects_prior_bindings() {
+  const Pattern pat = headed(X("f"), {variable(X()), except(variable(X()), variable(X("y")))});
+  const MatchResult ok = match_with_bindings(F({A(), B()}), pat);
+  check(ok.matched() && bound_eq(ok, "x", A()) && bound_eq(ok, "y", B()),
+        "Except[x_, y_] apos x_ casa f[a,b] com y=b (excecao respeita x=a)");
+  check(!match(F({A(), A()}), pat),
+        "Except[x_, y_] rejeita f[a,a] (excecao casa b==x=a)");
+  const Pattern single = headed(X("f"), {variable(X()), except(variable(X()))});
+  check(match(F({A(), B()}), single) && !match(F({A(), A()}), single),
+        "Except[x_] apos x_ casa f[a,b] e rejeita f[a,a]");
+}
+
+// replace_part enumera TODOS os nos (linear_index), inclusive filhos de
+// Hold(All)/Inactive que rewrite_levels nao desce.
+void test_replace_part_counts_all_nodes() {
+  const Expression held = hold(HoldKind::All, {make_add({symbol("x"), number(1)})});
+  // Hold: filho 0 e o literal de modo (HoldKind); a contagem inclui-o:
+  // pos 3 = Add, pos 4 = x, pos 5 = 1.
+  const auto r3 = replace_part(held, position(3), number(99));
+  check(ok(r3) && expr_equal(value_of(r3), hold(HoldKind::All, {number(99)})),
+        "replace_part Hold(All,{add(x,1)}) pos 3 troca o Add");
+  const auto r4 = replace_part(held, position(4), number(99));
+  check(ok(r4) && expr_equal(value_of(r4), hold(HoldKind::All, {make_add({number(99), number(1)})})),
+        "replace_part Hold(All,{add(x,1)}) pos 4 troca x");
+  const auto r5 = replace_part(held, position(5), number(99));
+  check(ok(r5) && expr_equal(value_of(r5), hold(HoldKind::All, {make_add({symbol("x"), number(99)})})),
+        "replace_part Hold(All,{add(x,1)}) pos 5 troca 1");
+  const auto r1 = replace_part(held, position(1), number(99));
+  check(ok(r1) && expr_equal(value_of(r1), number(99)), "replace_part Hold(All,...) pos 1 troca a raiz");
+  const Expression inert = inactive(make_add({symbol("x"), number(1)}));
+  const auto i2 = replace_part(inert, position(2), number(99));
+  check(ok(i2) && expr_equal(value_of(i2), inactive(number(99))),
+        "replace_part Inactive(add(x,1)) pos 2 troca o Add");
+  const auto i3 = replace_part(inert, position(3), number(99));
+  check(ok(i3) && expr_equal(value_of(i3), inactive(make_add({number(99), number(1)}))),
+        "replace_part Inactive(add(x,1)) pos 3 troca x");
+}
+
+// D14: em falha, RewriteOutcome::expression ecoa o recebido, nao a forma
+// intermediária (ex.: max_nodes=1 com x -> add(x,x) falha e ecoa x).
+void test_definitions_failure_echoes_input() {
+  const Identifier x{"x"};
+  RewriteOptions tight;
+  tight.max_nodes = 1;
+  const RewriteTable growing = RewriteTable().with_rule(
+      x, rule_immediate(1, variable(x), make_add({symbol("x"), symbol("x")})));
+  const RewriteOutcome failed = rewrite(symbol("x"), growing, tight);
+  check(failed.failed() && failed.failure == FailureKind::ResourceLimit &&
+            expr_equal(failed.expression, symbol("x")),
+        "D14: rewrite com max_nodes=1 falha e ecoa a entrada x (nao add(x,x))");
+  const RewriteTable to_y = RewriteTable().with_rule(x, rule_immediate(2, variable(x), symbol("y")));
+  const RewriteOutcome ok_out = rewrite(symbol("x"), to_y);
+  check(!ok_out.failed() && ok_out.stabilized && expr_equal(ok_out.expression, symbol("y")),
+        "controle: rewrite bem-sucedido publica a forma reescrita y");
+}
+
 int symmath_suite_engine_patterns() {
+  test_definitions_failure_echoes_input();
+  test_pattern_equality_test_presence();
+  test_sequence_invalid_counts();
+  test_except_respects_prior_bindings();
+  test_replace_part_counts_all_nodes();
   test_headed_and_literal();
   test_named();
   test_except();

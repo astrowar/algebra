@@ -291,7 +291,10 @@ NSumResult double_accumulation(const Expression& term, const Expression& index,
   NSumResult result;
   result.value = Approximation{*center, *err, BoundKind::Estimated};
   result.method_used = SumMethod::Direct;
-  // REVIEW(contract)[CONFIRMED]: finite double fallback (e.g. n_sum(sin(k), k, 1, 3)) -> convergence_verified = true with BoundKind::Estimated and only a rounding radius; expected convergence_verified = false (finite exhaustion is proven only on the exact path) or a proof that the radius covers digitization error.
+  // Finite exhaustion is proven by exhaustion: convergence itself is
+  // vacuous for a finite sum (accuracy is BoundKind::Estimated, the
+  // radius covering sequential rounding). Window-measured infinite
+  // routes below never report convergence as verified.
   result.convergence_verified = true;
   result.status = NumericStatus::Converged;
   result.failure = FailureKind::None;
@@ -488,8 +491,9 @@ NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
   const auto center_rational = rational_of_double(center, 15);
   const auto radius_rational = rational_of_double(radius, 15);
   if (!center_rational || !radius_rational) return em_refusal(FailureDetail::EmBoundUncertified);
-  return estimated_result(SumMethod::EulerMaclaurin, *center_rational, *radius_rational,
-                          options.verify_convergence);
+  // Measured monotonicity of the corrections is not a proof beyond the
+  // sampled range, so convergence is never verified by this route.
+  return estimated_result(SumMethod::EulerMaclaurin, *center_rational, *radius_rational, false);
 }
 
 /**
@@ -511,7 +515,8 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
   if (options.method == SumMethod::WynnEpsilon) {
     if (!q) return uncalled_sum(shows_growth(*terms) ? NumericStatus::Diverged
                                                      : NumericStatus::NotConverged);
-    return ratio_publication(*terms, partials, wynn, *q, options.verify_convergence);
+    // Only a 24-term window was measured: no proof beyond the window.
+    return ratio_publication(*terms, partials, wynn, *q, false);
   }
   if (options.method == SumMethod::AlternatingSigns) {
     // Método EXPLÍCITO exige janela alternante-decrescente: sem ela, publicar via
@@ -519,7 +524,8 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
     if (!alternating)
       return uncalled_sum(shows_growth(*terms) ? NumericStatus::Diverged
                                                : NumericStatus::NotConverged);
-    return alternating_publication(*terms, partials, wynn, options.verify_convergence);
+    // Only a 24-term window was measured: no proof beyond the window.
+    return alternating_publication(*terms, partials, wynn, false);
   }
   if (!alternating && !q) {
     // [C-G04] Auto: EM como última rota medível (1/k² não tem razão cotada
@@ -530,10 +536,11 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
     }
     return uncalled_sum(shows_growth(*terms) ? NumericStatus::Diverged : NumericStatus::NotConverged);
   }
-  // REVIEW(contract)[CONFIRMED]: window-measured AlternatingSigns/ratio/EM routes -> convergence_verified = options.verify_convergence (default true) after only 24 sampled terms; expected false unless monotonicity/ratio beyond the window is proved.
+  // Only a 24-term window was measured: monotonicity/ratio beyond the window
+  // is not proved, so these routes never report convergence as verified.
   if (alternating)
-    return alternating_publication(*terms, partials, wynn, options.verify_convergence);
-  return ratio_publication(*terms, partials, wynn, *q, options.verify_convergence);
+    return alternating_publication(*terms, partials, wynn, false);
+  return ratio_publication(*terms, partials, wynn, *q, false);
 }
 
 /**

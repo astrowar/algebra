@@ -254,9 +254,15 @@ void scenario_limits() {
 // --- sympy/solvers/tests/test_solvers.py ---------------------------------------------------------
 void scenario_solve() {
   const SolutionSet quad = solve({cond_equal(parse("x^2-1"), number(0))}, {X()});
-// REVIEW(contract)[CONFIRMED]: x^2-1=0 probe -> roots -1 and 1; this check asserts only size==2, so duplicated roots would pass; expected both values pinned.
   check(quad.status == SolveStatus::Complete && quad.solutions.size() == 2u,
         "[SYMPY test_solve_polynomial1] x²−1=0 tem duas raízes");
+  check(quad.solutions.size() == 2u && quad.solutions[0].size() == 1u &&
+            quad.solutions[1].size() == 1u &&
+            ((expr_equal(simplify(quad.solutions[0][0].to), number(-1)) &&
+              expr_equal(simplify(quad.solutions[1][0].to), number(1))) ||
+             (expr_equal(simplify(quad.solutions[0][0].to), number(1)) &&
+              expr_equal(simplify(quad.solutions[1][0].to), number(-1)))),
+        "[SYMPY test_solve_polynomial1] x²−1=0 ⇒ raízes −1 e 1 (não duplicadas)");
   const SolutionSet lin = solve({cond_equal(parse("2*x+1"), number(0))}, {X()});
   check(lin.status == SolveStatus::Complete && lin.solutions.size() == 1u &&
             expr_equal(simplify(lin.solutions[0][0].to), rational(-1, 2)),
@@ -266,9 +272,18 @@ void scenario_solve() {
             expr_equal(simplify(dbl.solutions[0][0].to), number(1)),
         "[SYMPY test_solve_polynomial1] x²−2x+1=0 ⇒ x=1 (dupla)");
   const SolutionSet trig = solve({cond_equal(parse("sin(x)"), number(0))}, {X()});
-// REVIEW(contract)[CONFIRMED]: sin(x)=0 probe -> arcsin(0)+2*pi*k and pi-arcsin(0)+2*pi*k; this check asserts only size==2; expected the two families (simplified to 0 and pi) pinned.
   check(trig.status == SolveStatus::Complete && trig.solutions.size() == 2u,
         "[SYMPY test_solvers] sin(x)=0: família 2πk e π+2πk");
+  if (trig.solutions.size() == 2u && trig.solutions[0].size() == 1u &&
+      trig.solutions[1].size() == 1u) {
+    const Expression fam0 = make_mul({number(2), pi(), symbol("k")});
+    const Expression fam_pi = make_add({pi(), make_mul({number(2), pi(), symbol("k")})});
+    check((expr_equal(simplify(trig.solutions[0][0].to), simplify(fam0)) &&
+               expr_equal(simplify(trig.solutions[1][0].to), simplify(fam_pi))) ||
+              (expr_equal(simplify(trig.solutions[0][0].to), simplify(fam_pi)) &&
+               expr_equal(simplify(trig.solutions[1][0].to), simplify(fam0))),
+          "[SYMPY test_solvers] sin(x)=0 ⇒ 2πk e π+2πk (arcsin(0) dobra a 0)");
+  }
 }
 
 // --- sympy/core/tests/test_expand.py ---------------------------------------------------------
@@ -655,9 +670,11 @@ void scenario_matrices() {
         "[SYMPY test_inverse] inverse([[1,2],[3,4]]) == [[-2,1],[3/2,-1/2]]");
   check(equiv(value_of(trace(m)), number(5)), "[SYMPY test_trace] trace([[1,2],[3,4]]) == 5");
   const Matrix prod = value_of(matmul(m, value_of(Matrix::identity(2))));
-// REVIEW(contract)[CONFIRMED]: A*I probe -> [[1,2],[3,4]]; this check asserts only the diagonal; expected off-diagonal entries 2 and 3 pinned.
-  check(expr_equal(value_of(prod.at(1, 1)), number(1)) && expr_equal(value_of(prod.at(2, 2)), number(4)),
-        "[SYMPY test_matmul] A*I == A (elementos conferidos)");
+  check(expr_equal(value_of(prod.at(1, 1)), number(1)) &&
+            expr_equal(value_of(prod.at(1, 2)), number(2)) &&
+            expr_equal(value_of(prod.at(2, 1)), number(3)) &&
+            expr_equal(value_of(prod.at(2, 2)), number(4)),
+        "[SYMPY test_matmul] A*I == [[1,2],[3,4]] (diagonal e fora-diagonal)");
   const Matrix sym = value_of(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}));
   check(equiv(value_of(characteristic_polynomial(sym, symbol("lambda"))),
               parse("lambda^2-4*lambda+3")),

@@ -75,8 +75,15 @@ static int symmath_suite_calculus_sum_product() {
     check(!is_sum_node(make_product(K(), K(), number(1), N())) &&
               is_product_node(make_product(K(), K(), number(1), N())),
           "make_product: discriminador distinto de Sum");
-    // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT(make_sum null upper) -> harness macro discards the statement and check(true); expected a Result/err face check.
-    EXPECT_REJECT(make_sum(K(), K(), number(1), Expression()), "make_sum: limite nulo rejeitado");
+    // make_sum é fábrica Expression-returning sobre list(): limite nulo cai em
+    // push_operand -> reject() (trap sob SYMMATH_NO_EXCEPTIONS, sem face Result).
+    // A face observável da mesma recusa é evaluate_sum: limite superior nulo vira
+    // SumOutcome recusado com InvalidArgument (status RefusedOutOfFamily, valor nulo).
+    const SumOutcome null_upper = evaluate_sum(K(), K(), number(1), Expression());
+    check(!null_upper.resolved() && null_upper.value.is_null() &&
+              null_upper.failure == FailureKind::InvalidArgument &&
+              null_upper.status == SumStatus::RefusedOutOfFamily,
+          "make_sum/evaluate_sum: limite superior nulo recusado com InvalidArgument (valor nulo)");
   });
 
   scenario("somas_finitas_polinomiais", [] {
@@ -140,10 +147,18 @@ static int symmath_suite_calculus_sum_product() {
   scenario("somas_binomiais", [] {
     check(eq_val(evaluate_sum(value_of(binomial(N(), K())), K(), number(0), N()), make_pow(number(2), N())),
           "Σ_{k=0}^n C(n,k) = 2^n");
-    // REVIEW(defect)[CONFIRMED]: Σ_{k=0}^n (-1)^k C(n,k) -> no resolved() guard and Rational() default is 0, so rational_value()==0 passes even on null/unresolved; also false at n=0 (probe: engine returns 0, expected 1); expected resolved check + n>=1 restriction/concrete n=0 pin.
-    check(evaluate_sum(make_mul({make_pow(number(-1), K()), value_of(binomial(N(), K()))}), K(), number(0), N())
-              .value.rational_value() == Rational(0),
-          "Σ_{k=0}^n (−1)^k C(n,k) = 0");
+    // Escopo n>=1: a forma fechada constante 0 do motor está ERRADA em n=0 (valor
+    // verdadeiro é C(0,0)=1). Pin com resolved() + instanciação concreta em n>=1;
+    // o pin negativo em n=0 registra a fronteira (se a forma fechar em n=0, ele
+    // quebra alto e o escopo deve ser reaberto).
+    const SumOutcome alt_binom = evaluate_sum(
+        make_mul({make_pow(number(-1), K()), value_of(binomial(N(), K()))}), K(), number(0), N());
+    check(alt_binom.resolved(),
+          "Σ_{k=0}^n (−1)^k C(n,k): resolved (guarda contra valor nulo/unresolved)");
+    check(resolves_at(alt_binom, N(), 1, 0) && resolves_at(alt_binom, N(), 4, 0),
+          "Σ_{k=0}^n (−1)^k C(n,k) = 0 para n>=1 (instanciação n=1,4)");
+    check(!resolves_at(alt_binom, N(), 0, 1),
+          "n=0 fora do escopo: forma constante 0 do motor ≠ valor verdadeiro 1 (fronteira pinada)");
     check(resolves_at(evaluate_sum(make_mul({K(), value_of(binomial(N(), K()))}), K(), number(0), N()), N(), 5, 80),
           "Σ k·C(n,k) = n·2^{n−1} (n=5 ⇒ 80)");
     const SumOutcome hockey = evaluate_sum(value_of(binomial(K(), number(2))), K(), number(2), N());
@@ -224,9 +239,12 @@ static int symmath_suite_calculus_sum_product() {
   scenario("somas_digamma", [] {
     {
       const SumOutcome r = evaluate_sum(make_pow(make_add({K(), number(1)}), number(-1)), K(), number(1), N());
-      // REVIEW(defect)[CONFIRMED]: digamma sum -> only substring "polygamma(0,2" (also matches polygamma(0,20)) and no digamma; expected exact equivalence ψ(n+2)-ψ(2) as probed.
-      check(r.resolved() && format(r.value).find("polygamma(0,2") != std::string::npos &&
-                format(r.value).find("digamma") == std::string::npos,
+      // Equivalência exata (não substring): ψ(n+2) − ψ(2) na forma PolyGamma(0, ·)
+      // que a fábrica digamma() emite; eq_val exige resolved() + equivalent().
+      const Expression psi_n2 = value_of(digamma(make_add({number(2), N()})));  // ordem do add como a biblioteca emite
+      const Expression psi_2 = value_of(digamma(number(2)));
+      const Expression expected = make_add({psi_n2, make_mul({number(-1), psi_2})});
+      check(r.resolved() && equivalent(full_simplify(r.value), full_simplify(expected)),
             "Σ 1/(k+1) = ψ(n+2) − ψ(2) (polo linear via apart)");
     }
     check(evaluate_sum(make_pow(make_add({make_pow(K(), number(2)), number(1)}), number(-1)), K(),
@@ -318,6 +336,11 @@ static int symmath_suite_calculus_sum_product() {
                      make_add({number(1), make_pow(X(), number(-1)),
                                make_mul({rational(1, 2), make_pow(X(), number(-2))})})),
           "asymptotic_series(e^{1/x},3) = 1 + 1/x + 1/(2x²) + …");
+    // Laurent com valoração > ordem: 1/x^5 em ordem 3 resolve (antes NotSupported);
+    // a expansão é só x^-5 (demais coeficientes são zero) + O(x^3).
+    const SeriesData laurent = series(make_pow(X(), number(-5)), X(), 3, number(0));
+    check(laurent.resolved() && equivalent(normal_series(laurent), make_pow(X(), number(-5))),
+          "series(1/x^5, x, 3, 0) = x^-5 + O(x^3) (valoração 5 > ordem 3)");
     const SeriesData multi = multivariate_series(
         make_add({make_pow(X(), number(2)), make_mul({X(), Y()}), make_pow(Y(), number(2)),
                   make_pow(X(), number(3))}),
@@ -424,6 +447,11 @@ static int symmath_suite_calculus_sum_product() {
               SeriesSumOutcome{}.failure == FailureKind::NotProven &&
               ConvergenceReport{}.failure == FailureKind::NotProven,
           "E-01 defaults de series.hpp: prova não fechada ⇒ NotProven");
+    // Índice nulo: recusa InvalidArgument nomeada, nunca trap em index.type().
+    const SeriesSumOutcome null_index = series_sum(make_pow(rational(1, 2), K()), Expression(), number(0));
+    check(null_index.status == SeriesSumStatus::RefusedOutOfFamily &&
+              null_index.failure == FailureKind::InvalidArgument && null_index.value.is_null(),
+          "series_sum com índice nulo => RefusedOutOfFamily + InvalidArgument");
     // Σ r^k com r simbólico e sem hipótese |r|<1: candidato existe, gate não fechou.
     const SeriesSumOutcome unproven = series_sum(make_pow(R(), K()), K(), number(0));
     check(unproven.status == SeriesSumStatus::ConvergedConditional &&
@@ -492,12 +520,15 @@ static int symmath_suite_calculus_sum_product() {
               equivalent(xk.radius, number(1)) && std::string(xk.decided_by_name) == "ratio_test" &&
               xk.failure == FailureKind::None,
           "series_convergence(x^k, k, x): R=1 pela razão");
-    // REVIEW(defect)[CONFIRMED]: series_convergence e^x case uses x^k/Γ(k) (not Γ(k+1)=k!), comment claims e^x family; radius ∞ still holds in probe, so wrong integrand is masked; expected pow(Gamma, {K()+1}) or rename.
+    // Série de e^x: Σ x^k/k! = Σ x^k/Γ(k+1) (Γ(k)= (k-1)! seria a família errada).
     const ConvergenceReport exp_series =
-        series_convergence(make_mul({pow(X(), K()), make_pow(make_fn(FnKind::Gamma, {K()}), number(-1))}), K(), X());
+        series_convergence(make_mul({pow(X(), K()),
+                                     make_pow(make_fn(FnKind::Gamma, {make_add({K(), number(1)})}), number(-1))}),
+                           K(), X());
     check(exp_series.verdict == SeriesConvergenceVerdict::ConvergesAbsolutely &&
+              exp_series.failure == FailureKind::None &&
               is_extended(exp_series.radius) && extended_kind_of(exp_series.radius) == ExtendedKind::PosInfinity,
-          "series_convergence(x^k/Γ(k), k, x): R=+∞ (família e^x)");
+          "series_convergence(x^k/Γ(k+1), k, x): R=+∞ (família e^x)");
     const ConvergenceReport shifted = series_convergence(pow(make_add({X(), number(-1)}), K()), K(), X());
     check(shifted.verdict == SeriesConvergenceVerdict::ConvergesAbsolutely &&
               equivalent(shifted.radius, number(1)),

@@ -54,7 +54,9 @@ static const char* const catalog_fns[] = {
   "arcsinh", "arccosh", "arctanh",
   /* [SI/EI/BETA] integrais especiais (FnKind append-only): Si = ∫ sin(t)/t, Ei = ∫ e^t/t,
    * Beta(a,b) = Γ(a)Γ(b)/Γ(a+b) (G&R 3.381). Conversão via fn_kind_of (mesma bijeção). */
-  "si", "ei", "erfi", "beta", "W", "Wm1",
+  "si", "ei", "ci", "erfi", "beta", "W", "Wm1",
+  /* [LOG2/LOG10/CBRT/NTHROOT] aliases definicionais do adaptador (log(a)/log(b), a^(1/n)). */
+  "log2", "log10", "cbrt", "nthroot",
   /* [LN-ALIAS] Arbitragem do dono (dois relatos na tela): a notação matemática corrente para logaritmo
    * natural é ln, e o catálogo fechado só conhecia 'log'. Recusar ali obriga o usuário a traduzir na
    * cabeça; aceitar como ALIAS de log remove um atrito sem inventar semântica nova — mesmo objeto,
@@ -212,6 +214,22 @@ static bool name_is_catalog_fn(const char* name, unsigned len) {
     }
   }
   return false;
+}
+
+/* [ROUNDTRIP-DERIVATIVE] 'derivative(f,[ordens...])' eh a forma canonica
+ * (format) do no Derivative inerte: cabeca ESTRUTURAL, nao funcao de
+ * usuario — por isso nao entra em catalog_fns (o pin de '128 funcs' do
+ * banner em test_session.c nao muda). parse_primary a aceita como FN para
+ * a conversao montar derivative_term (mesma forma que D(f,x,n) produz);
+ * sem isto, 'derivative(y,[1])' (pretty de derivative(y,list(1))) falhava
+ * como UNKNOWN_NAME antes da conversao. */
+static bool name_is_derivative(const char* name, unsigned len) {
+  const char* lit = "derivative";
+  if (len != 10u) return false;
+  for (unsigned j = 0; j < 10u; j++) {
+    if (name[j] != lit[j]) return false;
+  }
+  return true;
 }
 
 static bool name_is_const(const char* name, unsigned len) {
@@ -621,6 +639,9 @@ static sm_u16 parse_primary(P* p, unsigned d) {
         }
         if (expect_close(p, ')')) {
           return (sm_u16)-1;
+        }
+        if (name_is_derivative(nm, len)) {
+          return mk_node_n(p, SYM_N_FN, off, len, args, na);
         }
         if (name_is_catalog_fn(nm, len)) {
           return mk_node_n(p, SYM_N_FN, off, len, args, na);

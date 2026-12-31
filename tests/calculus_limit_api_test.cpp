@@ -60,6 +60,36 @@ void scenario_forma_equacao_de_alvo() {
         "[EQUACAO] lim(x^2+1, x, 3==x) = 10 (lados trocados)");
 }
 
+// [REGRESSAO REVIEW] Domínio real em limites: polos de Beta, log de argumento que
+// vai a -inf em +inf (fora do domínio real) e o atalho free_of em ±inf; e alvo x==x.
+void scenario_dominio_e_alvo_auto_referente() {
+  // x == x é auto-referente: InvalidArgument, não o alvo x nem Unknown.
+  const LimitResult self_ref = limit(X(), limit_point(X(), cond_equal(X(), X())));
+  check(self_ref.failure == FailureKind::InvalidArgument &&
+            self_ref.status == LimitStatus::Unknown,
+        "[AUTOREF] lim(x, x, x==x) => InvalidArgument (alvo auto-referente)");
+  // Beta(-1, 2) tem polo no primeiro argumento: nunca Exists beta(-1,2).
+  const LimitResult beta_pole = limit(beta(number(-1), number(2)), limit_point(X(), number(0)));
+  check(beta_pole.status == LimitStatus::Unknown && !beta_pole.resolved(),
+        "[DOMINIO] lim(beta(-1,2), x, 0) => Unknown (polo de Beta no 1o argumento)");
+  // log(-x) é indefinido sobre R para x > 0: a cauda exponencial não publica 0.
+  const LimitResult log_neg_exp =
+      limit(make_mul({log(make_mul({number(-1), X()})), exp(make_mul({number(-1), X()}))}),
+            limit_point(X(), positive_infinity()));
+  check(log_neg_exp.status == LimitStatus::Unknown && !log_neg_exp.resolved(),
+        "[DOMINIO] lim(log(-x)*exp(-x), x->+oo) => Unknown (log(-x) fora do dominio real)");
+  // Controle: log(x)*exp(-x) -> 0 em +inf (argumento do log -> +inf, domínio válido).
+  const LimitResult log_pos_exp =
+      limit(make_mul({log(X()), exp(make_mul({number(-1), X()}))}),
+            limit_point(X(), positive_infinity()));
+  check(log_pos_exp.status == LimitStatus::Exists && expr_equal(log_pos_exp.value, number(0)),
+        "[DOMINIO] controle: lim(log(x)*exp(-x), x->+oo) = 0");
+  // Expressão livre da variável em ±inf passa pela mesma guarda de domínio.
+  const LimitResult log_neg_one = limit(log(number(-1)), limit_point(X(), positive_infinity()));
+  check(log_neg_one.status == LimitStatus::Unknown && !log_neg_one.resolved(),
+        "[DOMINIO] lim(log(-1), x->+oo) => Unknown (free_of nao publica valor fora do dominio real)");
+}
+
 void scenario_politica_always_condicoes() {
   // Cancelamento com política Always registra var- != alvo como condição.
   LimitOptions always;
@@ -295,6 +325,7 @@ static int symmath_suite_calculus_limit_api() {
   scenario("nomes", scenario_nomes);
   scenario("guardas_de_entrada", scenario_guardas_de_entrada);
   scenario("forma_equacao_de_alvo", scenario_forma_equacao_de_alvo);
+  scenario("dominio_e_alvo_auto_referente", scenario_dominio_e_alvo_auto_referente);
   scenario("politica_always_condicoes", scenario_politica_always_condicoes);
   scenario("limit_nested_vazio", scenario_limit_nested_vazio);
   scenario("gamma_stirling_accum_bounds", scenario_gamma_stirling_accum_bounds);

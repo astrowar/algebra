@@ -10,6 +10,7 @@
 // não é pineada (codificar superfície em disputa como correta é proibido enquanto a direção de
 // fix não está decidida); duplicatas de suites existentes puladas com file:line registrados.
 #include "harness.hpp"
+#include "symmath/core/serialization.hpp"
 #include "symmath/engine/status.hpp"
 
 #include <limits>
@@ -167,10 +168,24 @@ void test_c36_defensive_depth_limit() {
   const std::string shallow = format(build_depth(99));
   check(shallow.size() == 694 && shallow.compare(0, 12, "add(add(add(") == 0,
         "D100: profundidade ~100 (99 wrapping) formata com sucesso (tamanho byte 694 medido)");
-  // REVIEW(defect)[CONFIRMED]: EXPECT_REJECT is check(true, ...) in harness.hpp, so build_depth(1000) is never constructed and the depth refusal is untested; expected an err-channel/Result check for the 1000-wrap case.
-  EXPECT_REJECT(build_depth(1000),
-                "D1000: profundidade 1000 é RECUSADA por nome (std::overflow_error, limite "
-                "defensivo) antes do formatador");
+  // D1000: a construção de uma árvore com 1000 wraps é trap (reject_overflow),
+  // não observável — a recusa de profundidade é exercida pelo canal de erro
+  // deserialize_report sobre TEXTO aninhado 1000 vezes (sem construir a árvore):
+  // deve recusar DepthBudget/BudgetExhausted, nunca publicar valor parcial.
+  std::string deep_text = "numeric.rational r:1/1 ()";
+  for (int i = 0; i < 1000; ++i)
+    deep_text = "algebraic.add (" + deep_text + " numeric.rational r:1/1 ())";
+  const auto deep = deserialize_report(deep_text);
+  check(deep.refused() && !deep.value.has_value() &&
+            deep.refusal == DeserializationRefusal::DepthBudget &&
+            deep.failure == FailureKind::BudgetExhausted,
+        "D1000: aninhamento 1000 recusado por DepthBudget/BudgetExhausted no canal de erro");
+  // Flanking: aninhamento 99 (mesma forma textual) é aceito sob o teto auditado.
+  std::string shallow_text = "numeric.rational r:1/1 ()";
+  for (int i = 0; i < 99; ++i)
+    shallow_text = "algebraic.add (" + shallow_text + " numeric.rational r:1/1 ())";
+  check(deserialize_report(shallow_text).accepted(),
+        "D100: aninhamento 99 aceito no canal de erro (flanking do teto)");
 }
 
 // Grupo c36_canonical_operator_dumps (O06/O07/O10/O15/O16/O17, CHARACTERIZATION).

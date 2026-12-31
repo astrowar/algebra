@@ -201,11 +201,18 @@ void suite_ode_classify_special_families() {
     const OdeClassificationResult r = classify_ode_equation(
         eq_of(derivative_term(make_mul({make_pow(X(), number(2)), D1()}), {1}), number(0)),
         Y(), X());
-    // REVIEW(contract)[CONFIRMED]: Leibniz D(x^2*y')=0 -> only coeffs[1],coeffs[2] checked (probe coeffs=[0,2,1]); expected coeffs[0]==0 and a solve/residual check, otherwise a wrong leading coefficient passes.
+    // Coeffs completos [0,2,1]: o termo de ordem 0 tem de ser ZERO (x^2*y''+2x*y' não
+    // tem termo em y) — checar só coeffs[1]/[2] deixaria um coeficiente líder errado passar.
     check(r.ok && r.reason == OdeClassificationReason::CauchyEuler &&
-              r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[1], number(2)) &&
+              r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[0], number(0)) &&
+              expr_equal(r.spec.coeffs[1], number(2)) &&
               expr_equal(r.spec.coeffs[2], number(1)),
-          "[CHARACTERIZATION] D(x^2*y',x)=0 -> cauchy-euler via Leibniz (x^2*y''+2x*y')");
+          "[CHARACTERIZATION] D(x^2*y',x)=0 -> cauchy-euler via Leibniz (coeffs [0,2,1])");
+    if (r.ok && r.spec.coeffs.size() == 3u) {
+      const SymbolicOdeResult solved = ode_solve_exact(r.spec);
+      check(solved.failure == FailureKind::None && solved.residual_verified,
+            "[CHARACTERIZATION] spec Leibniz D(x^2*y') resolve com residuo provado");
+    }
   });
 
   run([] {
@@ -290,10 +297,12 @@ void suite_ode_classify_special_families() {
           "[BESSEL] nu simbolico: parameter extraido de nu^2");
     check(ode_solve_exact(sym.spec).failure == FailureKind::None,
           "[BESSEL] spec nu simbolico resolve (J_nu/Y_nu)");
-    // 1 - 2/x^2: -scaled = 2 nao e quadrado racional -> recusa preservada.
-    // REVIEW(contract)[CONFIRMED]: Bessel nu^2=2 -> only !ok checked; probe reason is CoefficientUnsupportedForm (16); expected reason asserted, otherwise any refusal passes.
-    check(!classify_ode_equation(bessel_eq(number(2)), Y(), X()).ok,
-          "[BESSEL] 1-2/x^2 (nu^2 nao-quadrado): nao classificado");
+    // 1 - 2/x^2: -scaled = 2 nao e quadrado racional -> recusa preservada, com motivo
+    // tipado (qualquer recusa genérica não basta: o motivo tem de ser o de coeficiente
+    // fora da forma casável).
+    const OdeClassificationResult bad = classify_ode_equation(bessel_eq(number(2)), Y(), X());
+    check(!bad.ok && bad.reason == OdeClassificationReason::CoefficientUnsupportedForm,
+          "[BESSEL] 1-2/x^2 (nu^2 nao-quadrado): recusa coefficient_unsupported_form");
   });
 }
 

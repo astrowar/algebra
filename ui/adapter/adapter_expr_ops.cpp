@@ -569,10 +569,9 @@ static bool op_lim(const std::string& name, const sm_parse_ctx& pc,
        * dobramento é camada de apresentação (nunca decide nada matemático). */
       const Expression dir_node = simplify(args[3]);
       const std::optional<Rational> dir_rat = dir_node.try_rational();
-      if (!dir_rat || !dir_rat->is_integer()) {
+      if (!dir_rat || !dir_rat->is_integer() || !dir_rat->numerator().fits_long_long()) {
         return conv_refuse("limit_direction_invalid");
       }
-      // REVIEW(defect)[CONFIRMED]: lim(1/x, x, 0, 2^100) -> to_long_long() traps on the simplified huge integer direction; expected a fits_long_long() check before conversion.
       const long dir = dir_rat->numerator().to_long_long();
       if (dir < -1 || dir > 1) {
         return conv_refuse("limit_direction_invalid");
@@ -661,8 +660,9 @@ static bool op_abs_c(const std::string& name, const sm_parse_ctx& pc,
      * quadrado perfeito (|3+4i|=5, par 3-4-5 clássico); caso contrário a forma simbólica
      * sqrt(re²+im²) exata (|1+i|=√2) — aproximação nunca promovida a exato em silencio. */
     if (args.size() != 1u) return conv_refuse("abs_c_arity");
-    // REVIEW(defect)[CONFIRMED]: abs_c(x) -> .value() on a nullopt aborts; expected the same has_value() guard used by op_conj, with complex_abs_out_of_scope.
-    const Expression m = symmath::complex_abs(args[0]).value();
+    const auto abs_value = symmath::complex_abs(args[0]);
+    if (!abs_value) return conv_refuse("complex_abs_out_of_scope");
+    const Expression m = *abs_value;
     if (m.is_null()) return conv_refuse("complex_abs_out_of_scope");
     *out = m;
     return true;
@@ -967,7 +967,29 @@ static bool op_reduce(const std::string& name, const sm_parse_ctx& pc,
       }
     }
     
-      // REVIEW(contract)[CONFIRMED]: eval(reduce([x<0, x>-1], x)) -> reduce_statement_absent while the CMD publishes and(x > -1, x < 0); expected the CMD conjunction-of-inequalities route here too.
+      /* Conjuncao de desigualdades atômicas na MESMA variavel: mesma rota
+       * do CMD (reduce_inequality_system), que intersecta as solucoes. */
+      if (eqs.size() >= 2u && unk.size() == 1u) {
+        bool all_inequalities = true;
+        for (const Expression& eq : eqs) {
+          InequalityConstraint probe;
+          if (!constraint_from_expression(eq, &probe) || probe.relation == Relation::Equal) {
+            all_inequalities = false;
+            break;
+          }
+        }
+        if (all_inequalities) {
+          const InequalityReductionResult sys = reduce_inequality_system(eqs, unk[0]);
+          if (sys.failure != FailureKind::None) {
+            return conv_refuse(sys.reason != FailureDetail::None
+                                   ? failure_detail_name(sys.reason)
+                                   : "inequality_solve_refused");
+          }
+          if (sys.empty_proven) return conv_refuse("reduce_empty_set");
+          *out = sys.pieces.size() == 1u ? sys.pieces[0] : logical_or_of(sys.pieces);
+          return true;
+        }
+      }
       const ReductionResult reduced = reduce_equations(eqs, unk, Assumptions(), SolveOptions());
       if (!reduced.resolved()) return conv_refuse("reduce_statement_absent");
       *out = reduced.statement;
@@ -1113,17 +1135,39 @@ static bool op_n_sum(const std::string& name, const sm_parse_ctx& pc,
                     Expression* out) {
     if (args.size() < 4u || args.size() > 5u) return conv_refuse((name == "n_sum") ? "n_sum_arity"
                                                                                     : "n_product_arity");
-    Expression step = number(1);
-    if (args.size() == 5u) step = args[4];
+    /* Dobra puramente numerica dos limites/passo (mesma disciplina do
+     * op_n_series: '1/2' chega como Pow(2,-1), nao Rational). */
+    const Expression first = fold_if_pure_numeric(args[2]);
+    const Expression last = fold_if_pure_numeric(args[3]);
+    const bool has_step = args.size() == 5u;
+    Expression step = has_step ? fold_if_pure_numeric(args[4]) : number(1);
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
     /* [NSUM/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a
      * header f pela sessão (sem isto, a amostragem via o header como símbolo
      * livre). Excluído o índice. */
     const Expression term = restore_declared_for_solve(args[0], std::vector<Expression>{args[1]});
-    // REVIEW(contract)[CONFIRMED]: eval(n_sum(1/k, k, 1, n)) / eval(n_sum(1/k, k, 1, 1/2)) -> not-supported, while the CMD folds pure-numeric bounds and delegates symbolic bounds; expected the same fold/delegation as op_n_series.
+    /* Sem passo explicito, limite nao-inteiro (simbolico, fracionario ou
+     * infinito) delega a rota simbolica sum/product — mesma delegacao do
+     * op_n_series; passo explicito segue pela ilha numerica. */
+    if (!has_step) {
+      auto bound_is_integer = [](const Expression& b) {
+        const auto r = b.try_rational();
+        return r && r->is_integer();
+      };
+      if (!bound_is_integer(first) || !bound_is_integer(last)) {
+        if (name == "n_product") {
+          const ProductOutcome r = evaluate_product(term, args[1], first, last);
+          if (r.resolved() || r.preserved()) { *out = r.value; return true; }
+          return conv_refuse("product_not_supported");
+        }
+        const SumOutcome r = evaluate_sum(term, args[1], first, last);
+        if (r.resolved() || r.preserved()) { *out = r.value; return true; }
+        return conv_refuse("sum_divergent");
+      }
+    }
     NSumResult r = (name == "n_product")
-                       ? n_product(term, args[1], args[2], args[3], step)
-                       : n_sum(term, args[1], args[2], args[3], step);
+                       ? n_product(term, args[1], first, last, step)
+                       : n_sum(term, args[1], first, last, step);
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
     if (!r.value.trustworthy()) {
@@ -1178,9 +1222,9 @@ static bool op_n_integrate(const std::string& name, const sm_parse_ctx& pc,
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
     /* [N_INTEGRATE/DECLARED] restaura f(x) demotado a header f antes da
      * quadratura. Excluída a variável. */
-    // REVIEW(contract)[CONFIRMED]: eval(n_integrate(x, x, 0, 1/2)) -> not-supported while the CMD folds the bound first; expected fold_if_pure_numeric on args[2]/args[3] here too.
     NIntegrationResult r = n_integrate(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
-                                       {IteratedRange{args[1], args[2], args[3]}});
+                                       {IteratedRange{args[1], fold_if_pure_numeric(args[2]),
+                                                      fold_if_pure_numeric(args[3])}});
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
     if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
@@ -1497,9 +1541,8 @@ static bool op_minor(const std::string& name, const sm_parse_ctx& pc,
     const char* why = nullptr;
     Matrix m;
     if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
-    // REVIEW(contract)[CONFIRMED]: minor([[1,2],[3,4]], 1+1, 1) -> minor_index_not_integer; expected folding pure-numeric integer slots (like conv_int_arg) before the rationality test.
-    const auto row = args[1].try_rational();
-    const auto col = args[2].try_rational();
+    const auto row = fold_if_pure_numeric(args[1]).try_rational();
+    const auto col = fold_if_pure_numeric(args[2]).try_rational();
     if (!row || !col || !row->is_integer() || !col->is_integer() ||
         !row->numerator().fits_long_long() || !col->numerator().fits_long_long())
       return conv_refuse("minor_index_not_integer");
@@ -1663,9 +1706,9 @@ static bool op_eigenvalues(const std::string& name, const sm_parse_ctx& pc,
     } else {
       for (const Eigenpair& p : r.pairs) {
         if (p.eigenspace_basis.empty()) return conv_refuse("eigenspace_basis_unproven");
-        // REVIEW(defect)[CONFIRMED]: eigenvectors([[1,0],[0,1]]) -> list(list(1,0)); expected every basis vector of the 2-dimensional eigenspace.
-        const Vector& v = p.eigenspace_basis.front();
-        out_items.push_back(list(std::vector<Expression>(v.begin(), v.end())));
+        for (const Vector& v : p.eigenspace_basis) {
+          out_items.push_back(list(std::vector<Expression>(v.begin(), v.end())));
+        }
       }
     }
     *out = list(std::move(out_items));
@@ -1772,8 +1815,7 @@ static bool op_coefficient(const std::string& name, const sm_parse_ctx& pc,
     if (args.size() < 2u || args.size() > 3u) return conv_refuse("coefficient_arity");
     if (args[1].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("coefficient_variable_not_symbol");
     if (args.size() == 3u) {
-      // REVIEW(contract)[CONFIRMED]: coefficient(x^2, x, 2/2) -> coefficient_power_not_integer; expected folding pure-numeric integer slots before the rationality test.
-      const auto n = args[2].try_rational();
+      const auto n = fold_if_pure_numeric(args[2]).try_rational();
       if (!n || !n->is_integer() || !n->numerator().fits_long_long()) return conv_refuse("coefficient_power_not_integer");
       const auto c = symmath::coefficient(args[0], args[1], n->numerator().to_long_long());
       if (!c) return conv_refuse("coefficient_absent");
@@ -1863,8 +1905,7 @@ static bool op_roots_system(const std::string& name, const sm_parse_ctx& pc,
       RootsResult single = n_roots(args[0].args().front(), args[1].args().front(),
                                    ClosedFormPolicy::RootObjects);
       std::vector<Expression> roots_out;
-      // REVIEW(defect)[CONFIRMED]: roots_system([x^2+1], [x]) -> list(0, 0); expected the imaginary parts (complex_point_expr), not only the real parts.
-      for (const ComplexApproximation& root : single.roots) roots_out.push_back(approx_to_expr(root.re));
+      for (const ComplexApproximation& root : single.roots) roots_out.push_back(complex_point_expr(root));
       if (roots_out.empty()) return conv_refuse(numeric_status_name(single.status));
       *out = list(std::move(roots_out));
       return true;
@@ -1874,8 +1915,7 @@ static bool op_roots_system(const std::string& name, const sm_parse_ctx& pc,
     std::vector<Expression> points_out;
     for (const auto& point : r.points) {
       std::vector<Expression> coords;
-      // REVIEW(defect)[CONFIRMED]: multi-point roots_system publishes only c.re per coordinate; expected complex_point_expr so complex coordinates are not replaced by their real parts.
-      for (const ComplexApproximation& c : point) coords.push_back(approx_to_expr(c.re));
+      for (const ComplexApproximation& c : point) coords.push_back(complex_point_expr(c));
       points_out.push_back(list(std::move(coords)));
     }
     *out = list(std::move(points_out));
@@ -2115,7 +2155,8 @@ static bool op_scalar_curl(const std::string& name, const sm_parse_ctx& pc,
     /* [SCALAR_CURL/DECLARED] restaura f(x)/g(y) demotados a header em p e q
      * (sem isto, scalar_curl(g(y),x^2,x,y) publicava 2*x, omitindo a derivada
      * de g(y) em y). Excluídas as duas variáveis. */
-    // REVIEW(unhandled)[CONFIRMED]: scalar_curl(y, x^2, 2, y) -> -1, treating a numeric 'variable' as a constant; expected a symbol check on args[2]/args[3] like the other var-taking ops.
+    if (const auto var_refusal = unbound_variable_refusal(args[2])) return conv_refuse(*var_refusal);
+    if (const auto var_refusal = unbound_variable_refusal(args[3])) return conv_refuse(*var_refusal);
     const Expression r = symmath::scalar_curl_2d(
         restore_declared_for_solve(args[0], std::vector<Expression>{args[2], args[3]}),
         restore_declared_for_solve(args[1], std::vector<Expression>{args[2], args[3]}),

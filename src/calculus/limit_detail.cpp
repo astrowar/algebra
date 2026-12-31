@@ -1352,8 +1352,15 @@ bool domain_hazard_free(const Expression& expr) {
           if (base->is_zero()) return false;
     }
   }
-  // REVIEW(defect)[CONFIRMED]: limit(Beta(-1,2), x, 0) -> Exists beta(-1,2); expected Unknown (pole in first argument).
-  // This block only checks 1-argument Fn (and only first argument for Gamma/Zeta); Beta/Pow poles in other arguments fall through to true.
+  // Beta(a, b) tem polos quando QUALQUER argumento e inteiro nao-positivo
+  // (Beta = Gamma(a)Gamma(b)/Gamma(a+b)): verificar ambos, nao so o bloco de 1 argumento.
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Beta &&
+      ast_arg_count(expr) == 2) {
+    for (std::size_t i = 0; i < 2; ++i) {
+      if (const auto arg = ast_arg_at(expr, i).try_rational())
+        if (arg->is_integer() && (arg->is_negative() || arg->is_zero())) return false;
+    }
+  }
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
     if (expr.fn_kind() == FnKind::Log && !provably_fn_positive(ast_arg_at(expr, 0))) return false;
     if (expr.fn_kind() == FnKind::ArcSin || expr.fn_kind() == FnKind::ArcCos) return false;
@@ -1860,11 +1867,25 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
           polynomial_factor(ast_arg_at(factor, 0), variable))
         continue;
     }
-    // REVIEW(defect)[CONFIRMED]: limit(log(-x)*exp(-x), x, +inf) -> Exists 0; expected Unknown (log(-x) undefined over R for x>0).
-    // Any non-zero affine slope is accepted regardless of sign; require argument -> +inf on this side (or Abs wrapper).
+    // Log afim e dominado pela exponencial apenas quando o argumento -> +inf neste lado:
+    // log(-x) em +inf esta fora do dominio real, mesmo com inclinação decidivel.
+    // Com Abs, |afim| -> +inf para qualquer inclinação nao-nula.
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Log &&
-        ast_arg_count(factor) == 1 && affine_slope_sign(ast_arg_at(factor, 0), variable))
-      continue;
+        ast_arg_count(factor) == 1) {
+      const Expression& log_arg = ast_arg_at(factor, 0);
+      bool log_tends_to_positive_infinity = false;
+      if (log_arg.type() == identity_of(FunctionalNodeType::Fn) && log_arg.fn_kind() == FnKind::Abs &&
+          ast_arg_count(log_arg) == 1) {
+        const auto inner_slope = affine_slope_sign(ast_arg_at(log_arg, 0), variable);
+        log_tends_to_positive_infinity = inner_slope.has_value() && *inner_slope != 0;
+      } else {
+        const auto slope = affine_slope_sign(log_arg, variable);
+        const int log_direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
+        log_tends_to_positive_infinity =
+            slope.has_value() && *slope * log_direction > 0;
+      }
+      if (log_tends_to_positive_infinity) continue;
+    }
     if (tail || factor.type() != identity_of(FunctionalNodeType::Fn) || factor.fn_kind() != FnKind::Exp ||
         ast_arg_count(factor) != 1)
       return std::nullopt;
@@ -2972,11 +2993,12 @@ std::optional<PointResult> trig_infinite_fn_bounded(const Expression& expression
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
-  // REVIEW(defect)[CONFIRMED]: limit(log(-1), x, +inf) -> Exists log(-1); expected Unknown/Invalid (real domain).
-  // free_of shortcut publishes any x-free expression without the domain_hazard_free/publishable check used at finite targets.
   // Livre da variável: o limite é a própria expressão (constante em x) — sem isto,
   // e^{−x²} em y (fator livre do estágio interno iterado) caía em Unknown.
+  // Mas só publica se publicável: log(-1), Beta(-1,2) etc. não são valores reais (mesma
+  // guarda domain_hazard_free/publishable_value dos alvos finitos); fora dela, Unknown.
   if (calc_detail::free_of(expression, variable)) {
+    if (!publishable_value(expression, variable)) return result;
     result.status = LimitStatus::Exists;
     result.value = expression;
     return result;

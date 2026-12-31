@@ -859,6 +859,14 @@ std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyCont
     out.reason = FailureDetail::GcdEuclidOverBudget;
     return std::nullopt;
   }
+  // Unidade (constante): não é publicada neste caminho — mesma decisão do
+  // caminho paramétrico (GcdUnitNotPublished). Coprimos devolvem ausência
+  // nomeada, não 1, para a face pura ser consistente entre os dois domínios.
+  if (gcd->size() == 1 && gcd->begin()->first.empty()) {
+    out.failure = FailureKind::NotSupported;
+    out.reason = FailureDetail::GcdUnitNotPublished;
+    return std::nullopt;
+  }
   AtomMap atoms = lhs.atoms;
   for (const auto& [key, expr] : rhs.atoms) atoms.emplace(key, expr);
   const auto rendered = render_poly(*gcd, atoms);
@@ -956,6 +964,18 @@ std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyConte
 // Corpo único do MDC: canonicalização dos dois lados + escolha de domínio (paramétrico x univariado).
 namespace {
 
+// Renderiza um polinômio não nulo em forma mônica (divide pelo coeficiente líder),
+// como nos demais caminhos de MDC. nullopt sob falha de renderização.
+std::optional<Expression> render_monic(const PolyContext& ctx) {
+  const auto lead = canon_poly_lead_mono(ctx.poly);
+  if (!lead) return std::nullopt;
+  const auto inverse = canon_rat_div(Rational(1), ctx.poly.at(*lead));
+  if (!inverse) return std::nullopt;
+  CanonPoly scaled;
+  for (const auto& [mono, coeff] : ctx.poly) scaled.emplace(mono, canon_rat_mul(coeff, *inverse));
+  return render_poly(scaled, ctx.atoms);
+}
+
 /**
  * @details Calcula o MDC polinomial escolhendo o domínio paramétrico ou univariado conforme os operandos.
  * @param a Primeiro polinômio.
@@ -971,9 +991,23 @@ GcdResult gcd_internal(const Expression& a, const Expression& b) {
     result.reason = FailureDetail::OutsidePolynomialDomain;
     return result;
   }
+  // gcd(a, 0) == a (header), normalizado mônico como nos demais caminhos;
+  // gcd(0, 0) == 0. Sem este caso, um lado nulo não compartilha átomo com o
+  // outro e ambos os despachos abaixo devolviam ausência.
+  if (canon_is_zero(lhs->poly) || canon_is_zero(rhs->poly)) {
+    if (canon_is_zero(lhs->poly) && canon_is_zero(rhs->poly)) {
+      result.gcd = number(0);
+      return result;
+    }
+    result.gcd = render_monic(canon_is_zero(lhs->poly) ? *rhs : *lhs);
+    if (!result.gcd) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = FailureDetail::GcdRenderFailed;
+    }
+    return result;
+  }
   // Os helpers devolvem a forma por optional e escrevem o MOTIVO em `out`: o valor publicado
   // fica como optional aqui; só a face pura converte ausência em Expression() nula.
-  // REVIEW(defect)[CONFIRMED]: polynomial_gcd(x+1, 0) -> null; expected x+1 (header: gcd(a,0) == a). Also polynomial_gcd(x+1, x+2) -> 1 but polynomial_gcd(x+1, y+1) -> null; expected consistent handling of constant/coprime results.
   result.gcd = parametric_domain(lhs->poly, rhs->poly) ? parametric_gcd(*lhs, *rhs, result)
                                                        : shared_atom_gcd(*lhs, *rhs, result);
   return result;

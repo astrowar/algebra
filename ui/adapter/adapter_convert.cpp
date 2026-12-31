@@ -90,8 +90,7 @@ Expression normalize_basic(const Expression& e) {
   if (e.type() == identity_of(AlgebraicNodeType::Pow) && kids.size() == 2u) {
     const std::optional<Rational> base = kids[0].try_rational();
     const std::optional<Rational> exp = kids[1].try_rational();
-    if (base && exp && exp->is_integer()) {
-      // REVIEW(defect)[CONFIRMED]: Pow(2, 2^64) with a folded huge integer exponent -> to_long_long() traps; expected no conversion when the exponent does not fit long long.
+    if (base && exp && exp->is_integer() && exp->numerator().fits_long_long()) {
       const long long n = exp->numerator().to_long_long();
       if (n >= -1000 && n <= 1000) {
         if (n == 0) return rat_expr(Rational(1));
@@ -542,8 +541,27 @@ bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) 
     *out = positive_infinity();   /* literal Extended da casa; -infinity/-oo/-inf chegam como Mul(-1, infinity) */
     return true;
   }
+  /* Limite de Identifier (31) é recusa de API, não abort: nomes de entrada
+   * mais longos recusam aqui, antes de symbol() chamar trap(). */
+  if (name.size() > symmath::Identifier::max_length) return false;
   *out = symbol(name);
   return true;
+}
+
+/* Aridade do catalogo FnKind (mesma tabela duplicada em adapter_ops.cpp para
+ * map/apply: o header comum nao declara o helper). Fora das especies
+ * bivariadas/quadrivariadas toda entrada do catalogo e monocular. */
+static bool fn_kind_arity_ok(FnKind kind, std::size_t argc) {
+  switch (kind) {
+    case FnKind::ZetaDeriv: return argc == 1 || argc == 2;
+    case FnKind::Binomial: case FnKind::PolyGamma: case FnKind::Beta:
+    case FnKind::BesselJ: case FnKind::BesselY:
+      return argc == 2;
+    case FnKind::Hypergeometric2F1: return argc == 4;
+    case FnKind::HarmonicNumber: return argc == 1 || argc == 2;
+    case FnKind::None: return false;
+    default: return argc == 1;
+  }
 }
 
 bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
@@ -661,6 +679,30 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     *out = derivative_term(func, {order});
     return true;
   }
+  /* [ROUNDTRIP-DERIVATIVE] 'derivative(f,[ordens...])': forma canonica do no
+   * Derivative inerte (format de derivative_term). Segundo argumento deve ser
+   * lista (colchetes) de ordens inteiras >= 0; monta o mesmo no formal que
+   * D(f,x,n) produz, sem avaliar. Aridade/ordem fora disso: recusa nomeada. */
+  if (span_to_string(pc, nd) == "derivative") {
+    if (nd.n_kids != 2u) return conv_refuse("derivative_arity");
+    Expression func;
+    if (!convert(pc, pc.kids[nd.kids_off], &func)) return false;
+    const sm_node& orders_nd = pc.nodes[pc.kids[nd.kids_off + 1u]];
+    if (orders_nd.kind != SYM_N_LIST) return conv_refuse("derivative_orders_invalid");
+    std::vector<long long> orders;
+    for (unsigned j = 0; j < orders_nd.n_kids; ++j) {
+      Expression ord;
+      if (!convert(pc, pc.kids[orders_nd.kids_off + j], &ord)) return false;
+      const auto rat = ord.try_rational();
+      if (!rat || !rat->is_integer() || rat->sign() < 0 ||
+          !rat->numerator().fits_long_long()) {
+        return conv_refuse("derivative_orders_invalid");
+      }
+      orders.push_back(rat->numerator().to_long_long());
+    }
+    *out = derivative_term(func, orders);
+    return true;
+  }
   const std::string fn_name = span_to_string(pc, nd);
   /* [REPL-UNIVERSAL] nome de operacao publica ⇒ FORMA-EXPRESSAO avaliada pela face C++ da lib
    * (aninhamento livre; ver bloco acima). Antes disto o catalogo fechado recusava estes nomes. */
@@ -717,6 +759,32 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
       *out = sqrt(a);  /* fábrica pública da lib: pow(a, rational(1,2)) */
       return true;
     }
+    /* [LOG2/LOG10/CBRT] aliases definicionais (mesmo padrão de ln/sec): log2(a) ≡ log(a)/log(2),
+     * log10(a) ≡ log(a)/log(10), cbrt(a) ≡ a^(1/3). Aridade monocular estrita. */
+    if (fn_name == "log2") {
+      *out = log(a) / log(number(2));
+      return true;
+    }
+    if (fn_name == "log10") {
+      *out = log(a) / log(number(10));
+      return true;
+    }
+    if (fn_name == "cbrt") {
+      *out = pow(a, rational(1, 3));
+      return true;
+    }
+  }
+  /* [NTHROOT] nthroot(a, n) ≡ a^(1/n) para n racional não-nulo (a^(1/n) é a
+   * forma canônica; n=0 ou não-racional recusam — sem palpite de raiz). */
+  if (kind == FnKind::None && fn_name == "nthroot" && nd.n_kids == 2u) {
+    Expression a;
+    Expression n;
+    if (!convert(pc, pc.kids[nd.kids_off], &a) || !convert(pc, pc.kids[nd.kids_off + 1], &n))
+      return false;
+    const auto rn = n.try_rational();
+    if (!rn || rn->is_zero()) return false;
+    *out = pow(a, make_pow(n, number(-1)));
+    return true;
   }
   /* [EXPAND-SIMPLIFY] piecewise(cond, valor, ...) — nó Piecewise da lib, não
    * Fn: pares (condição, valor) + `otherwise` opcional no fim (nº ímpar de
@@ -746,7 +814,7 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
     }
     args.push_back(a);
   }
-  // REVIEW(defect)[CONFIRMED]: sin(1, 2) / beta(1) -> malformed Fn node published as exact; expected an arity refusal per FnKind before make_fn.
+  if (!fn_kind_arity_ok(kind, args.size())) return conv_refuse("fn_arity_invalid");
   *out = make_fn(kind, args);
   return true;
 }
@@ -791,7 +859,6 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
        * parece resultado mas não computa (report do dono; a subtração cai aqui pelo NEG já gated
        * acima). Não existe face element-wise de soma na casa: recusa NOMEADA append-only com a
        * alternativa documentada na gramática (decompor por componente). */
-      // REVIEW(defect)[CONFIRMED]: [1,2] + 3 (one list operand) -> inert add(list(1,2), 3) published as exact; expected the same refusal as the two-list case.
       if (is_list(a) && is_list(b)) {
         return conv_refuse("add_list_operands_no_elementwise");
       }
@@ -818,7 +885,6 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       }
       /* [UI-R1/inert-op BUG-DAS-02] mesma classe medida: '[1,2]/[3,4]' publicava produto inerte
        * com lista no expoente; divisão element-wise não existe na casa — recusa nomeada. */
-      // REVIEW(defect)[CONFIRMED]: [1,2] / 2 (one list operand) -> inert mul(list(1,2), pow(2, -1)) published as exact; expected the same refusal as the two-list case.
       if (is_list(a) && is_list(b)) {
         return conv_refuse("div_list_operands_no_elementwise");
       }

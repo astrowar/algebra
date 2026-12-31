@@ -1350,18 +1350,30 @@ bool pole_on_boundary(const ContourGauss& a, const std::vector<ContourGauss>& ve
   }
   return false;
 }
-bool pole_inside(const ContourGauss& a, const std::vector<ContourGauss>& verts) {
-  bool inside = false;
+// Número de enrolamento de `verts` (polígono fechado, último vértice == primeiro)
+// em torno de `a`: soma dos ângulos orientados subtendidos por cada aresta a
+// partir de `a`, dividida por 2π. Não é paridade: uma travessia repetida dá
+// enrolamento 2 (não 0), e lobos de um oito têm enrolamentos de sinais
+// opostos. Devolve nullopt quando uma coordenada sai da ilha double ou a
+// soma não é um múltiplo de 2π dentro de tolerância (ausência, nunca palpite).
+std::optional<long long> winding_number(const ContourGauss& a,
+                                        const std::vector<ContourGauss>& verts) {
+  double total_angle = 0.0;
   for (std::size_t i = 0; i + 1 < verts.size(); ++i) {
-    const auto& p = verts[i]; const auto& q = verts[i + 1];
-    if ((p.im > a.im) != (q.im > a.im)) {
-      const auto denom = canon_rat_sub(q.im, p.im);
-      const auto x_int = canon_rat_add(p.re, canon_rat_mul(canon_rat_sub(a.im, p.im),
-          canon_rat_div(canon_rat_sub(q.re, p.re), denom).value_or(Rational{})));
-      if (a.re < x_int) inside = !inside;
-    }
+    const auto u_re = num_detail::rational_to_double(canon_rat_sub(verts[i].re, a.re));
+    const auto u_im = num_detail::rational_to_double(canon_rat_sub(verts[i].im, a.im));
+    const auto v_re = num_detail::rational_to_double(canon_rat_sub(verts[i + 1].re, a.re));
+    const auto v_im = num_detail::rational_to_double(canon_rat_sub(verts[i + 1].im, a.im));
+    if (!u_re || !u_im || !v_re || !v_im) return std::nullopt;
+    const double cross = *u_re * *v_im - *u_im * *v_re;
+    const double dot = *u_re * *v_re + *u_im * *v_im;
+    if (cross == 0.0 && dot == 0.0) return std::nullopt;   // vértice sobre o polo
+    total_angle += std::atan2(cross, dot);
   }
-  return inside;
+  const double turns = total_angle / (2.0 * std::acos(-1.0));
+  const long long winding = std::llround(turns);
+  if (std::fabs(turns - static_cast<double>(winding)) > 1e-6) return std::nullopt;
+  return winding;
 }
 }  // namespace
 
@@ -1376,7 +1388,6 @@ ComplexApproximation n_integrate_contour(const Expression& integrand, const Expr
     verts.push_back(ContourGauss{lit->real_part(), lit->imaginary_part()});
   }
   if (!(verts.front().re == verts.back().re && verts.front().im == verts.back().im)) return ComplexApproximation{};
-  // REVIEW(unhandled)[CONFIRMED]: a non-simple/repeated traversal (e.g. the same rectangle listed twice, or a figure-eight) with area2 != 0 and >= 3 distinct vertices -> pole_inside uses parity, returning 0 instead of 2*pi*i*winding*residue; expected a simplicity/winding check or winding-number handling.
   std::size_t distinct = 0;
   for (std::size_t i = 1; i < verts.size(); ++i)
     if (!(verts[i].re == verts[0].re && verts[i].im == verts[0].im)) ++distinct;
@@ -1384,7 +1395,6 @@ ComplexApproximation n_integrate_contour(const Expression& integrand, const Expr
   Rational area2{};
   for (std::size_t i = 0; i + 1 < verts.size(); ++i) area2 = canon_rat_add(area2, cross2(verts[i], verts[i + 1]));
   if (area2.is_zero()) return ComplexApproximation{};
-  const long long sign = area2.is_negative() ? -1 : 1;
   auto rf = parse_rat_func(integrand, variable, 0);
   if (!rf || rf->den.empty() || rf->num.empty()) return ComplexApproximation{};
   auto poles = factor_denominator(rf->den);
@@ -1392,10 +1402,13 @@ ComplexApproximation n_integrate_contour(const Expression& integrand, const Expr
   ContourGauss total{};
   for (const auto& entry : *poles) {
     if (pole_on_boundary(entry.first, verts)) return ComplexApproximation{};
-    if (!pole_inside(entry.first, verts)) continue;
+    const auto winding = winding_number(entry.first, verts);
+    if (!winding) return ComplexApproximation{};
+    if (*winding == 0) continue;
     const auto residue = residue_at(rf->num, rf->den, entry.first);
     if (!residue) return ComplexApproximation{};
-    total = gauss_add(total, *residue);
+    const ContourGauss scaled{Rational{*winding, 1}, Rational{0, 1}};   // enrolamento real
+    total = gauss_add(total, gauss_mul(*residue, scaled));
   }
   if (gauss_is_zero_val(total))
     return ComplexApproximation{Approximation{Rational{}, Rational{}, BoundKind::Rigorous},
@@ -1405,8 +1418,8 @@ ComplexApproximation n_integrate_contour(const Expression& integrand, const Expr
   const auto im_d = num_detail::rational_to_double(total.re);
   if (!re_d || !im_d) return ComplexApproximation{};
   const long long digits = num_detail::effective_digits(options);
-  const double re_acc = -static_cast<double>(sign) * 2.0 * pi * *re_d;
-  const double im_acc = static_cast<double>(sign) * 2.0 * pi * *im_d;
+  const double re_acc = -2.0 * pi * *re_d;
+  const double im_acc = 2.0 * pi * *im_d;
   auto re = assemble_value(re_acc, 1e-12 * std::max(1.0, std::fabs(re_acc)), digits);
   auto im = assemble_value(im_acc, 1e-12 * std::max(1.0, std::fabs(im_acc)), digits);
   if (!re.trustworthy() || !im.trustworthy()) return ComplexApproximation{};

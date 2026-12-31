@@ -63,9 +63,12 @@ void test_monomial_ops() {
   check(groebner_compare_exponents({1, 0, 2}, {0, 2, 1}, GroebnerOrder::Lex) > 0, "U11 LEX +");
   check(groebner_compare_exponents({1, 0, 2}, {0, 2, 1}, GroebnerOrder::Grevlex) < 0,
         "U11 GREVLEX -");
-// REVIEW(contract)[CONFIRMED]: the description claims 'y > z nas tres ordens' but only GroebnerOrder::Grevlex is asserted; probe shows Lex and Grlex also give >0; expected one assertion per order.
+  check(groebner_compare_exponents({0, 1, 0}, {0, 0, 1}, GroebnerOrder::Lex) > 0,
+        "y > z (LEX)");
+  check(groebner_compare_exponents({0, 1, 0}, {0, 0, 1}, GroebnerOrder::Grlex) > 0,
+        "y > z (GRLEX)");
   check(groebner_compare_exponents({0, 1, 0}, {0, 0, 1}, GroebnerOrder::Grevlex) > 0,
-        "y > z nas tres ordens");
+        "y > z (GREVLEX)");
 }
 
 void test_orders_monic() {

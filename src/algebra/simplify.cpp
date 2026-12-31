@@ -642,10 +642,12 @@ std::optional<Expression> sign_abs_reciprocal_candidate(const Expression& expr,
   Expression base;
   for (std::size_t i = 0; i < factors.size(); ++i) {
     const Expression& factor = factors[i];
-    // REVIEW(defect)[CONFIRMED]: simplify(|y|^-1*Sign(x), nonzero(x)) -> x^-1; expected unchanged, Sign(x) and Abs(y) have different bases (the base is overwritten when Sign follows Abs, with no equality check in that order).
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Sign &&
         ast_arg_count(factor) == 1) {
       if (sign_slot != factors.size()) return std::nullopt;   // dois Sign: ambíguo
+      // Simétrico ao ramo Abs: se o Abs já foi visto, a base de Sign deve ser a mesma.
+      if (abs_slot != factors.size() && !expr_equal(ast_arg_at(factor, 0), base))
+        return std::nullopt;   // Sign e Abs sobre bases distintas: não casa
       sign_slot = i;
       base = ast_arg_at(factor, 0);
     } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
@@ -1030,8 +1032,11 @@ bool term_is_negative(const Expression& e) {
 }
 
 // Tenta log(|F1·F2⁻¹|) com F1,F2 Adds de 2 termos compartilhando u e com
-// termos opostos ±c: vira ±2·arctanh(u/c) (ramo principal; sinal + quando
-// o numerador carrega +c, - quando carrega -c). nullopt fora do padrão.
+// termos opostos ±c: vira ±2·arctanh(u/c) somente quando |u/c| < 1 é
+// PROVÁVEL de literais racionais (sinal + quando o numerador carrega +c,
+// - quando carrega -c). Sem essa prova a identidade falha para |u/c| >= 1:
+// o arctanh principal ganha parte imaginária enquanto log|·| é real.
+// nullopt fora do padrão.
 std::optional<Expression> try_arctanh_quotient(const Expression& node) {
   if (node.type() != identity_of(FunctionalNodeType::Fn) || node.fn_kind() != FnKind::Log ||
       ast_arg_count(node) != 1)
@@ -1045,29 +1050,28 @@ std::optional<Expression> try_arctanh_quotient(const Expression& node) {
     return std::nullopt;
   const Expression first = ast_arg_at(quotient, 0);
   const Expression second = ast_arg_at(quotient, 1);
-  const Expression* num = nullptr;
-  const Expression* den = nullptr;
   const auto is_reciprocal = [](const Expression& e) -> std::optional<Expression> {
     if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
     const auto expo = ast_arg_at(e, 1).try_rational();
     if (!expo || *expo != Rational{-1}) return std::nullopt;
     return ast_arg_at(e, 0);
   };
-  if (const auto d = is_reciprocal(first)) { num = &second; den = &*d; }
-  else if (const auto d = is_reciprocal(second)) { num = &first; den = &*d; }
+  Expression num, den;  // cópias: &*d seria ponteiro para temporário destruído
+  if (const auto d = is_reciprocal(first)) { num = second; den = *d; }
+  else if (const auto d = is_reciprocal(second)) { num = first; den = *d; }
   else return std::nullopt;
-  if (num->type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(*num) != 2 ||
-      den->type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(*den) != 2)
+  if (num.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(num) != 2 ||
+      den.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(den) != 2)
     return std::nullopt;
   // Termo comum u; p (do numerador) e q (do denominador) opostos.
   std::size_t common_i = 2, common_j = 2;
   for (std::size_t i = 0; i < 2; ++i)
     for (std::size_t j = 0; j < 2; ++j)
-      if (expr_equal(ast_arg_at(*num, i), ast_arg_at(*den, j))) { common_i = i; common_j = j; }
+      if (expr_equal(ast_arg_at(num, i), ast_arg_at(den, j))) { common_i = i; common_j = j; }
   if (common_i == 2) return std::nullopt;
-  const Expression u = ast_arg_at(*num, common_i);
-  const Expression p = ast_arg_at(*num, common_i == 0 ? 1 : 0);
-  const Expression q = ast_arg_at(*den, common_j == 0 ? 1 : 0);
+  const Expression u = ast_arg_at(num, common_i);
+  const Expression p = ast_arg_at(num, common_i == 0 ? 1 : 0);
+  const Expression q = ast_arg_at(den, common_j == 0 ? 1 : 0);
   const Expression sum = calc_detail::fold_exact(make_add({p, q}));
   if (const auto r = sum.try_rational(); !r || !r->is_zero()) return std::nullopt;
   const bool p_neg = term_is_negative(p);
@@ -1076,11 +1080,16 @@ std::optional<Expression> try_arctanh_quotient(const Expression& node) {
   const Expression c = p_neg ? q : p;        // o termo positivo (±c)
   if (const auto r = c.try_rational(); r && r->is_zero()) return std::nullopt;
   const bool numerator_positive = !p_neg;    // numerador com +c -> +2·arctanh(u/c)
-  // log|(u+c)/(u-c)| = 2·arctanh(u/c) (ramo principal; sem fator c: o
-  // coeficiente externo da primitiva já carrega o c — ex.: a·log|·| vira
-  // a·2·arctanh(x/a)). Numerador com -c inverte o sinal (recíproco).
+  // Guarda de domínio: só com u e c literais racionais e |u| < |c| estrito
+  // a identidade log|(u+c)/(u-c)| = 2·arctanh(u/c) vale no ramo principal
+  // (real); bases simbólicas não provam a cota, então ficam como log|·|.
+  const auto u_rat = u.try_rational();
+  const auto c_rat = c.try_rational();
+  if (!u_rat || !c_rat || c_rat->is_zero()) return std::nullopt;
+  const Rational u_abs = u_rat->is_negative() ? canon_rat_neg(*u_rat) : *u_rat;
+  const Rational c_abs = c_rat->is_negative() ? canon_rat_neg(*c_rat) : *c_rat;
+  if (!(u_abs < c_abs)) return std::nullopt;
   const Expression arg = calc_detail::fold_exact(make_mul({u, make_pow(c, number(-1))}));
-  // REVIEW(defect)[CONFIRMED]: full_simplify(log|(x+1)/(x-1)|) -> 2*arctanh(x); expected log|...| for |x| >= 1, where principal arctanh(x) gains an imaginary part while log|...| is real (identity holds only for |u/c| < 1).
   Expression built = make_fn(FnKind::ArcTanh, {arg});
   built = make_mul({numerator_positive ? number(2) : number(-2), built});
   return calc_detail::fold_exact(built);
@@ -1089,8 +1098,9 @@ std::optional<Expression> try_arctanh_quotient(const Expression& node) {
 
 /**
  * @details Passe interno (só escopo Extended/full_simplify): reescreve log|·|
- * de quocientes (u+c)/(u-c) em ±2·arctanh(u/c) (ramo principal; o simplify
- * padrão preserva log|·|, ramo real do G&R).
+ * de quocientes (u+c)/(u-c) em ±2·arctanh(u/c) apenas quando |u/c| < 1 é
+ * provável de literais racionais (ramo principal; o simplify padrão
+ * preserva log|·|, ramo real do G&R).
  * @param expression Expressão a reescrever (recursiva, bottom-up).
  * @return Forma convertida, ou std::nullopt quando nenhum padrão casa.
  */

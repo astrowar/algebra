@@ -1,1 +1,1 @@
-cbrt(8)
+cube_root(8)

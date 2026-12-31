@@ -47,11 +47,13 @@ void scenario_sin_cos_real() {
         "[nested-real] sin(cos(A*x))=0 => Complete com uma geradora (medido: NotSupported)");
   check(set.conditions.has_integer(symbol("k")) && set.conditions.has_nonzero(A()),
         "[nested-real] sin(cos(A*x))=0 publica integer(k), nonzero(A)");
-// REVIEW(contract)[CONFIRMED]: sin(cos(A*x))=0 Real probe -> x=(pi/2+pi*k)/A; this check asserts only pi/k/A substrings; expected the pi/2 offset and division by A pinned.
-  const std::string text = format(set.solutions.front().front().to);
-  check(text.find("pi") != std::string::npos && text.find("k") != std::string::npos &&
-            text.find("A") != std::string::npos,
-        "[nested-real] geradora usa pi, k e A: " + text);
+  if (!set.solutions.empty()) {
+    const std::string text = format(set.solutions.front().front().to);
+    // (pi/2 + pi*k)/A: o fator pow(2,-1) e o deslocamento pi/2; pow(A,-1) e a divisao por A.
+    check(text.find("pow(2,-1)") != std::string::npos && text.find("mul(pi,k)") != std::string::npos &&
+              text.find("pow(A,-1)") != std::string::npos,
+          "[nested-real] geradora e (pi/2 + pi*k)/A: " + text);
+  }
 }
 
 // --- Real: cos(sin(A*x)) = 0 -> vazio provado --------------------------------
@@ -68,10 +70,17 @@ void scenario_sin_sin_real() {
   const SolutionSet set = solve({cond_equal(nested(FnKind::Sin, FnKind::Sin, affine_Ax()),
                                             number(0))},
                                 {X()}, Assumptions(), real_options());
-// REVIEW(contract)[CONFIRMED]: sin(sin(A*x))=0 Real probe -> x=pi*k/A; this check asserts only status/size/conditions; expected the pi*k/A formula pinned.
   check(set.status == SolveStatus::Complete && set.solutions.size() == 1 &&
             set.conditions.has_integer(symbol("k")) && set.conditions.has_nonzero(A()),
         "[nested-real] sin(sin(A*x))=0 => Complete, pi*k/A com integer(k), nonzero(A)");
+  if (!set.solutions.empty()) {
+    const std::string text = format(set.solutions.front().front().to);
+    // pi*k/A apenas: sem deslocamento pi/2 (ausente pow(2,-1)), divisao por A via pow(A,-1).
+    check(text.find("mul(pi,k)") != std::string::npos &&
+              text.find("pow(A,-1)") != std::string::npos &&
+              text.find("pow(2,-1)") == std::string::npos,
+          "[nested-real] geradora e pi*k/A (sem deslocamento pi/2): " + text);
+  }
 }
 
 void scenario_cos_cos_real_vazio() {
@@ -87,10 +96,15 @@ void scenario_tan_cos_real() {
   const SolutionSet set = solve({cond_equal(nested(FnKind::Tan, FnKind::Cos, affine_Ax()),
                                             number(0))},
                                 {X()}, Assumptions(), real_options());
-// REVIEW(contract)[CONFIRMED]: tan(cos(A*x))=0 Real probe -> x=(pi/2+pi*k)/A; this check asserts only status/size/conditions; expected the pi/2 offset pinned.
   check(set.status == SolveStatus::Complete && set.solutions.size() == 1 &&
             set.conditions.has_integer(symbol("k")) && set.conditions.has_nonzero(A()),
         "[nested-real] tan(cos(A*x))=0 => Complete via ramo k=0 (tan(u)=0 <=> u=pi*k)");
+  if (!set.solutions.empty()) {
+    const std::string text = format(set.solutions.front().front().to);
+    check(text.find("pow(2,-1)") != std::string::npos && text.find("mul(pi,k)") != std::string::npos &&
+              text.find("pow(A,-1)") != std::string::npos,
+          "[nested-real] tan(cos(A*x))=0: geradora e (pi/2 + pi*k)/A: " + text);
+  }
 }
 
 // --- Real: slope racional (sin(cos(2*x)) = 0) --------------------------------
@@ -108,9 +122,26 @@ void scenario_sin_cos_complex() {
   const SolutionSet set = solve({cond_equal(nested(FnKind::Sin, FnKind::Cos, affine_Ax()),
                                             number(0))},
                                 {X()});   // SolveOptions default: Complex
-// REVIEW(contract)[CONFIRMED]: sin(cos(A*x))=0 Complex probe -> (arccos(pi*k)+2*pi*n)/A and (-arccos(pi*k)+2*pi*n)/A; this check asserts only status/size; expected both arccos branches pinned.
   check(set.status == SolveStatus::BranchLimited && set.solutions.size() == 2,
         "[nested-complex] sin(cos(A*x))=0 sob Complex => BranchLimited, 2 ramos de arccos");
+  if (set.solutions.size() == 2) {
+    const std::string first = format(set.solutions[0].front().to);
+    const std::string second = format(set.solutions[1].front().to);
+    check(first != second, "[nested-complex] os dois ramos de arccos sao distintos");
+    check(first.find("arccos(mul(pi,k))") != std::string::npos &&
+              first.find("pow(A,-1)") != std::string::npos &&
+              first.find("mul(2,pi)") != std::string::npos &&
+              first.find("n") != std::string::npos,
+          "[nested-complex] ramo (arccos(pi*k) + 2*pi*n)/A: " + first);
+    check(second.find("arccos(mul(pi,k))") != std::string::npos &&
+              second.find("pow(A,-1)") != std::string::npos &&
+              second.find("mul(2,pi)") != std::string::npos &&
+              second.find("n") != std::string::npos,
+          "[nested-complex] ramo (-arccos(pi*k) + 2*pi*n)/A: " + second);
+    check(first.find("mul(-1,arccos(mul(pi,k)))") != std::string::npos ||
+              second.find("mul(-1,arccos(mul(pi,k)))") != std::string::npos,
+          "[nested-complex] um ramo carrega -arccos(pi*k) (segundo ramo do arccos)");
+  }
   check(set.conditions.has_integer(symbol("k")) && set.conditions.has_integer(symbol("n")),
         "[nested-complex] dois parametros inteiros frescos (k do alvo pi*k, n da rede 2pi*n)");
   check(set.conditions.has_nonzero(A()),

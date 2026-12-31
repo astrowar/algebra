@@ -550,8 +550,26 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
       if (!expr_is_declared_symbol(head)) return false;
       if (m > LLONG_MAX - extra) return false;
       Expression extended = derivative_term(head, {m + extra});
-      // REVIEW(defect)[CONFIRMED]: diff(D(y,x) * x, x) -> x * derivative(y, {2}), missing the y' term; expected the product rule for factors depending on the variable (smooth factors must be differentiated too).
-      *out = smooth.is_null() ? extended : deq_fold(make_mul({smooth, extended}));
+      if (smooth.is_null()) {
+        *out = extended;
+        return true;
+      }
+      if (extra > 1) {
+        /* Leibniz por iteracao: a derivada primeira (regra do produto abaixo)
+         * e depois `extra - 1` derivadas sobre o resultado, que ja e Add/Mul
+         * de termos formais — a recursao distribui por parcela. */
+        Expression first;
+        if (!formal_differentiation_extend(e, 1, variable, &first)) return false;
+        return formal_differentiation_extend(first, extra - 1, variable, out);
+      }
+      /* Regra do produto de primeira ordem: d(smooth*core) =
+       * smooth'*core + smooth*core'. O fator suave e derivado de verdade
+       * (ausencia tipada aborta: nada de meio-caminho publicado). */
+      Expression dsmooth = full_simplify(differentiate(smooth, variable));
+      if (dsmooth.is_null()) return false;
+      Expression term_core = deq_fold(make_mul({dsmooth, derivative_term(head, {m})}));
+      Expression term_ext = deq_fold(make_mul({smooth, extended}));
+      *out = deq_fold(make_add({term_core, term_ext}));
       return true;
     }
   } else if (is_kind(e.type(), AlgebraicNodeType::Add)) {
@@ -581,8 +599,9 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
         } else {
           /* linha suave: derivação REAL pela lib é legítima (funções comuns não dependem
            * de declaração); ausência tipada aborta tudo — nada de meio-caminho. */
-          // REVIEW(defect)[CONFIRMED]: diff(D(y,x) + x^2, x, 2) -> derivative(y, {3}) + 2*x; expected non-touching parts differentiated 'extra' times (2 here), not once.
-          Expression dv = full_simplify(differentiate(part, variable));
+          const auto dv_result = differentiate(part, variable, extra);
+          if (!ok(dv_result)) return false;
+          Expression dv = full_simplify(value_of(dv_result));
           if (dv.is_null()) return false;
           parts.push_back(dv);
         }

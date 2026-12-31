@@ -1,0 +1,5 @@
+cbrt(27)
+cbrt(x)
+nthroot(32,5)
+nthroot(16,4)
+nthroot(x,0)

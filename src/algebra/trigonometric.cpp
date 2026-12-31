@@ -666,23 +666,28 @@ struct ExpTerm {
  */
 std::optional<ExpTerm> peel_exp_term(const Expression& term) {
   ExpTerm result;
+  bool found_exp = false;
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   for (const Expression& factor : factors) {
     const auto literal = factor.try_rational();
     if (literal) {
+      // Só coeficientes unitários (±1) são permitidos: a magnitude é parte da
+      // forma (2·e^u não é ±e^u), e descartá-la publicaria um termo errado.
+      if (*literal != Rational(1) && *literal != Rational{-1}) return std::nullopt;
       if (literal->is_negative()) result.sign = -result.sign;
       continue;
     }
-    // REVIEW(defect)[CONFIRMED]: exp_to_trig((2e^u - e^-u)/2) -> sinh(u); expected unchanged (peel_exp_term ignores the magnitude of rational factors and any trailing factors once an Exp is seen, so the coefficient 2 is dropped).
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Exp &&
         ast_arg_count(factor) == 1) {
+      if (found_exp) return std::nullopt;   // exatamente um núcleo Exp
+      found_exp = true;
       result.exponent = ast_arg_at(factor, 0);
-      return result;
+      continue;   // fatores seguintes ainda precisam ser validados
     }
     return std::nullopt;
   }
-  return std::nullopt;
+  return found_exp ? std::optional<ExpTerm>{result} : std::nullopt;
 }
 
 /**

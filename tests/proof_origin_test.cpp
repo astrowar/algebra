@@ -81,9 +81,11 @@ static int symmath_suite_proof_origin() {
     check(s.origin == ProofOrigin::ExactComputation,
           "solução decidida em Q exato => exact_computation");
 
-    // Recusa nomeada não fecha origem: continua declarando unverified.
+    // Entrada vazia não decide nada: conjunto vazio com failure None (não é
+    // recusa tipada nem solução) — e, por isso, não fecha origem.
     const SolutionSet bad = solve_one({}, symbol("zz"));
-    // REVIEW(contract)[CONFIRMED]: solve_one({}, zz) is only checked for origin; probe gives size 0 and failure None, so the premise 'não-decidido' is unpinned and an empty-with-None result passes as a refusal.
+    check(bad.size() == 0u && bad.failure == FailureKind::None,
+          "solve_one({}) devolve conjunto vazio sem falha (não-decidido, não recusa)");
     check(bad.origin == ProofOrigin::Unverified,
           "conjunto vazio/não-decidido permanece unverified");
   });
@@ -100,7 +102,13 @@ static int symmath_suite_proof_origin() {
     check(r.origin == ProofOrigin::ExactComputation,
           "limiteExists por decisão exata em Q => exact_computation");
 
-    // REVIEW(unhandled)[CONFIRMED]: only an Exists limit is tested; probe limit(|x|/x, x->0) gives a non-Exists status with origin Unverified, expected a DoesNotExist pin as the header claims.
+    // Não-Exists também não fecha origem: lim_{x->0} |x|/x é Unknown (Abs fora
+    // da suavidade estrutural; ver calculus_pole_audit_test — não DoesNotExist)
+    // e permanece Unverified.
+    const LimitResult abs_sign = limit(make_fn(FnKind::Abs, {x}) / x, limit_point(x, number(0)));
+    check(abs_sign.status == LimitStatus::Unknown &&
+              abs_sign.origin == ProofOrigin::Unverified,
+          "lim |x|/x em 0 (Unknown) permanece unverified");
     const LimitResult fresh;
     check(fresh.origin == ProofOrigin::Unverified, "LimitResult default permanece unverified");
   });

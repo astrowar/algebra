@@ -44,7 +44,18 @@ void scenario_sonoridade_das_operacoes() {
 
   // pow fechado: [2,3]^3 = [8,27]; expoente negativo é AUSÊNCIA (pode abrir fora de Q).
   const RationalInterval cube = make_interval(2, 1, 3, 1);
-  // REVIEW(unhandled)[CONFIRMED]: pow is only tested on [2,3]^3; probe [-2,3]^2 gives [-6,9] (sound by repeated mul, but the exact range is [0,9]), expected a sign-crossing even/odd power pin stating tightness or soundness-only.
+  // Sinal cruzado: potências por mul repetido são SONORAS, não apertadas.
+  // [-2,3]^2 = [-6,9] por mul repetido (contém o alcance exato [0,9], mas -6 < 0:
+  // soundness-only, nunca tightness). [-2,3]^3 = [-18,27] (contém [-8,27] exato).
+  const RationalInterval crossed_pow = make_interval(-2, 1, 3, 1);
+  const auto crossed_sq = crossed_pow.pow(2);
+  check(crossed_sq.has_value() && crossed_sq->lower() == Rational(-6) &&
+            crossed_sq->upper() == Rational(9),
+        "[F5] [-2,3]^2 = [-6,9] por mul repetido — sonora (contém [0,9]), não apertada");
+  const auto crossed_cu = crossed_pow.pow(3);
+  check(crossed_cu.has_value() && crossed_cu->lower() == Rational(-18) &&
+            crossed_cu->upper() == Rational(27),
+        "[F5] [-2,3]^3 = [-18,27] por mul repetido — sonora (contém [-8,27]), não apertada");
   const auto powered = cube.pow(3);
   check(powered.has_value() && powered->lower() == Rational(8) && powered->upper() == Rational(27),
         "[F5] [2,3]^3 = [8,27] por produto fechado");

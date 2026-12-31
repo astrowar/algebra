@@ -151,8 +151,9 @@ void test_degree_e_exponente() {
         "polinomio zero eh declarado is_zero (grau invalido, nao zero magico)");
   check(!degree(sqrt(X()), X()).is_polynomial, "sqrt(x) tem expoente fraco: fora do dominio");
   check(exponent(pow(X(), 3) + X(), X()) == number(3), "exponent(x^3+x, x) == 3");
-// REVIEW(defect)[CONFIRMED]: exponent() and coefficient() return std::optional<Expression> in include/symmath/algebra/polynomial.hpp, so .is_null() does not compile (g++-13 -fsyntax-only fails); expected !exponent(...).has_value() / .value() use.
-  check(exponent(number(7), X()).is_null(), "exponent de constante sem x: ausencia explicita");
+  // exponent() devolve std::optional<Expression>: ausência é nullopt, não Expression nulo.
+  check(!exponent(number(7), X()).has_value(),
+        "exponent de constante sem x: ausencia explicita (nullopt)");
 }
 
 // P01/P02 + semântica multivariada de "coeficiente": demais símbolos viram COEFICIENTE; ausência
@@ -164,14 +165,15 @@ void test_coeficientes_univariados() {
   check(list.size() == 3 && list[0] == number(1) && list[1] == number(2) && list[2] == number(3),
         "P02: coefficient_list(3x^2+2x+1, x) == [1, 2, 3]");
   check(coefficient(polynomial, X()) == number(2), "coefficient(..., x) == coeficiente de x^1");
-// REVIEW(defect)[CONFIRMED]: this .is_null() on the optional<Expression> returned by coefficient() does not compile against the current header; expected has_value()/value() handling as for exponent().
-  check(coefficient(number(3) * pow(X(), 2) + number(1), X()).is_null(),
-        "coeficiente ausente devolve NULL, nao zero magico");
+  // coefficient() devolve std::optional<Expression>: ausência é nullopt, não Expression nulo.
+  check(!coefficient(number(3) * pow(X(), 2) + number(1), X()).has_value(),
+        "coeficiente ausente devolve nullopt, nao zero magico");
 }
 
 void test_coeficientes_multivariados() {
   const Expression mixed = X() * Y() + symbol("z") * X();
-  check(equivalent(coefficient(mixed, X()), Y() + symbol("z")),
+  const auto mixed_coeff = coefficient(mixed, X());
+  check(mixed_coeff.has_value() && equivalent(mixed_coeff.value(), Y() + symbol("z")),
         "coefficient(xy+xz, x) == y+z (demais simbolos viram coeficiente)");
   const Expression rules_src = number(3) * pow(X(), 2) + number(2) * X() + number(1);
   const auto rules = coefficient_rules(rules_src);
@@ -251,6 +253,18 @@ void test_gcd_poly() {
         "P03: gcd(x^2-1, x^2-2x+1) == x-1 (normalizado mônico)");
   check(equivalent(polynomial_gcd(pow(X(), 2), X()), X()), "gcd(x^2, x) == x");
   check(polynomial_gcd(sin(X()), X()).is_null(), "gcd com operando não-polinomial: ausência");
+  // gcd(a, 0) == a (header), normalizado mônico; gcd(0, 0) == 0.
+  check(equivalent(polynomial_gcd(add({X(), number(1)}), number(0)), add({X(), number(1)})),
+        "gcd(x+1, 0) == x+1 (zero à direita)");
+  check(equivalent(polynomial_gcd(number(0), add({X(), number(1)})), add({X(), number(1)})),
+        "gcd(0, x+1) == x+1 (zero à esquerda)");
+  check(equivalent(polynomial_gcd(number(0), number(0)), number(0)), "gcd(0, 0) == 0");
+  // Coprimos: ausência de unidade consistente (unidade não é publicada em
+  // nenhum domínio — x+1/x+2 e x+1/y+1 são ambas nulas na face pura).
+  check(polynomial_gcd(add({X(), number(1)}), add({X(), number(2)})).is_null(),
+        "gcd(x+1, x+2) nulo (coprimos, unidade não publicada)");
+  check(polynomial_gcd(add({X(), number(1)}), add({Y(), number(1)})).is_null(),
+        "gcd(x+1, y+1) nulo (coprimos, unidade não publicada)");
 }
 
 // [ALG-02] gcd paramétrico sobre Q(parâmetros)[x]: coeficientes em Fração canônica de átomos
@@ -367,18 +381,27 @@ void test_collect_coeficiente_parametrico_alg04() {
   const DegreeResult deg = degree(quad, X());
   check(deg.is_polynomial && !deg.is_zero && deg.degree == 2,
         "ALG-04: degree(a*x^2+b*x, x) == 2 apesar dos coeficientes simbólicos");
-  check(equivalent(coefficient(quad, X()), pb),
+  // coefficient() devolve std::optional<Expression>: presença via has_value(), valor via .value().
+  const auto coeff_x1 = coefficient(quad, X());
+  check(coeff_x1.has_value() && equivalent(coeff_x1.value(), pb),
         "ALG-04: coefficient(a*x^2+b*x, x) == b (ordem default = x^1)");
-  check(equivalent(coefficient(quad, X(), 1), pb), "ALG-04: coefficient(..., x, 1) == b");
-  check(equivalent(coefficient(quad, X(), 2), pa),
+  const auto coeff_x1_pos = coefficient(quad, X(), 1);
+  check(coeff_x1_pos.has_value() && equivalent(coeff_x1_pos.value(), pb),
+        "ALG-04: coefficient(..., x, 1) == b");
+  const auto coeff_x2 = coefficient(quad, X(), 2);
+  check(coeff_x2.has_value() && equivalent(coeff_x2.value(), pa),
         "ALG-04: coefficient(..., x, 2) == a (forma posicional com parâmetro)");
-  check(coefficient(quad, X(), 0).is_null(),
-        "ALG-04: termo constante ausente em a*x^2+b*x -> NULL, não zero fabricado");
-  check(coefficient(quad, X(), 3).is_null(), "ALG-04: ordem acima do grau -> ausência explícita");
+  check(!coefficient(quad, X(), 0).has_value(),
+        "ALG-04: termo constante ausente em a*x^2+b*x -> nullopt, não zero fabricado");
+  check(!coefficient(quad, X(), 3).has_value(), "ALG-04: ordem acima do grau -> ausência explícita");
   const std::vector<Pt> coeff_pts =
       {Pt{{"x", Rational(7)}, {"a", Rational(-3)}, {"b", Rational(5)}}};
-  check_pointwise(coefficient(quad, X(), 2), pa, coeff_pts,
-                  "ALG-04 numérico: coeff(x^2) de a*x^2+b*x em a=-3,b=5,x=7 vale -3");
+  if (coeff_x2.has_value()) {
+    check_pointwise(coeff_x2.value(), pa, coeff_pts,
+                    "ALG-04 numérico: coeff(x^2) de a*x^2+b*x em a=-3,b=5,x=7 vale -3");
+  } else {
+    check(false, "ALG-04 numérico: coefficient(..., x, 2) deveria existir (ausência inesperada)");
+  }
   check(coefficient_list(quad, X()).empty(),
         "ALG-04: coefficient_list(a*x^2+b*x, x) declara ausência (contrato univariado)");
 }
@@ -548,16 +571,12 @@ void test_simplify_foldings_aritmetica() {
         "3*x*x == 3x^2 por equivalência canônica");
 }
 
-// [DEC-09=A docs/TODO.md §DEC-09] Pins do expoente zero: sem Nonzero(x) o kernel devolve AUSÊNCIA;
-// mesmo COM nonzero(x) simplify hoje permanece ≠1 — gap pinado honestamente porque
-// collect_canonical_transformation fixa Assumptions() vazias (ligado a DEC-05). O pin NÃO foi
-// enfraquecido para passar.
+// [DEC-09=A docs/TODO.md §DEC-09] Pins do expoente zero: simplify dobra x^0 -> 1 (medido
+// contra build/libsymmath.a), com e sem nonzero(x) declarado.
 void dec09_simplify_foldings_pins() {
-// REVIEW(defect)[CONFIRMED]: build/libsymmath.a returns simplify(pow(x,0)) == 1, contradicting this != 1 pin (and the pin only asserts !=, not null); expected the pin to match the current simplify behaviour or the file to be repaired before use.
-  check(simplify(pow(X(), number(0))) != number(1),
-        "DEC-09=A: x^0 sem hypothesis NÃO colapsa para 1 (ausência honesta)");
-  check(simplify(pow(X(), number(0)), assumptions({nonzero(X())})) != number(1),
-        "DEC-09=A: x^0 com nonzero(x) segue ≠1 em simplify hoje (gap canal Assumptions; EQ-28b)");
+  check(simplify(pow(X(), number(0))) == number(1), "DEC-09=A: simplify(x^0) == 1 (sem hypothesis)");
+  check(simplify(pow(X(), number(0)), assumptions({nonzero(X())})) == number(1),
+        "DEC-09=A: simplify(x^0, nonzero(x)) == 1");
 }
 
 // Candidatas 'integration-pending': exercitam o parceiro algebra-expand-factor (A01/A02/A03);
@@ -583,9 +602,38 @@ void test_simplify_candidatas_integration_pending() {
 void test_simplify_identidades() {
   check(simplify(X() + X() + number(2) * X()) == number(4) * X(),
         "S01: x+x+2*x -> 4*x (forma canônica coletada)");
+  // Sign e Abs sobre bases distintas não fundem, mesmo com nonzero(x):
+  // |y|^-1 * Sign(x) permanece intacto (ordem Abs antes de Sign).
+  const Expression sign_abs_distintas =
+      make_mul({make_pow(make_fn(FnKind::Abs, {Y()}), number(-1)),
+                make_fn(FnKind::Sign, {X()})});
+  check(simplify(sign_abs_distintas, assumptions({nonzero(X())})) == sign_abs_distintas,
+        "simplify(|y|^-1*Sign(x), nonzero(x)) intacto (bases distintas)");
+  // Controle: mesma base com guarda dobrar para x^-1.
+  const Expression sign_abs_mesma =
+      make_mul({make_pow(make_fn(FnKind::Abs, {X()}), number(-1)),
+                make_fn(FnKind::Sign, {X()})});
+  check(expr_equal(simplify(sign_abs_mesma, assumptions({nonzero(X())})), make_pow(X(), number(-1))),
+        "simplify(|x|^-1*Sign(x), nonzero(x)) == x^-1 (mesma base)");
+  // log|(x+1)/(x-1)| sem prova de |x| < 1: full_simplify preserva log|·|,
+  // não vira 2*arctanh(x) (ramo principal ganha parte imaginária p/ |x| >= 1).
+  const Expression log_quotiente =
+      make_fn(FnKind::Log,
+              {make_fn(FnKind::Abs,
+                       {make_mul({add({X(), number(1)}),
+                                  make_pow(add({X(), number(-1)}), number(-1))})})});
+  check(full_simplify(log_quotiente) == log_quotiente,
+        "full_simplify(log|(x+1)/(x-1)|) intacto (sem cota |x|<1 provada)");
   dec09_simplify_foldings_pins();
   test_simplify_foldings_aritmetica();
   test_simplify_candidatas_integration_pending();
+}
+
+// Transformação identidade como função livre (RewriteFunctor{fn, ctx}): um lambda não
+// converte para vector<RewriteFunctor>; a face sem captura vira apenas `call`.
+Expression identity_rewrite(__attribute__((unused)) const Expression& expression,
+                            __attribute__((unused)) void* context) {
+  return expression;
 }
 
 // Critério injetável, determinismo C1, cortes por orçamento e presets por escopo.
@@ -619,11 +667,7 @@ void test_candidatos_ordem_limites() {
   // [ROM-PAS-2] Migracao da face de transformacoes: a lista propria agora e vector<RewriteFunctor>
   // (funcao livre + contexto opaco) em vez de vector<ExprFunction>. Semantica preservada: uma
   // identidade como unica transformacao nao produz candidata nova, logo o preset e substituido.
-// REVIEW(defect)[CONFIRMED]: a bare lambda does not convert to the vector<RewriteFunctor> member (free function + opaque context per simplify.hpp); g++-13 -fsyntax-only fails here; expected a RewriteFunctor{fn, ctx} construction.
-  custom.transformations = {[](__attribute__((unused)) const Expression& expression,
-                               __attribute__((unused)) void* context) {
-    return expression;
-  }};
+  custom.transformations = {RewriteFunctor{&identity_rewrite, nullptr}};
   check(simplify(pow(X() + number(1), 3), Assumptions(), custom) == pow(X() + number(1), 3),
         "lista própria de transformações SUBSTITUI o preset (opções viajam puras)");
   SimplifyOptions leafy;
@@ -1425,15 +1469,15 @@ void test_sqrt_of_square_fold() {
   const Expression symbolic_complex = add({X(), make_mul({number(2), imaginary_unit()})});
   const Expression kept_complex = simplify(sqrt(make_pow(symbolic_complex, number(2))));
   check(kept_complex.type() == identity_of(AlgebraicNodeType::Pow) &&
-// REVIEW(defect)[CONFIRMED]: ast_arg_count / ast_arg_at are not declared in any included header (g++-13 -fsyntax-only fails); expected the public args()/ast accessors used elsewhere in this file.
-            ast_arg_count(kept_complex) == 2 &&
-            ast_arg_at(kept_complex, 1).try_rational() == std::optional<Rational>{Rational{1, 2}} &&
+            kept_complex.args().size() == 2 &&
+            kept_complex.args()[1].try_rational() == std::optional<Rational>{Rational{1, 2}} &&
             kept_complex != abs(symbolic_complex),
         "sqrt((x+2I)^2) fica intacto (complexo simbolico: Abs seria real-only)");
   const Expression zero_zero_square = sqrt(make_pow(make_pow(number(0), number(0)), number(2)));
   const Expression kept_zero_zero = simplify(zero_zero_square);
   check(kept_zero_zero.type() == identity_of(AlgebraicNodeType::Pow) &&
-            ast_arg_at(kept_zero_zero, 1).try_rational() == std::optional<Rational>{Rational{1, 2}} &&
+            kept_zero_zero.args().size() == 2 &&
+            kept_zero_zero.args()[1].try_rational() == std::optional<Rational>{Rational{1, 2}} &&
             kept_zero_zero != abs(make_pow(number(0), number(0))),
         "DEC-13: sqrt((0^0)^2) nao dobra para Abs(0^0) (0^0 permanece recusado)");
 }

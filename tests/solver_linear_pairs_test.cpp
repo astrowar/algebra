@@ -84,10 +84,10 @@ void test_inconsistent_and_nonlinear() {
   // x*y = 1 fora da fatia linear: recusa tipada propaga.
   const LinearPairSolution nonlinear =
       solve_linear({cond_equal(make_mul({X(), Y()}), number(1))}, {X(), Y()});
-// REVIEW(contract)[CONFIRMED]: solve_linear(x*y=1) probe -> unique=false, pairs empty, refusal NonlinearSystemOutsideSlice, failure InvalidArgument; this check omits failure; expected failure also pinned.
   check(!nonlinear.unique && nonlinear.pairs.empty() &&
-            nonlinear.refusal == SolveRefusal::NonlinearSystemOutsideSlice,
-        "solve_linear não-linear: refusal NonlinearSystemOutsideSlice");
+            nonlinear.refusal == SolveRefusal::NonlinearSystemOutsideSlice &&
+            nonlinear.failure == FailureKind::InvalidArgument,
+        "solve_linear não-linear: refusal NonlinearSystemOutsideSlice + InvalidArgument");
 }
 
 }  // namespace

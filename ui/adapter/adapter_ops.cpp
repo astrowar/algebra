@@ -148,8 +148,7 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
     /* [REPL-UNIVERSAL] recusa DE-AVALIACAO dentro da expressao ganha causa tipada no qualifier
      * (DIR-8): 'entrada invalida' mudo diria que a SINTAXE falhou quando a gramatica aceitou tudo e
      * quem faltou foi a prova (forma fechada/ausencia). Sintaxe/argv continuam sem qualifier. */
-    // REVIEW(contract)[CONFIRMED]: eval(D(y,x), @a>0) (argc == 2) -> conversion refusal without qualifier; expected the same named qualifier as argc == 1.
-    if (argc == 1 && g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
+    if (g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
 
       copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       if (g_conv_detail_ptr != nullptr) {
@@ -524,8 +523,7 @@ bool parse_assume_spec(const char* spec, Assumptions* out) {
     if (op_len == 2) {
       Rational zero(0);
       const auto rz = r.try_rational();
-      // REVIEW(defect)[CONFIRMED]: 'a != x' (non-rational rhs) -> nonzero(a) assumed, so integrate(1/(a*x), x, a!=x) succeeds on an unjustified premise; expected refusal unless rhs is exactly 0.
-      if (!rz.has_value() || rz->is_zero()) {
+      if (rz.has_value() && rz->is_zero()) {
         items.push_back(nonzero(l));
       } else {
         return false; /* '!= expressao' fora do vocabulario desta fatia: recusa nomeada */
@@ -1328,10 +1326,11 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
              (extended_kind_of(e) == ExtendedKind::PosInfinity ||
               extended_kind_of(e) == ExtendedKind::NegInfinity);
     };
-    // REVIEW(unhandled)[CONFIRMED]: n_sum(1/k, k, 1, -infinity) / n_sum(1/k, k, infinity, 10) -> numeric refusal instead of delegating to the symbolic route; expected delegation for both infinity directions.
     if (!bound_concrete(first) || !bound_concrete(last) ||
         (is_extended(last) && extended_kind_of(last) == ExtendedKind::PosInfinity) ||
-        (is_extended(first) && extended_kind_of(first) == ExtendedKind::NegInfinity))
+        (is_extended(last) && extended_kind_of(last) == ExtendedKind::NegInfinity) ||
+        (is_extended(first) && extended_kind_of(first) == ExtendedKind::NegInfinity) ||
+        (is_extended(first) && extended_kind_of(first) == ExtendedKind::PosInfinity))
       return op_sum_product(argv, argc, out, is_product);
   }
   /* [NSUM-C-CONV] integral indefinida dentro de n_sum/n_product: o +C do intg é
@@ -2117,6 +2116,20 @@ FnKind map_head_kind(const char* name) {
   return kind;
 }
 
+/* Aridade do catalogo FnKind (mesma tabela duplicada em adapter_convert.cpp
+ * para convert_fn: o header comum nao declara o helper). */
+static bool fn_kind_arity_ok(FnKind kind, std::size_t argc) {
+  switch (kind) {
+    case FnKind::Binomial: case FnKind::PolyGamma: case FnKind::Beta:
+    case FnKind::ZetaDeriv: case FnKind::BesselJ: case FnKind::BesselY:
+      return argc == 2;
+    case FnKind::Hypergeometric2F1: return argc == 4;
+    case FnKind::HarmonicNumber: return argc == 1 || argc == 2;
+    case FnKind::None: return false;
+    default: return argc == 1;
+  }
+}
+
 /* list(a,b,..): cada elemento vira expressao pelo parser do nucleo; o no List e montado pela
  * fabrica da biblioteca (ordem literal = ordem dos argumentos; determinismo preservado). */
 sm_status op_list(const char* const* argv, int argc, sm_result* out) {
@@ -2165,7 +2178,10 @@ sm_status op_map(const char* const* argv, int argc, sm_result* out) {
   std::vector<Expression> results;
   FrontierReport report;
 
-    // REVIEW(defect)[CONFIRMED]: map(beta, [1]) -> list(beta(1)); expected a refusal for catalog functions that require != 1 argument, instead of a one-argument make_fn.
+    if (!fn_kind_arity_ok(kind, 1u)) {
+      copy_capped("fn_arity_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      return SYM_OP_INVALID_ARG;
+    }
     ExprFunction f = [kind](const Expression& e) { return make_fn(kind, {e}); };
     if (!try_map_list(f, seq, results, report)) {
       if (report.reason != FailureDetail::None) {
@@ -2202,9 +2218,12 @@ sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
 
     Expression applied;
     const FnKind kind = map_head_kind(argv[0]);
-    // REVIEW(defect)[CONFIRMED]: apply(sin, [1, 2]) -> sin(1, 2) published as exact (make_fn validates no arity); expected a per-FnKind arity check before building the node.
     if (kind != FnKind::None) {
-      applied = make_fn(kind, elems); /* aridade POR ESPECIE validada pelo nuclea */
+      if (!fn_kind_arity_ok(kind, elems.size())) {
+        copy_capped("fn_arity_invalid", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_INVALID_ARG;
+      }
+      applied = make_fn(kind, elems); /* aridade POR ESPECIE validada pela tabela */
     } else {
       /* Prevenção: nome reservado/catalogo é recusado AQUI — custom_function faria trap.
        * (antigo catch de apply; corpus 132.) */

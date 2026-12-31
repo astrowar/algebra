@@ -31,30 +31,77 @@ void scenario_cubic_parametric() {
   check(format(set.solutions[0][0].to).find("pow(mul(b,pow(a,-1)),1/3)") != std::string::npos,
         "primeira raiz e a raiz principal (b/a)^(1/3)");
   // As outras duas carregam ω^k via cos(2πk/3) + I·sin(2πk/3) (cos dobra p/ -1/2).
-// REVIEW(contract)[CONFIRMED]: a*x^3=b probe -> roots with cos/sin(2*pi/3) and cos/sin(4*pi/3); only 'some sin(' in k>=1 is checked; expected both angles and distinctness pinned.
-  bool saw_sin = false;
-  for (std::size_t k = 1; k < set.solutions.size(); ++k)
-    if (format(set.solutions[k][0].to).find("sin(") != std::string::npos) saw_sin = true;
-  check(saw_sin, "raizes k>=1 carregam omega^k = cos(2*pi*k/3) + I*sin(2*pi*k/3)");
+  if (set.solutions.size() == 3u) {
+    const Expression& principal = set.solutions[0][0].to;
+    const std::string f1 = format(set.solutions[1][0].to);
+    const std::string f2 = format(set.solutions[2][0].to);
+    check(set.solutions[1][0].to != principal && set.solutions[2][0].to != principal &&
+              set.solutions[1][0].to != set.solutions[2][0].to,
+          "a*x^3-b=0: as tres raizes sao distintas");
+    check(f1.find("cos(") != std::string::npos && f1.find("sin(") != std::string::npos &&
+              f1.find("2/3") != std::string::npos && f1.find("pi") != std::string::npos &&
+              f1.find("pow(mul(b,pow(a,-1)),1/3)") != std::string::npos,
+          "a*x^3-b=0: raiz k=1 e (b/a)^(1/3)*(cos(2*pi/3) + I*sin(2*pi/3)): " + f1);
+    check(f2.find("cos(") != std::string::npos && f2.find("sin(") != std::string::npos &&
+              f2.find("4/3") != std::string::npos && f2.find("pi") != std::string::npos &&
+              f2.find("pow(mul(b,pow(a,-1)),1/3)") != std::string::npos,
+          "a*x^3-b=0: raiz k=2 e (b/a)^(1/3)*(cos(4*pi/3) + I*sin(4*pi/3)): " + f2);
+  }
 }
 
 void scenario_plus_sign_and_quartic() {
   const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
   const SolutionSet plus = solve(
       {cond_equal(make_add({make_mul({a, make_pow(x, number(3))}), b}), number(0))}, {x});
-// REVIEW(contract)[CONFIRMED]: a*x^3+b=0 probe -> Complete, nonzero(a), three omega roots; this check asserts only size and the first root's format; expected status, nonzero(a) and other roots pinned.
-  check(plus.solutions.size() == 3u &&
+  check(plus.status == SolveStatus::Complete && plus.failure == FailureKind::None &&
+            plus.solutions.size() == 3u && has_nonzero_condition(plus, a) &&
             format(plus.solutions[0][0].to).find("pow(mul(-1,b,pow(a,-1)),1/3)") != std::string::npos,
-        "a*x^3+b=0: base -b/a (sinal exato, nao b/a)");
+        "a*x^3+b=0: Complete, Nonzero(a), base -b/a (sinal exato, nao b/a)");
+  if (plus.solutions.size() == 3u) {
+    const std::string f1 = format(plus.solutions[1][0].to);
+    const std::string f2 = format(plus.solutions[2][0].to);
+    check(plus.solutions[1][0].to != plus.solutions[0][0].to &&
+              plus.solutions[2][0].to != plus.solutions[0][0].to &&
+              plus.solutions[1][0].to != plus.solutions[2][0].to,
+          "a*x^3+b=0: as tres raizes sao distintas");
+    check(f1.find("cos(") != std::string::npos && f1.find("sin(") != std::string::npos &&
+              f1.find("2/3") != std::string::npos && f1.find("pi") != std::string::npos &&
+              f1.find("pow(mul(-1,b,pow(a,-1)),1/3)") != std::string::npos,
+          "a*x^3+b=0: raiz k=1 e (-b/a)^(1/3)*(cos(2*pi/3) + I*sin(2*pi/3)): " + f1);
+    check(f2.find("cos(") != std::string::npos && f2.find("sin(") != std::string::npos &&
+              f2.find("4/3") != std::string::npos && f2.find("pi") != std::string::npos &&
+              f2.find("pow(mul(-1,b,pow(a,-1)),1/3)") != std::string::npos,
+          "a*x^3+b=0: raiz k=2 e (-b/a)^(1/3)*(cos(4*pi/3) + I*sin(4*pi/3)): " + f2);
+  }
   const SolutionSet quartic = solve(
       {cond_equal(make_mul({a, make_pow(x, number(4))}), b)}, {x});
   check(quartic.status == SolveStatus::Complete && quartic.solutions.size() == 4u,
         "a*x^4-b=0: quatro raizes (omega^k, k=0..3)");
   const SolutionSet literal_c = solve(
       {cond_equal(make_mul({number(2), make_pow(x, number(3))}), b)}, {x});
-// REVIEW(contract)[CONFIRMED]: 2*x^3=b probe -> (b/2)^(1/3) times 1, omega, omega^2; this check asserts only size and empty conditions; expected the root values pinned.
-  check(literal_c.solutions.size() == 3u && literal_c.conditions.items().empty(),
-        "2*x^3-b=0: lider literal nao-nula dispensa Nonzero (aritmetica)");
+  check(literal_c.status == SolveStatus::Complete && literal_c.failure == FailureKind::None &&
+            literal_c.solutions.size() == 3u && literal_c.conditions.items().empty(),
+        "2*x^3-b=0: Complete sem Nonzero (lider literal nao-nula, aritmetica)");
+  if (literal_c.solutions.size() == 3u) {
+    const std::string f0 = format(literal_c.solutions[0][0].to);
+    const std::string f1 = format(literal_c.solutions[1][0].to);
+    const std::string f2 = format(literal_c.solutions[2][0].to);
+    check(literal_c.solutions[1][0].to != literal_c.solutions[0][0].to &&
+              literal_c.solutions[2][0].to != literal_c.solutions[0][0].to &&
+              literal_c.solutions[1][0].to != literal_c.solutions[2][0].to,
+          "2*x^3-b=0: as tres raizes sao distintas");
+    check(f0.find("cos(") == std::string::npos && f0.find("sin(") == std::string::npos &&
+              f0.find("1/3") != std::string::npos && f0.find("b") != std::string::npos,
+          "2*x^3-b=0: raiz principal e (b/2)^(1/3) sem fator omega: " + f0);
+    check(f1.find("cos(") != std::string::npos && f1.find("sin(") != std::string::npos &&
+              f1.find("2/3") != std::string::npos && f1.find("pi") != std::string::npos &&
+              f1.find("1/3") != std::string::npos,
+          "2*x^3-b=0: raiz k=1 e (b/2)^(1/3)*(cos(2*pi/3) + I*sin(2*pi/3)): " + f1);
+    check(f2.find("cos(") != std::string::npos && f2.find("sin(") != std::string::npos &&
+              f2.find("4/3") != std::string::npos && f2.find("pi") != std::string::npos &&
+              f2.find("1/3") != std::string::npos,
+          "2*x^3-b=0: raiz k=2 e (b/2)^(1/3)*(cos(4*pi/3) + I*sin(4*pi/3)): " + f2);
+  }
 }
 
 void scenario_real_declines_and_zero_constant() {

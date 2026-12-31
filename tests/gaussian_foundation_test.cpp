@@ -337,6 +337,14 @@ int symmath_suite_gaussian_foundation() {
         n_integrate_contour(number(1) / make_add({make_pow(X(), number(2)), number(-2)}), X(), square);
     // REVIEW(contract)[LIKELY]: the irrational-denominator case only checks !im.trustworthy(); expected !re.trustworthy() as well, otherwise a trustworthy wrong real part passes.
     check(!irrational.im.trustworthy(), "[R6b] denominador com raiz irracional fora de Q(i): ausência");
+    // Repeated traversal: square listed twice has winding 2, so ∮ dz/z = 4πi
+    // (parity would wrongly return 0). Regression for winding-number handling.
+    std::vector<Expression> square_twice = square;
+    square_twice.insert(square_twice.end(), square.begin() + 1, square.end());
+    const ComplexApproximation twice = n_integrate_contour(number(1) / X(), X(), square_twice);
+    check(twice.re.trustworthy() && twice.im.trustworthy() && near(twice.im.value, 2.0 * two_pi) &&
+              near(twice.re.value, 0.0),
+          "[R6b] quadrado repetido: enrolamento 2 => ∮ dz/z = 4πi (não paridade 0)");
     // Non-rational integrand (sin) is outside the slice: absence.
     const ComplexApproximation trig = n_integrate_contour(make_fn(FnKind::Sin, {X()}), X(), square);
     check(!trig.im.trustworthy(), "[R6b] integrando trigonométrico fora da fatia racional: ausência");
@@ -577,6 +585,41 @@ int symmath_suite_gaussian_foundation() {
     check(simplify(make_pow(make_add({number(0), make_mul({imaginary_unit(), number(0)})}), number(-1))) ==
               make_pow(number(0), number(-1)),
           "simplify(1/(0+0*I)) intacto como 0^(-1) (u=v=0, sem inf)");
+  }
+
+  group("confirmed_regressions_roots");
+  {
+    // Raiz múltipla exata no start: fx == 0 vale mesmo com derivada nula
+    // (antes dx == 0 era checado primeiro e (x-1)² em start=1 parava).
+    const Expression square = make_pow(make_add({X(), number(-1)}), number(2));
+    const FindRootResult exact_multiple = find_root({square}, {StartPoint{X(), number(1)}});
+    check(exact_multiple.converged() && exact_multiple.point.size() == 1 &&
+              exact_multiple.point[0].re.value == Rational(1) &&
+              exact_multiple.point[0].re.error.is_zero() &&
+              exact_multiple.point[0].re.bound == BoundKind::Rigorous,
+          "find_root((x-1)^2, start=1): zero exato Rigorous, não Stalled");
+    // Orçamento 0: o laço nunca entra — nenhuma testemunha com erro 0
+    // fabricado a partir do start (antes publicava start ± 0 Unknown).
+    NumericOptions no_budget;
+    no_budget.limits.max_evaluations = 0;
+    const Expression quad = make_add({make_pow(X(), number(2)), number(-2)});
+    const FindRootResult starved = find_root({quad}, {StartPoint{X(), number(3)}}, no_budget);
+    check(starved.point.empty() && !starved.converged() &&
+              starved.status == NumericStatus::EvaluationLimit &&
+              starved.failure == FailureKind::ResourceLimit && starved.evaluations == 0,
+          "find_root com max_evaluations=0: ausência ResourceLimit, sem testemunha");
+    // Varredura completa sem raízes (x²+2 e constante 5): GoalNotReached,
+    // não Converged/None com reason NonGaussianRootPair.
+    const RootsResult no_roots = n_roots(make_add({make_pow(X(), number(2)), number(2)}), X());
+    check(!no_roots.complete && no_roots.roots.empty() && !no_roots.converged() &&
+              no_roots.status == NumericStatus::GoalNotReached &&
+              no_roots.failure == FailureKind::None && no_roots.reason == FailureDetail::None,
+          "n_roots(x^2+2): scan completo sem raízes distingue-se de witness");
+    const RootsResult constant = n_roots(number(5), X());
+    check(!constant.complete && constant.roots.empty() &&
+              constant.status == NumericStatus::GoalNotReached &&
+              constant.reason == FailureDetail::None,
+          "n_roots(5): constante sem raízes também GoalNotReached, sem reason");
   }
 
   return report("gaussian_foundation");

@@ -622,14 +622,27 @@ std::optional<std::vector<Expression>> laurent_terms(const Expression& f, const 
   // (order+2) e só então pedir exatamente order+valuation. Pedir
   // order+2*kMaxOrder (131) fazia taylor(1/exp(x^2),x,0,3) levar >30s:
   // cada coeficiente custa uma derivação repetida de h.
-  auto h_probe = taylor_rational_coeffs(h, x, x0, order + 2);
+  long long probe_size = order + 2;
+  auto h_probe = taylor_rational_coeffs(h, x, x0, probe_size);
   if (!h_probe) return std::nullopt;
   long long valuation = -1;
   for (std::size_t k = 0; k < h_probe->size(); ++k)
     if (!(*h_probe)[k].is_zero()) { valuation = static_cast<long long>(k); break; }
-  // REVIEW(defect)[CONFIRMED]: series(1/x^5, x, 3, 0) -> NotSupported; expected x^-5+x^-4+x^-3+x^-2+x^-1+1+x+x^2+O(x^3).
-  // valuation > order is valid Laurent data (h_want below already budgets order+2*valuation); only valuation < 0 is outside.
-  if (valuation < 0 || valuation > order) return std::nullopt;   // valoração fora da janela: ausência
+  // Valoração > order é dado Laurent válido (h_want abaixo já orça order+2*valuation),
+  // mas a janela inicial order+2 pode ser toda zero (1/x^5 em ordem 3: valoração 5).
+  // Só quando todos os coeficientes da janela são zero, dobrar a sonda até achar a
+  // primeira não-nula — com teto (2*kMaxOrder, a escala do orçamento anterior), para
+  // h identicamente zero seguir sendo ausência honesta, não varredura sem fim.
+  // Casos com valoração 0 (ex.: 1/exp(x^2)) encontram na primeira janela, sem custo extra.
+  while (valuation < 0 && probe_size < 2 * kMaxOrder) {
+    probe_size = std::min(2 * kMaxOrder, probe_size * 2);
+    auto bigger = taylor_rational_coeffs(h, x, x0, probe_size);
+    if (!bigger) return std::nullopt;
+    h_probe = std::move(bigger);
+    for (std::size_t k = 0; k < h_probe->size(); ++k)
+      if (!(*h_probe)[k].is_zero()) { valuation = static_cast<long long>(k); break; }
+  }
+  if (valuation < 0) return std::nullopt;   // valoração não detectada na janela: ausência
   const long long need = order + valuation;                      // nº de coeficientes de g usados
   // O loop abaixo usa h_coeff até valuation+need-1 (order+2*valuation-1):
   // pedir só `need` quebraria valoração > 0 (o pedido de 131 mascarava isto).
@@ -1524,9 +1537,7 @@ std::optional<SeriesSumOutcome> geometric_add_split(const Expression& folded, co
 
 SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
                             const Expression& lower, const Assumptions& hypotheses) {
-  // REVIEW(defect)[CONFIRMED]: series_sum(term, Expression(), ...) aborts on index.type() (null node); expected InvalidArgument refusal.
-  // Guard index.is_null() before any .type() call, as done for term/lower elsewhere.
-  if (index.type() != identity_of(AtomicNodeType::Symbol))
+  if (index.is_null() || index.type() != identity_of(AtomicNodeType::Symbol))
     return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
   const auto start = validated_start(lower.is_null() ? number(0) : lower);
   if (!start)

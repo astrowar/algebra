@@ -201,6 +201,11 @@ void scenario_rollout_faces() {
   if (minimo.status == NumericStatus::Converged)
     check(otimo.value.has_value() && otimo.converged(),
           "[follow-up] mínimo convergido com Estimated transporta valor confiável via contrato");
+  // Regressão: erro da coordenada publicada é o piso de resolução da busca
+  // (~1e-7, passos halved até abaixo dele), não o raio de digitalização 1e-15.
+  check(minimo.point.size() == 1 && minimo.point[0].re.error >= Rational(1, 10000000) &&
+            minimo.point[0].re.error > Rational(1, 1000000000000),
+        "[REGRESSAO] ponto de x²: erro >= piso de resolucao 1e-7, não 1e-15");
   bool aviso_de_estimativa = false;
   for (const NumericWarning& aviso : minimo.warnings)
     aviso_de_estimativa |= (aviso == NumericWarning::ConvergenceNotVerified);
@@ -261,8 +266,9 @@ void scenario_n_sum_semi_infinito() {
   const Expression alt = make_mul({make_pow(number(-1), k), make_pow(k, number(-1))});
   const NSumResult alt_auto = n_sum(alt, k, number(1), oo);
   // REVIEW(defect)[confirmed]: alternating sum -> -0.672747..., not -ln2, with error 0.0833, but only converged/method are asserted; expected |value+ln2|<=error (and a tighter bound).
-  check(alt_auto.converged() && alt_auto.method_used == SumMethod::AlternatingSigns,
-        "[NSUM] alternante decrescente publica AlternatingSigns (Auto)");
+  check(alt_auto.converged() && alt_auto.method_used == SumMethod::AlternatingSigns &&
+            !alt_auto.convergence_verified,
+        "[NSUM] alternante decrescente publica AlternatingSigns (Auto) sem verificar convergencia (so 24 termos medidos)");
   check(std::string(sum_method_name(alt_auto.method_used)) == "alternating-signs",
         "[NSUM] nome diagnosticável do método alternante");
   NSumOptions opt_alt; opt_alt.method = SumMethod::AlternatingSigns;
@@ -280,14 +286,16 @@ void scenario_n_sum_semi_infinito() {
     return n_sum(geo, k, number(0), oo, number(1), o);
   }();
   // REVIEW(defect)[confirmed]: geometric Wynn -> Direct with value 2, but only converged/method are asserted; expected the value (2) and error bound.
-  check(geo_wynn.converged() && geo_wynn.method_used == SumMethod::Direct,
-        "[NSUM] geométrica degenera Wynn (gap nulo) e publica Direct cotada");
+  check(geo_wynn.converged() && geo_wynn.method_used == SumMethod::Direct &&
+            !geo_wynn.convergence_verified,
+        "[NSUM] geométrica degenera Wynn (gap nulo) e publica Direct cotada, sem verificar convergencia");
   // [C-G04] EulerMaclaurin explícito publica Σ(1/2)^k = 2; Direct semi-infinito segue gap.
   NSumOptions opt_em; opt_em.method = SumMethod::EulerMaclaurin;
   const NSumResult em_geo = n_sum(geo, k, number(0), oo, number(1), opt_em);
   check(em_geo.converged() && em_geo.method_used == SumMethod::EulerMaclaurin &&
+            !em_geo.convergence_verified &&
             std::fabs(NumericValue(em_geo.value.value).to_double().value_or(-1.0) - 2.0) <= 1e-9,
-        "[C-G04] EulerMaclaurin explícito: Σ(1/2)^k = 2");
+        "[C-G04] EulerMaclaurin explícito: Σ(1/2)^k = 2, sem verificar convergencia (medicao, nao prova)");
   NSumOptions opt_direct; opt_direct.method = SumMethod::Direct;
   check(!n_sum(geo, k, number(0), oo, number(1), opt_direct).converged(),
         "[NSUM] Direct semi-infinito é gap declarado");
@@ -390,6 +398,12 @@ void scenario_n_sum_fallback_double() {
   // REVIEW(defect)[likely]: n_sum(e^k) -> BoundKind::Estimated, but only trustworthy() is asserted; expected bound == Estimated.
   check(soma.converged() && soma.method_used == SumMethod::Direct && soma.value.trustworthy(),
         "[FALLBACK] Σ_{k=0}^{3} e^k converge por acumulação double (Estimated)");
+  // Regressão: fallback double finito (sin(k), k=1..3) publica Estimated;
+  // convergência de soma finita é provada por exaustão (verificada).
+  const NSumResult sen = n_sum(make_fn(FnKind::Sin, {k}), k, number(1), number(3));
+  check(sen.converged() && sen.method_used == SumMethod::Direct &&
+            sen.value.bound == BoundKind::Estimated && sen.convergence_verified,
+        "[FALLBACK] Σ sin(k) k=1..3: Estimated via double, convergencia verificada (finita)");
   if (soma.value.trustworthy()) {
     const double valor = NumericValue(soma.value.value).to_double().value_or(-1.0);
     check(std::fabs(valor - 31.1928748505774) <= 1e-9,
@@ -700,8 +714,8 @@ void scenario_euler_maclaurin() {
   // Σ_{k=1}^∞ 1/k² = π²/6: erro dentro da cota publicada.
   const NSumResult zeta2 = n_sum(make_pow(k, number(-2)), k, number(1), oo, number(1), opt);
   check(zeta2.converged() && zeta2.method_used == SumMethod::EulerMaclaurin &&
-            zeta2.value.bound == BoundKind::Estimated,
-        "[C-G04] Σ1/k² por EulerMaclaurin (Estimated)");
+            zeta2.value.bound == BoundKind::Estimated && !zeta2.convergence_verified,
+        "[C-G04] Σ1/k² por EulerMaclaurin (Estimated), sem verificar convergencia");
   if (zeta2.converged()) {
     const double erro = std::fabs(NumericValue(zeta2.value.value).to_double().value_or(-1.0) -
                                   1.6449340668482264);
@@ -711,8 +725,9 @@ void scenario_euler_maclaurin() {
   // Auto cai para EM quando não há razão cotada nem alternância (1/k²).
   const NSumResult zeta2_auto = n_sum(make_pow(k, number(-2)), k, number(1), oo);
   // REVIEW(defect)[likely]: zeta2 Auto -> EulerMaclaurin with value pi^2/6, but only method is asserted; expected the value within its error bound.
-  check(zeta2_auto.converged() && zeta2_auto.method_used == SumMethod::EulerMaclaurin,
-        "[C-G04] Σ1/k² em Auto: fallback EulerMaclaurin");
+  check(zeta2_auto.converged() && zeta2_auto.method_used == SumMethod::EulerMaclaurin &&
+            !zeta2_auto.convergence_verified,
+        "[C-G04] Σ1/k² em Auto: fallback EulerMaclaurin, sem verificar convergencia");
   // Harmônica diverge: primitiva log não tem limite certificado.
   const NSumResult harm = n_sum(make_pow(k, number(-1)), k, number(1), oo, number(1), opt);
   check(!harm.converged() && harm.reason != FailureDetail::None &&
@@ -859,6 +874,18 @@ void scenario_pontes_precision_e_falha_tipada() {
         "[§7] n_sum verificado mantém failure None e nenhum aviso fabricado");
 }
 
+// Regressão: mínimo com |best| >= 1e12 (x² + 1e13) não digitaliza para
+// Rational — o resultado deve recusar com GoalNotReached/ResourceLimit e
+// valor não-confiável, nunca Converged com o default zero.
+void scenario_otimizacao_magnitude_fora_da_ilha() {
+  const Expression x = symbol("x");
+  const OptimizationResult grande =
+      n_minimize(make_add({make_pow(x, number(2)), number(10000000000000LL)}), {x});
+  check(!grande.converged() && grande.status == NumericStatus::GoalNotReached &&
+            grande.failure == FailureKind::ResourceLimit && !grande.value.trustworthy(),
+        "[REGRESSAO] min x²+1e13: GoalNotReached/ResourceLimit, valor não-confiável (sem zero mágico)");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -876,6 +903,7 @@ static int symmath_suite_numeric_result() {
   scenario("otimizacao_restrita", scenario_otimizacao_restrita);
   scenario("maximizacao_kkt_restrita", scenario_maximizacao_kkt_restrita);
   scenario("euler_maclaurin", scenario_euler_maclaurin);
+  scenario("otimizacao_magnitude_fora_da_ilha", scenario_otimizacao_magnitude_fora_da_ilha);
   scenario("quadratura_halts", scenario_quadratura_halts);
   scenario("pontes_precision_e_falha_tipada", scenario_pontes_precision_e_falha_tipada);
   return report("numeric-result valida o contrato unificado");

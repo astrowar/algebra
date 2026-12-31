@@ -4,9 +4,12 @@
 // QUALQUER domínio de coeficiente, e recusa por nome onde o PROCEDIMENTO DE DECISÃO exige Q.
 #include "harness.hpp"
 
+#include <symmath/algebra/simplify.hpp>
 #include <symmath/core/expression.hpp>
 #include <symmath/core/failure.hpp>
 #include <symmath/core/format.hpp>
+#include <symmath/core/numeric_value.hpp>
+#include <symmath/numeric/value.hpp>
 #include <symmath/solver/solve.hpp>
 
 using namespace symmath;
@@ -51,9 +54,28 @@ void scenario_canais_estruturais_aceitam() {
   const Expression quad_eq =
       cond_equal(make_add({make_mul({approx(2.0), make_pow(X(), number(2))}), number(-2)}), number(0));
   const SolutionSet quad = solve({quad_eq}, {X()});
-// REVIEW(contract)[CONFIRMED]: ~2*x^2-2=0 probe -> two roots simplifying to 1 and -1; this check asserts only size==2; expected both values (signs included) pinned.
-  check(quad.solutions.size() == 2,
+  check(quad.status == SolveStatus::Complete && quad.failure == FailureKind::None &&
+            quad.solutions.size() == 2,
         "[inject] quadrática com ~ publica AS DUAS raízes da fórmula composicional");
+  if (quad.solutions.size() == 2) {
+    int seen_one = 0, seen_minus_one = 0;
+    for (const auto& solution : quad.solutions) {
+      // A forma radical com ~ não colapsa a ±1 por simplify nem por n_value
+      // (recusa ~ em radical); substitui ~2 por 2 exato e simplifica.
+      const Expression exactified = substitute(simplify(solution.front().to),
+                                               {{approx(2.0), number(2)}});
+      const Expression reduced = simplify(exactified);
+      const bool is_one = reduced == number(1);
+      const bool is_minus_one = reduced == number(-1);
+      seen_one += is_one ? 1 : 0;
+      seen_minus_one += is_minus_one ? 1 : 0;
+      check(is_one || is_minus_one,
+            "[inject] cada raiz de ~2*x^2-2 vira +1 ou -1 ao exatificar ~2: " +
+                format(reduced));
+    }
+    check(seen_one == 1 && seen_minus_one == 1,
+          "[inject] ~2*x^2-2: os dois valores 1 e -1 ocorrem, cada um uma vez");
+  }
 }
 
 void scenario_obrigacao_nonzero_pivos() {
@@ -63,9 +85,17 @@ void scenario_obrigacao_nonzero_pivos() {
   const Expression linear_eq =
       cond_equal(make_add({make_mul({approx(0.5), X()}), number(1)}), number(0));
   const SolutionSet linear = solve({linear_eq}, {X()});
-// REVIEW(contract)[CONFIRMED]: 0.5~*x+1=0 probe -> nonzero(~0.500000) and x=-1/~0.5; this check asserts only the substring nonzero(; expected the ~0.5 subject and value pinned.
-  check(format(linear.conditions).find("nonzero(") != std::string::npos,
-        "[inject-fix] rota linear emite nonzero(~pivô) — dupla simétrica com a família de zeros");
+  check(linear.status == SolveStatus::Complete && linear.failure == FailureKind::None &&
+            linear.solutions.size() == 1 && linear.conditions.has_nonzero(approx(0.5)) &&
+            format(linear.conditions).find("nonzero(~0.500000)") != std::string::npos,
+        "[inject-fix] rota linear emite nonzero(~0.500000) sobre o pivô exato — dupla simétrica "
+        "com a família de zeros");
+  if (!linear.solutions.empty()) {
+    const std::string root_text = format(linear.solutions.front().front().to);
+    check(root_text.find("-1") != std::string::npos &&
+              root_text.find("~0.500000") != std::string::npos,
+          "[inject-fix] raiz linear e -1/~0.5: " + root_text);
+  }
 
   const Expression quad_eq =
       cond_equal(make_add({make_mul({approx(2.0), make_pow(X(), number(2))}), number(-2)}), number(0));

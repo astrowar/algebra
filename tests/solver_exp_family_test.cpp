@@ -7,7 +7,10 @@
 
 #include <symmath/algebra/simplify.hpp>
 #include <symmath/core/expression.hpp>
+#include <symmath/core/format.hpp>
 #include <symmath/solver/solve.hpp>
+
+#include <string>
 
 #include <iostream>
 
@@ -35,9 +38,27 @@ void scenario_cubic_p0() {
   check(set.solutions.size() == 3u, "[B3] cúbica p=0: três geradores ω^j·(1+2πik)^(1/3)");
   check(has_integer_k(set), "[B3] família parametrizada por integer(k)");
   // k=0 ⇒ primeira raiz é 1^(1/3) = 1 (raiz principal, verificação exata).
-// REVIEW(contract)[CONFIRMED]: exp(x^3)=exp(1) probe -> 3 distinct omega factors; only solutions[0] at k=0 is checked; expected the other two generators pinned for distinctness/omega factors.
   const Expression at_k0 = simplify(substitute(set.solutions[0][0].to, {{K(), number(0)}}));
   check(at_k0 == number(1), "[B3] k=0 recupera x=1 em exp(x³)=exp(1)");
+  if (set.solutions.size() == 3u) {
+    const std::string f1 = format(set.solutions[1][0].to);
+    const std::string f2 = format(set.solutions[2][0].to);
+    check(set.solutions[1][0].to != set.solutions[0][0].to &&
+              set.solutions[2][0].to != set.solutions[0][0].to &&
+              set.solutions[1][0].to != set.solutions[2][0].to,
+          "[B3] os tres geradores de exp(x³)=exp(1) sao distintos");
+    // Geradores j=1,2: omega e omega^2 vezes a raiz cubica principal (fator -1/2 ± sqrt(3)/2·I).
+    check(f1.find("pow(3,1/2)") != std::string::npos && f1.find("I") != std::string::npos &&
+              f1.find("1/3") != std::string::npos && f1.find("pi") != std::string::npos,
+          "[B3] gerador j=1 carrega omega = -1/2 + sqrt(3)/2·I sobre (1+2πik)^(1/3): " + f1);
+    check(f2.find("pow(3,1/2)") != std::string::npos && f2.find("I") != std::string::npos &&
+              f2.find("1/3") != std::string::npos && f2.find("pi") != std::string::npos,
+          "[B3] gerador j=2 carrega omega^2 = -1/2 - sqrt(3)/2·I sobre (1+2πik)^(1/3): " + f2);
+    const Expression at_k0_1 = simplify(substitute(set.solutions[1][0].to, {{K(), number(0)}}));
+    const Expression at_k0_2 = simplify(substitute(set.solutions[2][0].to, {{K(), number(0)}}));
+    check(at_k0_1 != number(1) && at_k0_2 != number(1) && at_k0_1 != at_k0_2,
+          "[B3] k=0: os outros dois geradores sao distintos de 1 e entre si (omega, omega^2)");
+  }
 }
 
 void scenario_quadratic_affine() {
@@ -45,10 +66,21 @@ void scenario_quadratic_affine() {
       std::vector<Expression>{cond_equal(make_fn(FnKind::Exp, {make_pow(X(), number(2))}),
                                          make_fn(FnKind::Exp, {number(1)}))},
       {X()});
-// REVIEW(contract)[CONFIRMED]: exp(x^2)=exp(1) probe -> k=0 values simplify to 1 and -1; this check asserts only status/size/integer(k); expected both k=0 values pinned.
   check(quad.status == SolveStatus::Complete && quad.solutions.size() == 2u &&
             has_integer_k(quad),
         "[B3] exp(x²)=exp(1): Bhaskara em k, duas raízes por k");
+  if (quad.solutions.size() == 2u) {
+    int seen_one = 0, seen_minus_one = 0;
+    for (const auto& solution : quad.solutions) {
+      const Expression at_k0 = simplify(substitute(solution.front().to, {{K(), number(0)}}));
+      seen_one += at_k0 == number(1) ? 1 : 0;
+      seen_minus_one += at_k0 == number(-1) ? 1 : 0;
+      check(at_k0 == number(1) || at_k0 == number(-1),
+            "[B3] k=0 em exp(x²)=exp(1) simplifica para 1 ou -1");
+    }
+    check(seen_one == 1 && seen_minus_one == 1,
+          "[B3] k=0 em exp(x²)=exp(1): os dois valores 1 e -1 ocorrem, cada um uma vez");
+  }
   const SolutionSet affine = solve(
       std::vector<Expression>{cond_equal(make_fn(FnKind::Exp, {X()}),
                                          make_fn(FnKind::Exp, {number(1)}))},
@@ -84,9 +116,16 @@ void scenario_exp_value_family() {
           cond_equal(make_fn(FnKind::Exp, {make_add({make_mul({number(2), X()}), number(1)})}),
                      number(4))},
       {X()});
-// REVIEW(contract)[CONFIRMED]: exp(2x+1)=4 probe -> k=0 value (log(4)-1)/2; this check asserts only status/integer(k); expected that k=0 value pinned.
-  check(affine.status == SolveStatus::Complete && has_integer_k(affine),
+  check(affine.status == SolveStatus::Complete && affine.solutions.size() == 1u &&
+            has_integer_k(affine),
         "[EXP-VAL] exp(2x+1)=4: família completa com intercepto afim");
+  if (!affine.solutions.empty()) {
+    const Expression expected =
+        (make_fn(FnKind::Log, {number(4)}) - number(1)) / number(2);
+    check(expr_equal(simplify(substitute(affine.solutions.front().front().to, {{K(), number(0)}})),
+                     simplify(expected)),
+          "[EXP-VAL] exp(2x+1)=4: k=0 recupera (log(4)-1)/2");
+  }
 }
 
 // a^x=c (power_value_route): família (log(c)-a0+2πik)/(a1·log(a)) sob Complex.
@@ -103,9 +142,17 @@ void scenario_power_value_family() {
   const SolutionSet three_pow = solve(
       std::vector<Expression>{cond_equal(make_pow(number(3), make_mul({number(2), X()})), number(9))},
       {X()});
-// REVIEW(contract)[CONFIRMED]: 3^(2x)=9 probe -> k=0 value log(9)/(2*log(3)) (=1); this check asserts only status/integer(k); expected that k=0 value pinned.
-  check(three_pow.status == SolveStatus::Complete && has_integer_k(three_pow),
+  check(three_pow.status == SolveStatus::Complete && three_pow.solutions.size() == 1u &&
+            has_integer_k(three_pow),
         "[POW-VAL] 3^(2x)=9: família completa com expoente afim");
+  if (!three_pow.solutions.empty()) {
+    const Expression expected = make_fn(FnKind::Log, {number(9)}) /
+                                (number(2) * make_fn(FnKind::Log, {number(3)}));
+    check(expr_equal(simplify(substitute(three_pow.solutions.front().front().to,
+                                         {{K(), number(0)}})),
+                     simplify(expected)),
+          "[POW-VAL] 3^(2x)=9: k=0 recupera log(9)/(2*log(3)) (= 1)");
+  }
 }
 
 // Base Euler e (modo canônico escreve exp como e^(...)): constante positiva

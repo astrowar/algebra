@@ -97,6 +97,15 @@ Rational::Rational(long long value) : numerator_{Integer{value}}, denominator_{1
 Rational::Rational(long long numerator, long long denominator)
     : Rational{Integer{numerator}, Integer{denominator}} {}
 
+Rational Rational::from_normalized(const Integer& numerator, const Integer& denominator) {
+  // Pré-condição do chamador (documentada no header): gcd == 1 e denominador > 0.
+  // Sem verificação — o ganho é justamente pular o gcd Euclidiano sobre potências.
+  Rational r;
+  r.numerator_ = numerator;
+  r.denominator_ = denominator;
+  return r;
+}
+
 Integer igcd(const Integer& a, const Integer& b) { return gcd(a, b); }
 
 // [L-EXACT-SQRT] Face pública: delega à implementação única interna. A classificação

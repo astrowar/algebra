@@ -1,0 +1,4 @@
+log2(8)[exato] log(8) * log(2)^(-1)
+log2(x)[exato] log(x) * log(2)^(-1)
+log10(100)[exato] log(100) * log(10)^(-1)
+log10(x)[exato] log(x) * log(10)^(-1)

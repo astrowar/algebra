@@ -208,14 +208,18 @@ RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& ta
     out.iterations = iteration;
     if (over_memory(current))  // ANTES de alocar dentro da passada
       return commit(out, state, false, FailureKind::ResourceLimit);
-    // REVIEW(contract)[CONFIRMED]: on failure (e.g. max_nodes=1) this publishes the intermediate
-    // add(x,x), not the received x, contradicting the header D14 promise that .expression echoes input on failure.
-    out.expression = current = run_pass(current, table, options, levels, state);
+    // D14: em falha, out.expression continua ecoando o recebido (inicializado
+    // acima); só a estabilização publica a forma corrente. Por isso `current`
+    // não escreve em out.expression aqui.
+    current = run_pass(current, table, options, levels, state);
     if (options.max_nodes != 0 && count_nodes(current) > options.max_nodes)
       return commit(out, state, false, FailureKind::ResourceLimit);
     if (over_memory(current))  // cobrança na adoção da passada
       return commit(out, state, false, FailureKind::ResourceLimit);
-    if (current == state.seen.back()) return commit(out, state, true, FailureKind::None);
+    if (current == state.seen.back()) {
+      out.expression = current;
+      return commit(out, state, true, FailureKind::None);
+    }
     if (form_seen(state.seen, current))
       return commit(out, state, false, FailureKind::ResourceLimit);  // ciclo estrutural
     state.seen.push_back(current);

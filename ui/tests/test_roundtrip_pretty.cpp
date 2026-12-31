@@ -14,6 +14,14 @@
  * A conversao AST-do-parser -> Expression reimita aqui minima e LOCAL: o tradutor do adaptador
  * vive em namespace anonimo dentro de symmath_adapter.cpp e nao e exportado; duplicar ~60 linhas
  * de traducao (NUM/SYM/FN/ADD/MUL/DIV/POW/NEG) e preferivel a abrir um canal novo para o test.
+ * ESCOPO (apos os fixes dos marcadores [CONFIRMED]): cobertos tambem inteiros >2^63
+ * (Integer), constantes I/gamma/infinity e simbolo livre i, cabecas inertas
+ * intg/derivative/D, listas (colchetes) e fatorial postfix. Fora desta
+ * propriedade, explicitamente: operacoes AVALIADAS (diff/solve/lim/taylor/... —
+ * sao cabecas de operacao no adaptador, nunca nos de format()), lista vazia
+ * (a gramatica de entrada rejeita []) e racionais SOLTOS cuja expansao decimal
+ * tem >2 casas: sm_render_pretty os decimaliza com perda (1/3 -> '0.33'),
+ * pinado como presentation-only em test_lossy_decimal_is_presentation_only.
  * Registrado sob SMU_BUILD_ADAPTER porque exercita a porta parser+renderer contra libsymmath. */
 #include "harness.h"
 
@@ -65,9 +73,38 @@ static bool signed_literal(const sm_parse_ctx& pc, const sm_node& nd, long long*
   return false;
 }
 
+/* Literal inteiro em precisao arbitraria (NUM de digitos, ou NEG de NUM):
+ * espelho Integer de signed_literal/literal_int, sem o teto de 9 digitos —
+ * usado no dobramento de 'n/d' para que 1267650600228229401496703205376/3
+ * (e qualquer literal que caiba em Integer) dobre em Rational exato. */
+static bool integer_literal_integer(const sm_parse_ctx& pc, const sm_node& nd,
+                                    Integer* out) {
+  if (nd.kind != SYM_N_NUM || nd.text_len == 0u) return false;
+  for (unsigned k = 0; k < nd.text_len; ++k) {
+    const char c = pc.src[nd.text_off + k];
+    if (c < '0' || c > '9') return false;
+  }
+  *out = Integer::from_decimal(
+      std::string(pc.src + nd.text_off, nd.text_len));
+  return true;
+}
+static bool signed_integer_literal(const sm_parse_ctx& pc, const sm_node& nd,
+                                   Integer* out) {
+  if (integer_literal_integer(pc, nd, out)) return true;
+  if (nd.kind == SYM_N_NEG && nd.n_kids == 1u &&
+      integer_literal_integer(pc, pc.nodes[pc.kids[nd.kids_off]], out)) {
+    *out = -*out;
+    return true;
+  }
+  return false;
+}
+
 /* Numero ESCALAR em texto: o que o formatador canonico publica (sinal opcional, digitos, ponto
- * decimal opcional, fracao 'n/d'). So transporta valor ja decidido pelo motor; nada recalcula. */
-// REVIEW(defect)[CONFIRMED]: a NUM with >19 digits, e.g. format(number(2^100)) = 1267650600228229401496703205376 -> numerator/denominator accumulate with unchecked *10 and trap signed-integer overflow under UBSan; expected return false on overflow (or parse into Integer).
+ * decimal opcional, fracao 'n/d', expoente opcional). So transporta valor ja decidido pelo motor;
+ * nada recalcula. [FIX-ROUNDTRIP-1] Acumula em Integer (precisao arbitraria), nunca em long long:
+ * 1267650600228229401496703205376 (2^100) e numeradores/denominadores acima de 2^63 parseiam
+ * exatamente; expoente fora de +/-100000 (teto do number_from_text do adaptador) recusa em vez
+ * de estourar ou travar o laco de escala. */
 bool convert_number(const sm_parse_ctx& pc, unsigned idx, Expression* out) {
   const sm_node& nd = pc.nodes[idx];
   const std::string text(pc.src + nd.text_off, nd.text_len);
@@ -77,34 +114,75 @@ bool convert_number(const sm_parse_ctx& pc, unsigned idx, Expression* out) {
     negative = true;
     i = 1;
   }
-  const size_t dot = text.find('.', i);
-  const size_t slash = text.find('/', i);
-  std::string num_digits;
-  long scale_exp = 0;
-  long long denominator = 1;
-  if (slash != std::string::npos) {
-    num_digits = text.substr(i, slash - i);
-    denominator = 0;
-    for (size_t k = slash + 1; k < text.size(); ++k) {
-      if (text[k] < '0' || text[k] > '9') return false;
-      denominator = denominator * 10 + (text[k] - '0');
+  /* Expoente 'e'/'E' opcional: separa a mantissa e fixa o ajuste de escala. */
+  size_t exp_pos = std::string::npos;
+  for (size_t k = i; k < text.size(); ++k) {
+    if (text[k] == 'e' || text[k] == 'E') { exp_pos = k; break; }
+  }
+  const std::string mantissa = (exp_pos == std::string::npos)
+                                   ? text.substr(i)
+                                   : text.substr(i, exp_pos - i);
+  long exponent = 0;
+  if (exp_pos != std::string::npos) {
+    const std::string rest = text.substr(exp_pos + 1);
+    size_t j = 0;
+    bool exp_negative = false;
+    if (j < rest.size() && (rest[j] == '+' || rest[j] == '-')) {
+      exp_negative = (rest[j] == '-');
+      ++j;
     }
-    if (denominator == 0) return false;
+    if (j >= rest.size()) return false;
+    for (; j < rest.size(); ++j) {
+      if (rest[j] < '0' || rest[j] > '9') return false;
+      exponent = exponent * 10 + (rest[j] - '0');
+      if (exponent > 100000) return false; /* teto do adaptador: recusa, nunca laco infinito */
+    }
+    if (exp_negative) exponent = -exponent;
+  }
+  const size_t dot = mantissa.find('.');
+  const size_t slash = mantissa.find('/');
+  std::string num_digits;
+  long scale_exp = exponent;
+  Integer denominator(1);
+  if (slash != std::string::npos) {
+    num_digits = mantissa.substr(0, slash);
+    const std::string den_digits = mantissa.substr(slash + 1);
+    if (den_digits.empty()) return false;
+    for (char c : den_digits) {
+      if (c < '0' || c > '9') return false;
+    }
+    denominator = Integer::from_decimal(den_digits);
+    if (denominator.is_zero()) return false;
   } else if (dot != std::string::npos) {
-    num_digits = text.substr(i, dot - i) + text.substr(dot + 1);
-    scale_exp = -static_cast<long>(text.size() - dot - 1);
+    num_digits = mantissa.substr(0, dot) + mantissa.substr(dot + 1);
+    scale_exp -= static_cast<long>(mantissa.size() - dot - 1);
   } else {
-    num_digits = text.substr(i);
+    num_digits = mantissa;
   }
   if (num_digits.empty()) return false;
-  long long numerator = 0;
   for (char c : num_digits) {
     if (c < '0' || c > '9') return false;
-    numerator = numerator * 10 + (c - '0');
   }
-  for (long k = 0; k < scale_exp; ++k) numerator *= 10;
-  for (long k = 0; k < -scale_exp; ++k) denominator *= 10;
-  *out = rational(negative ? -numerator : numerator, denominator);
+  Integer numerator = Integer::from_decimal(num_digits);
+  if (negative) numerator = -numerator;
+  const Integer ten(10);
+  if (scale_exp > 0) {
+    for (long k = 0; k < scale_exp; ++k) numerator = numerator * ten;
+  } else if (scale_exp < 0) {
+    for (long k = 0; k < -scale_exp; ++k) denominator = denominator * ten;
+  }
+  *out = rational(numerator, denominator);
+  return true;
+}
+
+/* Ordem nao-negativa que cabe em long long (ordens de D/derivative). */
+static bool expression_nonneg_int(const Expression& e, long long* out) {
+  const auto rat = e.try_rational();
+  if (!rat || !rat->is_integer() || rat->sign() < 0 ||
+      !rat->numerator().fits_long_long()) {
+    return false;
+  }
+  *out = rat->numerator().to_long_long();
   return true;
 }
 
@@ -113,12 +191,14 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
   auto span = [&](const sm_node& n) {
     return std::string(pc.src + n.text_off, n.text_len);
   };
-  // REVIEW(defect)[LIKELY]: DIV folding via literal_int caps integers at 9 digits, so a 10+ digit literal (e.g. 12345678901/2) falls through to a/b (mul(a,pow(b,-1))) which equivalent() does not prove equal to the rational; expected fold any integer literal that fits long long.
-  /* [DEC-ROUNDTRIP] 'n/d' entre literais inteiros (com sinal) dobra no Rational. */
+  /* [DEC-ROUNDTRIP] 'n/d' entre literais inteiros (com sinal) dobra no Rational.
+   * [FIX-ROUNDTRIP-1] Dobramento em Integer (sem o teto de 9 digitos de
+   * literal_int): qualquer literal decimal dobra em Rational exato. */
   if (nd.kind == SYM_N_DIV && nd.n_kids == 2u) {
-    long long num, den;
-    if (signed_literal(pc, pc.nodes[pc.kids[nd.kids_off]], &num) &&
-        literal_int(pc, pc.nodes[pc.kids[nd.kids_off + 1]], &den) && den != 0) {
+    Integer num, den;
+    if (signed_integer_literal(pc, pc.nodes[pc.kids[nd.kids_off]], &num) &&
+        integer_literal_integer(pc, pc.nodes[pc.kids[nd.kids_off + 1]], &den) &&
+        !den.is_zero()) {
       *out = rational(num, den);
       return true;
     }
@@ -127,19 +207,73 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
   switch (nd.kind) {
     case SYM_N_NUM:
       return convert_number(pc, idx, out);
-    // REVIEW(defect)[CONFIRMED]: SYM "i" -> imaginary_unit() and "I"/"gamma"/"infinity" -> symbol(...), so imaginary_unit(), symbol("i"), constant("gamma") and positive_infinity() all reparse non-equivalently (probe); expected match the adapter: I/gamma/infinity are constants and lowercase i is a free symbol.
+    /* [FIX-ROUNDTRIP-2] Mesma tabela de convert_symbol do adaptador: 'I',
+     * 'gamma' e 'infinity'/'oo'/'inf' sao constantes/Extended; o 'i' minusculo
+     * cai no else e vira simbolo livre (a unidade imaginaria eh 'I' maiusculo). */
     case SYM_N_SYM: {
       const std::string name = span(nd);
       if (name == "pi") { *out = pi(); return true; }
       if (name == "e") { *out = euler(); return true; }
-      if (name == "i") { *out = imaginary_unit(); return true; }
+      if (name == "I") { *out = imaginary_unit(); return true; }
+      if (name == "gamma") { *out = constant("gamma"); return true; }
+      if (name == "infinity" || name == "oo" || name == "inf") {
+        *out = positive_infinity(); return true;
+      }
       *out = symbol(name);
       return true;
     }
-    // REVIEW(unhandled)[CONFIRMED]: pretty "intg(x * x,x)" (an Integral) or any non-FnKind catalog head (diff/intg/D/solve) -> fn_kind_of returns None and convert returns false (probe); expected a handler for intg/derivative heads, or exclude Integral/Derivative from the stated property.
     case SYM_N_FN: {
-      FnKind kind = fn_kind_of(span(nd));
-      if (kind == FnKind::None && span(nd) == "ln") kind = FnKind::Log;
+      const std::string name = span(nd);
+      /* [FIX-ROUNDTRIP-3] Cabecas INERTAS que fn_kind_of nao conhece: reconstruem
+       * o NO, nada avalia (mesmo criterio formal de D no adaptador). intg ->
+       * Integral (2 ou 4 args), derivative(f,[ordens]) e D(f,x[,ordem]) ->
+       * Derivative. diff/solve/lim/... sao operacoes avaliadas e nunca cabecas
+       * de format(): fora desta propriedade (ver cabecalho do arquivo). */
+      if (name == "intg") {
+        if (nd.n_kids != 2u && nd.n_kids != 4u) return false;
+        Expression integrand, variable;
+        if (!convert(pc, pc.kids[nd.kids_off], &integrand) ||
+            !convert(pc, pc.kids[nd.kids_off + 1u], &variable)) return false;
+        if (nd.n_kids == 2u) { *out = integral_term(integrand, variable); return true; }
+        Expression lower, upper;
+        if (!convert(pc, pc.kids[nd.kids_off + 2u], &lower) ||
+            !convert(pc, pc.kids[nd.kids_off + 3u], &upper)) return false;
+        *out = integral_term(integrand, variable, lower, upper);
+        return true;
+      }
+      if (name == "derivative") {
+        if (nd.n_kids != 2u) return false;
+        Expression func;
+        if (!convert(pc, pc.kids[nd.kids_off], &func)) return false;
+        const sm_node& orders_nd = pc.nodes[pc.kids[nd.kids_off + 1u]];
+        if (orders_nd.kind != SYM_N_LIST) return false;
+        std::vector<long long> orders;
+        for (unsigned j = 0; j < orders_nd.n_kids; ++j) {
+          Expression ord;
+          long long o = 0;
+          if (!convert(pc, pc.kids[orders_nd.kids_off + j], &ord) ||
+              !expression_nonneg_int(ord, &o)) return false;
+          orders.push_back(o);
+        }
+        *out = derivative_term(func, orders);
+        return true;
+      }
+      if (name == "D") {
+        if (nd.n_kids != 2u && nd.n_kids != 3u) return false;
+        Expression func, variable;
+        if (!convert(pc, pc.kids[nd.kids_off], &func) ||
+            !convert(pc, pc.kids[nd.kids_off + 1u], &variable)) return false;
+        long long order = 1;
+        if (nd.n_kids == 3u) {
+          Expression ord;
+          if (!convert(pc, pc.kids[nd.kids_off + 2u], &ord) ||
+              !expression_nonneg_int(ord, &order)) return false;
+        }
+        *out = derivative_term(func, {order});
+        return true;
+      }
+      FnKind kind = fn_kind_of(name);
+      if (kind == FnKind::None && name == "ln") kind = FnKind::Log;
       if (kind == FnKind::None) return false;
       std::vector<Expression> args;
       for (unsigned j = 0; j < nd.n_kids; ++j) {
@@ -212,9 +346,38 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       if (!convert(pc, pc.kids[nd.kids_off + 1], &b)) return false;
       *out = cond_geq(a, b);
       return true;
-    // REVIEW(unhandled)[CONFIRMED]: pretty "list(1,2)" fails sm_parse (unknown name "list") before convert, and SYM_N_FACT has no handler, so List and factorial forms are outside the property; expected a List handler or an explicit exclusion in the header claim.
+    /* [FIX-ROUNDTRIP-4] Fatorial postfix: mesmo criterio do adaptador
+     * (inteiro 0..100 vira o valor exato em Integer; demais operandos viram
+     * gamma(x+1); inteiro negativo recusa). Lista entre colchetes (pretty
+     * reescreve a canonica list(...) como [...] em render_pretty.c). */
+    case SYM_N_FACT: {
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) return false;
+      if (const auto rat = a.try_rational(); rat && rat->is_integer() &&
+          rat->numerator().fits_long_long()) {
+        const long long n = rat->numerator().to_long_long();
+        if (n < 0) return false;
+        if (n <= 100) {
+          Integer fact(1);
+          for (long long k = 2; k <= n; ++k) fact = fact * Integer(k);
+          *out = number(fact);
+          return true;
+        }
+      }
+      *out = gamma(make_add(std::vector<Expression>{a, number(1)}));
+      return true;
+    }
+    case SYM_N_LIST: {
+      std::vector<Expression> items;
+      for (unsigned j = 0; j < nd.n_kids; ++j) {
+        Expression item;
+        if (!convert(pc, pc.kids[nd.kids_off + j], &item)) return false;
+        items.push_back(item);
+      }
+      *out = list(items);
+      return true;
+    }
     default:
-      return false;   /* LIST fora do catalogo deste teste */
+      return false;
   }
 }
 
@@ -222,7 +385,39 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
 
 int g_cases = 0;
 
-// REVIEW(contract)[CONFIRMED]: standalone rational(1,3) -> sm_render_pretty emits "0.33" (2-decimal presentation) -> convert gives 33/100, not equivalent (probe); the only standalone-rational case is 3/2 (<=2 decimals), so the >2-decimal case is untested; expected exclude lossy decimalisation from the property or pin it as presentation-only.
+/* [FIX-ROUNDTRIP-5] Decimalizacao perdedora de apresentacao: canonica que e
+ * UMA fracao solta 'p/q' e pretty que e decimal de exatamente 2 casas
+ * ('0.33'). try_frac_decimal (render_pretty.c) so decimaliza quando a
+ * expansao tem >2 casas; isso e presentation-only e fica FORA da
+ * propriedade de equivalencia — round_trip o detecta e exclui com aviso,
+ * em vez de fingir equivalencia (ver test_lossy_decimal_is_presentation_only). */
+static bool is_standalone_fraction_token(const std::string& s) {
+  size_t i = 0;
+  if (i < s.size() && s[i] == '-') ++i;
+  size_t digits = 0;
+  while (i < s.size() && s[i] >= '0' && s[i] <= '9') { ++i; ++digits; }
+  if (digits == 0 || i >= s.size() || s[i] != '/') return false;
+  ++i;
+  digits = 0;
+  while (i < s.size() && s[i] >= '0' && s[i] <= '9') { ++i; ++digits; }
+  return digits > 0 && i == s.size();
+}
+static bool is_two_decimal_token(const std::string& s) {
+  size_t i = 0;
+  if (i < s.size() && s[i] == '-') ++i;
+  size_t digits = 0;
+  while (i < s.size() && s[i] >= '0' && s[i] <= '9') { ++i; ++digits; }
+  if (digits == 0 || i >= s.size() || s[i] != '.') return false;
+  ++i;
+  size_t frac = 0;
+  while (i < s.size() && s[i] >= '0' && s[i] <= '9') { ++i; ++frac; }
+  return frac == 2 && i == s.size();
+}
+static bool is_lossy_decimal_presentation(const std::string& canon,
+                                          const std::string& pretty) {
+  return is_standalone_fraction_token(canon) && is_two_decimal_token(pretty);
+}
+
 void round_trip(const char* label, const Expression& original) {
   // REVIEW(contract)[LIKELY]: round_trip increments ht_failures directly and never uses HT_CHECK, so HT_SUMMARY reports "verificacoes: 0" even on success (observed); expected count each case with HT_CHECK so failures are attributable.
   g_cases++;
@@ -232,6 +427,12 @@ void round_trip(const char* label, const Expression& original) {
   if (needed + 1 > sizeof(pretty)) {
     printf("FAIL roundtrip[%s]: buffer pretty insuficiente\n", label);
     ht_failures++;
+    return;
+  }
+  if (is_lossy_decimal_presentation(canon, pretty)) {
+    printf("EXCLUDED roundtrip[%s] (presentation-only): canon [%s] -> pretty [%s] "
+           "decimaliza com perda (>2 casas); fora da propriedade de equivalencia\n",
+           label, canon.c_str(), pretty);
     return;
   }
   sm_parse_ctx ctx{};
@@ -310,6 +511,93 @@ void test_relational_roundtrip(void) {
   round_trip("desig-eq-historica", cond_equal(pow(x, number(2)), number(2)));
 }
 
+/* Parse + convert direto (sem passar por format/pretty): pin de handlers
+ * que a forma canonica nao produz (ex.: '3!', aliases 'oo'/'inf'). */
+static bool convert_text(const char* text, Expression* out) {
+  sm_parse_ctx ctx{};
+  const sm_u16 root = sm_parse(&ctx, text);
+  if (root == (sm_u16)-1 || ctx.err.cat != SYM_ERR_NONE) return false;
+  return convert(ctx, root, out);
+}
+
+void test_big_integers(void) {  /* [FIX-ROUNDTRIP-1] >2^63 sem estouro */
+  round_trip("big-int-2pow100", number(Integer(2).pow(100)));
+  round_trip("big-int-neg-2pow100", number(-Integer(2).pow(100)));
+  round_trip("big-rational-2pow100-over-3",
+             rational(Integer(2).pow(100), Integer(3)));
+}
+
+void test_symbol_constants(void) {  /* [FIX-ROUNDTRIP-2] tabela do adaptador */
+  const Expression x = symbol("x");
+  round_trip("const-imaginary-unit", imaginary_unit());
+  round_trip("const-free-i", symbol("i"));
+  round_trip("const-gamma-euler-mascheroni", constant("gamma"));
+  round_trip("const-positive-infinity", positive_infinity());
+  round_trip("const-pi", pi());
+  round_trip("const-e", euler());
+  round_trip("free-i-plus-one", symbol("i") + number(1));
+  round_trip("imaginary-unit-times-x", imaginary_unit() * x);
+  Expression got;
+  HT_CHECK(convert_text("oo", &got) && equivalent(got, positive_infinity()));
+  HT_CHECK(convert_text("inf", &got) && equivalent(got, positive_infinity()));
+  HT_CHECK(convert_text("infinity", &got) && equivalent(got, positive_infinity()));
+  HT_CHECK(convert_text("I", &got) && equivalent(got, imaginary_unit()));
+  HT_CHECK(convert_text("i", &got) && equivalent(got, symbol("i")));
+  HT_CHECK(convert_text("gamma", &got) && equivalent(got, constant("gamma")));
+}
+
+void test_calculus_inert_heads(void) {  /* [FIX-ROUNDTRIP-3] intg/derivative/D */
+  const Expression x = symbol("x"), y = symbol("y");
+  round_trip("integral-x-squared", integral_term(x * x, x));
+  round_trip("integral-definite-x-0-1", integral_term(x, x, number(0), number(1)));
+  /* derivative_term imprime as ordens como list(1); list(...) e recusa de
+   * entrada (corpus 133), logo o round-trip usa a sintaxe de colchetes. */
+  Expression got;
+  HT_CHECK(convert_text("derivative(y,[1])", &got) &&
+           equivalent(got, derivative_term(y, {1})));
+  HT_CHECK(convert_text("derivative(x^2,[2])", &got) &&
+           equivalent(got, derivative_term(pow(x, number(2)), {2})));
+  HT_CHECK(convert_text("D(y,x,2)", &got) &&
+           equivalent(got, derivative_term(y, {2})));
+  HT_CHECK(convert_text("derivative(y,[1])", &got) &&
+           equivalent(got, derivative_term(y, {1})));
+  HT_CHECK(convert_text("intg(x * x,x)", &got) &&
+           equivalent(got, integral_term(x * x, x)));
+}
+
+void test_lists_and_factorial(void) {  /* [FIX-ROUNDTRIP-4] lista e '!' */
+  /* list(...) como ENTRADA e recusa documentada (corpus 133); o round-trip
+   * de listas usa a sintaxe de colchetes [1,2], que o parser aceita. */
+  Expression got;
+  HT_CHECK(convert_text("[1,2]", &got) && expr_equal(got, list({number(1), number(2)})));
+  HT_CHECK(convert_text("[[1,2],3]", &got) &&
+           expr_equal(got, list({list({number(1), number(2)}), number(3)})));
+  HT_CHECK(convert_text("3!", &got) && expr_equal(got, number(6)));
+  HT_CHECK(convert_text("x!", &got) &&
+           equivalent(got, gamma(make_add(std::vector<Expression>{
+                                       symbol("x"), number(1)}))));
+}
+
+void test_lossy_decimal_is_presentation_only(void) {  /* [FIX-ROUNDTRIP-5] */
+  /* Pin da apresentacao perdedora: 1/3 -> '0.33' -> 33/100, NAO equivalente.
+   * O round_trip de um racional solto >2 casas e excluido (ver guard acima). */
+  char pretty[64];
+  HT_CHECK(sm_render_pretty(format(rational(1, 3)).c_str(), pretty,
+                            sizeof(pretty)) > 0);
+  HT_CHECK_STR(pretty, "0.33");
+  HT_CHECK(sm_render_pretty(format(rational(-1, 3)).c_str(), pretty,
+                            sizeof(pretty)) > 0);
+  HT_CHECK_STR(pretty, "-0.33");
+  HT_CHECK(sm_render_pretty(format(rational(3, 2)).c_str(), pretty,
+                            sizeof(pretty)) > 0);
+  HT_CHECK_STR(pretty, "3/2");  /* <=2 casas: mantem a fracao */
+  Expression got;
+  HT_CHECK(convert_text("0.33", &got) && expr_equal(got, rational(33, 100)));
+  HT_CHECK(!equivalent(rational(1, 3), got));
+  round_trip("standalone-third-presentation-only", rational(1, 3));
+  round_trip("standalone-neg-third-presentation-only", rational(-1, 3));
+}
+
 }  // namespace
 
 int main() {
@@ -317,6 +605,11 @@ int main() {
   HT_RUN(test_rational_bases_and_exponents);
   HT_RUN(test_green_regressions);
   HT_RUN(test_relational_roundtrip);
+  HT_RUN(test_big_integers);
+  HT_RUN(test_symbol_constants);
+  HT_RUN(test_calculus_inert_heads);
+  HT_RUN(test_lists_and_factorial);
+  HT_RUN(test_lossy_decimal_is_presentation_only);
   printf("roundtrip: %d casos do catalogo\n", g_cases);
   return HT_SUMMARY();
 }

@@ -37,7 +37,6 @@ std::vector<Expression> radical_roots(const Expression& eq) {
 
 // Avaliador mínimo para as formas trig de Cardano (2·cos(arccos(-1/2)/3 + k·2π/3)):
 // Rational, Add, Mul, Pow racional e Fn cos/arccos. n_value é só para trajetórias em Q.
-// REVIEW(defect)[CONFIRMED]: eval_trig(symbol("x")) -> falls off the end of a non-void function (UBSan: execution reached end without returning); expected a final return false.
 bool eval_trig(const Expression& e, double& out) {
   if (const auto rat = e.try_rational()) {
     // Formas de Cardano usam racionais pequenos: conversão via long long.
@@ -104,6 +103,7 @@ bool eval_trig(const Expression& e, double& out) {
   else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Complex)) { return false;
   
   }
+  return false;
 }
 
 void scenario_trig_tres_reais() {
@@ -159,18 +159,56 @@ void scenario_auto_roteador() {
                                  make_add({make_pow(X(), number(3)), make_mul({number(-3), X()}), number(1)}),
                                  number(0))},
                                  std::vector<Expression>{X()}, Assumptions(), auto_opts);
-// REVIEW(contract)[CONFIRMED]: x^3-3x+1 Auto probe -> 2*cos(arccos(-1/2)/3 + shifts); this check asserts only status/size/non-null; expected the trig form (not rootof) pinned.
-  check(trig.status == SolveStatus::Complete && trig.solutions.size() == 3 &&
-            !trig.solutions.front().front().to.is_null(),
+  check(trig.status == SolveStatus::Complete && trig.failure == FailureKind::None &&
+            trig.solutions.size() == 3 && !trig.solutions.front().front().to.is_null(),
         "[AUTO] x^3-3x+1: 3 raízes trig completas (não rootof)");
-  // OneRealRadical sob Complex é parcial: Auto cai para rootof COMPLETO.
+  if (trig.solutions.size() == 3) {
+    const double expected[] = {0.3472963553338606, 1.532088886237956, -1.879385241571816};
+    for (const auto& solution : trig.solutions) {
+      const std::string text = format(solution.front().to);
+      check(text.find("cos(") != std::string::npos &&
+                text.find("arccos(") != std::string::npos &&
+                text.find("rootof") == std::string::npos,
+            "[AUTO] raiz de x^3-3x+1 e' trig (cos(arccos(...))), nao rootof: " + text);
+      double v = 0.0;
+      check(eval_trig(solution.front().to, v),
+            "[AUTO] raiz trig de x^3-3x+1 avaliada numericamente");
+      bool near = false;
+      for (double e : expected) near = near || std::fabs(v - e) <= 1e-9;
+      check(near, "[AUTO] raiz trig de x^3-3x+1 e um dos 2cos(2k*pi/9)");
+    }
+    check(format(trig.solutions[0].front().to).find("arccos(-1/2)") != std::string::npos,
+          "[AUTO] primeira raiz usa cos(arccos(-1/2)/3): " +
+              format(trig.solutions[0].front().to));
+  }
+  // OneRealRadical sob Complex fecha completo via cubic_roots_one_real (real + par
+  // conjugado em radicais de Cardano), sem cair para rootof.
   const SolutionSet one_real = solve(std::vector<Expression>{cond_equal(
                                       make_add({make_pow(X(), number(3)), make_mul({number(-1), X()}), number(-1)}),
                                       number(0))},
                                       std::vector<Expression>{X()}, Assumptions(), auto_opts);
-// REVIEW(contract)[CONFIRMED]: x^3-x-1 Auto probe -> 3 Cardano radical roots (real + complex pair), not rootof; this check asserts only status/size, so the 'rootof' claim above is unpinned and stale.
-  check(one_real.status == SolveStatus::Complete && one_real.solutions.size() == 3,
-        "[AUTO] x^3-x-1: parcial radical perde para enumeração rootof completa");
+  check(one_real.status == SolveStatus::Complete && one_real.failure == FailureKind::None &&
+            one_real.solutions.size() == 3,
+        "[AUTO] x^3-x-1: 3 raízes de Cardano completas sob Complex (real + par conjugado)");
+  if (one_real.solutions.size() == 3) {
+    bool any_rootof = false;
+    for (const auto& solution : one_real.solutions)
+      any_rootof = any_rootof || format(solution.front().to).find("rootof") != std::string::npos;
+    check(!any_rootof, "[AUTO] nenhuma raiz de x^3-x-1 e' rootof (forma fechada radical)");
+    check(format(one_real.solutions[0].front().to).find("1/3") != std::string::npos,
+          "[AUTO] raiz real de x^3-x-1 e' soma de radicais cubicos: " +
+              format(one_real.solutions[0].front().to));
+    double v = 0.0;
+    check(eval_trig(one_real.solutions[0].front().to, v) &&
+              std::fabs(v - 1.324717957244746) <= 1e-9,
+          "[AUTO] raiz real de x^3-x-1 avalia para 1.324717957244746");
+    check(is_complex_number(one_real.solutions[1].front().to) &&
+              is_complex_number(one_real.solutions[2].front().to) &&
+              one_real.solutions[1].front().to != one_real.solutions[2].front().to &&
+              expr_equal(complex_real_part(one_real.solutions[1].front().to).value_or(Expression()),
+                         complex_real_part(one_real.solutions[2].front().to).value_or(Expression())),
+          "[AUTO] x^3-x-1: par conjugado complexo (mesma parte real, distintos)");
+  }
   // Grau >= 5: sem fechado, Auto enumera rootof (Radicals recusaria).
   const SolutionSet quintic = solve(std::vector<Expression>{cond_equal(
                                         make_add({make_pow(X(), number(5)), number(-2)}), number(0))},
@@ -348,11 +386,21 @@ void scenario_even_quartic_direct() {
   check(zero_y && zero_y->size() == 3 && has_rational_root(*zero_y, 0) &&
             has_rational_root(*zero_y, 1) && has_rational_root(*zero_y, -1),
         "[EVEN] x^4-x^2 (y=0,1): {0,-1,1}");
-// REVIEW(contract)[CONFIRMED]: x^4-3x^2+2 probe -> roots 1, -1, sqrt(2), -sqrt(2); only +-1 are checked; expected the +-sqrt(2) values pinned.
   const auto y_rational_nonsquare = solver_detail::even_quartic_roots(poly_int({2, 0, -3, 0, 1}), false);
   check(y_rational_nonsquare && y_rational_nonsquare->size() == 4 &&
             has_rational_root(*y_rational_nonsquare, 1) && has_rational_root(*y_rational_nonsquare, -1),
         "[EVEN] x^4-3x^2+2 (y=1,2): +-1 e +-sqrt(2) via signed_sqrt de y racional nao quadrado");
+  if (y_rational_nonsquare) {
+    int seen_plus_sqrt2 = 0, seen_minus_sqrt2 = 0;
+    for (const Expression& r : *y_rational_nonsquare) {
+      double v = 0.0;
+      const bool evaluated = eval_trig(r, v);
+      seen_plus_sqrt2 += evaluated && std::fabs(v - std::sqrt(2.0)) <= 1e-9 ? 1 : 0;
+      seen_minus_sqrt2 += evaluated && std::fabs(v + std::sqrt(2.0)) <= 1e-9 ? 1 : 0;
+    }
+    check(seen_plus_sqrt2 == 1 && seen_minus_sqrt2 == 1,
+          "[EVEN] x^4-3x^2+2: +-sqrt(2) ocorrem, cada um uma vez");
+  }
   const auto neg_y = solver_detail::even_quartic_roots(poly_int({-2, 0, 1, 0, 1}), false);
   check(neg_y && neg_y->size() == 4 && has_rational_root(*neg_y, 1) && has_rational_root(*neg_y, -1),
         "[EVEN] x^4+x^2-2 (y=1,-2): +-1 e par imaginario +-i*sqrt(2)");
@@ -363,10 +411,21 @@ void scenario_even_quartic_direct() {
   check(double_one_c && double_one_c->size() == 2 && is_complex_number((*double_one_c)[0]) &&
             is_complex_number((*double_one_c)[1]),
         "[EVEN] x^4+2x^2+1 sob Complex: par +-i");
-// REVIEW(contract)[CONFIRMED]: x^4-4x^2-1 Real probe -> +-sqrt(2+sqrt(5)); this check asserts only size==2; expected both values pinned.
   const auto real_neg_irrat = solver_detail::even_quartic_roots(poly_int({-1, 0, -4, 0, 1}), true);
   check(real_neg_irrat && real_neg_irrat->size() == 2,
         "[EVEN] x^4-4x^2-1 sob Real: so y=2+sqrt(5)>0 (sinal provado)");
+  if (real_neg_irrat) {
+    const double expected = std::sqrt(2.0 + std::sqrt(5.0));
+    int seen_plus = 0, seen_minus = 0;
+    for (const Expression& r : *real_neg_irrat) {
+      double v = 0.0;
+      const bool evaluated = eval_trig(r, v);
+      seen_plus += evaluated && std::fabs(v - expected) <= 1e-9 ? 1 : 0;
+      seen_minus += evaluated && std::fabs(v + expected) <= 1e-9 ? 1 : 0;
+    }
+    check(seen_plus == 1 && seen_minus == 1,
+          "[EVEN] x^4-4x^2-1 sob Real: +sqrt(2+sqrt(5)) e -sqrt(2+sqrt(5)), cada um uma vez");
+  }
   const auto x4p1 = solver_detail::even_quartic_roots(poly_int({1, 0, 0, 0, 1}), false);
   check(x4p1 && x4p1->size() == 4 && is_complex_number((*x4p1)[0]),
         "[EVEN] x^4+1: 4 raizes complexas via y=+-i (append_complex_y_roots)");

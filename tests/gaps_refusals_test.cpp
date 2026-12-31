@@ -90,6 +90,10 @@ void test_b2_non_elementary_refused() {
 // veredito nomeado ProvenNonElementary, mas integrate() segue Unevaluated.
 void test_b2_non_elementary_decision() {
   group("gap_b2_decisao_nao_elementar");
+  check(std::string(elementarity_verdict_name(ElementarityVerdict::Undecided)) == "undecided" &&
+            std::string(elementarity_verdict_name(static_cast<ElementarityVerdict>(999))) ==
+                "unclassified_elementarity_verdict",
+        "elementarity_verdict_name fora de faixa e distinto de Undecided");
   const Expression x = symbol("x");
   auto expect_proven = [&](const Expression& integrand, FailureDetail reason, const char* label) {
     const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
@@ -767,16 +771,36 @@ void test_b3_transcendental_frontier() {
   real_trig.domain = SolveDomain::Real;
   const SolutionSet sin_sq_real = solve(
       {cond_equal(fn1(FnKind::Sin, make_pow(x, number(2))), number(0))}, {x}, {}, real_trig);
-  // REVIEW(contract)[CONFIRMED]: sin(x^2)=0 (Real) is only checked for status/size/conditions; probe gives x=+/-sqrt(pi*k), but neither value is pinned here, so a wrong family with two solutions passes.
   check(sin_sq_real.status == SolveStatus::Complete && sin_sq_real.size() == 2 &&
             sin_sq_real.failure == FailureKind::None && sin_sq_real.conditions.size() == 2,
         "C-G03: sin(x²)==0 sob Real => família ±√(kπ), Complete, 2 geradores");
+  if (sin_sq_real.solutions.size() == 2u && sin_sq_real.solutions[0].size() == 1u &&
+      sin_sq_real.solutions[1].size() == 1u) {
+    const Expression root = make_pow(make_mul({constant("pi"), symbol("k")}), rational(1, 2));
+    check(expr_equal(simplify(sin_sq_real.solutions[0][0].to), simplify(root)) &&
+              expr_equal(simplify(sin_sq_real.solutions[1][0].to),
+                         simplify(make_mul({number(-1), root}))),
+          "C-G03: sin(x²)==0 sob Real => x = +√(πk) e x = −√(πk)");
+  }
   // [C-G03] exp(x)==2x+1 sob Real: W₀ e W₋₁ com guarda [-1/e, 0) no conjunto.
   const SolutionSet lam_real = solve(
       {cond_equal(exp(x), make_add({mul({number(2), x}), number(1)}))}, {x}, {}, real_trig);
-  // REVIEW(contract)[CONFIRMED]: exp(x)=2x+1 (Real) is only checked for size/conditions; probe gives the two W_0/W_-1 branches, but neither branch value is pinned here, so wrong W forms pass.
   check(lam_real.size() == 2 && lam_real.conditions.size() == 2,
         "C-G03: exp(x)==2x+1 sob Real => W₀+W₋₁ guardado (2 condições)");
+  if (lam_real.solutions.size() == 2u && lam_real.solutions[0].size() == 1u &&
+      lam_real.solutions[1].size() == 1u) {
+    // exp(x)=2x+1: w_arg = -(1/2)·e^{-1/2}; x = -W(w_arg) - 1/2, por ramo.
+    const Expression w_arg = make_mul({rational(-1, 2), exp(rational(-1, 2))});
+    const Expression w0 = make_add(
+        {make_mul({number(-1), make_fn(FnKind::LambertW, {w_arg})}), rational(-1, 2)});
+    const Expression wm1 = make_add(
+        {make_mul({number(-1), make_fn(FnKind::LambertWm1, {w_arg})}), rational(-1, 2)});
+    check((expr_equal(simplify(lam_real.solutions[0][0].to), simplify(w0)) &&
+               expr_equal(simplify(lam_real.solutions[1][0].to), simplify(wm1))) ||
+              (expr_equal(simplify(lam_real.solutions[0][0].to), simplify(wm1)) &&
+               expr_equal(simplify(lam_real.solutions[1][0].to), simplify(w0))),
+          "C-G03: exp(x)==2x+1 sob Real => -W₀(-e^{-1/2}/2)-1/2 e -W₋₁(-e^{-1/2}/2)-1/2");
+  }
   // exp(x³)==exp(1): JÁ RESOLVIDO — família paramétrica por ramos
   // (3 cubos de e^{1+2πik}); pin contra regressão ao gap histórico.
   const SolutionSet exp_cubic =

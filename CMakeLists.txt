@@ -470,7 +470,8 @@ symmath_add_test_family(math_algebra
     algebra_refine_literal_test.cpp
     algebra_evaluate_at_test.cpp
     algebraic_domain_test.cpp
-    algebra_trig_structural_test.cpp)
+    algebra_trig_structural_test.cpp
+    algebra_part_substitute_c27_test.cpp)
 
 symmath_add_test_family(math_linalg
   SUITE linalg
@@ -637,6 +638,7 @@ symmath_add_suite(math_algebra_consolidation_characterization math_algebra conso
 symmath_add_suite(math_algebra_refine_literal math_algebra algebra_refine_literal)
 symmath_add_suite(math_algebra_evaluate_at math_algebra algebra_evaluate_at)
 symmath_add_suite(math_algebra_trig_structural math_algebra algebra_trig_structural)
+symmath_add_suite(math_algebra_part_substitute_c27 math_algebra algebra_cases_c27)
 
 # Substitui operator new/delete, por isso tem executável próprio.
 add_executable(symmath_alloc_stress tests/alloc_stress_test.cpp)

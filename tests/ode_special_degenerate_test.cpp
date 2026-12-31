@@ -29,6 +29,22 @@ OdeSpec bessel_spec(const Expression& parameter) {
   return spec;
 }
 
+// Bessel com ordem NUMÉRICA concreta: o coeficiente de y usa ν² da própria ordem
+// (1 − ν²/x²) e `parameter` carrega a mesma ν. (Trocar só `parameter` em bessel_spec
+// manteria ν simbólico nos coeffs, desalinhado da ordem declarada.)
+OdeSpec bessel_spec_numeric(const Expression& nu) {
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.order = 2;
+  spec.coeffs = {make_add({number(1),
+                           make_mul({make_mul({number(-1), make_pow(nu, number(2))}),
+                                     make_pow(X(), number(-2))})}),
+                 make_pow(X(), number(-1)),
+                 number(1)};
+  spec.parameter = nu;
+  return spec;
+}
+
 OdeSpec hermite_spec(const Expression& constant) {
   OdeSpec spec;
   spec.kind = OdeClass::HermiteEigenfunction;
@@ -59,10 +75,20 @@ void test_bessel_parameter_gates() {
         "Bessel com 2 coeffs: InvalidArgument");
   // Parâmetro simbólico fecha a base {J_ν, Y_ν} com resíduo provado
   // (a família {J_ν, J_−ν} nunca é publicada: colapsa para ν∈ℤ).
-  // REVIEW(unhandled)[CONFIRMED]: Bessel tested only with symbolic nu; probe via classify: nu=0,1 solve but nu=1/2 (nu^2=1/4) classifies yet solve returns NotSupported; expected numeric-order cases including nu=1/2.
   const SymbolicOdeResult sym = ode_solve_exact(bessel_spec(symbol("nu")));
   check(sym.failure == FailureKind::None && sym.residual_verified && sym.constants.size() == 2,
         "Bessel ν simbólico: família de 2 constantes com resíduo provado");
+  // Ordens NUMÉRICAS concretas (coeffs e parameter alinhados em ν): ν=0 e ν=1
+  // fecham a base {J_ν, Y_ν} com resíduo provado, como o simbólico.
+  for (const Expression& nu : {number(0), number(1)}) {
+    const SymbolicOdeResult r = ode_solve_exact(bessel_spec_numeric(nu));
+    check(r.failure == FailureKind::None && r.residual_verified && r.constants.size() == 2,
+          "Bessel ν numérico concreto: família de 2 constantes com resíduo provado");
+  }
+  // ν=1/2 (ν²=1/4) também fecha a base {J_ν, Y_ν} com resíduo provado.
+  const SymbolicOdeResult half = ode_solve_exact(bessel_spec_numeric(rational(1, 2)));
+  check(half.failure == FailureKind::None && half.residual_verified && half.constants.size() == 2,
+        "Bessel ν=1/2: família de 2 constantes com resíduo provado");
 }
 
 void test_airy_degenerate() {
@@ -109,15 +135,15 @@ void test_hermite_quantization() {
   no_coeffs.order = 2;
   check(ode_solve_exact(no_coeffs).failure == FailureKind::NotSupported,
         "Hermite sem coeffs: NotSupported");
-  // CHARACTERIZATION: o campo `order` não é consultado pela camada
-  // Hermite (o casamento é pela FORMA de coeffs); order=1 com coeffs
-  // quantizados publica como order=2. Pin da semântica medida.
+  // A forma é de SEGUNDA ordem: 3 coeffs (y, y', y'') exigem order=2 — ordem
+  // declarada incompatível com a aridade dos coeffs é entrada fora do domínio
+  // (precedente: rational_coefficients_valid recusa order != coeffs.size()-1 com
+  // InvalidArgument), não um campo ignorado.
   OdeSpec wrong_order = hermite_spec(number(1));
   wrong_order.order = 1;
   const SymbolicOdeResult ro = ode_solve_exact(wrong_order);
-  // REVIEW(contract)[CONFIRMED]: Hermite order=1 with 3 coeffs (2nd-order form) -> publishes; expected order validated against coeffs size (order must be 2) instead of pinning the ignored-field behaviour.
-  check(ro.failure == FailureKind::None && ro.residual_verified,
-        "Hermite order=1 com coeffs quantizados: publica (order não é consultado)");
+  check(ro.failure == FailureKind::InvalidArgument && ro.family.is_null(),
+        "Hermite order=1 com 3 coeffs: InvalidArgument (order deve ser 2)");
 }
 
 void test_special_factories_degenerate() {

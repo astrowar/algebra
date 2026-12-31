@@ -248,6 +248,25 @@ bool contains_negative_power(const Expression& expr) {
 }
 
 /**
+ * @details Testa se alguma parte de uma árvore é uma potência 0^0 (base e expoente nulos).
+ * @param expr Árvore percorrida.
+ * @return true quando há um Pow(0,0) em qualquer profundidade.
+ * @note 0^0 é indeterminado (DEC-13): is_zero dobra constantes, logo Pow(0,1-1)
+ * também conta. Sem prova de não-nulidade, a ausência de inferência deixa a
+ * forma recusada em vez de colapsada para 0/1.
+ */
+bool contains_zero_pow_zero(const Expression& expr) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2 &&
+      is_zero(ast_arg_at(expr, 0)) && is_zero(ast_arg_at(expr, 1)))
+    return true;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    const Expression arg = ast_arg_at(expr, ast_arg_i);
+    if (contains_zero_pow_zero(arg)) return true;
+  }
+  return false;
+}
+
+/**
  * @details Testa se alguma parte de uma árvore é um valor estendido.
  * @param expr Árvore percorrida.
  * @return true quando há um nó Extended em qualquer profundidade.
@@ -369,11 +388,12 @@ Rule mul_zero_rule() {
       // (equivalent(mul(0,+inf),0) is FALSE) and the universal convention is NaN (Sympy, measured).
       // Channel used: the existing not_applicable identity-preserving outcome; capacity unchanged:
       // 0 * x still simplifies to 0 and 0 * rational still publishes 0.
-      // REVIEW(defect)[CONFIRMED]: 0 * Pow(0,0) -> 0, because no check rejects a 0^0 factor
-      // (only negative powers / Extended values); expected refusal, as pow_zero_rule refuses 0^0.
+      // Pow(0,0) em outro fator também recusa: 0^0 é indeterminado (DEC-13),
+      // como pow_zero_rule recusa; 0 * indeterminado não vira 0.
       for (std::size_t j = 0; j < factor_count; ++j)
         if (j != i && (contains_negative_power(ast_arg_at(e, j)) ||
-                    contains_extended_value(ast_arg_at(e, j))))
+                    contains_extended_value(ast_arg_at(e, j)) ||
+                    contains_zero_pow_zero(ast_arg_at(e, j))))
           return RuleResult::not_applicable();
       return RuleResult::produced(number(0));
     }
@@ -453,7 +473,7 @@ Rule reciprocal_cancel_rule() {
  * @param id Identidade opaca da regra.
  * @param exact_arity true exige exatamente um argumento; false lê apenas o primeiro.
  * @return Regra que produz o valor âncora quando o primeiro argumento é 0, ou 1 para Log.
- * @note Trigonométricas aceitam aridade maior; especiais exigem exatamente um argumento.
+ * @note Trigonométricas e especiais exigem exatamente um argumento.
  */
 Rule zero_anchor_fn_rule(FnKind kind, long long result, RuleId id, bool exact_arity) {
   RuleFunction fn = [kind, result, exact_arity](const Expression& e,
@@ -469,16 +489,14 @@ Rule zero_anchor_fn_rule(FnKind kind, long long result, RuleId id, bool exact_ar
 }
 
 /**
- * @details Cria uma regra trigonométrica de valor em zero, aceitando Fn com mais de um argumento.
+ * @details Cria uma regra trigonométrica de valor em zero, exigindo exatamente um argumento.
  * @param kind Função trigonométrica alvo.
  * @param result Valor substituído quando o argumento é zero.
  * @param id Identidade opaca da regra.
  * @return Regra de âncora zero para a função indicada.
  */
-// REVIEW(contract)[CONFIRMED]: trig_zero_rule accepts any arity, so sin(0,5) -> 0, discarding the
-// second argument; expected refusal for non-unary trigonometric calls (special rules require arity 1).
 Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
-  return zero_anchor_fn_rule(kind, result, id, /*exact_arity=*/false);
+  return zero_anchor_fn_rule(kind, result, id, /*exact_arity=*/true);
 }
 
 /**

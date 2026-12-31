@@ -43,6 +43,9 @@ void test_diagnostic_names() {
             std::string(relation_verdict_name(RelationVerdict::False_)) == "false" &&
             std::string(relation_verdict_name(RelationVerdict::Undecided)) == "undecided",
         "relation_verdict_name: tres veredictos");
+  check(std::string(relation_verdict_name(static_cast<RelationVerdict>(999))) ==
+            "unclassified_relation_verdict",
+        "relation_verdict_name fora de faixa e distinto de Undecided");
   check(std::string(constraint_sense_name(ConstraintSense::AtLeast)) == "at-least" &&
             std::string(constraint_sense_name(ConstraintSense::Equal)) == "equal" &&
             std::string(constraint_sense_name(ConstraintSense::AtMost)) == "at-most",

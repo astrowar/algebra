@@ -20,9 +20,8 @@
 // antes de valor (A5): nenhum teste lê conteúdo numérico sem antes ler o canal de falha.
 //
 // PERFIS: nenhuma asserção depende de exceção. As faces novas devolvem ausência TIPADA (funcionam
-// igual em host com exceções e no perfil embarcado sem unwind); os únicos pontos que lançam de fato
-// (`interpolate` fora dos nós / interpolante sem nós) passam por EXPECT_REJECT, que já sabe se
-// adaptar aos dois modos.
+// igual em host com exceções e no perfil embarcado sem unwind); `interpolate` também devolve
+// Result (ok()/error_of()), nunca lança — as recusas fora dos nós são checadas nesse canal.
 #include "harness.hpp"
 #include "symmath/engine/status.hpp"
 
@@ -198,11 +197,21 @@ void test_eventos_sistema_e_intervalo_invalidos() {
 
 // --- GRUPO 3: valor de contorno — recusa namenada ----------------------------------------------
 
-BvpProblem bvp_formado() {   // y'' + y = 0 como par canonico, y(0)=0, y(1)=1 — problema BEM posto
+BvpProblem bvp_formado() {   // y'' + y = 0 reduzido à forma canônica de primeira ordem,
+                             // y(0)=0, y(1)=1 — problema BEM posto (solução única y = sin(x)/sin(1))
+  // Redução de segunda ordem: unknowns (y, v) com y' = v e v' = −y, logo y'' = v' = −y.
+  // (Não reutilizar rotation_system(): seus unknowns (x, y) colidem com o nome da variável
+  // independente e carregam condições IVP — a forma de contorno aqui é só a redução + bordas.)
+  const Expression y = symbol("y");
+  const Expression v = symbol("v");
   BvpProblem problem;
-  // REVIEW(contract)[CONFIRMED]: bvp_formado claims y''+y=0, y(0)=0, y(1)=1 but system is first-order rotation x'=y, y'=-x with one component-0 condition; expected second-order system or drop the well-posed y''+y=0 claim (backend refusal passes for any well-formed input).
-  problem.system = rotation_system();
+  problem.system.equations = {
+      cond_equal(derivative_term(y, {1}), custom_function(v.symbol_identity(), {X()})),
+      cond_equal(derivative_term(v, {1}), mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  problem.system.unknowns = {y, v};
+  problem.system.variable = X();
   problem.interval = OdeRange{number(0), number(1)};
+  // BvpCondition carrega AS DUAS bordas da componente 0: y(0)=0 (at_start) e y(1)=1 (at_end).
   problem.conditions = {BvpCondition{0, number(0), number(1)}};
   return problem;
 }
@@ -391,10 +400,19 @@ void test_denso_output_e_marcha_para_tras() {
   OdeSystem reverso = scalar_decay();
   reverso.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(1)}), number(2))};   // y(1) = 2
   const OdeSolution atras = n_ode_solve(reverso, OdeRange{number(0), number(1)}, forward_unit());
-  // REVIEW(unhandled)[CONFIRMED]: backward y'=-2y, y(1)=2 -> only failure/status/reached checked; expected y(0) ~= 2e^2 (probe: 14.777... at h=1/10) asserted, otherwise wrong backward values pass.
   check(atras.failure == FailureKind::None && atras.status == NumericStatus::Converged &&
             atras.reached == Rational(0),
         "integracao para tras: ancora em x=1 marcha ate reached == 0 (direcao -1 ja suportada)");
+  // Valor na borda de destino: y(0) = 2·e^2 (de y(1)=2 e y'=-2y). Sem este pin, um
+  // valor errado na marcha para trás passaria com failure/status/reached corretos.
+  if (!atras.branches.empty()) {
+    const Rational y0 = value_of(interpolate(atras.branches.front(), 0, Rational(0))).value;
+    const double got = NumericValue(y0).to_double().value_or(-1.0);
+    check(std::fabs(got - 2.0 * std::exp(2.0)) < 0.01,
+          "integracao para tras: y(0) ~= 2e^2 (h=1/10, probe 14.777...)");
+  } else {
+    check(false, "integracao para tras: branch ausente para ler y(0)");
+  }
 }
 
 // --- GRUPO 7: métodos explícitos de baixa ordem (L-ODE-NUM) ------------------------------------
@@ -470,20 +488,27 @@ void test_metodos_baixa_ordem_ordem_relativa() {
   }
 }
 
-// Por que: fora dos nos nao ha extrapolacao silenciosa — recusa LANÇADA (reject/domain_error) e nao
-// canal tipado, contract ja estabelecido em ode.hpp. EXPECT_REJECT cobre os dois perfis de build.
+// Por que: fora dos nos nao ha extrapolacao silenciosa — `interpolate` devolve Result com
+// recusa tipada (InvalidArgument), nunca lanca. As checagens usam ok()/error_of(), como em
+// test_base_interpolate_component_0_based: EXPECT_REJECT descartaria a expressao e sempre passaria.
 void test_extrapolacao_fora_dos_nos_e_recusada() {
   const OdeSolution out = n_ode_solve(scalar_decay(), OdeRange{number(0), number(1)}, forward_unit());
+  if (out.branches.empty()) {
+    check(false, "pre-condicao do pino de recusa: solve sem branches para delimitar dominio");
+    return;
+  }
   const Interpolant& linha = out.branches.front();
   check(linha.nodes.size() >= 2, "pre-condicao do pino de recusa: a trajetoria tem nos para delimitar dominio");
-  // REVIEW(defect)[CONFIRMED]: interpolate(x=2 / component=5 / empty interpolant) -> harness EXPECT_REJECT discards the statement and check(true,...) always passes; expected Result checks via ok()/error_of() as in test_base_interpolate_component_0_based (interpolate returns Result, not throw).
-  EXPECT_REJECT(interpolate(linha, 0, Rational(2)),
-                "ponto fora do dominio dos nos: recusa lancada (extrapolacao silenciosa e proibida)");
-  EXPECT_REJECT(interpolate(linha, 5, Rational(1, 2)),
-                "componente fora do alcance: recusa lancada — indíce invalido nao devolve zero mudo");
+  check(!ok(interpolate(linha, 0, Rational(2))) &&
+            error_of(interpolate(linha, 0, Rational(2))).kind == FailureKind::InvalidArgument,
+        "ponto fora do dominio dos nos: recusa InvalidArgument (extrapolacao silenciosa e proibida)");
+  check(!ok(interpolate(linha, 5, Rational(1, 2))) &&
+            error_of(interpolate(linha, 5, Rational(1, 2))).kind == FailureKind::InvalidArgument,
+        "componente fora do alcance: recusa InvalidArgument — indíce invalido nao devolve zero mudo");
   const Interpolant sem_nos;
-  EXPECT_REJECT(interpolate(sem_nos, 0, Rational(0)),
-                "interpolante sem nos: recusa lancada — ausencia afirmada, nunca corda sobre nada");
+  check(!ok(interpolate(sem_nos, 0, Rational(0))) &&
+            error_of(interpolate(sem_nos, 0, Rational(0))).kind == FailureKind::InvalidArgument,
+        "interpolante sem nos: recusa InvalidArgument — ausencia afirmada, nunca corda sobre nada");
 }
 
 // --- GRUPO 8: BDF1 — Euler implícito (L-ODE-NUM/BDF1) ---------------------------------------
@@ -628,6 +653,89 @@ void test_bdf1_blowup_recusa_nomeada() {
     check(out.branches.empty() && out.reached < Rational(1),
           "BDF1 em blow-up não publica trajetória parcial: branches vazio e reached < 1");
   }
+}
+
+// Regressão (rk4_one_step): a derivada nodal direita é reamostrada em (t+h,
+// estado final), não o estágio k4 (amostrado em y + h·k3). Para y'=-y, h=1/10,
+// a derivada no nó 1/10 deve ser -y(1/10) (erro de digitalização ~1e-15),
+// não o k4 medido (-0,90475 vs verdadeiro -0,904837, diferença ~9e-5).
+void test_rk4_derivada_nodal_reamostrada() {
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)},
+                                      forward_unit());
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            !out.branches.empty(),
+        "regressão RK4: marcha converge com branch para derivada nodal");
+  if (out.branches.empty() || out.branches.front().nodes.size() < 2 ||
+      out.branches.front().derivs.empty() || out.branches.front().derivs[0].size() < 2)
+    return;
+  const Interpolant& linha = out.branches.front();
+  check(linha.nodes[1] == Rational(1, 10) && linha.derivs[0].size() == linha.nodes.size(),
+        "regressão RK4: segundo nó é 1/10 com derivada nodal alinhada");
+  const Rational derivada = linha.derivs[0][1].value;
+  const Rational valor_no = linha.values[0][1].value;
+  check(absolute_rational_diff(derivada, Rational{-valor_no.numerator(), valor_no.denominator()}) <
+            Rational(1, 1000000000000),
+        "regressão RK4: derivada no nó 1/10 é -y(1/10) (reamostrada no estado final)");
+}
+
+// Regressão (BDF2/BDF3 não-uniformes): [0, 1.05] com passo 1/10 termina num
+// passo aparado de 0.05. O erro em 1.05 deve ser da mesma ordem do erro
+// uniforme h=1/10 em x=1 (razão < 2), não o ~3x medido quando o resíduo
+// usava o passo corrente nas duas/três janelas.
+const Rational GT_E_MINUS_1_05(34993774911115535LL, 100000000000000000LL);   // e^{-1.05}
+Rational bdf_value_at_hi(OdeMethod method, const Rational& hi, long long denom) {
+  OdeOptions options;
+  options.method = method;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(
+      decay_minus_one_system(), OdeRange{number(0), rational(hi.numerator(), hi.denominator())}, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == hi && !out.branches.empty(),
+        "regressão BDF aparado: marcha atinge a borda aparada com branch");
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), 0, hi)).value;
+}
+
+void test_bdf2_passo_aparado_nao_uniforme() {
+  const OdeSolution trimmed = n_ode_solve(
+      decay_minus_one_system(), OdeRange{number(0), rational(21, 20)},
+      [] {
+        OdeOptions o;
+        o.method = OdeMethod::BDF2;
+        o.starting_step = Rational(1, 10);
+        return o;
+      }());
+  check(trimmed.failure == FailureKind::None && trimmed.status == NumericStatus::Converged &&
+            trimmed.reached == Rational(21, 20) && trimmed.steps == 11 &&
+            !trimmed.branches.empty(),
+        "regressão BDF2: [0,1.05] h=1/10 converge em 11 passos (10 de 0.1 + 0.05 aparado)");
+  const Rational err_uniform = absolute_rational_diff(bdf_value_at_hi(OdeMethod::BDF2, Rational(1), 10),
+                                                      GT_E_MINUS_1);
+  const Rational err_trimmed = absolute_rational_diff(
+      bdf_value_at_hi(OdeMethod::BDF2, Rational(21, 20), 10), GT_E_MINUS_1_05);
+  check(err_uniform > Rational(0) && less_than_fraction(err_trimmed, err_uniform, 2, 1),
+        "regressão BDF2: erro no passo aparado 1.05 é da ordem do uniforme h=1/10 em x=1 (não ~3x)");
+}
+
+void test_bdf3_passo_aparado_nao_uniforme() {
+  const OdeSolution trimmed = n_ode_solve(
+      decay_minus_one_system(), OdeRange{number(0), rational(21, 20)},
+      [] {
+        OdeOptions o;
+        o.method = OdeMethod::BDF3;
+        o.starting_step = Rational(1, 10);
+        return o;
+      }());
+  check(trimmed.failure == FailureKind::None && trimmed.status == NumericStatus::Converged &&
+            trimmed.reached == Rational(21, 20) && trimmed.steps == 11 &&
+            !trimmed.branches.empty(),
+        "regressão BDF3: [0,1.05] h=1/10 converge em 11 passos (10 de 0.1 + 0.05 aparado)");
+  const Rational err_uniform = absolute_rational_diff(bdf_value_at_hi(OdeMethod::BDF3, Rational(1), 10),
+                                                      GT_E_MINUS_1);
+  const Rational err_trimmed = absolute_rational_diff(
+      bdf_value_at_hi(OdeMethod::BDF3, Rational(21, 20), 10), GT_E_MINUS_1_05);
+  check(err_uniform > Rational(0) && less_than_fraction(err_trimmed, err_uniform, 2, 1),
+        "regressão BDF3: erro no passo aparado 1.05 é da ordem do uniforme h=1/10 em x=1 (não ~3x)");
 }
 
 // --- GRUPO 9: BDF2 — dois passos, ordem 2 (L-ODE-NUM/BDF2) -------------------------------
@@ -1389,6 +1497,9 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("bdf3_terceira_ordem_ao_halvar_h", test_bdf3_terceira_ordem_ao_halvar_h);
   scenario("bdf3_oscilador_2d", test_bdf3_oscilador_2d);
   scenario("bdf3_blowup_recusa_nomeada", test_bdf3_blowup_recusa_nomeada);
+  scenario("rk4_derivada_nodal_reamostrada", test_rk4_derivada_nodal_reamostrada);
+  scenario("bdf2_passo_aparado_nao_uniforme", test_bdf2_passo_aparado_nao_uniforme);
+  scenario("bdf3_passo_aparado_nao_uniforme", test_bdf3_passo_aparado_nao_uniforme);
   scenario("bvp_cos_tolerancia_decresce_com_h", test_bvp_cos_tolerancia_decresce_com_h);
   scenario("bvp_linear_solucao_t", test_bvp_linear_solucao_t);
   scenario("bvp_y2_recusa_nomeada", test_bvp_y2_recusa_nomeada);

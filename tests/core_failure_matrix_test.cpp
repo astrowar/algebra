@@ -296,6 +296,40 @@ void test_matriz_utilitario_diagnostico() {
         "familias solver/calculus sao impressas como canal tipado, nao como literal vazio");
 }
 
+// --- 5. failure_detail_name: chave (family, kind, code) e token snake_case --------
+void test_failure_detail_name_chave_e_token() {
+  check(std::string(failure_detail_name(FailureDetail::None)) == "none",
+        "failure_detail_name(None) tem literal proprio, nao \"?\"");
+  check(std::string(failure_detail_name(FailureDetail::AdjugateMatrizQuadradaNaoVaziaExigida)) ==
+            "adjugate_requires_nonempty_square_matrix",
+        "failure_detail_name resolve o codigo 1 pela constante canonica");
+  check(std::string(failure_detail_name(
+            FailureDetail{FailureFamily::Count, FailureKind::None, 1})) == "?",
+        "failure_detail_name rejeita codigo 1 com family/kind errados");
+  check(std::string(failure_detail_name(
+            FailureDetail{FailureFamily::Linalg, FailureKind::NotSupported, 1})) == "?",
+        "failure_detail_name rejeita codigo 1 com kind errado");
+  check(std::string(failure_detail_name(
+            FailureDetail{FailureFamily::Calculus, FailureKind::InvalidArgument, 1})) == "?",
+        "failure_detail_name rejeita codigo 1 com family errada");
+  check(std::string(failure_detail_name(
+            FailureDetail{FailureFamily::Count, FailureKind::None, 9999})) == "?",
+        "failure_detail_name fora da faixa devolve \"?\"");
+  const FailureDetail amostra[] = {FailureDetail::BigOOrdemNegativaEEntradaInvalida,
+                                   FailureDetail::HyperexpandCPole,
+                                   FailureDetail::BetaReductionReachedTheInternalRoundCeilingKBetaRounds,
+                                   FailureDetail::ClassifyCriticalPointDimensaoDoPontoNumeroDeVariaveis,
+                                   FailureDetail::ClassifyCriticalPointVarsVazias,
+                                   FailureDetail::InequalitySolveRefused};
+  for (const FailureDetail detail : amostra) {
+    const char* literal = failure_detail_name(detail);
+    check(is_snake_token(literal) && std::string(literal).size() <= 63 &&
+              std::string(literal) != "?",
+          std::string("failure_detail_name devolve token snake_case <= 63 bytes para codigo ") +
+              std::to_string(detail.code));
+  }
+}
+
 }  // namespace
 
 static int symmath_suite_core_failure_matrix() {
@@ -308,6 +342,7 @@ static int symmath_suite_core_failure_matrix() {
   scenario("matriz_calculus_recusa_nomeada_sincronizada", test_matriz_calculus_recusa_nomeada_sincronizada);
   scenario("e01_kinds_e_busca_tipada", test_e01_kinds_e_busca_tipada);
   scenario("utilitario_diagnostico", test_matriz_utilitario_diagnostico);
+  scenario("failure_detail_name_chave_e_token", test_failure_detail_name_chave_e_token);
   return report("core-failure-matrix valida");
 }
 

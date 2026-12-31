@@ -158,17 +158,23 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
 }
 
 /**
- * @details Substitui um parâmetro por um valor em uma expressão, evitando captura.
+ * @details Substitui vários parâmetros de uma vez, sem re-traversal entre argumentos.
  * @param expression Expressão a substituir.
- * @param param Parâmetro substituído.
- * @param value Valor substituído.
- * @return Expressão com param substituído por value, sem captura por Lambdas aninhados.
+ * @param substitutions Pares (param, valor) aplicados simultaneamente à expressão original.
+ * @return Expressão com todos os params substituídos por seus valores, sem captura por Lambdas aninhados.
+ * @note Os valores inseridos nunca são re-substituídos: uma ocorrência de um
+ * outro param dentro de um valor permanece como está (lambda(x,y,x)[y,2]
+ * reduz para y, não para 2). Os símbolos livres de TODOS os valores alimentam
+ * a guarda de captura, para que um valor renomeie qualquer param em colisão.
  */
-Expression substitution(const Expression& expression, const Identifier& param,
-                        const Expression& value) {
+Expression substitution(const Expression& expression,
+                        const std::vector<Binding>& substitutions) {
   SubstituteCtx ctx;
-  ctx.bindings.emplace_back(param, value);
-  ctx.free_values = internal::free_symbols_of(value);
+  for (const Binding& binding : substitutions) {
+    ctx.bindings = replace_or_append(ctx.bindings, binding.first, binding.second);
+    for (const Identifier& free_id : internal::free_symbols_of(binding.second))
+      if (!internal::id_in(ctx.free_values, free_id)) ctx.free_values.push_back(free_id);
+  }
   return subst_node(expression, ctx);
 }
 
@@ -178,22 +184,39 @@ Expression substitution(const Expression& expression, const Identifier& param,
  * @return Forma após a substituição dos parâmetros, ou a própria aplicação quando não reduzível.
  * @note Aplicação parcial, cabeça não-Lambda e Hold ou Inactive permanecem intactos.
  */
-// REVIEW(unhandled)[CONFIRMED]: nested redex under Add, e.g. lambda(x, add(apply(lambda(y,y),x),1))[5],
-// is returned unchanged because only a top-level Apply is reduced; expected inner redexes to reduce too.
-Expression beta_once(const Expression& application) {
-  if (application.is_null() || application.type() != identity_of(FunctionalNodeType::Apply) || ast_arg_count(application) == 0)
-    return application;
+// Reduz UM redex no topo (Apply de Lambda de aridade exata), com substituicao
+// simultanea dos argumentos. nullopt quando a forma nao e esse redex.
+std::optional<Expression> beta_top(const Expression& application) {
+  if (application.is_null() || application.type() != identity_of(FunctionalNodeType::Apply) ||
+      ast_arg_count(application) == 0)
+    return std::nullopt;
   const Expression head = ast_arg_at(application, 0);
-  if (is_held(head) || is_inactive(head)) return application;  // Hold/Inactive nunca avaliam
-  if (head.type() != identity_of(FunctionalNodeType::Lambda)) return application;
-  if (ast_arg_count(head) == 0) return application;
-  if (ast_arg_count(application) - 1 != ast_arg_count(head) - 1) return application;  // gap: aplicacao parcial
-  Expression result = ast_arg_at(head, ast_arg_count(head) - 1);
-  // REVIEW(defect)[CONFIRMED]: sequential substitution re-traverses earlier arguments, so lambda(x,y,x)[y,2]
-  // gives 2 (expected y) and lambda(x,y,x+y)[y,3] gives add(3,3) (expected add(y,3)); expected simultaneous substitution.
+  if (is_held(head) || is_inactive(head)) return std::nullopt;  // Hold/Inactive nunca avaliam
+  if (head.type() != identity_of(FunctionalNodeType::Lambda) || ast_arg_count(head) == 0)
+    return std::nullopt;
+  if (ast_arg_count(application) - 1 != ast_arg_count(head) - 1) return std::nullopt;  // gap: aplicacao parcial
+  std::vector<Binding> substitutions;
   for (std::size_t i = 0; i + 1 < ast_arg_count(application); ++i)
-    result = substitution(result, ast_arg_at(head, i).symbol_identity(), ast_arg_at(application, i + 1));
-  return result;
+    substitutions.emplace_back(ast_arg_at(head, i).symbol_identity(), ast_arg_at(application, i + 1));
+  return substitution(ast_arg_at(head, ast_arg_count(head) - 1), substitutions);
+}
+
+Expression beta_once(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  // Hold/Inactive nunca avaliam e RootOf e atomo opaco: nao descer neles.
+  if (is_held(expression) || is_inactive(expression) ||
+      is_kind(expression.type(), AlgebraicNodeType::RootOf))
+    return expression;
+  if (const std::optional<Expression> reduced = beta_top(expression)) return *reduced;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
+    Expression next = beta_once(child);
+    changed = changed || !(next == child);
+    children.push_back(std::move(next));
+  }
+  return changed ? Expression(rebuild_node(expression, children, "term_apply")) : expression;
 }
 
 constexpr long long kBetaRounds = 64;  // teto contra redexes encadeados pathologicos

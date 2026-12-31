@@ -131,11 +131,10 @@ void test_integrate_definite_bordas_invertidas() {
   const Expression pole = make_pow(make_add({X(), make_mul({N(-1), rational(3, 2)})}), N(-1));
   const IntegrationResult reversed = integrate_definite(pole, IteratedRange{X(), N(2), N(1)});
   const IntegrationResult forward = integrate_definite(pole, IteratedRange{X(), N(1), N(2)});
-  // REVIEW(contract)[CONFIRMED]: the reversed/forward pole integral is only checked for equal status; probe gives PrincipalValueOnly with value 0 for both, expected the value (0) pinned, otherwise a wrong principal value passes.
-  check(reversed.status == forward.status &&
-            (reversed.status == IntegrationStatus::Divergent ||
-             reversed.status == IntegrationStatus::PrincipalValueOnly),
-        "integrate_definite com bordas invertidas decide igual ao intervalo ordenado");
+  check(reversed.status == IntegrationStatus::PrincipalValueOnly &&
+            forward.status == IntegrationStatus::PrincipalValueOnly &&
+            expr_equal(reversed.value, N(0)) && expr_equal(forward.value, N(0)),
+        "integrate_definite polo com bordas invertidas: PrincipalValueOnly com valor 0 (igual ao ordenado)");
   const IntegrationResult neg = integrate_definite(pow(X(), N(2)), IteratedRange{X(), N(2), N(1)});
   check(neg.status == IntegrationStatus::Closed && neg.value.try_rational().has_value() &&
             neg.value.try_rational()->is_negative(),
@@ -156,9 +155,13 @@ void test_logica_e_sinal() {
 }
 
 void test_groebner_e_integral_aproximada() {
-  // REVIEW(contract)[CONFIRMED]: groebner(sin(x)^0) is only checked !ok() and groebner(x^0) only ok(); probe gives basis [1] for x^0, expected the reason and the basis pinned, otherwise a wrong basis passes.
-  check(!groebner({pow(sin(X()), N(0))}, {X()}).ok(), "groebner(sin(x)^0) é recusado");
-  check(groebner({pow(X(), N(0))}, {X()}).ok(), "groebner(x^0) fecha em [1]");
+  const GroebnerResult sin_zero = groebner({pow(sin(X()), N(0))}, {X()});
+  check(!sin_zero.ok() && sin_zero.status == GroebnerStatus::InvalidInput &&
+            sin_zero.reason == FailureDetail::NonPolynomialExpression,
+        "groebner(sin(x)^0): recusado (base validada mesmo com expoente 0) — NonPolynomialExpression");
+  const GroebnerResult x_zero = groebner({pow(X(), N(0))}, {X()});
+  check(x_zero.ok() && x_zero.basis.size() == 1u && expr_equal(x_zero.basis[0], N(1)),
+        "groebner(x^0) fecha com base [1]");
   const numeric::BoundedValue integral =
       numeric::definite_integral(pow(X(), N(2)), X(), approximate(Numeric{0.0}), approximate(Numeric{1.0}));
   check(integral.converged, "definite_integral aceita bordas Approximate");

@@ -805,9 +805,11 @@ NewtonOnceOutcome newton_once(NewtonState state, const Expression& func, const E
   const auto dx = eval_exact(derived, var, state.start);
   state.evaluations += 2;
   budget -= 2;
-  // REVIEW(defect)[CONFIRMED]: Newton step at an exact multiple root (e.g. find_root((x-1)^2, start=1)) -> dx == 0 is checked before fx == 0, so it reports Stalled/NotSupported instead of the exact root; expected fx == 0 (ExactZero) first.
-  if (!fx || !dx || dx->is_zero()) return done(NewtonStep::Stalled);
+  // Zero exato vale mesmo com derivada nula (raiz múltipla): fx == 0 é
+  // verificado ANTES de dx, senão (x-1)² em start=1 parava como Stalled.
+  if (!fx) return done(NewtonStep::Stalled);
   if (fx->is_zero()) return done(NewtonStep::ExactZero);
+  if (!dx || dx->is_zero()) return done(NewtonStep::Stalled);
   const auto step = canon_rat_div(*fx, *dx);
   if (!step) return done(NewtonStep::Stalled);
   state.last_step = *step;
@@ -882,14 +884,22 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
 
   result.multiplicities = multiplicities_for(result.roots, view->second);
   result.complete = !result.roots.empty() && sum_multiplicities(result) == view->first;
-  // REVIEW(contract)[CONFIRMED]: completed scan with no roots (e.g. n_roots(x^2+2) or constant 5) -> status = Converged / failure = None (converged() == true) and reason = NonGaussianRootPair, although complete == false and roots is empty; expected a status/reason distinguishing 'scan completed, no roots' from a found-root witness.
-  result.status = scanned.stopped ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
-  result.failure = scanned.stopped ? FailureKind::ResourceLimit : FailureKind::None;
-  // [P1-b] CAUSA TIPADA da incompletude: varreduras COMPLETARAM (sem limite de recursos), mas
-  // restou massa — o par remanescente está fora do alcance do método (não-gaussiano-racional).
-  // Ausência ≠ palpite: agora a ausência diz POR QUE.
-  if (!result.complete && !scanned.stopped && result.failure == FailureKind::None)
-    result.reason = FailureDetail::NonGaussianRootPair;
+  // Varredura concluída SEM nenhuma raiz (ex.: x²+2, constante 5): não é
+  // convergência com testemunha — GoalNotReached distingue "scan completou,
+  // sem raízes alcançáveis" de um witness publicado, e reason fica None:
+  // nenhuma afirmação de par não-gaussiano é devida quando nada foi achado.
+  // Com testemunhas, mas incompleto, vale a causa tipada [P1-b] abaixo.
+  if (scanned.stopped) {
+    result.status = NumericStatus::EvaluationLimit;
+    result.failure = FailureKind::ResourceLimit;
+  } else if (result.roots.empty()) {
+    result.status = NumericStatus::GoalNotReached;
+    result.failure = FailureKind::None;
+  } else {
+    result.status = NumericStatus::Converged;
+    result.failure = FailureKind::None;
+    if (!result.complete) result.reason = FailureDetail::NonGaussianRootPair;
+  }
   return result;
 }
 
@@ -997,6 +1007,7 @@ struct ComponentNewton {
   bool converged = false;   // convergiu (inclusive zero exato)
   bool exact = false;       // zero exato => cota zero Rigorous
   bool stalled = false;     // não amostrável/derivada nula: ausência honesta
+  bool has_witness = false; // `witness` só é válida após ao menos um passo (ou zero exato)
   long long iterations = 0;
   long long evaluations = 0;
   long long remaining_budget = 0;  // orçamento de avaliações restante após a componente
@@ -1023,6 +1034,7 @@ ComponentNewton newton_component(const Expression& func, const Expression& var, 
     if (step == NewtonStep::ExactZero) {
       outcome.witness = real_witness(state.start, Rational(0), BoundKind::Rigorous);
       outcome.exact = outcome.converged = true;
+      outcome.has_witness = true;
       break;
     }
     if (step == NewtonStep::Converged) { outcome.converged = true; break; }
@@ -1031,9 +1043,13 @@ ComponentNewton newton_component(const Expression& func, const Expression& var, 
   }
   outcome.iterations = state.iterations;
   outcome.evaluations = state.evaluations;
-  // REVIEW(defect)[CONFIRMED]: Newton loop never entered (e.g. max_evaluations = 0, start=3) -> last_step defaults to 0 and publishes the start as a witness with error 0 (BoundKind::Unknown); expected no witness or an error that does not claim 0.
-  if (!outcome.exact && !outcome.stalled)
+  // Sem passo, `last_step` é o default 0: publicar o start com erro 0
+  // seria alegar exatidão sem nenhuma avaliação (ex.: max_evaluations=0).
+  // Testemunha só nasce após ao menos um passo, com erro = |último passo|.
+  if (!outcome.exact && !outcome.stalled && state.iterations > 0 && !state.last_step.is_zero()) {
     outcome.witness = real_witness(state.start, detail::rat_abs(state.last_step), BoundKind::Unknown);
+    outcome.has_witness = true;
+  }
   return outcome;
 }
 
@@ -1096,6 +1112,9 @@ FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
     budget = run.remaining_budget;
     if (run.stalled)
       return absent_root(FailureKind::NotSupported, NumericStatus::GoalNotReached,
+                         result.evaluations + run.evaluations);
+    if (!run.has_witness)   // laço nunca entrou (ex.: orçamento 0): nenhuma testemunha
+      return absent_root(FailureKind::ResourceLimit, NumericStatus::EvaluationLimit,
                          result.evaluations + run.evaluations);
     all_converged = all_converged && run.converged;
     result.point.push_back(run.witness);

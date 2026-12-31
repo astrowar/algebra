@@ -83,9 +83,12 @@ static int symmath_suite_calculus_rational_shape() {
         check(!p.side_above.is_null() && !p.side_below.is_null(),
               "lado acima/abaixo de x=-2 certificados por limit lateral");
       }
-      if (format(p.location) == "2") found_plus2 = true;
+      if (format(p.location) == "2") {
+        found_plus2 = true;
+        check(!p.side_above.is_null() && !p.side_below.is_null(),
+              "lado acima/abaixo de x=+2 certificados por limit lateral (mesma exigência de -2)");
+      }
     }
-    // REVIEW(contract)[CONFIRMED]: ex_11_9 loop -> side_above/side_below non-null only checked for pole -2; pole +2 only presence; expected same side check for +2.
     check(found_minus2 && found_plus2, "polos -2 e +2 presentes");
     check(r.horizontal_case == HorizontalAsymptoteCase::ZeroLine,
           "grau num < grau den => y=0 (Thm 11.16 parte 1)");
@@ -149,6 +152,23 @@ static int symmath_suite_calculus_rational_shape() {
     check(r.poles.empty(), "nenhum polo RACIONAL listado (nao inventa raiz sqrt2)");
     check(r.real_root_completeness == RealRootCompleteness::IrrationalRealRootsExist,
           "flag honesta: existe zero real irracional, fora da enumeracao racional");
+  });
+
+  scenario("residual_quadratico_sem_raiz_real", [&] {
+    // 1/((x-1)(2x^2+1)): residual 2x^2+1 tem discriminante -8 < 0. O discriminante
+    // deve vir do RESIDUAL, nao de q1 (que aqui ainda e o denominador completo).
+    const RationalShapeReport r = analyze_rational(number(1), poly_x({-1, 1, -2, 2}), x);
+    check(r.verdict == RationalShapeVerdict::Analyzed, "1/((x-1)(2x^2+1)) analisado (premissa)");
+    check(r.real_root_completeness == RealRootCompleteness::CompleteNoRealRoots,
+          "residual 2x^2+1: discriminante -8 => CompleteNoRealRoots");
+    check(r.poles.size() == 1u && format(r.poles[0].location) == "1",
+          "unico polo racional em x=1");
+    // Mesma completude com o fator quadratico CANCELADO: (2x^2+1)/((x-1)(2x^2+1))
+    // reduz a denominador x-1 (grau < 2) — q1[2] estaria fora dos limites.
+    const RationalShapeReport cancelled =
+        analyze_rational(poly_x({1, 0, 2}), poly_x({-1, 1, -2, 2}), x);
+    check(cancelled.real_root_completeness == RealRootCompleteness::CompleteNoRealRoots,
+          "(2x^2+1)/((x-1)(2x^2+1)): residual 2x^2+1 => CompleteNoRealRoots (sem q1[2])");
   });
 
   scenario("recusa_forma_fora_da_familia", [&] {

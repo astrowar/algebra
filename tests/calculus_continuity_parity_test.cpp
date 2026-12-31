@@ -64,12 +64,20 @@ static int symmath_suite_calculus_continuity_parity() {
 
     // Ponte declaration↔proof: even()/odd() exigem sujeito FN ABSTRATO — expressão concreta
     // não vira hipótese inventada (nullopt), disciplina da fabrica de Assumptions respeitada.
-    // REVIEW(unhandled)[CONFIRMED]: parity_assumption -> only nullopt for concrete subject tested; no verified report for an abstract subject ever yields even/odd; expected positive case (probe: abstract parity() is Unknown, parity_assumption nullopt).
     check(!parity_assumption(pe, feven).has_value(),
           "parity_assumption devolve nullopt para sujeito concreto (nao inventa hipotese)");
     const Expression abs_fn = apply_function(abstract_function(Identifier("f")), {x});
     ParityReport abstest = parity(abs_fn, x);
     check(abstest.kind == Parity::Unknown, "funcao abstrata sem regras: UNKNOWN honesto");
+    // Sem prova não há hipótese: relatório não-verificado sobre sujeito abstrato ⇒ nullopt.
+    check(!parity_assumption(abstest, abs_fn).has_value(),
+          "parity_assumption nullopt para relatório não-verificado (parity de abstrata é Unknown)");
+    // Também com relatório PROVADO de outra expressão: o sujeito via apply_function
+    // não é nó Fn com identidade, logo não é sujeito legítimo de even()/odd() ⇒ nullopt.
+    check(!parity_assumption(pe, abs_fn).has_value(),
+          "parity_assumption nullopt: sujeito via apply_function não é Fn abstrato com identidade");
+    check(!parity_assumption(po, abs_fn).has_value(),
+          "parity_assumption nullopt: mesmo com relatório Odd provado, sujeito não-Fn abstrato");
   });
 
   scenario("classify_decision_pura_laterais", [&] {
@@ -255,6 +263,12 @@ void scenario_nomes_e_null() {
   check(std::string(continuity_class_name(ContinuityClass::Infinite)) == "infinite", "nome infinite");
   check(std::string(continuity_class_name(ContinuityClass::Oscillatory)) == "oscillatory", "nome oscillatory");
   check(std::string(continuity_class_name(ContinuityClass::Undetermined)) == "undetermined", "nome undetermined");
+  check(std::string(continuity_class_name(static_cast<ContinuityClass>(999))) ==
+            "unclassified_continuity_class",
+        "continuity_class_name fora de faixa e distinto de Undetermined");
+  check(std::string(parity_name(Parity::Unknown)) == "unknown" &&
+            std::string(parity_name(static_cast<Parity>(999))) == "unclassified_parity",
+        "parity_name fora de faixa e distinto de Unknown");
   // Operando nulo: recusa tipada (InvalidArgument), nunca trap.
   const Expression x = symbol("x");
   check(classify_continuity_at(Expression(), x, number(0)).failure == FailureKind::InvalidArgument,

@@ -161,21 +161,24 @@ void test_shc248_grau4_bissecao_polo_interno_diverge() {
         "(mesmo tratamento dos graos<=2 e dos polos racionais; valor nulo sempre)");
 }
 
-// Even-multiplicity frontier (DEC-FUT-01 registered boundary): (x^2-2)^2 TOUCHES zero at √2 ≈ 1.414
-// inside [1, 2] without changing sign (f(1) = 1 > 0, f(2) = 4 > 0, and f > 0 everywhere else). A
-// sign-change scan cannot see a tangency, and the residual quartic keeps no rational root to
-// deflate — so the placement is genuinely undecidable within this budget and the gate MUST stay
-// honest: either the named NotSupported refusal (current behaviour, measured) or a Divergent proof
-// from some future strengthening. What is FORBIDDEN is a published number across a double pole.
-// REVIEW(defect)[CONFIRMED]: test_shc248_multiplicidade_par_recusa -> integrand is 1/((x^2-2)^2)^2 = 1/(x^2-2)^4 (pole order 4), not a double pole as comment says; probe gives Unevaluated/NotSupported, so test passes but pins wrong description.
+// Even-multiplicity frontier (DEC-FUT-01 registered boundary): the integrand is
+// 1/((x^2-2)^2)^2 = 1/(x^2-2)^4 — a pole of ORDER 4 (even) at √2 ≈ 1.414 inside [1, 2].
+// The denominator (x^4-4x^2+4)^2 touches zero without changing sign (denominator > 0 at both
+// endpoints, 1 and 16, and everywhere else on [1,2]). A sign-change scan cannot see a tangency,
+// and the residual quartic keeps no rational root to deflate — so the placement is genuinely
+// undecidable within this budget and the gate MUST stay honest: the named NotSupported refusal
+// (current behaviour, measured: Unevaluated/NotSupported) or a Divergent proof from some future
+// strengthening. What is FORBIDDEN is a published number across a fourth-order pole.
 void test_shc248_multiplicidade_par_recusa() {
-  const Expression squared = add({pow(X(), 4), mul({N(-4), pow(X(), 2)}), N(4)});
-  const IntegrationResult r = definite(N(1) / mul({squared, squared}), N(1), N(2));
-  check(!status_is(r, IntegrationStatus::Closed),
-        "DEC-FUT-01 fronteira: tangencia de multiplicidade par em sqrt2 — jamais publicação Closed");
+  const Expression squared = add({pow(X(), 4), mul({N(-4), pow(X(), 2)}), N(4)});  // (x^2-2)^2
+  const IntegrationResult r = definite(N(1) / mul({squared, squared}), N(1), N(2));  // 1/(x^2-2)^4
+  check(!status_is(r, IntegrationStatus::Closed) &&
+            status_is(r, IntegrationStatus::Unevaluated) &&
+            r.failure == FailureKind::NotSupported && !r.resolved(),
+        "DEC-FUT-01 fronteira: polo de ordem 4 (par) em sqrt2 — Unevaluated/NotSupported, jamais Closed");
   check(!r.resolved(),
         "DEC-FUT-01 fronteira: ausencia estruturada (recusa NotSupported nomeada ou Divergent futuro) "
-        "— nunca numero sobre polo duplo");
+        "— nunca numero sobre polo de ordem 4");
 }
 
 // Deflation face (DEC-FUT-01 route b): (x−1)(x²−2) = x³ − x² − 2x + 2 on [6/5, 8/5] carries the
@@ -7079,6 +7082,17 @@ void test_fold_exact_radicais() {
         "FOLD: (x^(1/2))² = x EXATO (torre com base simbólica)");
 }
 
+// Beta tem polos quando QUALQUER argumento e inteiro nao-positivo: is_closed_form
+// deve recusar o polo no PRIMEIRO argumento (nao so no segundo).
+void test_is_closed_form_beta_polos() {
+  check(!calc_detail::is_closed_form(beta(N(-1), N(2))),
+        "CLOSED-FORM: beta(-1,2) nao e forma fechada real (polo no 1o argumento)");
+  check(!calc_detail::is_closed_form(beta(N(2), N(0))),
+        "CLOSED-FORM: beta(2,0) nao e forma fechada real (polo no 2o argumento)");
+  check(calc_detail::is_closed_form(beta(N(2), N(3))),
+        "CLOSED-FORM: beta(2,3) e forma fechada real (sem polo)");
+}
+
 // BUG-C (rotulo de recusa contradiz a hipotese): com 'assume b != 0' o sinal de b esta INDETERMINADO
 // — nem positivo nem negativo declarado. A causa antiga caía em NegativeParameterBranch por
 // !has_positive, nomeando um sinal negativo que ninguem declarou (literal mente contra a tabela de
@@ -7613,6 +7627,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("lim_lhopital", test_lim_lhopital);
   scenario("lim_polo_impar_twosided_complex_infinity", test_lim_polo_impar_twosided_complex_infinity);
   scenario("fold_exact_radicais", test_fold_exact_radicais);
+  scenario("is_closed_form_beta_polos", test_is_closed_form_beta_polos);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);
   scenario("diint_detector_parametrico_estavel", test_diint_detector_parametrico_estavel);

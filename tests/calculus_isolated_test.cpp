@@ -80,11 +80,19 @@ void check_fs_refused(const FiniteSumOutcome& o, FailureKind expected_failure, c
         std::string(what) + ": sem valor nem certificado");
 }
 
-// REVIEW(contract)[CONFIRMED]: check_fs_closed (e.g. finite_sum(k,k,n,n)) -> only status ClosedExact + non-null value, never the value; a closed but wrong formula would pass; expected value check at each call site.
 void check_fs_closed(const FiniteSumOutcome& o, const char* what) {
   check(o.status == FiniteSumStatus::ClosedExact, std::string(what) + ": status ClosedExact");
   check(o.failure == FailureKind::None && !o.failed() && !o.value.is_null(),
         std::string(what) + ": sem falha e com valor");
+}
+
+// Versão com valor esperado: um ClosedExact com fórmula errada NÃO passa.
+// Para formas com expoente simbólico (2^k, telescópio) equivalent() não decide
+// a identidade — esses call sites usam instanciação concreta em vez desta sobrecarga.
+void check_fs_closed(const FiniteSumOutcome& o, const char* what, const Expression& expected) {
+  check_fs_closed(o, what);
+  check(o.status == FiniteSumStatus::ClosedExact && equivalent(o.value, expected),
+        std::string(what) + ": valor fechado confere (equivalent)");
 }
 
 int symmath_suite_calculus_isolated() {
@@ -94,14 +102,17 @@ int symmath_suite_calculus_isolated() {
   // Só nulo, estendido, fração e raiz Fn recusam InvalidArgument.
   scenario("finite_sum_tipos_de_limites", [] {
     // Válidos: lower inteiro (positivo, zero, negativo) e upper símbolo/literal.
-    check_fs_closed(finite_sum(K(), K(), number(1), N()), "finite_sum k, 1..n");
-    check_fs_closed(finite_sum(K(), K(), number(0), N()), "finite_sum k, 0..n");
-    check_fs_closed(finite_sum(K(), K(), number(-2), N()), "finite_sum k, -2..n");
-    check_fs_closed(finite_sum(K(), K(), number(1), number(10)), "finite_sum k, 1..10");
+    // Σ_{k=lo}^n k = n(n+1)/2 − Σ_{k=lo}^{-1} k (termos negativos descontados).
+    const Expression faulhaber_n = make_mul({N(), make_add({N(), number(1)}), rational(1, 2)});
+    check_fs_closed(finite_sum(K(), K(), number(1), N()), "finite_sum k, 1..n", faulhaber_n);
+    check_fs_closed(finite_sum(K(), K(), number(0), N()), "finite_sum k, 0..n", faulhaber_n);
+    check_fs_closed(finite_sum(K(), K(), number(-2), N()), "finite_sum k, -2..n",
+                    make_add({faulhaber_n, number(-3)}));
+    check_fs_closed(finite_sum(K(), K(), number(1), number(10)), "finite_sum k, 1..10", number(55));
 
     // Normalização: formas que dobram para inteiro são aceitas como concretas.
     check_fs_closed(finite_sum(K(), K(), make_add({number(1), number(1)}), N()),
-                    "finite_sum lower=1+1 (dobra para 2)");
+                    "finite_sum lower=1+1 (dobra para 2)", make_add({faulhaber_n, number(-1)}));
     check(rational_is(finite_sum(K(), K(), complex_number(number(3), number(0)), number(10)).value,
                       Rational{52}),
           "finite_sum lower=complex(3,0): aceito como 3 (Σ_{k=3}^{10} k = 52)");
@@ -110,10 +121,11 @@ int symmath_suite_calculus_isolated() {
           "finite_sum upper=complex(10,0): aceito como 10");
 
     // lower simbólico: parâmetro inteiro formal — as fórmulas publicam nele.
-    check_fs_closed(finite_sum(K(), K(), N(), N()), "finite_sum k, n..n (lower simbólico)");
+    check_fs_closed(finite_sum(K(), K(), N(), N()), "finite_sum k, n..n (lower simbólico)", N());
     // upper polinomial: também parâmetro simbólico (antes: só símbolo puro).
     check_fs_closed(finite_sum(K(), K(), number(1), make_add({N(), number(1)})),
-                    "finite_sum k, 1..n+1 (upper polinomial)");
+                    "finite_sum k, 1..n+1 (upper polinomial)",
+                    make_mul({make_add({N(), number(1)}), make_add({N(), number(2)}), rational(1, 2)}));
     check(rational_is(simplify(substitute(
                                finite_sum(K(), K(), number(1), make_add({N(), number(1)})).value,
                                N(), number(3))),
@@ -161,7 +173,7 @@ int symmath_suite_calculus_isolated() {
     // Faixa vazia concreta (hi < lo): vale 0 — decisão de limite na normalização,
     // mesma convenção de evaluate_sum (a fórmula de Faulhaber daria -4).
     const FiniteSumOutcome empty = finite_sum(K(), K(), number(5), number(3));
-    check_fs_closed(empty, "finite_sum k, 5..3 (faixa vazia)");
+    check_fs_closed(empty, "finite_sum k, 5..3 (faixa vazia)", number(0));
     check(rational_is(empty.value, Rational{0}), "finite_sum k, 5..3 == 0 (faixa vazia)");
   });
 
@@ -201,6 +213,10 @@ int symmath_suite_calculus_isolated() {
     const Expression tele = make_pow(make_mul({K(), make_add({K(), number(1)})}), number(-1));
     const FiniteSumOutcome tel = finite_sum(tele, K(), number(1), N());
     check_fs_closed(tel, "finite_sum 1/(k(k+1)), 1..n");
+    // Valor por instanciação: Σ_{k=1}^n 1/(k(k+1)) = 1 − 1/(n+1) (n=3 ⇒ 3/4, n=1 ⇒ 1/2).
+    check(rational_is(simplify(substitute(tel.value, N(), number(3))), Rational{3, 4}) &&
+              rational_is(simplify(substitute(tel.value, N(), number(1))), Rational{1, 2}),
+          "Σ_{k=1}^n 1/(k(k+1)) = 1−1/(n+1) (instanciação n=3 ⇒ 3/4, n=1 ⇒ 1/2)");
     check(tel.certificate && tel.certificate->verified, "telescópio: certificado verificado");
     check(tel.certificate && equivalent(tel.certificate->g,
                                         make_mul({number(-1), make_pow(K(), number(-1))})),
@@ -471,11 +487,13 @@ int symmath_suite_calculus_isolated() {
     check_fs_refused(finite_sum(K(), K(), number(1), make_mul({rational(1, 2), N()})),
                      FailureKind::InvalidArgument, "finite_sum upper=n/2 (coeficiente fracionário)");
     check_fs_closed(finite_sum(K(), K(), number(1), make_pow(N(), number(2))),
-                    "finite_sum upper=n^2 (polinômio inteiro: aceito)");
+                    "finite_sum upper=n^2 (polinômio inteiro: aceito)",
+                    make_mul({make_pow(N(), number(2)), make_add({make_pow(N(), number(2)), number(1)}),
+                             rational(1, 2)}));
     check_fs_refused(finite_sum(make_pow(K(), number(0)), K(), N(), N()),
                      FailureKind::InvalidArgument, "finite_sum k^0, n..n (lo=0 possível)");
     check_fs_closed(finite_sum(make_pow(K(), number(0)), K(), number(1), number(10)),
-                    "finite_sum k^0, 1..10 (lo>=1: termo é 1)");
+                    "finite_sum k^0, 1..10 (lo>=1: termo é 1)", number(10));
   });
 
   return report("calculus_isolated: funções isoladas validadas");

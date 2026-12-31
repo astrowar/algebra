@@ -124,6 +124,34 @@ void test_transform_cycle_and_growth() {
         "stop_reason_name: oito literais estáveis");
 }
 
+// mul_zero recusa fator Pow(0,0) (DEC-13, como pow_zero_rule); trig unaria
+// exige exatamente um argumento (sin(0,5) nao vira 0 descartando o 2o).
+void test_rules_zero_pow_zero_e_trig_unaria() {
+  group("guards_rules_zero_pow_zero_trig");
+  const Expression x = symbol("x");
+  const Expression zero_zero = make_mul({number(0), make_pow(number(0), number(0))});
+  const TransformResult refused = transform(zero_zero, algebraic_rules());
+  check(refused.failure == FailureKind::None && refused.stop_reason == StopReason::FixedPoint &&
+            equivalent(refused.expression, zero_zero),
+        "mul_zero recusa 0*Pow(0,0) (indeterminado DEC-13, permanece intacto)");
+  const TransformResult nested = transform(
+      make_mul({number(0), make_add({make_pow(number(0), number(0)), number(1)})}), algebraic_rules());
+  check(equivalent(nested.expression,
+                   make_mul({number(0), make_add({make_pow(number(0), number(0)), number(1)})})),
+        "mul_zero recusa Pow(0,0) aninhado em outro fator");
+  check(equivalent(transform(make_mul({number(0), x}), algebraic_rules()).expression, number(0)),
+        "controle: 0*x ainda vira 0");
+  const Expression sin_two = make_fn(FnKind::Sin, {number(0), number(5)});
+  check(equivalent(transform(sin_two, trigonometric_rules()).expression, sin_two),
+        "trig_zero exige aridade 1: sin(0,5) permanece intacto");
+  check(equivalent(transform(make_fn(FnKind::Sin, {number(0)}), trigonometric_rules()).expression,
+                   number(0)),
+        "controle: sin(0) ainda vira 0");
+  check(equivalent(transform(make_fn(FnKind::Cos, {number(0), number(5)}), trigonometric_rules()).expression,
+                   make_fn(FnKind::Cos, {number(0), number(5)})),
+        "trig_zero exige aridade 1: cos(0,5) permanece intacto");
+}
+
 void test_walk_guards() {
   group("guards_walk");
   const Expression expr = make_add({make_mul({symbol("x"), number(2)}), number(3)});
@@ -238,6 +266,7 @@ void test_differentiate_guards() {
 }  // namespace
 
 int symmath_suite_engine_guards() {
+  test_rules_zero_pow_zero_e_trig_unaria();
   test_transform_guards();
   test_transform_cycle_and_growth();
   test_walk_guards();

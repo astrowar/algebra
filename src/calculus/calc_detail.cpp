@@ -386,6 +386,21 @@ bool closed_form_node(const Expression& node) {
     const auto power = ast_arg_at(node, 1).try_rational();
     if (base && power && !pow_domain_real(*base, *power)) return false;
   }
+  // Beta(a, b) tem polos quando QUALQUER argumento e inteiro nao-positivo: verificar
+  // ambos aqui (o switch abaixo so ve o primeiro quando ele e racional). Se ambos
+  // sao racionais sem polo, e um valor fechado; caso contrario, cair na recursao.
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Beta &&
+      ast_arg_count(node) == 2) {
+    bool all_rational = true;
+    for (std::size_t i = 0; i < 2; ++i) {
+      if (const auto arg_i = ast_arg_at(node, i).try_rational()) {
+        if (arg_i->is_integer() && (arg_i->is_negative() || arg_i->is_zero())) return false;
+      } else {
+        all_rational = false;
+      }
+    }
+    if (all_rational) return true;
+  }
   if (node.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(node) != 0) {
     const auto arg = ast_arg_at(node, 0).try_rational();
     if (arg) {
@@ -398,14 +413,10 @@ bool closed_form_node(const Expression& node) {
         case FnKind::Gamma: case FnKind::PolyGamma:
           return !(arg->is_integer() && (arg->is_negative() || arg->is_zero()));  // polos em Z≤0
         case FnKind::Zeta: return *arg != Rational{1};            // polo em 1
-        // REVIEW(defect)[CONFIRMED]: is_closed_form(Beta(-1,2)) -> true; expected false (Beta has poles when either argument is a non-positive integer).
-        // Only the second argument is checked; test the first argument the same way.
         case FnKind::Beta:
-          if (ast_arg_count(node) == 2) {
-            if (const auto second = ast_arg_at(node, 1).try_rational())
-              return !(second->is_integer() && (second->is_negative() || second->is_zero()));
-          }
-          return true;
+          // Polos racionais ja decididos no pre-cheque acima (ambos os argumentos);
+          // argumento nao-racional cai na recursao em vez de publicar true cego.
+          break;
         case FnKind::Ci: case FnKind::BesselY:
           return !arg->is_zero();                                 // divergem em 0 (log / 1/x); Ei(0) = -γ é finito
         default: break;

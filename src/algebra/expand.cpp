@@ -1187,6 +1187,30 @@ std::vector<PwCase> combine_piecewise(const std::vector<PwCase>& left,
 }
 
 /**
+ * @details Combina dois Piecewise por produto cartesiano de casos para uma soma.
+ * @param left Primeiro Piecewise.
+ * @param right Segundo Piecewise.
+ * @return Casos combinados com condições por cond_and e valores somados (com
+ * achatamento de Adds e remoção de zeros, via apply_others).
+ */
+std::vector<PwCase> combine_piecewise_add(const std::vector<PwCase>& left,
+                                          const std::vector<PwCase>& right) {
+  std::vector<PwCase> out;
+  for (const PwCase& a : left) {
+    for (const PwCase& b : right) {
+      PwCase merged;
+      merged.has_condition = a.has_condition || b.has_condition;
+      merged.condition = (a.has_condition && b.has_condition && a.condition && b.condition)
+                             ? std::optional<Expression>{cond_and({*a.condition, *b.condition})}
+                             : (a.condition ? a.condition : b.condition);
+      merged.value = apply_others({b.value}, a.value, false);
+      out.push_back(std::move(merged));
+    }
+  }
+  return out;
+}
+
+/**
  * @details Expande recursivamente um nó Piecewise distribuindo Add, Mul e potências inteiras não negativas sobre seus casos.
  * @param expression Nó a expandir.
  * @return Nó expandido preservando condições e o caso padrão; entrada preservada quando nenhuma distribuição se aplica.
@@ -1225,21 +1249,21 @@ Expression piecewise_expand_node(const Expression& expression) {
           std::vector<Expression> children;
           for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
             children.push_back(piecewise_expand_node(ast_arg_at(expression, i)));
-          // Distribui UM Piecewise por vez ate nao restar nenhum no topo.
-          while (true) {
-            std::size_t hit = children.size();
-            for (std::size_t i = 0; i < children.size(); ++i) {
-              if (is_piecewise(children[i])) { hit = i; break; }
+          // Distribui TODOS os Piecewise no topo por produto cartesiano
+          // (como o caso Mul), depois soma os operandos restantes.
+          std::vector<PwCase> acc;
+          std::vector<Expression> others;
+          bool have_piecewise = false;
+          for (const Expression& child : children) {
+            const auto cases = split_piecewise(child);
+            if (cases) {
+              acc = have_piecewise ? combine_piecewise_add(acc, *cases) : *cases;
+              have_piecewise = true;
+            } else {
+              others.push_back(child);
             }
-            if (hit == children.size()) break;
-            const auto cases = split_piecewise(children[hit]);
-            if (!cases) break;
-            std::vector<Expression> others;
-            for (std::size_t i = 0; i < children.size(); ++i)
-              if (i != hit) others.push_back(children[i]);
-            // REVIEW(defect)[CONFIRMED]: piecewise_expand(pw(x)+pw(y)) -> only the first Piecewise is distributed and the second stays nested in each case value; expected distribution over both (the Mul case already combines all Piecewise children).
-            return distribute_add(*cases, others);
           }
+          if (have_piecewise) return distribute_add(acc, others);
           return children.size() == 1u ? children.front() : make_add(children);
         }
         case AlgebraicNodeType::Mul: {

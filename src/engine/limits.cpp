@@ -46,10 +46,11 @@ LimitsScope::~LimitsScope() { g_default_limits = saved_; }
 
 // --- métodos extraídos do header (declarações ficam no .hpp) ---
 
-// REVIEW(defect)[CONFIRMED]: ResourceLimits{max_nodes=0} -> exceeds() is true for any non-empty form,
-// so replace_all/fixed_point trap instead of treating 0 as the explicit disable used by
-// TransformOptions/RewriteOptions and by the >0 guards on iterations/memory/time; expected max_nodes==0 to disable.
-SYMMATH_API bool ResourceLimits::exceeds(std::size_t nodes) const { return nodes > max_nodes; }
+// max_nodes==0 é o desligamento explícito (como memory/time/iterations:
+// teto 0 = sem teto), não "zero nós permitidos".
+SYMMATH_API bool ResourceLimits::exceeds(std::size_t nodes) const {
+  return max_nodes != 0 && nodes > max_nodes;
+}
 
 SYMMATH_API bool ResourceLimits::exceeds_memory(std::size_t estimated_bytes) const {
     return memory_budget_bytes != 0 && estimated_bytes > memory_budget_bytes;

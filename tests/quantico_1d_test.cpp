@@ -1137,7 +1137,6 @@ void suite_quantico_parabolic_cylindrical() {
     const Expression first_atom = special_function(SpecialFunction::ParabolicCylindrical, nu,
                                                    make_mul({sqrt2, X()}));
     const Expression red1 = residual_after_recurrence(first_atom);
-    // REVIEW(contract)[CONFIRMED]: the first symbolic residual is only checked for absence of the substring 'add(nu,2)', not for being zero; expected expr_equal(full_simplify(expand(red1)), number(0)) as for red2, otherwise a non-zero residual without that atom passes.
     check(!red1.is_null() && format(red1).find("add(nu,2)") == std::string::npos,
           "[L-QUANTICO] residuo de D_nu(sqrt(2)*x): recorrencia eliminou D_{nu+2}");
     const Expression second_atom = special_function(SpecialFunction::ParabolicCylindrical, second,

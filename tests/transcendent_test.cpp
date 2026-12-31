@@ -20,6 +20,7 @@
 // decimais abaixo (N[Pi,7]/N[E,7] do oráculo batem dígito a dígito — corpus 110).
 #include "harness.hpp"
 
+#include "symmath/core/integer.hpp"
 #include "symmath/core/constants.hpp"
 #include "symmath/core/machine_precision.hpp"
 #include "symmath/core/numeric_core.hpp"
@@ -863,6 +864,54 @@ void test_nv16_expoente_racional_redutivel() {
         "[NV16] (-8)^(2/2) == -8 (expoente racional redutível dobra para 1)");
 }
 
+void test_nv17_confirmed_regressions() {
+  // Folha Rational fora do alcance de double (10^400): a trilha exata vale —
+  // numv_assemble publica o exato em vez de recusar MagnitudeOutsideDouble.
+  const Expression huge_leaf = number(Integer{10}.pow(400));
+  check(huge_leaf.try_rational().has_value(),
+        "[NV17] folha Rational 10^400 construída via Integer::pow");
+  const NumvEvaluated huge = numv_eval(huge_leaf, 16);
+  check(huge.available && huge.absolute_error_bound == 0.0 &&
+            huge.origin == NumericOrigin::Exact,
+        "[NV17] numv_eval(10^400) publica EXATO (antes MagnitudeOutsideDouble)");
+  const NumvEvaluated huge_plus_one = numv_eval(make_add({huge_leaf, number(1)}), 16);
+  check(huge_plus_one.available && huge_plus_one.absolute_error_bound == 0.0 &&
+            huge_plus_one.origin == NumericOrigin::Exact,
+        "[NV17] numv_eval(10^400 + 1) também exato via trilha exata");
+  // Ci(π): argumento aproximado (erro > 0) — a cota por derivada Ci' = cos(x)/x
+  // (1/lo fora de 0) deixa de recusar no default; Ci(1) já está pineado em nv08.
+  const NumvEvaluated ci_pi = numv_eval(make_fn(FnKind::Ci, {pi()}), 16);
+  check(ci_pi.available && ci_pi.absolute_error_bound > 0.0 &&
+            std::fabs(ci_pi.value.to_double().value_or(0.0) - 0.07368) < 1e-4,
+        "[NV17] numv_eval(Ci(pi)) avalia (antes recusa por falta de cota)");
+  // Erfi(-π): intervalo de erro negativo — a cota usa max(|lo|,|hi|), não hi².
+  const NumvEvaluated erfi_neg_pi = numv_eval(make_fn(FnKind::Erfi, {make_mul({number(-1), pi()})}), 16);
+  long double factorial = 1.0L;
+  long double series = 0.0L;
+  const long double x = -static_cast<long double>(kPiRef);
+  for (int n = 0; n < 1000; ++n) {
+    if (n > 0) factorial *= static_cast<long double>(n);
+    const long double term =
+        std::pow(x, 2 * n + 1) / (factorial * (2.0L * static_cast<long double>(n) + 1.0L));
+    series += term;
+    if (std::fabs(term) < 1e-18L * (1.0L + std::fabs(series))) break;
+  }
+  const double erfi_ref = static_cast<double>(2.0L * series / std::sqrt(static_cast<long double>(kPiRef)));
+  check(erfi_neg_pi.available &&
+            std::fabs(erfi_neg_pi.value.to_double().value_or(0.0) - erfi_ref) <=
+                erfi_neg_pi.absolute_error_bound + 1e-12 * std::fabs(erfi_ref),
+        "[NV17] numv_eval(erfi(-pi)) dentro da cota (intervalo negativo)");
+  // digamma_real: teto -2000 (mesmo de polygamma_real) — PolyGamma(0, z)
+  // delegava sem guarda e subiria ~|z| passos; agora recusa imediatamente.
+  const NumvEvaluated digamma_neg_half =
+      numv_eval(value_of(polygamma(number(0), rational(-1, 2))), 16);
+  check(digamma_neg_half.available, "[NV17] polygamma(0, -1/2) segue avaliável (controle)");
+  check(!numv_eval(value_of(polygamma(number(0), rational(-4003, 2))), 16).available,
+        "[NV17] polygamma(0, -2001.5) recusa pelo teto de recorrência");
+  check(!numv_eval(value_of(polygamma(number(0), rational(-20000000001LL, 2))), 16).available,
+        "[NV17] polygamma(0, -1e10.5) recusa sem ~1e10 iterações");
+}
+
 int symmath_suite_transcendent() {
   group("transcendent");
   scenario("td01_numeric_origin_append_only", test_td01_numeric_origin_append_only);
@@ -894,6 +943,7 @@ int symmath_suite_transcendent() {
   scenario("nv14_arcsinh_arccosh", test_nv14_arcsinh_arccosh);
   scenario("nv15_erfi_taylor_ate_10", test_nv15_erfi_taylor_ate_10);
   scenario("nv16_expoente_racional_redutivel", test_nv16_expoente_racional_redutivel);
+  scenario("nv17_confirmed_regressions", test_nv17_confirmed_regressions);
   return report("transcendent valida");
 }
 

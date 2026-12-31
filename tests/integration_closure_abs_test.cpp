@@ -19,6 +19,7 @@
 // (mesmo oráculo que integrate() usa para publicar — precedente integration_campaign).
 #include "calculus/calc_detail.hpp"
 #include "calculus/integ_closure.hpp"
+#include "calculus/integ_trigpow.hpp"  // calc_integ::power_basis_equal (produto-soma)
 #include "internal/ast_args.hpp"
 
 using namespace symmath;
@@ -59,13 +60,22 @@ void scenario_taylor_reciprocal_exp() {
 // Bug #4 (gerador random): diff(exp(x^2),x,10) levava 6s e ordem 20 estourava
 // 20s — apply_order incorporava a arvore anterior inteira a cada passo.
 // Normalizacao expand() por passo: ordem 35 em ~0,03s, forma coletada.
-// REVIEW(unhandled)[CONFIRMED]: scenario_diff_alta_ordem_normalizada claims order 35 in ~0.03s but only checks order 2; expected check the high order (35/20) the comment pins.
+// (Tempo não é asserido aqui — sem relógio no harness; o pin é a forma/fechamento
+// das ordens altas 20 e 35 que o comentário anuncia, não só a ordem 2.)
 void scenario_diff_alta_ordem_normalizada() {
-  const auto r = differentiate(make_fn(FnKind::Exp, {make_pow(X(), number(2))}), X(), 2);
-  check(ok(r), "[closure-abs] differentiate(exp(x^2),x,2) resolve");
-  check(format(value_of(r)).size() < 100 &&
-            format(value_of(r)).find("exp(pow(x,2))") != std::string::npos,
+  const Expression exp_x2 = make_fn(FnKind::Exp, {make_pow(X(), number(2))});
+  const auto r2 = differentiate(exp_x2, X(), 2);
+  check(ok(r2), "[closure-abs] differentiate(exp(x^2),x,2) resolve");
+  check(format(value_of(r2)).size() < 100 &&
+            format(value_of(r2)).find("exp(pow(x,2))") != std::string::npos,
         "[closure-abs] 2a derivada em forma coletada (sem arvore aninhada exponencial)");
+  const auto r20 = differentiate(exp_x2, X(), 20);
+  check(ok(r20) && format(value_of(r20)).find("exp(pow(x,2))") != std::string::npos,
+        "[closure-abs] ordem 20 fecha em forma coletada com fator exp(x^2) (antes: >20s)");
+  const auto r35 = differentiate(exp_x2, X(), 35);
+  check(ok(r35) && format(value_of(r35)).find("exp(pow(x,2))") != std::string::npos &&
+            format(value_of(r35)) != format(value_of(r2)),
+        "[closure-abs] ordem 35 fecha em forma coletada com fator exp(x^2) (antes: estourava)");
 }
 
 // Bug #5 (gerador --mode bound, seed 103): intg(arcsin(x)*cosh(x),x) pendurava
@@ -95,11 +105,12 @@ void scenario_arcsin_cosh_nao_travando() {
 // Linhas G&R §2.81–2.83 (transcricoes/pagina_0290–0291.md): (arcsin(x/a))^n
 // (2.811/2.812), x^n·arcsin/arccos (2.831/2.832, via ∫x^{n+1}/√(a²−x²)) e
 // arctan(c·x)/arctan(x/a) (2.822.1). Antes: tudo recusava.
-// REVIEW(defect)[CONFIRMED]: scenario_gr_arcsin_powers closed() cases (e.g. arcsin(x)^3) -> only resolved()+Closed, never residual; a wrong primitive would pass; expected calc_detail::confirms_antiderivative as in scenario_gr_2859_a_gt_b.
+// Cada caso é re-verificado por diferenciação (confirms_antiderivative), não só por status.
 void scenario_gr_arcsin_powers() {
   const auto closed = [](const Expression& integrand) {
     const IntegrationResult r = integrate(integrand, X());
-    return r.resolved() && r.status == IntegrationStatus::Closed;
+    return r.resolved() && r.status == IntegrationStatus::Closed &&
+           calc_detail::confirms_antiderivative(integrand, r.value, X());
   };
   check(closed(make_pow(make_fn(FnKind::ArcSin, {X()}), number(3))),
         "[gr] intg(arcsin(x)^3,x) => Closed (2.811)");
@@ -120,11 +131,12 @@ void scenario_gr_arcsin_powers() {
 // §2.85x (pagina_0294.md): arctan(x)/(α+βx)² (2.855), x·arctan(x)/√(1−x²)
 // (2.858), x²·arctan(x)/(1+x²) (2.856.2), arctan(x)/√(a+bx²)³ com a<b (2.859).
 // §2.15x: exp(a·x²+b·x+c) por quadrado completo (erf p/ a<0, erfi p/ a>0).
-// REVIEW(defect)[CONFIRMED]: scenario_gr_arctan_and_erfi closed() cases (e.g. exp(x^2)) -> only resolved()+Closed, never residual; expected confirms_antiderivative as elsewhere in this file.
+// Cada caso é re-verificado por diferenciação (confirms_antiderivative), não só por status.
 void scenario_gr_arctan_and_erfi() {
   const auto closed = [](const Expression& integrand) {
     const IntegrationResult r = integrate(integrand, X());
-    return r.resolved() && r.status == IntegrationStatus::Closed;
+    return r.resolved() && r.status == IntegrationStatus::Closed &&
+           calc_detail::confirms_antiderivative(integrand, r.value, X());
   };
   const auto arctan_x = make_fn(FnKind::ArcTan, {X()});
   check(closed(make_mul({arctan_x, make_pow(make_add({number(1), X()}), rational(-2, 1))})),
@@ -236,6 +248,28 @@ void scenario_gr_2859_a_gt_b() {
         "[gr] intg(arctan(x)/sqrt(4-x^2)^3,x) => recusa honesta (2.859 exige b>0)");
 }
 
+// Pares cruzados em produto-soma sao SEMPRE em Sin: cos(x)sin(y) =
+// 1/2[sin(x+y) - sin(x-y)] (usar kinds[0] dava 1/2[cos(x+y)-cos(x-y)] = -sin x sin y).
+void scenario_produto_soma_pares_cruzados() {
+  CanonBudget budget{4096};
+  const Expression x = X();
+  const Expression y = symbol("y");
+  const Expression cos_x_sin_y = make_mul({make_fn(FnKind::Cos, {x}), make_fn(FnKind::Sin, {y})});
+  const Expression expected =
+      make_mul({rational(1, 2),
+                make_add({make_fn(FnKind::Sin, {make_add({x, y})}),
+                          make_mul({number(-1), make_fn(FnKind::Sin, {make_add({x, make_mul({number(-1), y})})})})})});
+  check(calc_integ::power_basis_equal(cos_x_sin_y, expected, budget),
+        "[produto-soma] cos(x)*sin(y) = 1/2[sin(x+y) - sin(x-y)]");
+  const Expression sin_x_cos_y = make_mul({make_fn(FnKind::Sin, {x}), make_fn(FnKind::Cos, {y})});
+  const Expression expected_sin_cos =
+      make_mul({rational(1, 2),
+                make_add({make_fn(FnKind::Sin, {make_add({x, y})}),
+                          make_fn(FnKind::Sin, {make_add({x, make_mul({number(-1), y})})})})});
+  check(calc_integ::power_basis_equal(sin_x_cos_y, expected_sin_cos, budget),
+        "[produto-soma] sin(x)*cos(y) = 1/2[sin(x+y) + sin(x-y)]");
+}
+
 void scenario_cosh_feliz() {
   const IntegrationResult r = integrate(make_fn(FnKind::Cosh, {X()}), X());
   check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -255,6 +289,7 @@ static int symmath_suite_integration_closure_abs() {
   scenario("gr_arctan_and_erfi", scenario_gr_arctan_and_erfi);
   scenario("gr_2859_a_gt_b", scenario_gr_2859_a_gt_b);
   scenario("cosh_feliz", scenario_cosh_feliz);
+  scenario("produto_soma_pares_cruzados", scenario_produto_soma_pares_cruzados);
   scenario("args_view_matches_args", scenario_args_view_matches_args);
   scenario("closure_coord_atomid_residuals", scenario_closure_coord_atomid_residuals);
   return report("integration-closure-abs valida a guarda de nulidade da orbita");

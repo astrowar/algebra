@@ -395,7 +395,12 @@ void suite_das_higher_order() {
                  [](double t) { return t != 0.0; });
   // fronteira: ordem 0 é identidade; ordem negativa é ENTRADA INVÁLIDA (contrato do header)
   check(value_of(differentiate(exp(xv), xv, 0LL)) == exp(xv), "§3 fronteira: ordem 0 = identidade estrutural");
-  EXPECT_REJECT(value_of(differentiate(xv, xv, -1LL)), "§3 fronteira: ordem negativa é recusa nomeada (não=integral)");
+  // Ordem negativa é face Result (não EXPECT_REJECT: o macro descarta a expressão):
+  // Error InvalidArgument + DifferentiateNegativeOrder, sem valor.
+  const Result<Expression> negative_order = differentiate(xv, xv, -1LL);
+  check(!ok(negative_order) && error_of(negative_order).kind == FailureKind::InvalidArgument &&
+            error_of(negative_order).detail == FailureDetail::DifferentiateNegativeOrder,
+        "§3 fronteira: ordem negativa é recusa nomeada (não=integral)");
 }
 
 // §4 funções simbólicas sob declaração y=function(x) → FunctionOf(y,x)

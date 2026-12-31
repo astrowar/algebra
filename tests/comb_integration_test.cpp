@@ -49,8 +49,8 @@
 //   * [TODO-COMB-02] find_root/find_root_bracketed sem rota elementar fora do polinômio: cos/sin/exp
 //     estouram (NotSupported; endpoints não-notáveis; reason=nullptr neste canal). Testemunha independente
 //     do host (Newton/bisseção) CONVERGE e bate com o GT (0.7390851332151607…). Capacidade medida.
-//   * [TODO-COMB-03] Riccati GENERAL: o oráculo dá forma fechada p/ y'=−3+y+2y² (GT linha 8); a casa
-//     devolve ResourceLimit mesmo com PARTICULAR verificada (yp=1, resíduo zero à mão). Rota RIC03
+//   * [FIXED-TODO-COMB-03] Riccati GENERAL: o oráculo dá forma fechada p/ y'=−3+y+2y² (GT linha 8);
+//     a casa agora PUBLICA a família com yp=1 verificada e resíduo provado (pinado em C1 e C3). Rota RIC03
 //     (yp=x) funciona e está pinada OK.
 //   * [TODO-COMB-04] solve(ClosedFormPolicy::Radicals) no cúbico devolve UMA solução com status
 //     Unknown (vs RootObjects: 3 soluções, Complete). Fatia medida; pinada como caracterização.
@@ -1153,9 +1153,10 @@ void suite_comb_c3_gt_familias_dsolve() {
                                                             rational(1, 2),
                                                             exp(make_mul({rational(-1, 2),
                                                                           make_pow(xv, number(2))}))})});
-      // REVIEW(contract)[CONFIRMED]: Hermite n=2 message says C#1=1/2 but code uses factor 4*(1/2)=2 on the WM coefficient 1/2, i.e. C_WM=4*C#1; expected message and rescale stated consistently (assertion itself matches the family).
+      // Reescala explícita: o fator 4 sobre C#1 (× o 1/2 da fórmula WM) é
+      // C[1]_WM := 4·C#1 — não "C#1=1/2".
       check(is_zero(full_simplify(make_add({r.family, make_mul({number(-1), wm_ramo_c2zero})}))),
-            "[OK-C3] Hermite n=2: membro publicado ≡ ramo C[2]=0 do DSolve-Geral (sob C#1=1/2); "
+            "[OK-C3] Hermite n=2: membro publicado ≡ ramo C[2]=0 do DSolve-Geral (sob C[1]_WM = 4·C#1); "
             "GT linha 21: Simplify[D[(4x²−2)e^{−x²/2},x,2]+(5−x²)(…)]=0 confirma a PERTENÇA");
     }
     // REVIEW(contract)[LIKELY]: GT linha 19 airy-scaling is comment-only, no assertion; expected a solve/scaling check here or an explicit TODO pin (C1 pins b=-1 and b=8, this WM-vs-house spelling comparison is untested).
@@ -1218,10 +1219,18 @@ void suite_comb_c3_gt_transcendentes_e_recorrencias() {
     check(hanoi_wm,
           "[OK-C3] Hanoi: SymMath 2·2ⁿ−1 ≡ WM −1+2^(1+n) em n=0..12 (identidade algébrica "
           "confirmada numericamente estrita)");
-    // REVIEW(contract)[CONFIRMED]: GT linha 8 Riccati is comment-only and stale: it claims ResourceLimit with yp=1, but C1 now asserts ode_solve_exact publishes with yp=1; expected a check here or removal of the stale refusal claim.
-    // GT linha 8: Riccati y'=-3+y+2y² — WM fecha (1−3e^{5x+5C})/(1+2e^{5x+5C}); a casa RECUSA
-    // (ResourceLimit mesmo com yp=1 verificada). Divergência só-três-vias REGISTRADA pro dono
-    // ([TODO-COMB-03], pinada em C1): ausente ≠ palpite, mas capacidade gap real vs oráculo.
+    // GT linha 8: Riccati y'=-3+y+2y² — WM fecha (1−3e^{5x+5C})/(1+2e^{5x+5C}).
+    // [FIXED-TODO-COMB-03] A casa agora PUBLICA a família com yp=1 verificada e
+    // resíduo provado (C1 pinava; aqui a mesma afirmação fecha o trio C3).
+    {
+      OdeSpec spec;
+      spec.kind = OdeClass::Riccati;
+      spec.coeffs = {number(-3), number(1), number(2)};
+      spec.particular = number(1);
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      check(r.failure == FailureKind::None && r.residual_verified && !r.family.is_null(),
+            "[OK-C3] Riccati geral y'=-3+y+2y² com yp=1: família publicada com resíduo provado");
+    }
   });
 }}  // namespace
 }  // namespace symmath::testing

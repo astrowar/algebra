@@ -2,7 +2,8 @@
 // citizens-first da solver layer (especificação do dono §3.3; adaptação medida em
 // docs/numeric_architecture_adaptation.md). ESCOPO v1 (honesto e provável): radicais puros
 // x^n − q com q racional positivo — exatamente os exemplos da spec (√2, ∛5). O gerador é sempre
-// REDUZIDO à forma mínima (4^(1/4) defla para √2), o que dá IGUALDADE ESTRUTURAL confiável:
+// REDUZIDO à forma mínima (4^(1/4) defla para √2; potências perfeitas também deflacionam em
+// expoentes 2 e 3: 4^(1/2) e 8^(1/3) deflacionam para x−2), o que dá IGUALDADE ESTRUTURAL confiável:
 // polinômio mínimo é ÚNICO por número algébrico, logo identidade é o polinômio sozinho;
 // o isolamento (AlgebraicWitness) é só a PROVA de que a raiz está presa — testemunhos
 // diferentes da mesma raiz são o mesmo número, sem epsilon, sem palpite.
@@ -30,12 +31,14 @@ enum class AlgebraicRefusal {
 };
 
 /* Testemunho bem-formado: polinômio mínimo ASCENDENTE [−q,0,…,1] em coeficientes INTIROS com
- * conteúdo gcd=1 e líder positivo; isolamento [lower,upper] com troca de sinal PROVADA nos dois
- * extremos (bisseção determinística de profundidade fixa — mesma entrada, mesmo testemunho). */
+ * conteúdo gcd=1 e líder positivo; isolamento ESTRITO [lower,upper] com p(lower) < 0 < p(upper)
+ * provado nos dois extremos — logo lower < raiz < upper, nunca lower == raiz ou upper == raiz
+ * (bisseção determinística de profundidade fixa — mesma entrada, mesmo testemunho). */
 
 /* T-13 — testemunha de isolamento SEPARADA da identidade matemática.
  * Um AlgebraicWitness é apenas o intervalo [lower, upper] que contém a raiz
- * (com `depth`: quantas bisseções o produziram). Dois testemunhos são o
+ * (com `depth`: quantas bisseções o produziram). Um testemunho bem-formado satisfaz
+ * lower < raiz < upper ESTRITAMENTE (p(lower) < 0 < p(upper)). Dois testemunhos são o
  * MESMO intervalo quando os dois extremos coincidem — profundidade é
  * proveniência do refinamento, não parte da identidade do intervalo, logo
  * `depth` não entra na igualdade. Mas "mesmo intervalo" NÃO é "mesmo
@@ -160,7 +163,7 @@ SYMMATH_API AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left
                                                      const AlgebraicNumber& right);
 
 /**
- * @details Reconhece uma expressão como radical puro de base racional positiva e expoente inteiro maior ou igual a 2, deflacionando potências para a forma reduzida canônica.
+ * @details Reconhece uma expressão como radical puro de base racional positiva e expoente inteiro maior ou igual a 2, deflacionando potências perfeitas (inclusive expoentes 2 e 3, para o polinômio mínimo de expoente 1 quando aplicável) para a forma reduzida canônica.
  * @param expression expressão a reconhecer
  * @return número algébrico reduzido quando a forma é radical puro; recusa nomeada para qualquer outra forma.
  */

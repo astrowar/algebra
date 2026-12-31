@@ -97,7 +97,8 @@ void test_expand_distributivo_e6() {
 void test_expand_potencias_zero_e_um() {
   // [FIXED-BUG-DAS-01] expand dobra base^0 -> 1 nesta camada (exceto 0^0);
   // a guarda DEC-09=A vive na camada canônica (poly_canon), não aqui.
-// REVIEW(unhandled)[CONFIRMED]: 0^0 is mentioned as the exception to (x+1)^0 -> 1 but is never pinned; probe shows expand(pow(0,0)) stays pow(0,0); expected an explicit DEC-13 pin for 0^0.
+  check(expand(pow(N(0), N(0))) == pow(N(0), N(0)),
+        "DEC-13: expand(0^0) permanece pow(0,0) (recusado, nunca dobra para 1)");
   check(expand(pow(add({X(), N(1)}), N(0))) == number(1),
         "FIXED-BUG-DAS-01: (x+1)^0 dobra para 1 em expand");
   const Expression base_sum = add({X(), N(1)});
@@ -343,9 +344,8 @@ void test_factor_irredutiveis_degenerados() {
         "x^2-2 permanece irredutível (discriminante 8 não é quadrado perfeito)");
   const std::vector<FactorEntry> stuck = factor_list(irrational_roots);
   check(stuck.size() == 1 && stuck[0].exponent == 1, "x^2-2: um único fator primitivo");
-// REVIEW(contract)[CONFIRMED]: only != the (wrong) complex factorization is asserted, so any other form (including garbage) passes; probe returns add(pow(x,2),1); expected an equality pin that x^2+1 stays unfactored over Q.
-  check(factor(add({pow(X(), 2), N(1)})) != mul({add({X(), N(1)}), sub(X(), N(1))}),
-        "x^2+1 não finge fatoração complexa");
+  check(factor(add({pow(X(), 2), N(1)})) == add({pow(X(), 2), N(1)}),
+        "x^2+1 permanece irredutível sobre Q (forma exata, sem fatoração complexa)");
 }
 
 void test_factor_degenerados_exactos() {
@@ -356,8 +356,9 @@ void test_factor_degenerados_exactos() {
         "coeficiente negativo não perde o sinal");
   check(equivalent(factor(mul({N(-6), add({X(), N(2)})})), mul({N(-6), add({X(), N(2)})})),
         "factor(-6(x+2)) preserva o valor");
-// REVIEW(contract)[CONFIRMED]: size() >= 1 accepts any non-empty list; probe shows factor_list(6x^2) is [{6,1},{x^2,1}]; expected has_entry pins for the coefficient and the x^2 factor.
-  check(factor_list(mul({N(6), pow(X(), 2)})).size() >= 1, "6x^2 tem lista não vazia");
+  const std::vector<FactorEntry> six_x2 = factor_list(mul({N(6), pow(X(), 2)}));
+  check(six_x2.size() == 2 && has_entry(six_x2, number(6), 1) && has_entry(six_x2, pow(X(), 2), 1),
+        "6x^2: factor_list == [{6,1}, {x^2,1}] (coeficiente e fator x^2, expoente 1)");
   const Expression linear = add({mul({N(3), X()}), N(-7)});
   check(has_entry(factor_list(linear), linear, 1), "3x-7 permanece fator linear único");
 }
@@ -415,6 +416,10 @@ void test_factor_terms_a04() {
   check(equivalent(factor_terms(add({mul({X(), Y()}), symbol("w")}), X()),
                    add({mul({X(), Y()}), symbol("w")})),
         "termo sem x bloqueia a extração (GCD = 1)");
+  // Variável não atômica (x^2): identidade fiel, nunca trata como x.
+  const Expression fonte_quadratica = add({mul({N(2), pow(X(), 2)}), mul({N(2), X()})});
+  check(factor_terms(fonte_quadratica, pow(X(), 2)) == fonte_quadratica,
+        "factor_terms(2x^2+2x, x^2) identidade (variável não atômica)");
 }
 
 // --- [D-06] factor_list_report: canal de recusa de factor_list ---------------------------------
@@ -711,7 +716,7 @@ void test_polynomial_resultant_recusas_road008() {
 }
 
 // Discriminantes dourados à mão + cruzamento com OUTRO mecanismo: disc ≠ 0 ⟺ gcd(f, f') trivial
-// via polynomial_gcd PÚBLICO (publica o 1 constante quando coprimos).
+// via polynomial_gcd PÚBLICO (unidade não é publicada quando coprimos: ausência).
 void check_discriminant_goldens_road009() {
   const Expression q = add({sub(pow(X(), 2), mul({number(3), X()})), number(2)});
   const auto d_4782 = polynomial_discriminant(q, X());
@@ -734,8 +739,8 @@ void check_discriminant_goldens_road009() {
 void check_discriminant_gcd_cross_road009() {
   const Expression dupla = expand(mul({pow(sub(X(), number(1)), number(2)), add({X(), number(1)})}));
   const Expression coprimos = polynomial_gcd(sub(pow(X(), 2), number(1)), mul({number(2), X()}));
-  check(!coprimos.is_null() && expr_equal(coprimos, number(1)),
-        "gcd(x²-1, 2x) = 1 constante → coprimos (casa com disc=1≠0)");
+  check(coprimos.is_null(),
+        "gcd(x²-1, 2x) ausente (unidade não publicada) → coprimos (casa com disc=1≠0)");
   const Expression derivada = sub(sub(mul({number(3), pow(X(), 2)}), mul({number(2), X()})), number(1));
   const Expression nao_trivial = polynomial_gcd(dupla, derivada);
   check(!nao_trivial.is_null() && !expr_equal(nao_trivial, number(1)),

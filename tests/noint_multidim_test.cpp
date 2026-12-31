@@ -119,18 +119,16 @@ static int symmath_suite_noint_multidim() {
   });
 
   scenario("e6_gauss_inf_caracterizacao", [] {
-    // [TODO-E6-GAUSS] WL dá π para a gaussiana em ℝ²; a lib mantém AUSÊNCIA honesta até existir
-    // identidade de produto sobre faixas infinitas (plano em evidence/sprint2lib_progress.md). Pin
-    // characterization: quando essa capacidade chegar, este pin inverte deliberadamente.
-    // [MEDIDO no ciclo seguinte — ver e6_gauss_inf_gap_medido] o witness abaixo é
-    // exp(add(-1,x^2,-1,y^2)) = e^{x^2+y^2-2}: expoente POSITIVO, portanto DIVERGE em ℝ². O GT π
-    // pertence à forma sinalizada e^{-(x^2+y^2)}; corrigir o witness ANTES de implementar.
+    // [E6-GAUSS — LANDED] WL dá π para a gaussiana e^{-(x^2+y^2)} em ℝ² e a lib agora
+    // fecha (ver e6_gauss_inf_gap_medido). O witness TEM de ser o sinalizado:
+    // e^{x^2+y^2-2} (expoente positivo) diverge em ℝ² e passaria mesmo sem a gaussiana.
     const IntegrationResult r = integrate_iterated(
-        exp(add({NN(-1), pow(X(), 2), NN(-1), pow(Y(), 2)})),
+        exp(mul({NN(-1), add({pow(X(), 2), pow(Y(), 2)})})),
         {IteratedRange{X(), negative_infinity(), positive_infinity()},
          IteratedRange{Y(), negative_infinity(), positive_infinity()}});
-    // REVIEW(defect)[CONFIRMED]: the witness exp(-1+x^2-1+y^2) = e^(x^2+y^2-2) diverges on R^2 (probe: status Unevaluated, !resolved), and the correct e^-(x^2+y^2) resolves to pi in e6_gauss_inf_gap_medido; expected the signed Gaussian witness, otherwise this pin passes even when the Gaussian is implemented.
-    check(!r.resolved(), "[E6][TODO] gauss ℝ² permanece ausência (sem publicação sem prova de convergência)");
+    check(r.resolved() && r.status == IntegrationStatus::ConditionalUnchecked,
+          "[E6][GAUSS] e^{-(x^2+y^2)} em ℝ² resolve (estágio formal CU)");
+    check_dump(r.value, "pi", "[E6][GAUSS] valor = π EXATO");
   });
 
   // ===== n_integrate MULTIDIMENSIONAL (D-S2L-2..5) =============================================
@@ -243,9 +241,15 @@ static int symmath_suite_noint_multidim() {
       nine.push_back(IteratedRange{symbol(std::string("v") + std::to_string(i)), NN(0), NN(1)});
     const NIntegrationResult r = n_integrate(
         mul({X(), Y()}), {nine.begin(), nine.end()});
-    // REVIEW(contract)[CONFIRMED]: >8 dimensions is only checked !Converged/untrustworthy; probe 8 dimensions also fails (status EvaluationLimit, failure ResourceLimit, evals 100011) while 9 dimensions fails at evals 0, expected failure InvalidArgument / evaluations == 0 to isolate the dimension cap from the evaluation budget.
-    check(r.status != NumericStatus::Converged && !r.value.trustworthy(),
-          "[n-int] >8 dimensões permanecem ausência estruturada (teto declarado)");
+    // O teto é estrutural: recusa ANTES de amostrar (evaluations == 0, ausência
+    // default NotConverged/NotSupported da família) — distinto de 8 dimensões,
+    // que esgota o orçamento de avaliações (EvaluationLimit/ResourceLimit).
+    // (A recusa por teto é capacidade, não entrada inválida: o canal é o
+    // default NotSupported, não InvalidArgument.)
+    check(r.status == NumericStatus::NotConverged &&
+              r.failure == FailureKind::NotSupported && r.evaluations == 0 &&
+              !r.value.trustworthy(),
+          "[n-int] >8 dimensões: ausência estrutural sem amostrar (teto declarado)");
   });
 
   scenario("nint_determinismo", [] {

@@ -200,12 +200,12 @@ std::optional<Expression> pair_by_kinds(const std::vector<FnKind>& kinds,
                   make_mul({number(sign_second), make_fn(FnKind::Cos, {sum_arg})})}));
     return scale_half(pair);
   }
-  // REVIEW(defect)[CONFIRMED]: cos(x)*sin(y) -> 1/2[cos(x+y)-cos(x-y)] (= -sin x sin y); expected 1/2[sin(x+y)-sin(x-y)].
-  // Cross kinds must use FnKind::Sin (not kinds[0]) for both sum and difference terms.
+  // Pares cruzados sao SEMPRE em Sin: cos(u)sin(v) = 1/2[sin(u+v) - sin(u-v)] e
+  // sin(u)cos(v) = 1/2[sin(u+v) + sin(u-v)] — usar kinds[0] daria cos(u)sin(v).
   const int flip = kinds[0] == FnKind::Cos ? -1 : 1;
   const Expression pair = calc_detail::fold_exact(
-      make_add({make_fn(kinds[0], {sum_arg}),
-                make_mul({number(flip), make_fn(kinds[0], {diff_arg})})}));
+      make_add({make_fn(FnKind::Sin, {sum_arg}),
+                make_mul({number(flip), make_fn(FnKind::Sin, {diff_arg})})}));
   return scale_half(pair);
 }
 
