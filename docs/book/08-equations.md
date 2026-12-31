@@ -34,7 +34,7 @@ The banner and prompt are as in Chapter 1, and `:help` introduces the
 family in one line:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
@@ -424,30 +424,30 @@ rewritten forms — as in the decided examples above — or settle for
 knowing that the identity is *not* obvious to this engine.
 
 Two further cautions. First, decimals are exact rationals, not
-approximations: `eq(pi, 3.141592653589793)` does not say "close
-enough"; it prints the relation with the decimal expanded as a
-fraction:
+approximations, and `eq` decides them: `eq(pi, 3.141592653589793)`
+decides `<decidido> falso` — it does not say "close enough" — and
+likewise `eq(2^(1/2), 1.4142135623730951)` decides `falso`:
 
 ```text
-> eq(pi, 3.141592653589793)[exato] pi==3141592653589793/1000000000000000
+> eq(pi, 3.141592653589793)[exato] <decidido> falso
 
-> eq(2^(1/2),1.4142135623730951)[exato] 2^(2^(-1))==14142135623730951/10000000000000000
+> eq(2^(1/2),1.4142135623730951)[exato] <decidido> falso
 ```
 
-Second, even a radical written two ways may come back undecided, and
-the printed relation can look asymmetric:
+Second, a radical written two ways is decided, in either order:
 
 ```text
-> eq(sqrt(2),2^(1/2))[exato] 2^(1/2)==2^(2^(-1))
+> eq(sqrt(2),2^(1/2))[exato] <decidido> verdadeiro
 
-> eq(2^(1/2),sqrt(2))[exato] 2^(2^(-1))==2^(1/2)
+> eq(2^(1/2),sqrt(2))[exato] <decidido> verdadeiro
 ```
 
-`sqrt(2)` and `2^(1/2)` are the same value, but `eq` does not decide
-this pair; the two printings differ only in how the exponent `1/2`
-was normalised on each side. If a root matters, decide through a
-closed form that `eq` *does* fold — `eq(sqrt(4),2)` decides true,
-`eq(sqrt(2)^2,2)` decides true — or solve for it (§8.3).
+`sqrt(2)` and `2^(1/2)` are the same value, and `eq` decides
+both spellings `<decidido> verdadeiro`. Other closed forms fold
+the same way — `eq(sqrt(4),2)` decides true, and
+`eq(sqrt(2)^2,2)` decides true — so if a root matters, `eq` on
+these spellings is enough; `solve` (§8.3) is the route for
+finding roots, not for deciding this identity.
 
 ### 8.2.3 What `eq` does not decide
 
@@ -1054,18 +1054,18 @@ keeping them distinct is essential.
 ### 8.6.1 `numv`: numeric value of an *expression*, not of a solution
 
 ```text
-> numv(2^(1/2))[aproximado] ~1.414214
+> numv(2^(1/2))[aproximado] 1.414214 ± 0.000001
 
-> numv(-2^(1/2))[aproximado] ~-1.414214
+> numv(-2^(1/2))[aproximado] -1.414214 ± 0.000001
 
-> numv(2 * cos(2/9 * pi))[aproximado] <machine-approximation> ~1.532089
+> numv(2 * cos(2/9 * pi))[aproximado] <machine-approximation> 1.532089 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.0e-15
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -1073,7 +1073,8 @@ metodo:machin_leibniz
   erro_acotado:max=1.2e-16
 ```
 
-`numv` evaluates *one expression* to a decimal, with `[aproximado]`
+`numv` evaluates *one expression* to a decimal, printed as
+`value ± 0.000001` with no `~` prefix, with `[aproximado]`
 and, for constants, a `<machine-approximation>` provenance block
 naming the method and the error bound. It does not accept a `solve`
 result:
@@ -1162,7 +1163,7 @@ completude:completa
 ```
 
 The `roots` values are the decimals of the `solve` values (check:
-`numv(2 * cos(2/9 * pi))` gives `~1.532089`, matching the third
+`numv(2 * cos(2/9 * pi))` gives `1.532089 ± 0.000001`, matching the third
 `roots` entry `1.53`). Exact and numeric are two presentations of one
 root set; neither replaces the other.
 
@@ -2004,7 +2005,7 @@ integer(k)
 
 > eq(fix(_, 0, 1, 0), cos(x))[exato] <decidido> verdadeiro
 
-> numv(2^(1/2))[aproximado] ~1.414214
+> numv(2^(1/2))[aproximado] 1.414214 ± 0.000001
 ```
 
 Read the session as a loop: `eq` decides an identity and declines a
@@ -2026,7 +2027,7 @@ and it is applied to a value, not to a solution.
 | `solve([eq, ineq], x)` | one equation, one filter | filtered single assignment | as above |
 | `roots(f, x)` | polynomial | `[aproximado]`/`[exato] <converged>`, `completude:` | `<not-supported>` |
 | `find_root(f, x, a, b)` | polynomial, bracket with sign change | `[aproximado] <converged>` | `<no_sign_change_in_bracket>`, `<not-supported>` |
-| `numv(expr)` | one expression | `[aproximado] ~value` | refuses `solve`/`at` results |
+| `numv(expr)` | one expression | `[aproximado] value ± 0.000001` | refuses `solve`/`at` results |
 | `at(expr, solve(...))` | expression, flat rule list | `list(...)`, one value per rule | `<at_sol_not_a_list>`, `<at_rule_not_equation>` |
 | `fix(family, x0, y0[, y'(x0)])` | family, data at `x0` | `[exato] <determined>` | `<fix_underdetermined>`, `<fix_inconsistent>`, `<fix_nonlinear_constant>`, `<fix_non_rational_coefficient>` |
 

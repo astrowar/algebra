@@ -17,7 +17,7 @@ the binary, with verbatim output.*
   result was obtained. `recusado` (refused) and `ausente` (absent)
   are first-class answers: the engine never fabricates a value it
   cannot prove (absence over guess).
-- **Catalog.** The banner reports `catalogo confirmado: 138 funcs,
+- **Catalog.** The banner reports `catalogo confirmado: 174 funcs,
   3 consts`. That count is the authority; names outside it are
   errors, not approximations.
 - **Verification.** Every verbatim block was captured with
@@ -60,12 +60,12 @@ corpora) rather than documented as quirks:
 - `cot` is now a definitional alias (`cos(x)/sin(x)`), as `sec`
   and `csc` already were.
 - `besselj`, `bessely`, `hypergeometric_2f1` and the `harmonic`
-  alias are in the catalog (138 functions).
+  alias are in the catalog (174 functions).
 
 Remaining documented asymmetries that are *by design* (not bugs):
 `gcd` of coprime polynomials refuses with `<gcd_absent>` rather
 than returning `1` (the unit is deliberately unpublished in both
 gcd domains); `simplify` does not cancel fractions — use `cancel`;
-`_` is set by evaluations, not by bindings; definite integrals
-present some results as two-decimal approximations in the default
-format (`:format canonical` shows the exact fraction).
+`_` is set by most evaluations, not by bindings. Exact results
+print as fractions or symbols, not as two-decimal approximations;
+real `numv` results carry an explicit `±` tolerance.

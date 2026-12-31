@@ -12,7 +12,7 @@
 When the REPL starts it prints a banner and a prompt:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > 
 ```
@@ -23,21 +23,22 @@ by the value:
 
 - `[exato]` — an *exact* answer. The value is a number, a rational, a
   symbol, or an unevaluated expression. It is not an approximation.
-  The label refers to the *evaluation*, not to the fidelity of the
-  displayed text: §2.3.1 rounds every printout to at most two decimal
-  places, so `[exato] 0.00` can be the display of `1/1000` — and
-  copying that text back changes the value, while the engine still
-  computes with `1/1000` exactly:
+  The label refers to the *evaluation*, and exact results are not
+  rounded to two decimal places: §2.3.1 prints `1/1000` as `0.001`,
+  not as `0.00`, and `1/8` as `1/8`, not as `0.13`. The engine
+  computes with the exact value, and a printed fraction or decimal
+  denotes that exact value:
 
   ```text
-  > 1/1000[exato] 0.00
+  > 1/1000[exato] 0.001
 
   > (1/1000)*1000[exato] 1
   ```
 
-  Never copy a printed number back as if it were the value: the
-  answer you type next is evaluated afresh, and the printed form
-  is only a view of it.
+  A printed `[exato]` value is not a two-decimal approximation of
+  the value: it is the exact value in fraction or decimal form
+  (see §2.3.1). The answer you type next is evaluated afresh, and
+  the printed form is a view of the exact result.
 - `[aproximado]` — a *machine approximation*. It is only ever produced
   when you ask for it explicitly, with `numv`/`numeric` (see §2.9).
 
@@ -183,7 +184,7 @@ because its scale `10^19` does not fit, while `1e-18` is accepted and
 
 > 9.223372036854775807e18[exato] 9223372036854775807
 
-> 1e-18[exato] 0.00
+> 1e-18[exato] 1/1000000000000000000
 ```
 
 The practical rule is simple: if you need a very large integer, build it
@@ -202,9 +203,9 @@ with the sign carried by the numerator. The textbook example is `2/4`:
 
 > 6/4[exato] 3/2
 
-> 12/18[exato] 0.67
+> 12/18[exato] 2/3
 
-> 100/75[exato] 1.33
+> 100/75[exato] 4/3
 
 > 7/7[exato] 1
 
@@ -216,11 +217,11 @@ with the sign carried by the numerator. The textbook example is `2/4`:
 ```
 
 `12/18` reduces to `2/3` and `100/75` reduces to `4/3`; they are printed
-as decimals here (§2.3.1), but the reduction itself is exact. Mixed
+as those reduced fractions (§2.3.1). Mixed
 expressions normalize just as completely:
 
 ```text
-> 1/2+1/3[exato] 0.83
+> 1/2+1/3[exato] 5/6
 
 > 2/4+1/4[exato] 3/4
 
@@ -232,7 +233,7 @@ expressions normalize just as completely:
 
 > (1/3)*6[exato] 2
 
-> 3/6*2/6[exato] 0.17
+> 3/6*2/6[exato] 1/6
 ```
 
 The sign is normalized into the numerator, wherever it was typed:
@@ -262,14 +263,14 @@ The sign is normalized into the numerator, wherever it was typed:
 ### 2.3.1 The fraction-versus-decimal display rule
 
 Look again at the two groups above. Some rationals are printed as
-fractions (`1/2`, `3/2`, `3/4`) and others as decimals rounded to two
-places (`0.67`, `1.33`, `0.83`). The underlying value is exact in both
-cases; only the *printing* differs. In every case observed, the rule is:
-
-> A reduced rational is printed as a fraction exactly when its
-> denominator divides 100 — that is, when it is expressible with at
-> most two decimal places. Otherwise it is printed as a decimal
-> rounded to two places.
+fractions (`1/2`, `3/2`, `3/4`, `1/3`, `1/8`) and some as decimals
+(`1/10` as `0.1`, `1/100` as `0.01`, `1/1000` as `0.001`). The
+underlying value is exact in both cases; only the *printing* differs,
+and there is no rounding to two decimal places: `1/3` prints as `1/3`,
+not `0.33`; `1/8` prints as `1/8`, not `0.13`; `1/1000` prints as
+`0.001`, not `0.00`. In the examples below, the decimal form appears
+for `1/10`, `1/100`, and `1/1000`, while `1/20`, `1/25`, and `1/50`
+print as fractions.
 
 The boundary is visible directly:
 
@@ -280,7 +281,7 @@ The boundary is visible directly:
 
 > 1/5[exato] 1/5
 
-> 1/10[exato] 1/10
+> 1/10[exato] 0.1
 
 > 1/20[exato] 1/20
 
@@ -288,28 +289,28 @@ The boundary is visible directly:
 
 > 1/50[exato] 1/50
 
-> 1/100[exato] 1/100
+> 1/100[exato] 0.01
 
-> 1/3[exato] 0.33
+> 1/3[exato] 1/3
 
-> 1/6[exato] 0.17
+> 1/6[exato] 1/6
 
-> 1/7[exato] 0.14
+> 1/7[exato] 1/7
 
-> 1/8[exato] 0.13
+> 1/8[exato] 1/8
 
-> 1/16[exato] 0.06
+> 1/16[exato] 1/16
 
-> 1/40[exato] 0.03
+> 1/40[exato] 1/40
 
-> 1/125[exato] 0.01
+> 1/125[exato] 1/125
 
-> 1/1000[exato] 0.00
+> 1/1000[exato] 0.001
 ```
 
-`1/8` is `0.125`, which needs three decimal places, so it is rounded to
-`0.13`. `1/1000` is small enough to round to `0.00` — but it is not
-zero. The proof is that the value is still exact: multiply it back:
+`1/8` prints as `1/8`, not as a rounded decimal. `1/1000` prints as
+`0.001` — but it is not zero. The proof is that the value is still
+exact: multiply it back:
 
 ```text
 > (1/1000)*1000[exato] 1
@@ -320,10 +321,11 @@ zero. The proof is that the value is still exact: multiply it back:
 ```
 
 The same is true of a decimal literal that prints as a fraction, and of
-one that prints as a decimal. `0.123` prints as `0.12`, but:
+one that prints as a decimal. `0.123` prints as `0.123`, not as `0.12`,
+but:
 
 ```text
-> 0.123[exato] 0.12
+> 0.123[exato] 0.123
 
 > 0.123*1000[exato] 123
 
@@ -332,13 +334,13 @@ one that prints as a decimal. `0.123` prints as `0.12`, but:
 > 2.675*1000[exato] 2675
 ```
 
-**Rule of thumb:** never read a two-decimal `[exato]` printout as
-"rounded input". Read it as "exact value, rounded only for display".
+**Rule of thumb:** never read an `[exato]` printout as a rounded
+approximation. Read it as the exact value, printed as a reduced
+fraction or, in cases such as `1/10` or `0.123`, in decimal form.
 `numv` (§2.9) gives a *six-place approximation*, not the exact
 expansion: it does not represent `1/3` or the finite decimal
 `0.123456789` exactly. To preserve a value, keep the fraction
-(`1/3`) or the original expression — never paste back a printed
-decimal.
+(`1/3`) or the original expression.
 
 ---
 
@@ -361,33 +363,34 @@ rule of §2.3.1:
 
 > 0.5+0.5[exato] 1
 
-> 0.1+0.2[exato] 3/10
+> 0.1+0.2[exato] 0.3
 
-> 0.1*3[exato] 3/10
+> 0.1*3[exato] 0.3
 
-> 1.1+1.1[exato] 11/5
+> 1.1+1.1[exato] 2.2
 
 > 2.5^2[exato] 25/4
 ```
 
 The famous `0.1 + 0.2` problem does not arise here: the sum is exactly
 `3/10`, not `0.30000000000000004`, because no binary floating-point
-value is ever involved. Rounding appears only in the two-place display:
+value is ever involved. No rounding is involved: the examples print
+exactly, as fractions or as decimals:
 
 ```text
-> 0.123[exato] 0.12
+> 0.123[exato] 0.123
 
-> 0.123456[exato] 0.12
+> 0.123456[exato] 0.123456
 
-> 1.23456789[exato] 1.23
+> 1.23456789[exato] 123456789/100000000
 
-> 3.14159[exato] 3.14
+> 3.14159[exato] 3.14159
 
-> 0.125[exato] 0.13
+> 0.125[exato] 1/8
 
-> 0.999[exato] 1.00
+> 0.999[exato] 0.999
 
-> 0.005[exato] 0.01
+> 0.005[exato] 1/200
 ```
 
 Scientific notation is accepted with `e` or `E`, with an optional sign
@@ -398,7 +401,7 @@ in the exponent. The mantissa is again exact:
 
 > 1.5e3[exato] 1500
 
-> 1.5E-2[exato] 0.02
+> 1.5E-2[exato] 3/200
 
 > 2e2[exato] 200
 
@@ -406,11 +409,11 @@ in the exponent. The mantissa is again exact:
 
 > 0e0[exato] 0
 
-> 1e-3[exato] 0.00
+> 1e-3[exato] 0.001
 
 > 1.5e3/1500[exato] 1
 
-> numv(1e3)[aproximado] <machine-approximation> ~1000.000000
+> numv(1e3)[aproximado] <machine-approximation> 1000.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -512,7 +515,7 @@ Parentheses are the only way to negate the base before squaring:
 
 > 2^-2[exato] 1/4
 
-> 2^-3[exato] 0.13
+> 2^-3[exato] 1/8
 
 > 2^--3[exato] 8
 ```
@@ -538,20 +541,21 @@ Integer exponents give exact integer or rational results:
 
 > (1/2)^2[exato] 1/4
 
-> (2/3)^-1[exato] (2 * 3^(-1))^(-1)
+> (2/3)^-1[exato] (2/3)^(-1)
 ```
 
-One quirk worth recording: a power with exponent exactly `-1` is left
-in power form rather than folded to a reciprocal:
+One quirk worth recording: a power with exponent exactly `-1` folds
+to a reciprocal for an integer base, but a non-integer base stays in
+power form — see `(2/3)^-1` above:
 
 ```text
-> 2^-1[exato] 2^(-1)
+> 2^-1[exato] 1/2
 
-> 3^-1[exato] 3^(-1)
+> 3^-1[exato] 1/3
 
-> 10^-1[exato] 10^(-1)
+> 10^-1[exato] 1/10
 
-> 10^-2[exato] 1/100
+> 10^-2[exato] 0.01
 ```
 
 Fractional exponents give exact roots when the root is rational, and
@@ -585,7 +589,7 @@ negative power is left as `0^(-1)`:
 ```
 
 The contrast with `numv` is instructive — see §2.9: `numv(0^0)` does
-answer `~1.000000`, because the machine-approximation route treats
+answer `1.000000 ± 0.000001`, because the machine-approximation route treats
 `0^0` as the iterated-power value `1`. Exact mode refuses to commit;
 `numv` commits, and says that it is an approximation.
 
@@ -772,14 +776,14 @@ accordingly — `i^2` stays `i^2`, and `numv(i)` is refused:
 Decimal values for `pi` and `e` appear only under `numv`:
 
 ```text
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(e)[aproximado] <machine-approximation> ~2.718282
+> numv(e)[aproximado] <machine-approximation> 2.718282 ± 0.000001
 condicoes:
 metodo:series_fatorial
   precisao:solicitada=16;efetiva=15
@@ -796,7 +800,7 @@ decimal approximation. `N(...)` is *not* a surface of this REPL and is
 refused with guidance:
 
 ```text
-> numeric(pi)[aproximado] <machine-approximation> ~3.141593
+> numeric(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -809,20 +813,20 @@ metodo:machin_leibniz
 ### 2.9.1 The short form and the full conditions block
 
 Some `numv` answers are short — just the `[aproximado]` marker and a
-six-decimal value:
+six-decimal value with an explicit `± 0.000001` tolerance:
 
 ```text
-> numv(sin(1))[aproximado] ~0.841471
+> numv(sin(1))[aproximado] 0.841471 ± 0.000001
 
-> numv(cos(1))[aproximado] ~0.540302
+> numv(cos(1))[aproximado] 0.540302 ± 0.000001
 
-> numv(sqrt(2))[aproximado] ~1.414214
+> numv(sqrt(2))[aproximado] 1.414214 ± 0.000001
 
-> numv(exp(1))[aproximado] ~2.718282
+> numv(exp(1))[aproximado] 2.718282 ± 0.000001
 
-> numv(log(2))[aproximado] ~0.693147
+> numv(log(2))[aproximado] 0.693147 ± 0.000001
 
-> numv(4^(1/2))[aproximado] ~2.000000
+> numv(4^(1/2))[aproximado] 2.000000 ± 0.000001
 ```
 
 No simple short-versus-full criterion can be read off these examples: the
@@ -830,19 +834,19 @@ choice follows the route the engine takes, not the shape of the input
 (`numv(sin(1))` is short, while `numv(sin(pi))` below is full, for the
 same function). The effective precision follows the rule of §2.10 even
 for values whose magnitude is at the machine-epsilon scale, such as
-`numv(sin(pi))` — the printed value is `~0.000000` and the effective
+`numv(sin(pi))` — the printed value is `0.000000 ± 0.000001` and the effective
 precision is the requested value (capped at the machine working
 digits):
 
 ```text
-> numv(sin(pi))[aproximado] <machine-approximation> ~0.000000
+> numv(sin(pi))[aproximado] <machine-approximation> 0.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(sin(pi),10)[aproximado] <machine-approximation> ~0.000000
+> numv(sin(pi),10)[aproximado] <machine-approximation> 0.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=10;fonte:explicita;efetiva=10
@@ -858,47 +862,47 @@ taken and bounding the error. The block has four fields, in this order:
 | `metodo:` | the evaluation route, e.g. `machin_leibniz`, `series_fatorial`, `folha_exata`, `produto_valores_parciais`, `soma_cotas`, `potencia_inteira_iterada`, `potencia_fracionaria`, `potencia_fracionaria_principal`, `produto_complexo`, `fn_digitizada`, `trajetoria_exata_qi` |
 | `precisao:` | `solicitada=<n>` (what you asked for, with `fonte:explicita` or `fonte:session` when it was explicit or set with `:precision`) and `efetiva=<n>` (what the machine actually used) |
 | `arredondamento:` | always `ieee754-round-nearest` in the examples captured |
-| `erro_acotado:` | `max=<bound>` — an upper bound on the absolute error of the *computed machine value*, before it is printed to six decimal places. The six-decimal display adds its own rounding of up to $5 \times 10^{-7}$: `numv(1/3)` prints `~0.333333` with `erro_acotado:max=0.0e+00` (the internal value is the exact double nearest `1/3`), and `numv(pi)` prints `~3.141593` whose display error is $\approx 3.46 \times 10^{-7}$, far above the `1.2e-16` bound on the internal value. The bound never promises anything about the printed text. |
+| `erro_acotado:` | `max=<bound>` — an upper bound on the absolute error of the *computed machine value*, before it is printed to six decimal places. The six-decimal display adds its own rounding of up to $5 \times 10^{-7}$: `numv(1/3)` prints `0.333333 ± 0.000001` with `erro_acotado:max=0.0e+00` (the internal value is the exact double nearest `1/3`), and `numv(pi)` prints `3.141593 ± 0.000001` whose display error is $\approx 3.46 \times 10^{-7}$, far above the `1.2e-16` bound on the internal value. The bound never promises anything about the printed text. |
 
 Examples, one per route family:
 
 ```text
-> numv(1/3)[aproximado] <machine-approximation> ~0.333333
+> numv(1/3)[aproximado] <machine-approximation> 0.333333 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 
-> numv(2*pi)[aproximado] <machine-approximation> ~6.283185
+> numv(2*pi)[aproximado] <machine-approximation> 6.283185 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.6e-15
 
-> numv(2*pi+1)[aproximado] <machine-approximation> ~7.283185
+> numv(2*pi+1)[aproximado] <machine-approximation> 7.283185 ± 0.000001
 condicoes:
 metodo:soma_cotas
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=3.3e-15
 
-> numv(pi^2)[aproximado] <machine-approximation> ~9.869604
+> numv(pi^2)[aproximado] <machine-approximation> 9.869604 ± 0.000001
 condicoes:
 metodo:potencia_inteira_iterada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=5.2e-15
 
-> numv(2)[aproximado] <machine-approximation> ~2.000000
+> numv(2)[aproximado] <machine-approximation> 2.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 
-> numv(exp(pi))[aproximado] <machine-approximation> ~23.140693
+> numv(exp(pi))[aproximado] <machine-approximation> 23.140693 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -914,14 +918,14 @@ fractional part exactly, as the integer arithmetic of the
 display path guarantees:
 
 ```text
-> numv(999999999999)[aproximado] <machine-approximation> ~999999999999.000000
+> numv(999999999999)[aproximado] <machine-approximation> 999999999999.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 
-> numv(1000000000001)[aproximado] <machine-approximation> ~1000000000001.000000
+> numv(1000000000001)[aproximado] <machine-approximation> 1000000000001.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -936,7 +940,8 @@ itself is always six decimal places, whatever the requested
 precision (§2.10).
 
 Two further families deserve a mention. Complex powers use the
-principal branch and print a `+~...I` part:
+principal branch and, unlike real `numv` results, print with a `~`
+prefix on each part (a `+~...I` part):
 
 ```text
 > numv((-1)^(1/2))[aproximado] <machine-approximation> ~0.000000+~1.000000I
@@ -990,14 +995,14 @@ session with `=`:
 
 > a = 2[exato] 2
 
-> numv(a)[aproximado] <machine-approximation> ~2.000000
+> numv(a)[aproximado] <machine-approximation> 2.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 
-> numv(a+pi)[aproximado] <machine-approximation> ~5.141593
+> numv(a+pi)[aproximado] <machine-approximation> 5.141593 ± 0.000001
 condicoes:
 metodo:soma_cotas
   precisao:solicitada=16;efetiva=15
@@ -1015,28 +1020,28 @@ digits. It is recorded in the conditions block as
 at 15, and the printed value still has six decimal places:
 
 ```text
-> numv(pi,25)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,25)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=25;fonte:explicita;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(pi,15)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,15)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=15;fonte:explicita;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(pi,1)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,1)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=1;fonte:explicita;efetiva=1
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(1/3,10)[aproximado] <machine-approximation> ~0.333333
+> numv(1/3,10)[aproximado] <machine-approximation> 0.333333 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=10;fonte:explicita;efetiva=10
@@ -1051,7 +1056,7 @@ The default, with no digits given, is
 `solicitada=16` (effective 15), with **no** `fonte:` qualifier:
 
 ```text
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -1083,7 +1088,7 @@ The command accepts integers from 1 to 1000000, or `off`:
 ```text
 > :precision 30precision: solicitada=30 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=30;fonte:session;efetiva=15
@@ -1092,7 +1097,7 @@ metodo:machin_leibniz
 
 > :precision offprecision: off (volta a precisao de trabalho da maquina)
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -1105,16 +1110,16 @@ metodo:machin_leibniz
 ```
 
 Note what `:precision` does **not** do: it does not change the
-two-decimal `[exato]` display, nor the six-decimal `numv` printout.
-Both `1/3` and `numv(1/3)` print the same way before and after
+`[exato]` display, nor the six-decimal `numv` printout. Both `1/3`
+(as `[exato] 1/3`) and `numv(1/3)` print the same way before and after
 `:precision 30`:
 
 ```text
 > :precision 30precision: solicitada=30 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-> 1/3[exato] 0.33
+> 1/3[exato] 1/3
 
-> numv(1/3)[aproximado] <machine-approximation> ~0.333333
+> numv(1/3)[aproximado] <machine-approximation> 0.333333 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=30;fonte:session;efetiva=15
@@ -1180,7 +1185,7 @@ produced by simplification, and even when nested inside a function:
 
 > numv(sin(1/0))recusado: operacao nao suportada pelo motor <division_by_zero>
 
-> numv(0/5)[aproximado] <machine-approximation> ~0.000000
+> numv(0/5)[aproximado] <machine-approximation> 0.000000 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=16;efetiva=15
@@ -1197,7 +1202,7 @@ reports out-of-range instead of digits, even though the integer itself
 is computed exactly:
 
 ```text
-> numv(10^10)[aproximado] <machine-approximation> ~10000000000.000000
+> numv(10^10)[aproximado] <machine-approximation> 10000000000.000000 ± 0.000001
 condicoes:
 metodo:potencia_inteira_iterada
   precisao:solicitada=16;efetiva=15
@@ -1225,7 +1230,7 @@ exactly (the `folha_exata` printing of §2.9.1), and the
 next integer is refused:
 
 ```text
-> numv(18446744073709)[aproximado] <machine-approximation> ~18446744073709.000000
+> numv(18446744073709)[aproximado] <machine-approximation> 18446744073709.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -1246,7 +1251,7 @@ metodo:folha_exata
 
 The two modes answer different questions. Exact evaluation asks
 "what is this, as a number or symbol?" and answers with `[exato]`,
-however awkward the display rule of §2.3.1 makes it look. `numv`
+in the fraction or decimal form of §2.3.1. `numv`
 asks "what is this, to six decimals, with a stated error bound?"
 and answers with `[aproximado]`, a conditions block, or a refusal
 — but its repertoire is wider than the `[aproximado]`/refusal
@@ -1258,9 +1263,9 @@ the display range returns `<numeric-fora-de-range>` inside a
 `<division_by_zero>` of `numv(1/0)`.
 
 ```text
-> 1/3[exato] 0.33
+> 1/3[exato] 1/3
 
-> numv(1/3)[aproximado] <machine-approximation> ~0.333333
+> numv(1/3)[aproximado] <machine-approximation> 0.333333 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=16;efetiva=15
@@ -1269,7 +1274,7 @@ metodo:produto_valores_parciais
 
 > pi[exato] pi
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -1278,15 +1283,15 @@ metodo:machin_leibniz
 
 > sin(1)[exato] sin(1)
 
-> numv(sin(1))[aproximado] ~0.841471
+> numv(sin(1))[aproximado] 0.841471 ± 0.000001
 
 > 2^(1/2)[exato] 2^(1/2)
 
-> numv(2^(1/2))[aproximado] ~1.414214
+> numv(2^(1/2))[aproximado] 1.414214 ± 0.000001
 
 > 0^0[exato] 0^0
 
-> numv(0^0)[aproximado] <machine-approximation> ~1.000000
+> numv(0^0)[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:potencia_inteira_iterada
   precisao:solicitada=16;efetiva=15
@@ -1297,9 +1302,9 @@ metodo:potencia_inteira_iterada
 
 > numv(1/0)recusado: operacao nao suportada pelo motor <division_by_zero>
 
-> 0.123[exato] 0.12
+> 0.123[exato] 0.123
 
-> numv(0.123)[aproximado] <machine-approximation> ~0.123000
+> numv(0.123)[aproximado] <machine-approximation> 0.123000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -1309,9 +1314,10 @@ metodo:folha_exata
 
 Three closing rules distil the chapter:
 
-1. **Trust the value, not the display.** `[exato]` prints fractions
-   when the denominator divides 100 and two-decimal values otherwise;
-   the underlying rational is always exact. `numv` is the only way to
+1. **Trust the value, not the display.** `[exato]` prints a reduced
+   fraction or, in cases such as `1/10`, a decimal; it is never
+   rounded to two decimal places, and the underlying rational is
+   always exact. `numv` is the only way to
    see more decimals, and it usually marks itself `[aproximado]` — except
    that Gaussian-integer trajectories return `[exato]` (see §2.9.1:
    `numv(I)`, `numv(3+4*I)`, `numv((1+I)^2)`).

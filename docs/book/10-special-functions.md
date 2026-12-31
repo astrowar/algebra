@@ -48,7 +48,7 @@ family section states, in its own words, what to type instead.
 The starting point is the usual banner and prompt:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
@@ -65,7 +65,7 @@ Two things to notice. First, `:help` is *not* a complete index of
 the catalog: its `funcoes:` line mentions `gamma`, `erf`, `floor`
 and `sign`, but `zeta`, `besselj`, `W`, `si` and the rest of this
 chapter are not printed there, even though all of them work. The
-banner's claim — `catalogo confirmado: 139 funcs` — is the authority
+banner's claim — `catalogo confirmado: 174 funcs` — is the authority
 for what exists, not the help text. Second, a bare line is
 evaluated, exactly as in Chapter 2, and `eval(...)` and
 `simplify(...)` give the same `[exato]` answer for the special
@@ -237,17 +237,17 @@ applied automatically, and its answers wear `[aproximado]`, never
 `[exato]`:
 
 ```text
-> numv(gamma(1/2))[aproximado] ~1.772454
+> numv(gamma(1/2))[aproximado] 1.772454 ± 0.000001
 
-> numv(zeta(2))[aproximado] ~1.644934
+> numv(zeta(2))[aproximado] 1.644934 ± 0.000001
 
-> numv(zeta(3))[aproximado] ~1.202057
+> numv(zeta(3))[aproximado] 1.202057 ± 0.000001
 
-> numv(erf(1))[aproximado] ~0.842701
+> numv(erf(1))[aproximado] 0.842701 ± 0.000001
 
-> numv(si(1))[aproximado] ~0.946083
+> numv(si(1))[aproximado] 0.946083 ± 0.000001
 
-> numv(W(1))[aproximado] ~0.567143
+> numv(W(1))[aproximado] 0.567143 ± 0.000001
 ```
 
 Some `numv` answers are bare six-decimal values, as above. Others
@@ -256,7 +256,7 @@ block stating the method, the requested and effective precision,
 the rounding mode, and an error bound:
 
 ```text
-> numv(besselj(0,0))[aproximado] <machine-approximation> ~1.000000
+> numv(besselj(0,0))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
@@ -265,7 +265,7 @@ metodo:folha_digitada_2arg
 ```
 
 ```text
-> numv(beta(2,3))[aproximado] <machine-approximation> ~0.083333
+> numv(beta(2,3))[aproximado] <machine-approximation> 0.083333 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
@@ -276,45 +276,47 @@ metodo:folha_digitada_2arg
 Read the `condicoes:` block as part of the answer: `numv` is
 promising a value accurate to about fifteen significant digits,
 not asserting an exact equality. The two presentations — bare
-`~value` and `<machine-approximation>` with `condicoes:` — both
-occur for special functions, with no simple rule visible in the
-captured sessions separating them; what is stable is the
-`[aproximado]` tag and the `~` prefix. A `numv` answer is a
-measurement, not a theorem, and it should be quoted with its
-`~`.
+`value ± 0.000001` and `<machine-approximation>` with `condicoes:`
+— both occur for special functions, with no simple rule visible
+in the captured sessions separating them; what is stable is the
+`[aproximado]` tag and the `± 0.000001` tolerance for real
+values (complex values keep a `~` on each component, as in
+§11.3.2). A `numv` answer is a measurement, not a theorem, and
+it should be quoted with its tolerance.
 
-Finally, the bare decimal quirk. Some special functions that
-evaluate in exact mode return a *decimal* rather than a closed
-form — `beta(2,3)`, `harmonic(4)`, `zeta(-1)` — and that decimal
-is printed to only two decimal places:
+Finally, exact rational printing. Some exact answers print as
+fractions and some as exact terminating decimals, but never as
+a rounded display: `beta(2,3)` is `1/12`, `harmonic(4)` is
+`25/12`, `zeta(-1)` is `-1/12`, and `harmonic(6)` is `49/20`
+printed as `2.45` (see §10.7). The examples below are all exact:
 
 ```text
-> beta(2,3)[exato] 0.08
+> beta(2,3)[exato] 1/12
 
-> harmonic(3)[exato] 1.83
+> harmonic(3)[exato] 11/6
 
-> harmonic(4)[exato] 2.08
+> harmonic(4)[exato] 25/12
 
-> zeta(-1)[exato] -0.08
+> zeta(-1)[exato] -1/12
 
-> zeta(-3)[exato] 0.01
+> zeta(-3)[exato] 1/120
 
-> zeta(-5)[exato] -0.00
+> zeta(-5)[exato] -1/252
 ```
 
-The last line is the warning in its purest form: `zeta(-5)` is
-`-1/252`, about `-0.004`, and the bare display rounds it to
-`-0.00` — a value that looks like zero and has the sign of the true
-value. `numv` is the authority for every decimal in this chapter:
+The last line is exact as printed: `zeta(-5)` is `-1/252`, not a
+rounded `-0.00`. `numv` is the authority for a six-decimal
+approximation in this chapter, not a correction of the exact
+printout:
 
 ```text
-> numv(zeta(-3))[aproximado] ~0.008333
+> numv(zeta(-3))[aproximado] 0.008333 ± 0.000001
 
-> numv(zeta(-5))[aproximado] ~-0.003968
+> numv(zeta(-5))[aproximado] -0.003968 ± 0.000001
 
-> numv(harmonic(3))[aproximado] ~1.833333
+> numv(harmonic(3))[aproximado] 1.833333 ± 0.000001
 
-> numv(beta(2,3))[aproximado] <machine-approximation> ~0.083333
+> numv(beta(2,3))[aproximado] <machine-approximation> 0.083333 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
@@ -322,10 +324,12 @@ metodo:folha_digitada_2arg
   erro_acotado:max=1.9e-17
 ```
 
-So: exact closed forms may be trusted as printed; bare decimals
-are two-decimal displays and must be re-asked with `numv`; inert
-calls are not values at all. With those three rules in hand, the
-families can be read at face value.
+So: exact closed forms and exact rational printouts may be
+trusted as printed — a decimal such as `2.45` for `49/20` is an
+exact terminating value, not a two-decimal display; inert calls
+are not values at all. Use `numv` when a six-decimal
+approximation is wanted. With those rules in hand, the families
+can be read at face value.
 
 Session bindings work as usual, and the binding is substituted
 before evaluation:
@@ -335,7 +339,7 @@ before evaluation:
 
 > gamma(x)[exato] 24
 
-> numv(gamma(x))[aproximado] ~24.000000
+> numv(gamma(x))[aproximado] 24.000000 ± 0.000001
 ```
 
 ## 10.2 Gamma: `gamma(z)`
@@ -379,7 +383,7 @@ earlier limit — `numv(gamma(16))` gives a decimal, but from
 `gamma(17)` and `gamma(20)` evaluate exactly:
 
 ```text
-> numv(gamma(16))[aproximado] ~1307674368000.000000
+> numv(gamma(16))[aproximado] 1307674368000.000000 ± 0.000001
 
 > numv(gamma(17))[aproximado] <numeric-fora-de-range>
 
@@ -441,11 +445,11 @@ involving the inert `gamma(3/4)`:
 ```text
 > gamma(1/4)[exato] gamma(1/4)
 
-> numv(gamma(1/4))[aproximado] ~3.625610
+> numv(gamma(1/4))[aproximado] 3.625610 ± 0.000001
 
 > gamma(-1/4)[exato] -4 * gamma(3/4)
 
-> numv(gamma(-1/4))[aproximado] ~-4.901667
+> numv(gamma(-1/4))[aproximado] -4.901667 ± 0.000001
 ```
 
 Note the pattern: the engine rewrites `gamma(-1/4)` into a
@@ -511,10 +515,10 @@ case `polygamma(0, 1/2)` stays inert, but `numv` evaluates it:
 ```text
 > polygamma(0,1/2)[exato] polygamma(0,1/2)
 
-> numv(polygamma(0,1/2))[aproximado] <machine-approximation> ~-1.963510
+> numv(polygamma(0,1/2))[aproximado] <machine-approximation> -1.963510 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.1e-14
 ```
@@ -546,24 +550,24 @@ The inert cases are available through `numv`:
 ```text
 > polygamma(2,1)[exato] polygamma(2,1)
 
-> numv(polygamma(2,1))[aproximado] <machine-approximation> ~-2.404114
+> numv(polygamma(2,1))[aproximado] <machine-approximation> -2.404114 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=13
   arredondamento:ieee754-round-nearest
   erro_acotado:max=4.8e-14
 
-> numv(polygamma(1,2))[aproximado] <machine-approximation> ~0.644934
+> numv(polygamma(1,2))[aproximado] <machine-approximation> 0.644934 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=13
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.3e-14
 
-> numv(polygamma(0,1))[aproximado] <machine-approximation> ~-0.577216
+> numv(polygamma(0,1))[aproximado] <machine-approximation> -0.577216 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=5.6e-15
 ```
@@ -592,40 +596,41 @@ orders stay inert:
 
 `beta(a, b)` is the integral whose closed forms come from gamma
 values. The REPL evaluates some pairs to closed forms, some to
-two-decimal bare values (§10.1.4), and leaves the rest inert:
+exact rationals such as `1/12` and `1/60` (§10.1.4), and leaves
+the rest inert:
 
 ```text
 > beta(1,1)[exato] 1
 
 > beta(1/2,1/2)[exato] pi
 
-> beta(2,3)[exato] 0.08
+> beta(2,3)[exato] 1/12
 
-> beta(2,2)[exato] 0.17
+> beta(2,2)[exato] 1/6
 
-> beta(3,4)[exato] 0.02
+> beta(3,4)[exato] 1/60
 ```
 
-The decimal answers are the two-decimal displays, not the values.
-`numv` gives the six-decimal authority, with the
+Those rational answers are exact values, not decimals.
+`numv` gives a six-decimal approximation, with the
 `<machine-approximation>` block:
 
 ```text
-> numv(beta(2,3))[aproximado] <machine-approximation> ~0.083333
+> numv(beta(2,3))[aproximado] <machine-approximation> 0.083333 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.9e-17
 
-> numv(beta(1/2,1/2))[aproximado] <machine-approximation> ~3.141593
+> numv(beta(1/2,1/2))[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=3.6e-15
 
-> numv(beta(3,4))[aproximado] <machine-approximation> ~0.016667
+> numv(beta(3,4))[aproximado] <machine-approximation> 0.016667 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
@@ -639,10 +644,10 @@ although its value is `pi/2`; `numv` supplies the decimal:
 ```text
 > beta(1/2,3/2)[exato] beta(1/2,3/2)
 
-> numv(beta(1/2,3/2))[aproximado] <machine-approximation> ~1.570796
+> numv(beta(1/2,3/2))[aproximado] <machine-approximation> 1.570796 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.2e-15
 ```
@@ -669,9 +674,8 @@ negative integers, and infinities, produce no closed form:
 `zeta(s)` is the Riemann zeta function. The even positive
 integers are the celebrated closed forms, the odd positive
 integers are inert, and the even non-positive integers are
-exact ($\zeta(0) = -1/2$, and $\zeta(-2k) = 0$ for $k \ge 1$);
-only the odd negative integers use the bare decimal style of
-§10.1.4:
+exact ($\zeta(0) = -1/2$, and $\zeta(-2k) = 0$ for $k \ge 1$).
+The odd negative integers are exact rationals too (§10.1.4):
 
 ```text
 > zeta(2)[exato] 1/6 * pi^2
@@ -688,33 +692,31 @@ only the odd negative integers use the bare decimal style of
 
 > zeta(-2)[exato] 0
 
-> zeta(-1)[exato] -0.08
+> zeta(-1)[exato] -1/12
 
 > zeta(-4)[exato] 0
 
 > zeta(-6)[exato] 0
 ```
 
-The decimal lines (odd negative integers only) need the `numv`
-correction, as §10.1.4 showed:
+The odd negative integers print exactly as rationals —
 `zeta(-1)` is `-1/12`, `zeta(-3)` is `1/120`, and `zeta(-5)` is
-`-1/252`, but the bare display rounds the last two to `0.01` and
-`-0.00`:
+`-1/252` — and `numv` gives their six-decimal approximations:
 
 ```text
-> zeta(-3)[exato] 0.01
+> zeta(-3)[exato] 1/120
 
-> zeta(-5)[exato] -0.00
+> zeta(-5)[exato] -1/252
 
-> numv(zeta(-3))[aproximado] ~0.008333
+> numv(zeta(-3))[aproximado] 0.008333 ± 0.000001
 
-> numv(zeta(-5))[aproximado] ~-0.003968
+> numv(zeta(-5))[aproximado] -0.003968 ± 0.000001
 
-> numv(zeta(-1))[aproximado] ~-0.083333
+> numv(zeta(-1))[aproximado] -0.083333 ± 0.000001
 
-> numv(zeta(3))[aproximado] ~1.202057
+> numv(zeta(3))[aproximado] 1.202057 ± 0.000001
 
-> numv(zeta(6))[aproximado] ~1.017343
+> numv(zeta(6))[aproximado] 1.017343 ± 0.000001
 ```
 
 The pole at `1` is inert in exact mode and `ausente` in numeric
@@ -732,7 +734,7 @@ Half-integers and symbols are inert, infinities are inert, and
 ```text
 > zeta(1/2)[exato] zeta(1/2)
 
-> numv(zeta(1/2))[aproximado] ~-1.460355
+> numv(zeta(1/2))[aproximado] -1.460355 ± 0.000001
 
 > zeta(x)[exato] zeta(x)
 
@@ -791,28 +793,28 @@ away from the pole at $x = 1$ — the one-argument and symbolic
 forms above are the refusals, not the whole story:
 
 ```text
-> numv(zeta_deriv(1,2))[aproximado] <machine-approximation> ~-0.937548
+> numv(zeta_deriv(1,2))[aproximado] <machine-approximation> -0.937548 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=13
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.8e-14
 
-> numv(zeta_deriv(1,3))[aproximado] <machine-approximation> ~-0.198126
+> numv(zeta_deriv(1,3))[aproximado] <machine-approximation> -0.198126 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=13
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.7e-14
 
-> numv(zeta_deriv(2,2))[aproximado] <machine-approximation> ~1.989280
+> numv(zeta_deriv(2,2))[aproximado] <machine-approximation> 1.989280 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=9
   arredondamento:ieee754-round-nearest
   erro_acotado:max=3.0e-10
 
-> numv(zeta_deriv(1,1/2))[aproximado] <machine-approximation> ~-3.922646
+> numv(zeta_deriv(1,1/2))[aproximado] <machine-approximation> -3.922646 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=13
@@ -835,9 +837,9 @@ is the input alias, and the canonical printed form is
 `harmonic_number`:
 
 ```text
-> harmonic(4)[exato] 2.08
+> harmonic(4)[exato] 25/12
 
-> harmonic_number(4)[exato] 2.08
+> harmonic_number(4)[exato] 25/12
 
 > harmonic(x)[exato] harmonic_number(x)
 
@@ -845,14 +847,15 @@ is the input alias, and the canonical printed form is
 
 > harmonic(1/2)[exato] harmonic_number(1/2)
 
-> numv(harmonic(1/2))[aproximado] ~0.613706
+> numv(harmonic(1/2))[aproximado] 0.613706 ± 0.000001
 
-> numv(harmonic_number(1/2))[aproximado] ~0.613706
+> numv(harmonic_number(1/2))[aproximado] 0.613706 ± 0.000001
 ```
 
-Small integer values come back sometimes as exact rationals and
-sometimes as the two-decimal bare display — the same display
-quirk as `beta` and `zeta(-1)`:
+Small integer values come back sometimes as fractions and
+sometimes as exact terminating decimals — `harmonic(6)` is
+`49/20`, printed as `2.45` — the same exact-rational printing
+as `beta` and `zeta(-1)`:
 
 ```text
 > harmonic(0)[exato] 0
@@ -861,44 +864,45 @@ quirk as `beta` and `zeta(-1)`:
 
 > harmonic(2)[exato] 3/2
 
-> harmonic(3)[exato] 1.83
+> harmonic(3)[exato] 11/6
 
-> harmonic(4)[exato] 2.08
+> harmonic(4)[exato] 25/12
 
-> harmonic(5)[exato] 2.28
+> harmonic(5)[exato] 137/60
 
-> harmonic(6)[exato] 49/20
+> harmonic(6)[exato] 2.45
 
-> harmonic(7)[exato] 2.59
+> harmonic(7)[exato] 363/140
 
-> harmonic(10)[exato] 2.93
+> harmonic(10)[exato] 7381/2520
 
-> harmonic(20)[exato] 3.60
+> harmonic(20)[exato] 55835135/15519504
 
 > harmonic(21)[exato] harmonic_number(21)
 ```
 
-The exact/bare-display range stops at $n \le 20$: `harmonic(21)`
+The exact range stops at $n \le 20$: `harmonic(21)`
 through `harmonic(31)` (and beyond) are inert as
 `harmonic_number(n)`, although `numv` still works above the
 cutoff:
 
 ```text
-> numv(harmonic(21))[aproximado] ~3.645359
+> numv(harmonic(21))[aproximado] 3.645359 ± 0.000001
 ```
 
 The rationals `3/2` and `49/20` are exact and may be used as
-such; the decimals are displays. `numv` gives the six-decimal
-authority for all of them:
+such — the latter is printed as `2.45`, an exact terminating
+decimal, not a display rounding. `numv` gives six-decimal
+approximations for all of them:
 
 ```text
-> numv(harmonic(10))[aproximado] ~2.928968
+> numv(harmonic(10))[aproximado] 2.928968 ± 0.000001
 
-> numv(harmonic(3))[aproximado] ~1.833333
+> numv(harmonic(3))[aproximado] 1.833333 ± 0.000001
 
-> numv(harmonic(20))[aproximado] ~3.597740
+> numv(harmonic(20))[aproximado] 3.597740 ± 0.000001
 
-> numv(harmonic(0))[aproximado] ~0.000000
+> numv(harmonic(0))[aproximado] 0.000000 ± 0.000001
 ```
 
 Half-integer harmonic numbers are inert in exact mode and
@@ -908,7 +912,7 @@ available through `numv`, and negative integers are inert with
 ```text
 > harmonic(3/2)[exato] harmonic_number(3/2)
 
-> numv(harmonic(3/2))[aproximado] ~1.280372
+> numv(harmonic(3/2))[aproximado] 1.280372 ± 0.000001
 
 > harmonic(-1)[exato] harmonic_number(-1)
 
@@ -970,7 +974,7 @@ For a small in-range call `numv` works, with the
 `<machine-approximation>` block:
 
 ```text
-> numv(binomial(10,3))[aproximado] <machine-approximation> ~120.000000
+> numv(binomial(10,3))[aproximado] <machine-approximation> 120.000000 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
@@ -1029,21 +1033,21 @@ mode:
 negated decimals:
 
 ```text
-> numv(erf(1))[aproximado] ~0.842701
+> numv(erf(1))[aproximado] 0.842701 ± 0.000001
 
-> numv(erf(-1))[aproximado] ~-0.842701
+> numv(erf(-1))[aproximado] -0.842701 ± 0.000001
 
-> numv(erf(2))[aproximado] ~0.995322
+> numv(erf(2))[aproximado] 0.995322 ± 0.000001
 
-> numv(erf(0))[aproximado] ~0.000000
+> numv(erf(0))[aproximado] 0.000000 ± 0.000001
 
-> numv(erfi(1))[aproximado] ~1.650426
+> numv(erfi(1))[aproximado] 1.650426 ± 0.000001
 
-> numv(erfi(-1))[aproximado] ~-1.650426
+> numv(erfi(-1))[aproximado] -1.650426 ± 0.000001
 
-> numv(erfi(2))[aproximado] ~18.564802
+> numv(erfi(2))[aproximado] 18.564802 ± 0.000001
 
-> numv(erfi(0))[aproximado] ~0.000000
+> numv(erfi(0))[aproximado] 0.000000 ± 0.000001
 ```
 
 There is no `erfc` — the complementary error function — in the
@@ -1062,9 +1066,9 @@ evaluates the combination:
 ```text
 > 1-erf(1)[exato] 1 - erf(1)
 
-> numv(1-erf(1))[aproximado] ~0.157299
+> numv(1-erf(1))[aproximado] 0.157299 ± 0.000001
 
-> numv(1-erf(0))[aproximado] ~1.000000
+> numv(1-erf(0))[aproximado] 1.000000 ± 0.000001
 ```
 
 So in this REPL `erfc` is not a function but a habit: type
@@ -1121,42 +1125,42 @@ All of the values come from `numv`, and they arrive with the
 `besselj(0, 0) = 1` is a `numv` value, not an exact one:
 
 ```text
-> numv(besselj(0,0))[aproximado] <machine-approximation> ~1.000000
+> numv(besselj(0,0))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=4.4e-16
 
-> numv(besselj(0,1))[aproximado] <machine-approximation> ~0.765198
+> numv(besselj(0,1))[aproximado] <machine-approximation> 0.765198 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=3.9e-16
 
-> numv(besselj(1,1))[aproximado] <machine-approximation> ~0.440051
+> numv(besselj(1,1))[aproximado] <machine-approximation> 0.440051 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=3.2e-16
 
-> numv(besselj(2,0))[aproximado] <machine-approximation> ~0.000000
+> numv(besselj(2,0))[aproximado] <machine-approximation> 0.000000 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=0
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.2e-16
 
-> numv(besselj(1/2,1))[aproximado] <machine-approximation> ~0.671397
+> numv(besselj(1/2,1))[aproximado] <machine-approximation> 0.671397 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=7.0e-16
 
-> numv(besselj(0,-1))[aproximado] <machine-approximation> ~0.765198
+> numv(besselj(0,-1))[aproximado] <machine-approximation> 0.765198 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
@@ -1166,7 +1170,7 @@ metodo:folha_digitada_2arg
 
 Note that `besselj(0, -1)` returns the same decimal as
 `besselj(0, 1)`: `J_0` is an even function. And `besselj(2, 0)`
-returns `~0.000000`, correctly, with `efetiva=0` in the
+returns `0.000000 ± 0.000001`, correctly, with `efetiva=0` in the
 precision line — the one case where the effective precision is
 reported as zero, because the value is exactly zero in the
 machine computation.
@@ -1175,24 +1179,24 @@ For `bessely` the values are signed, and the singular case
 `bessely(0, 0)` is refused:
 
 ```text
-> numv(bessely(0,1))[aproximado] <machine-approximation> ~0.088257
+> numv(bessely(0,1))[aproximado] <machine-approximation> 0.088257 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.4e-16
 
-> numv(bessely(1,1))[aproximado] <machine-approximation> ~-0.781213
+> numv(bessely(1,1))[aproximado] <machine-approximation> -0.781213 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=4.0e-16
 
-> numv(bessely(1/2,1))[aproximado] <machine-approximation> ~-0.431099
+> numv(bessely(1/2,1))[aproximado] <machine-approximation> -0.431099 ± 0.000001
 condicoes:
 metodo:folha_digitada_2arg
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=6.5e-16
 
@@ -1267,30 +1271,30 @@ decide anything:
 `ci` except at the singular and negative cases captured:
 
 ```text
-> numv(si(1))[aproximado] ~0.946083
+> numv(si(1))[aproximado] 0.946083 ± 0.000001
 
-> numv(si(-1))[aproximado] ~-0.946083
+> numv(si(-1))[aproximado] -0.946083 ± 0.000001
 
-> numv(si(2))[aproximado] ~1.605413
+> numv(si(2))[aproximado] 1.605413 ± 0.000001
 
-> numv(si(pi))[aproximado] <machine-approximation> ~1.851937
+> numv(si(pi))[aproximado] <machine-approximation> 1.851937 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=5.3e-16
 
-> numv(ci(1))[aproximado] ~0.337404
+> numv(ci(1))[aproximado] 0.337404 ± 0.000001
 
-> numv(ci(2))[aproximado] ~0.422981
+> numv(ci(2))[aproximado] 0.422981 ± 0.000001
 
-> numv(ei(1))[aproximado] ~1.895118
+> numv(ei(1))[aproximado] 1.895118 ± 0.000001
 
-> numv(ei(-1))[aproximado] ~-0.219384
+> numv(ei(-1))[aproximado] -0.219384 ± 0.000001
 
-> numv(ei(2))[aproximado] ~4.954234
+> numv(ei(2))[aproximado] 4.954234 ± 0.000001
 
-> numv(ei(-2))[aproximado] ~-0.048901
+> numv(ei(-2))[aproximado] -0.048901 ± 0.000001
 ```
 
 The failures are at the singularities, in the two spellings:
@@ -1368,7 +1372,7 @@ The same conversion appears in `W(1/e)`, which comes back as
 ```text
 > W(1/e)[exato] W(e^(-1))
 
-> numv(W(1/e))[aproximado] <machine-approximation> ~0.278465
+> numv(W(1/e))[aproximado] <machine-approximation> 0.278465 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -1377,18 +1381,18 @@ metodo:fn_digitizada
 ```
 
 `numv` evaluates `W` on its principal branch for the arguments
-captured, with the bare `~value` presentation:
+captured, with the bare `value ± 0.000001` presentation:
 
 ```text
-> numv(W(1))[aproximado] ~0.567143
+> numv(W(1))[aproximado] 0.567143 ± 0.000001
 
-> numv(W(2))[aproximado] ~0.852606
+> numv(W(2))[aproximado] 0.852606 ± 0.000001
 
-> numv(W(10))[aproximado] ~1.745528
+> numv(W(10))[aproximado] 1.745528 ± 0.000001
 
-> numv(W(0))[aproximado] ~0.000000
+> numv(W(0))[aproximado] 0.000000 ± 0.000001
 
-> numv(W(e))[aproximado] <machine-approximation> ~1.000000
+> numv(W(e))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -1409,7 +1413,7 @@ domain is computed:
 
 > Wm1(-0.2)[exato] Wm1(-1/5)
 
-> numv(Wm1(-0.2))[aproximado] ~-2.542641
+> numv(Wm1(-0.2))[aproximado] -2.542641 ± 0.000001
 
 > numv(Wm1(-0.5))ausente: o motor nao produziu resultado matematico
 
@@ -1553,7 +1557,7 @@ inert for symbols, infinities, and complex arguments:
 `numv` handles the real cases and refuses the complex one:
 
 ```text
-> numv(sign(-2))[aproximado] <machine-approximation> ~-1.000000
+> numv(sign(-2))[aproximado] <machine-approximation> -1.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -1604,7 +1608,7 @@ inequality in exact mode — but `numv` evaluates it, and
 ```text
 > floor(pi)[exato] floor(pi)
 
-> numv(floor(pi))[aproximado] <machine-approximation> ~3.000000
+> numv(floor(pi))[aproximado] <machine-approximation> 3.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -1672,14 +1676,14 @@ rewritten to `abs(x)`:
 `numv` reports its own method for complex arguments:
 
 ```text
-> numv(abs(3+4*I))[aproximado] <machine-approximation> ~5.000000
+> numv(abs(3+4*I))[aproximado] <machine-approximation> 5.000000 ± 0.000001
 condicoes:
 metodo:abs_complexo
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.1e-15
+  erro_acotado:max=3.1e-15
 
-> numv(abs(-2))[aproximado] <machine-approximation> ~2.000000
+> numv(abs(-2))[aproximado] <machine-approximation> 2.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -1849,10 +1853,10 @@ does not claim a limit.
 |---|---|---|---|---|
 | `gamma(z)` | positive integer $\le 20$, half-integer | `24` for `gamma(5)`; `pi^(1/2)` for `gamma(1/2)`; `121645100408832000` for `gamma(20)` | `gamma(x)`, `gamma(1/4)`, `gamma(0)`, `gamma(-1)`, `gamma(21)` | `numv(gamma(0))`, `numv(gamma(-1))`: `ausente`; `numv(gamma(n))`, $n \ge 17$: `<numeric-fora-de-range>` |
 | `polygamma(n, z)` | `(0,1)`, `(0,2)`, `(0,3)`, `(1,1)`, `(1,1/2)`, odd $n$ at integers / half-integers | `-gamma`, `1 - gamma`, `3/2 - gamma`, `1/6 * pi^2`, `1/2 * pi^2`, `1/15 * pi^4` for `(3,1)` | even $n > 0$ (e.g. `polygamma(2,1)`), `polygamma(0,0)`, `polygamma(1,0)`, `polygamma(1,x)` | `numv` at `z = 0`: `recusado` |
-| `beta(a, b)` | `(1,1)`, `(1/2,1/2)` closed; others decimal | `1`, `pi` | `beta(1/2,3/2)`, `beta(0,1)`, `beta(-1,2)`, `beta(x,y)` | `numv(beta(2,inf))`: `recusado` |
+| `beta(a, b)` | `(1,1)`, `(1/2,1/2)` closed; others exact rationals (e.g. `1/12`, `1/60`) | `1`, `pi` | `beta(1/2,3/2)`, `beta(0,1)`, `beta(-1,2)`, `beta(x,y)` | `numv(beta(2,inf))`: `recusado` |
 | `zeta(s)` | even positive integers; `0`, `-2` | `1/6 * pi^2`, `1/90 * pi^4`, `-1/2`, `0` | `zeta(1)`, `zeta(3)`, `zeta(1/2)`, `zeta(x)` | `numv(zeta(1))`: `ausente` |
-| `zeta_deriv` | — | never (exact mode) | every call, 1- or 2-argument | `numv` 1-arg / symbolic / pole: `recusado`; `numv` 2-arg numeric away from $x=1$: digitised (e.g. `~ -0.937548` for `(1,2)`) |
-| `harmonic(n)` / `harmonic_number(n)` | integers $n \le 20$ | `1`, `3/2`, `49/20` exact; others 2-decimal display | `harmonic_number(1/2)`, `harmonic_number(-1)`, `harmonic_number(21)` | `numv(harmonic(-1))`: `ausente` |
+| `zeta_deriv` | — | never (exact mode) | every call, 1- or 2-argument | `numv` 1-arg / symbolic / pole: `recusado`; `numv` 2-arg numeric away from $x=1$: digitised (e.g. `-0.937548 ± 0.000001` for `(1,2)`) |
+| `harmonic(n)` / `harmonic_number(n)` | integers $n \le 20$ | `1`, `3/2`, `49/20` exact (the last printed as `2.45`) | `harmonic_number(1/2)`, `harmonic_number(-1)`, `harmonic_number(21)` | `numv(harmonic(-1))`: `ausente` |
 | `binomial(n, k)` | `0 <= k <= n`, integers | `120` for `binomial(10,3)` | `binomial(5,6)`, `binomial(1/2,2)`, `binomial(-1,2)`, `binomial(x,y)` | `numv` out of range: `recusado`; `numv(binomial(100,50))`: `<numeric-fora-de-range>` |
 | `erf`, `erfi` | `0`; `±inf` for `erf` | `0`; `1`, `-1` | `erf(1)`, `erfi(1)` | `erfc`: `erro[nome-desconhecido]`; use `1 - erf(x)` |
 | `besselj`, `bessely` | — | never | every call, incl. `besselj(0,0)` | `numv(bessely(0,0))`: `recusado` |
@@ -1879,13 +1883,13 @@ does not claim a limit.
   are parse errors. `polygamma` gives `-gamma`, `1 - gamma`,
   `3/2 - gamma` at `1, 2, 3`, and `pi^2/6` at `(1, 1)`.
 - `beta` evaluates `beta(1/2, 1/2) = pi` exactly and other pairs
-  only as two-decimal bare displays or through `numv`.
+  as exact rationals (`1/12`, `1/60`, …), with `numv` for decimals.
   `zeta(2) = 1/6 * pi^2`, `zeta(4) = 1/90 * pi^4`,
   `zeta(6) = 1/945 * pi^6`; odd values and `zeta(1/2)` are
   inert until `numv`.
 - `zeta_deriv` is inert in exact mode and digitises under
   `numv` only in two-argument numeric form away from the pole
-  (e.g. `numv(zeta_deriv(1,2)) ~ -0.937548`); one-argument and
+  (e.g. `numv(zeta_deriv(1,2))` is `-0.937548 ± 0.000001`); one-argument and
   symbolic `numv` calls are refused. `hypergeometric_2f1`
   never evaluates and never digitises: it is notation.
   `besselj` and `bessely` never evaluate exactly —

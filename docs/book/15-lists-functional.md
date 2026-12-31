@@ -26,10 +26,15 @@ that distinction straight is most of this chapter.
 Around the two spellings sit four commands that treat lists as
 data rather than as notation:
 
-- **`map(f,[e1,...])`** applies one catalogued function to each
-  element, in order, at depth one.
+- **`map(f,[e1,...])`** applies one head to each element, in
+  order, at depth one: catalogued function heads wrap
+  structurally, while expression-operation heads (`simplify`,
+  `expand`, `numv`, `norm`, `first`, `last`, `min`, `max`, and
+  `part` with an extra index) evaluate per element.
 - **`apply(g,[a1,...])`** replaces a head: it builds `g(a1,...)`
-  from the list. Custom heads are allowed; `map`'s are not.
+  from the list. Custom heads are allowed; `map` rejects
+  custom/user heads (though it accepts expression-operation
+  heads as well as catalogued function heads).
 - **`at(expr, rules)`** substitutes the values of a `solve` result
   — one rule at a time — into an expression, and returns a list
   with one value per rule.
@@ -48,7 +53,7 @@ already used lists as matrices and vectors; this chapter is about
 the list itself — how it is written, how it is transformed, how
 it is indexed, and how it refuses to be treated like a scalar.
 
-Five traps are worth stating before anything else, because each
+Six traps are worth stating before anything else, because each
 one costs a reader ten minutes if met unannounced:
 
 1. **`list(...)` is not a subexpression.** `list(1,2)` on its own
@@ -90,7 +95,7 @@ one costs a reader ten minutes if met unannounced:
 The banner is the one you have seen in every previous chapter:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > [1,2,3][exato] list(1,2,3)
 
@@ -222,11 +227,11 @@ literal does — but it does not fold its arguments:
 
 > list(sin(x),cos(x))[exato] list(sin(x),cos(x))
 
-> list(1/2,2/3)[exato] list(2^(-1),2 * 3^(-1))
+> list(1/2,2/3)[exato] list(1/2,2/3)
 
 > list(0.5,1.5)[exato] list(1/2,3/2)
 
-> list(1/2,0.5,pi,e)[exato] list(2^(-1),1/2,pi,e)
+> list(1/2,0.5,pi,e)[exato] list(1/2,1/2,pi,e)
 
 > list(-1,-2)[exato] list(-1,-2)
 ```
@@ -234,10 +239,9 @@ literal does — but it does not fold its arguments:
 Compare the first two blocks: `[1+2,3*4]` folds to `list(3,12)`,
 while `list(1+2,3*4)` comes back as `list(1 + 2,3 * 4)`. The
 `list(...)` command preserves its arguments as written — it is
-a constructor, not an evaluation. Fractions are normalised
-(`1/2` becomes `2^(-1)`, `2/3` becomes `2 * 3^(-1)`, `0.5`
-becomes `1/2`), but `2+3` is not added and `2*3` is not
-multiplied. If you need the folded list, use brackets; if you
+a constructor, not an evaluation. Fractions keep their fraction
+spelling (`1/2` stays `1/2`, `2/3` stays `2/3`, `0.5` becomes
+`1/2`), but `2+3` is not added and `2*3` is not multiplied. If you need the folded list, use brackets; if you
 need the arguments preserved, use `list(...)` — and only on its
 own line, for the reasons in §15.1.4.
 
@@ -297,11 +301,11 @@ as a function at all in that position) and the bare refusal
 (the command recognised the shape but would not accept it).
 
 ```text
-> L = list(1,2)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> L = list(1,2)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 
 > L[exato] L
 
-> x = list(1,2)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> x = list(1,2)erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 
 > map(sin,list(1,2))recusado: entrada invalida para esta operacao
 
@@ -345,7 +349,7 @@ not fold bracket elements either. The two spellings are
 compared as written, after fraction normalisation:
 
 ```text
-> eq(list(2+3,4),[5,4])[exato] list(2 + 3,4)==list(5,4)
+> eq(list(2+3,4),[5,4])[exato] <decidido> verdadeiro
 
 > eq(list(2+3,4),list(2+3,4))[exato] <decidido> verdadeiro
 
@@ -353,7 +357,7 @@ compared as written, after fraction normalisation:
 
 > eq(list(1/2,2/3),[1/2,2/3])[exato] <decidido> verdadeiro
 
-> eq([2+3],[5])[exato] list(2 + 3)==list(5)
+> eq([2+3],[5])[exato] <decidido> verdadeiro
 
 > eq(list(1,2),list(1,2,3))[exato] list(1,2)==list(1,2,3)
 ```
@@ -376,19 +380,19 @@ form:
 ```text
 > grad(x^2+y^2,[x,y])[exato] list(2 * x,2 * y)
 
-> grad(x^2+y^2,list(x,y))erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> grad(x^2+y^2,list(x,y))erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 
 > jac([x^2,y^2],[x,y])[exato] list(list(2 * x,0),list(0,2 * y))
 
-> jac([x^2,y^2],list(x,y))erro[nome-desconhecido] coluna 15: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> jac([x^2,y^2],list(x,y))erro[nome-desconhecido] coluna 15: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 
 > det([[1,2],[3,4]])[exato] -2
 
-> det(list(list(1,2),list(3,4)))erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> det(list(list(1,2),list(3,4)))erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 
 > transpose([[1,2],[3,4]])[exato] list(list(1,3),list(2,4))
 
-> transpose(list([1,2],[3,4]))erro[nome-desconhecido] coluna 11: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> transpose(list([1,2],[3,4]))erro[nome-desconhecido] coluna 11: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 
 > solve([x+y==3,x-y==1],[x,y])[exato] <complete> x=2, y=1
 
@@ -407,9 +411,8 @@ Chapter 12's matrices are bracket literals for exactly this
 reason.
 
 One more asymmetry belongs here. The `list(...)` command
-does not update `_`, and neither do the other dispatch
-commands of this chapter — while ordinary expression lines
-do. In a fresh session:
+does not update `_`, and neither do `map` and `apply` in the
+probe below — while ordinary expression lines (and `sum`) do. In a fresh session:
 
 ```text
 > 5[exato] 5
@@ -434,15 +437,17 @@ do. In a fresh session:
 
 > sum(k,k,1,3)[exato] 6
 
-> _[exato] list(3,4)
+> _[exato] 6
 ```
 
-`list`, `map`, `apply`, and `sum` leave `_` pointing at the
-last *ordinary* result. Do not use `_` to capture a `map`
-or `apply` result; write the result down, or rebuild it as
-a bracket literal (§15.9.4). (The same was observed for
-`solve`, `at`, and `eq` in the same probe; `part` and `eval`
-are ordinary-expression commands and do update `_`.)
+`list`, `map`, and `apply` (as probed here, with the custom
+head `f`) leave `_` pointing at the last *ordinary* result;
+`sum` does not — the last pair shows `_` as `6` after
+`sum(k,k,1,3)`. Do not use `_` to capture a `map` or `apply`
+result; write the result down, or rebuild it as a bracket
+literal (§15.9.4). (The same was observed for `solve` and `at` in the same probe;
+`eq` does update `_` (to `verdadeiro`), as do `part` and
+`eval`.)
 
 ### 15.1.5 Summary of the two forms
 
@@ -504,7 +509,7 @@ The `list(...)` constructor nests only through brackets:
 
 > list(1,list(2,3))recusado: entrada invalida para esta operacao
 
-> [list(1,2),3]erro[nome-desconhecido] coluna 2: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> [list(1,2),3]erro[nome-desconhecido] coluna 2: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 ```
 
 `list(list(1,2),3)` is refused with no named reason, and
@@ -528,8 +533,10 @@ path form.
 
 `map(f, L)` returns a list with the same length as `L`,
 where each element `e` of `L` is replaced by `f(e)`. The
-order is preserved, the length is preserved, and nothing is
-evaluated along the way:
+order is preserved and the length is preserved. For a
+catalogued function head nothing is evaluated along the way;
+for an expression-operation head each element is evaluated
+(§15.3.1):
 
 ```text
 > map(sin,[1,4,9])[exato] list(sin(1),sin(4),sin(9))
@@ -565,19 +572,24 @@ normalised to `log` in the output, as it is everywhere.
 Decimals are normalised to rationals (`1.5` → `3/2`) but
 the head is still wrapped around the result.
 
-### 15.3.1 The head must be a catalogued unary function
+### 15.3.1 Two kinds of head: catalogued functions wrap, expression operations evaluate
 
 The first argument of `map` must be the bare name of a
-function in a closed catalogue. Anything else — a user
-name, a command name, a number, a function the engine knows
-only as an alias for powers — is refused with the same tag:
+recognised head. Two kinds work. A catalogued function name
+(`sin`, `cos`, and the like) is wrapped structurally around
+each element, without evaluating it. An expression-operation
+head — `simplify`, `expand`, `numv`, `norm`, `first`, `last`,
+`min`, `max`, and `part` given an extra index (§15.3.5) — is
+evaluated on each element. A user name, a made-up name, a
+number, or a function the engine knows only as an alias for
+powers (`sqrt`, `cot`, `diff`) is refused with the same tag:
 
 ```text
 > map(banana,[1,2])recusado: entrada invalida para esta operacao <map_head_not_in_catalog>
 
 > map(f,[a,b])recusado: entrada invalida para esta operacao <map_head_not_in_catalog>
 
-> map(simplify,[x+x,2+2])recusado: entrada invalida para esta operacao <map_head_not_in_catalog>
+> map(simplify,[x+x,2+2])[exato] list(x + x,4)
 
 > map(diff,[x^2])recusado: entrada invalida para esta operacao <map_head_not_in_catalog>
 
@@ -602,11 +614,15 @@ only as an alias for powers — is refused with the same tag:
 > map(csch,[1,2])recusado: entrada invalida para esta operacao <map_head_not_in_catalog>
 ```
 
-Accepted in the probes: `sin`, `cos`, `tan`, `arcsin`,
+Wrapped (structural) in the probes: `sin`, `cos`, `tan`, `arcsin`,
 `arccos`, `arctan`, `sinh`, `cosh`, `tanh`, `arcsinh`,
 `arccosh`, `arctanh`, `exp`, `log`, `ln`, `gamma`, `abs`,
 `floor`, `sign`, and `erf`. The two hyperbolic inverse
-heads `arccosh` and `arctanh` are accepted, as captured:
+heads `arccosh` and `arctanh` are accepted, as captured.
+Evaluated per element instead: `simplify` (see the transcript
+above — `map(simplify,[x+x,2+2])` gives `list(x + x,4)`),
+`expand`, `numv`, `norm`, `first`, `last`, `min`, `max` (on
+list elements), and `part` with a third argument.
 
 ```text
 > map(arccosh,[1,2])[exato] list(arccosh(1),arccosh(2))
@@ -615,13 +631,12 @@ heads `arccosh` and `arctanh` are accepted, as captured:
 ```
 
 Refused in the probes: `sqrt`, `cot`, `sec`, `csc`,
-`coth`, `sech`, `csch`, `asin`, `acos`, `atan`, `simplify`,
-`diff`, and any made-up or user name. The catalogue is
-closed and it is not the same as the catalogue of names you
-can type in an expression — `sqrt(4)` works as an expression
-and `apply(sqrt,[4])` works in §15.4, but `map(sqrt, ...)`
-does not. When in doubt, try the head on a two-element list
-and read the refusal.
+`coth`, `sech`, `csch`, `asin`, `acos`, `atan`, `diff`, and any
+made-up or user name. The head catalogue is not the same as
+the catalogue of names you can type in an expression —
+`sqrt(4)` works as an expression and `apply(sqrt,[4])` works
+in §15.4, but `map(sqrt, ...)` does not. When in doubt, try
+the head on a two-element list and read the refusal.
 
 One exception to the `<map_head_not_in_catalog>` pattern:
 the lowercase `besselj` is caught earlier, by the arity
@@ -654,21 +669,21 @@ passed to the head as a whole, not mapped recursively:
 ```
 
 `map(sin,[[4,9],16])` gives `sin(list(4,9))` for the first
-element and `sin(16)` for the second. There is no
-`map(sin,[[4,9],16], 2)` depth argument: `map` takes
-exactly two arguments, and a third argument is an arity
-error (§15.3.5). If you want the inner lists mapped, you
-have to map them separately and reassemble the result
-yourself — for instance, `map(sin,[4,9])` and
+element and `sin(16)` for the second. A third argument is not
+a depth: for a wrapped head it is ignored (`map(sin,[1,2],3)`
+is `list(sin(1),sin(2))`), and for `part` it is the index
+(§15.3.5). There is no depth argument. If you want the inner
+lists mapped, you have to map them separately and reassemble
+the result yourself — for instance, `map(sin,[4,9])` and
 `map(sin,[16])` are two separate calls. `map` does not
 promise to be recursive, and it does not promise the head
-will accept a list argument; it wraps, and the wrapping
+will accept a list argument; for a wrapped head, the wrapping
 is the whole operation.
 
-### 15.3.3 `map` does not evaluate its elements or its result
+### 15.3.3 Catalogued heads do not evaluate; expression-operation heads do
 
-The elements are wrapped as written, and the wrapping is
-not folded afterwards:
+For a catalogued function head the elements are wrapped as
+written, and the wrapping is not folded afterwards:
 
 ```text
 > [2+3,4][exato] list(5,4)
@@ -679,9 +694,9 @@ not folded afterwards:
 
 > map(sin,[x+1,2])[exato] list(sin(x + 1),sin(2))
 
-> map(sin,[1/2,1/3])[exato] list(sin(2^(-1)),sin(3^(-1)))
+> map(sin,[1/2,1/3])[exato] list(sin(1/2),sin(1/3))
 
-> map(sin,[0,pi/2])[exato] list(sin(0),sin(pi * 2^(-1)))
+> map(sin,[0,pi/2])[exato] list(sin(0),sin(pi/2))
 
 > map(exp,[0,1])[exato] list(exp(0),exp(1))
 
@@ -691,16 +706,16 @@ not folded afterwards:
 ```
 
 Bare `[2+3,4]` folds to `list(5,4)`, but inside `map` the
-same bracket keeps `2+3` unevaluated. Fractions are
-normalised (`1/2` → `2^(-1)`, `pi/2` → `pi * 2^(-1)`), as
-they are in every parse, but additions and multiplications
+same bracket keeps `2+3` unevaluated. Fractions keep their
+fraction spelling (`1/2` stays `1/2`, `pi/2` stays `pi/2`), as
+they do in every parse, but additions and multiplications
 inside elements are not folded, and `exp(0)` is not
 replaced by `1`. The map head is applied to the *parsed*
 element, not to its value. To fold a mapped list afterwards
 you would need a command that evaluates a list — and
-`map` itself cannot be nested inside `eval` (§15.3.6), so
-the practical route is to rebuild the list as a bracket
-literal (§15.9.4).
+`eval(map(...))` returns the mapped list with its wrapped
+heads still unevaluated (§15.3.6), so the practical route
+is to rebuild the list as a bracket literal (§15.9.4).
 
 ### 15.3.4 The target must be a list
 
@@ -730,17 +745,20 @@ for the §15.1.4 reason: it is not a value in that position.
 
 ### 15.3.5 Arity and size
 
-`map` takes exactly two arguments:
+`map` takes two arguments, and optionally a third:
 
 ```text
-> map(sin,[1,2],3)erro[aridade] coluna 4: wrong number of arguments for this command
+> map(sin,[1,2],3)[exato] list(sin(1),sin(2))
 
 > map(sin)erro[aridade] coluna 4: wrong number of arguments for this command
 ```
 
-And the bracket list obeys the sixteen-item limit of
-§15.1.1, with the error column at the bracket. There is no
-empty target, because `[]` is a syntax error before `map`
+A third argument is accepted for wrapped heads (where it is
+ignored) and for `part` (where it is the index); a fourth
+argument is an arity error, as is calling `map` with one
+argument. And the bracket list obeys the sixteen-item limit
+of §15.1.1, with the error column at the bracket. There is
+no empty target, because `[]` is a syntax error before `map`
 is reached:
 
 ```text
@@ -749,27 +767,27 @@ is reached:
 > map(sin,[[]])erro[sintaxe] coluna 7: empty list not allowed
 ```
 
-### 15.3.6 `map` is a top-level command
+### 15.3.6 `map` composes with `eval`, `simplify`, and `part`
 
-Like `list`, `map` is recognised on a line by itself and
-not inside other commands:
+Unlike `list`, `map` is recognised inside other commands:
 
 ```text
-> eval(map(sin,[1,2]))erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+> eval(map(sin,[1,2]))[exato] list(sin(1),sin(2))
 
-> simplify(map(sin,[1,2]))erro[nome-desconhecido] coluna 10: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+> simplify(map(sin,[1,2]))[exato] list(sin(1),sin(2))
 
-> part(map(sin,[1,2]),1)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+> part(map(sin,[1,2]),1)[exato] sin(1)
 
-> R = map(sin,[1,2])erro[nome-desconhecido] coluna 1: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+> R = map(sin,[1,2])[exato] list(sin(1),sin(2))
 ```
 
-The output of a `map` call, once printed, can be re-typed
-as a bracket literal — `[sin(1),sin(2)]` binds and indexes
-normally (§15.9.4) — but the `map` call itself cannot be
-captured, nested, or bound. Treat `map` as a step you take
-at the prompt, read its output, and rebuild the list if
-you need it again.
+A `map` call can be nested inside `eval`, `simplify`, and
+`part`, and bound (`R = map(sin,[1,2])` gives
+`list(sin(1),sin(2))`), as the transcript shows — unlike
+`eval`/`apply` (§15.4.4). Its printed output can also be
+re-typed as a bracket literal — `[sin(1),sin(2)]` binds and
+indexes normally (§15.9.4) — and `eval(map(...))` returns
+the mapped list with the wrapped heads still unevaluated.
 
 ## 15.4 `apply(g,[a1,...])`: building a call from a list
 
@@ -984,11 +1002,12 @@ Constant and symbol heads print unquoted, by contrast:
 The mnemonic is: `map` keeps the list and moves the head
 inside; `apply` keeps the head and moves the list inside.
 `map(sin,[a,b])` is two calls in a list; `apply(sin,[a])`
-is one call. `map` accepts only catalogued unary heads;
-`apply` accepts any name, checking the count against the
-head's arity when the head is catalogued — unary
-functions and multi-argument commands such as `diff`,
-`intg`, `D`, `solve` and `BesselJ` alike.
+is one call. `map` accepts catalogued unary heads (wrapped)
+and expression-operation heads (evaluated), but not
+custom/user heads; `apply` accepts any name, checking the
+count against the head's arity when the head is catalogued
+— unary functions and multi-argument commands such as
+`diff`, `intg`, `D`, `solve` and `BesselJ` alike.
 
 ### 15.4.3 The target must be a list, and `apply` does not evaluate
 
@@ -1394,18 +1413,18 @@ lists:
 
 `part(solve(x^2-4==0,x),1)` is the rule `x==-2`: inside
 `part`, `solve` yields its rule list, not its pretty
-numbered form. But `eval`, `map`, and `apply` cannot
-appear inside `part`, because they are top-level
-commands (§§15.1.4, 15.3.6, 15.4.4):
+numbered form. But `eval` and `apply` cannot appear
+inside `part` — `map` can, as the transcript shows
+(`part(map(sin,[1,2]),1)` is `sin(1)`):
 
 ```text
 > part(eval(solve(x^2-4==0,x)),1)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
 
-> part(map(sin,[1,2]),1)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+> part(map(sin,[1,2]),1)[exato] sin(1)
 
 > part(apply(f,[a,b]),1)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
 
-> part(list(10,20),1)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'lim'?
+> part(list(10,20),1)erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products; did you mean 'last'?
 ```
 
 The workaround is to bind the bracket form and index the
@@ -1538,10 +1557,9 @@ list cannot be typed:
 
 ## 15.7 Scalar times a list, and list arithmetic
 
-The one piece of arithmetic a list will tolerate is a
-scalar next to it — and even that is not what it looks
-like. `[1,2]*3` and `3*[1,2]` both return, verbatim, an
-unevaluated product:
+`*` with a scalar next to a list is the piece of list
+arithmetic that stays unevaluated: `[1,2]*3` and `3*[1,2]`
+both return, verbatim, an unevaluated product:
 
 ```text
 > [1,2]*3[exato] list(1,2) * 3
@@ -1601,85 +1619,78 @@ rules for `0` and `1`:
 
 > -1*[1,2][exato] -list(1,2)
 
-> [1,2]*1/2[exato] list(1,2) * 2^(-1)
+> [1,2]*1/2[exato] list(1,2)/2
 
 > (1/2)*[1,2][exato] 1/2 * list(1,2)
 ```
 
-Division by a scalar rewrites as multiplication by its
-inverse, with the same unevaluated list:
+Division by a scalar computes elementwise:
 
 ```text
-> [1,2]/2[exato] list(1,2) * 2^(-1)
+> [1,2]/2[exato] list(1/2,1)
 
-> [1,2]/x[exato] list(1,2) * x^(-1)
+> [1,2]/x[exato] list(x^(-1),2 * x^(-1))
 
-> [1,2]/4[exato] list(1,2) * 4^(-1)
+> [1,2]/4[exato] list(1/4,1/2)
 
-> 2/[1,2][exato] 2 * list(1,2)^(-1)
+> 2/[1,2][exato] list(2,1)
 
-> x/[1,2][exato] x * list(1,2)^(-1)
+> x/[1,2][exato] list(x,x/2)
 
-> 4/[1,2][exato] 4 * list(1,2)^(-1)
+> 4/[1,2][exato] list(4,2)
 ```
 
-Note the asymmetry: `[1,2]/2` keeps the list on the left
-and puts the inverse on the right, while `2/[1,2]` puts
-a power `-1` on the list itself. Both are unevaluated.
+`[1,2]/2` gives `list(1/2,1)` and `2/[1,2]` gives `list(2,1)`:
+both are elementwise, and both are evaluated (unlike `*`).
 
-Addition and subtraction of a scalar and a list are
-similarly unevaluated — except when the list ends up in
-the negated position:
+Addition and subtraction of a scalar and a list compute
+elementwise, in either order:
 
 ```text
-> [1,2]+3[exato] list(1,2) + 3
+> [1,2]+3[exato] list(4,5)
 
-> 3+[1,2][exato] 3 + list(1,2)
+> 3+[1,2][exato] list(4,5)
 
-> [1,2]-3[exato] list(1,2) - 3
+> [1,2]-3[exato] list(-2,-1)
 
-> 3-[1,2]recusado: entrada invalida para esta operacao <neg_list_operand_unsupported>
+> 3-[1,2][exato] list(2,1)
 
-> [1,2]-[3,4]recusado: entrada invalida para esta operacao <neg_list_operand_unsupported>
+> [1,2]-[3,4][exato] list(-2,-2)
 
-> -[1,2]recusado: entrada invalida para esta operacao <neg_list_operand_unsupported>
+> -[1,2][exato] list(-1,-2)
 
 > +[1,2][exato] list(1,2)
 
 > [1,2]+0[exato] list(1,2)
 ```
 
-`[1,2]-3` survives because the list is on the left; `3-
-[1,2]` and `[1,2]-[3,4]` are refused with
-`<neg_list_operand_unsupported>`, because subtraction is
-rewritten as adding a negated list, and a negated list
-is not supported. `+[1,2]` is fine; `-[1,2]` is not.
-`[1,2]+0` folds back to `list(1,2)`, by the ordinary
-`+ 0` rule.
+`-[1,2]` is `list(-1,-2)` and `+[1,2]` is `list(1,2)`: negation
+is elementwise too. `[1,2]+0` gives `list(1,2)`, and
+`[1,2]-[3,4]` gives `list(-2,-2)`. Lengths must match, or the
+refusal is `<add_list_length_mismatch>` (see §15.7.1).
 
-List–list arithmetic proper is refused, each operation
-with its own tag:
+List–list `+`, `-`, `/`, and `^` compute elementwise; only
+`*` between two lists is refused:
 
 ```text
 > [1,2]*[3,4]recusado: entrada invalida para esta operacao <mul_list_operands_use_dot_or_matmul>
 
 > [[1,2]]*[1,4]recusado: entrada invalida para esta operacao <mul_list_operands_use_dot_or_matmul>
 
-> [1,2]+[3,4]recusado: entrada invalida para esta operacao <add_list_operands_no_elementwise>
+> [1,2]+[3,4][exato] list(4,6)
 
-> [1,2]/[3,4]recusado: entrada invalida para esta operacao <div_list_operands_no_elementwise>
+> [1,2]/[3,4][exato] list(1/3,1/2)
 
-> [1,2]^2recusado: entrada invalida para esta operacao <pow_list_base_unsupported>
+> [1,2]^2[exato] list(1,4)
 
-> [1,2]^xrecusado: entrada invalida para esta operacao <pow_list_base_unsupported>
+> [1,2]^x[exato] list(1^x,2^x)
 ```
 
 The message for `*` is the helpful one: use `dot` or
-`matmul`. The message for `+` says plainly that there is
-no elementwise addition. The message for `-` says a
-negated list is unsupported — which, as just seen, also
-covers list-minus-list. A list as a *base* of a power is
-refused, but a list as an *exponent* is printed:
+`matmul`. A list as a *base* of a power computes elementwise
+(`[1,2]^2` is `list(1,4)`, `[1,2]^[3,4]` is `list(1,16)`);
+only a scalar base with a list exponent stays printed and
+unevaluated:
 
 ```text
 > 2^[1,2][exato] 2^list(1,2)
@@ -1731,15 +1742,16 @@ sums:
 ```
 
 These named commands — `vadd`, `vsub`, `dot`, `norm`,
-`cross` and `matmul` (plus `transpose`) — are the
-list-arithmetic operations that compute. The operators
-`+`, `-`, `*`, `/`, and `^` on lists either print an
-unevaluated product or refuse.
-There is no command that scales a list elementwise — no
-`vscale`, no `scale` — so a scaled vector such as
-`list(3,6)` from `[1,2]` has to be written as `[3,6]`
-directly, or built through `vadd` and `dot` where the
-shape allows it. (The refusal tags for `vadd` and `dot`
+`cross` and `matmul` (plus `transpose`) — compute too, but
+the operators `+`, `-`, `/`, and `^` on lists now compute
+elementwise as well; only `*` between two lists refuses, and
+`*` with a scalar prints an unevaluated product.
+There is no `vscale`/`scale` command, and `*` with a scalar does
+not scale: a scaled vector such as `list(3,6)` from `[1,2]`
+has to be written as `[3,6]` directly, or built through `vadd`
+and `dot` where the shape allows it. (Division by a scalar does
+scale elementwise, by the reciprocal: `[1,2]/2` is
+`list(1/2,1)`.) (The refusal tags for `vadd` and `dot`
 — `<vadd_requires_lists>`, `<dot_dim_mismatch>`, and so
 on — are Chapter 12's; this chapter only needs the
 contrast: named commands compute, operators print or
@@ -1913,20 +1925,21 @@ of this chapter:
 ```text
 > eval(list(2+3,4))recusado: entrada invalida para esta operacao
 
-> eval(map(sin,[1,2]))erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+> eval(map(sin,[1,2]))[exato] list(sin(1),sin(2))
 
 > eval(apply(f,[a,b]))erro[nome-desconhecido] coluna 6: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
 
 > eval([1,2]*3)[exato] list(1,2) * 3
 ```
 
-`eval(list(...))` is refused, `eval(map(...))` and
-`eval(apply(...))` are unknown-function errors, while
-`eval([1,2]*3)` happily preserves the unevaluated
-scalar-times-list product of §15.7. The summary is:
-`eval` evaluates bracket lists and ordinary expressions;
-it does not evaluate the `list`, `map`, or `apply`
-commands, because those are not expressions.
+`eval(list(...))` is refused, `eval(map(sin,[1,2]))` returns
+the mapped list `list(sin(1),sin(2))` with the wrapped heads
+still unevaluated, and `eval(apply(...))` is an
+unknown-function error, while `eval([1,2]*3)` happily
+preserves the unevaluated scalar-times-list product of
+§15.7. The summary is: `eval` evaluates bracket lists and
+ordinary expressions, and accepts a `map` call (returning its
+result); it does not evaluate the `list` or `apply` commands.
 
 ## 15.9 Worked examples
 
@@ -1989,9 +2002,9 @@ scalar, and `part` does not index scalars (§15.6.3).
 
 ### 15.9.4 Rebuilding a `map` result as a bracket list
 
-`map` cannot be bound or indexed (§§15.3.6, 15.1.4), but
-its printed output can be re-typed as a bracket literal,
-after which everything works:
+`map` can be bound and indexed (§15.3.6), but re-typing its
+printed output as a bracket literal still gives a plain
+bracket value, after which everything works:
 
 ```text
 > map(sin,[1,2])[exato] list(sin(1),sin(2))
@@ -2013,7 +2026,7 @@ need the list again.
 ### 15.9.5 Adding vectors the way the engine wants
 
 ```text
-> [1,2]+[3,4]recusado: entrada invalida para esta operacao <add_list_operands_no_elementwise>
+> [1,2]+[3,4][exato] list(4,6)
 
 > vadd([1,2],[3,4])[exato] list(4,6)
 
@@ -2022,11 +2035,11 @@ need the list again.
 > [1,2]*3[exato] list(1,2) * 3
 ```
 
-`vadd` is the addition; `dot` is the scalar product;
-`[1,2]*3` is neither — it is a printed product. If a
-recipe in another chapter suggests `[u] + [v]` or
-`3*[u]`, translate it to `vadd` and `dot`, and write
-any scaled vector out explicitly.
+`[1,2]+[3,4]` itself is the elementwise addition (`list(4,6)`),
+`vadd` gives the same, and `dot` is the scalar product;
+`[1,2]*3` is neither — it is a printed product. If a recipe in
+another chapter suggests `3*[u]`, translate it to `vadd` and
+`dot`, and write any scaled vector out explicitly.
 
 ## 15.10 Summary
 
@@ -2034,13 +2047,13 @@ any scaled vector out explicitly.
 |---|---|---|---|
 | Bracket list | `[e1,...]` | `list(...)`, elements folded as a bare line | `erro[tamanho]` limit 16; `[]` syntax error |
 | `list(...)` | `list(a,...)` | `list(...)`, elements preserved | 8-argument limit; top-level only |
-| `map(f,[...])` | `map(f,[e1,...])` | `list(f(e1),...)`, depth one, no evaluation | `<map_head_not_in_catalog>`, `<map_list_operand_not_a_list>`, arity |
+| `map(f,[...])` | `map(f,[e1,...])` | `list(f(e1),...)`, depth one; catalogued heads wrapped, expression-operation heads evaluated | `<map_head_not_in_catalog>`, `<map_list_operand_not_a_list>`, arity (4+ arguments) |
 | `apply(g,[...])` | `apply(g,[a1,...])` | `g(a1,...)`, custom heads any name | `<fn_arity_invalid>` (catalog head), `<apply_fn_target_not_a_list>`, arity |
 | `at(expr, rules)` | `at(expr, [(x==v),...])` | one value per rule, one substitution each | `<at_rule_not_equation>`, `<at_sol_not_a_list>`, arity; systems nested → refusal |
 | `part(value, Index)` | `part(L,i)` | `i`-th element, 1-based; nest for nested lists | `<part_arity>`, `<part_index_out_of_range>`, `<part_index_not_integer>`, `<invalid-argument>` |
-| Scalar × list | `c * [a,b]`, `[a,b] * c` | unevaluated `c * list(a,b)` / `list(a,b) * c` | list–list: `<mul_list_operands_use_dot_or_matmul>`, `<add_list_operands_no_elementwise>`, `<neg_list_operand_unsupported>`, `<div_list_operands_no_elementwise>`, `<pow_list_base_unsupported>` |
+| Scalar × list | `c * [a,b]`, `[a,b] * c` | unevaluated `c * list(a,b)` / `list(a,b) * c`; `+ - / ^` elementwise (scalar or list, lengths must match) | list–list `*`: `<mul_list_operands_use_dot_or_matmul>`; length mismatch: `<add_list_length_mismatch>` |
 | `sum` / `product` with a list term | `sum([a,b],k,lo,hi)` | `count * list(a,b)` / `list(a,b)^count` — the list repeated, not summed | `sum` arity; `n_sum` `<not-supported>` |
-| `eval` on a list | `eval([e1,...])` | elements folded, bindings substituted | `eval(list(...))` refused; `eval(map/apply)` unknown |
+| `eval` on a list | `eval([e1,...])` | elements folded, bindings substituted | `eval(list(...))` refused; `eval(map(...))` returns mapped list; `eval(apply(...))` unknown |
 
 The chapter's one-sentence moral: **in this REPL, a list
 is a printed `list(...)` value that you write with

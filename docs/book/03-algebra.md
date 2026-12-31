@@ -21,12 +21,28 @@ groebner, at
 ```text
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
+  calculo:    diff(f,x[,n]) intg(f,x[,a,b]) lim(f,x,a) taylor(f,x,x0,n)
+  equacoes:   eq(l,r) solve(eq,x) solve([eq1,..],[x,y])
+  listas:     list(a,b,..) map(f,[e1,..]) apply(g,[a1,..])  (docs/list_map_apply.md)
+  edo:        dsolve(D(y,x,2)+y==0, y)    ou por classe: direct f,n |
+              linear p,q | constcoef [p0..],q | exact M,N | homog F(v) |
+              bernoulli P,Q,n   (classe fora do vocabulario: recusa lista)
+              fix(family, x0, y0[, y'(x0)]) fixa as constantes apos dsolve;
+              fix(family, x, x0, y0[, y'(x0)]) forma com variavel explicita
+  avaliacao:  eval(e); linha isolada tambem avalia;
+lhs == rhs decide equivalencia
+funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh coth sech csch erf floor sign   |   operador: D(f,x[,n]) derivada formal
+analise: analyze_rational(f,x) assintotas/buracos | recurrence([c..],[a0..][,[c,s]])
+constantes: pi e i (simbolos; o motor decide valores)
+sessao: help version format linear|2d|pretty|canonical|standard(=linear) precision N|off width N height N clear quit exit vars hist banner
+formas com dois-pontos: :help :vars :hist :clear :quit ... equivalem sem ':'
+atalhos: nome = expr vincula a sessao; '_' = ultimo resultado
+exemplos: diff(sin(x),x) | intg(1/x,x) | solve(x^2-1==0,x) | simplify((x+1)^2) | texp(sin(x)) | det([[1,2],[3,4]])
+nao suportado: := , funcao abstrata f(x):=
 ```
 
-This block is an excerpt only, truncated after the `algebraica:`
-line. The full `:help` capture prints 19 lines in total; the
-remaining 17 lines (`calculo:`, `equacoes:`, `listas:`, `edo:`, …,
-`nao suportado:`) are omitted here.
+The `:help` capture above is in full: 20 lines, from the
+`comandos por familia` line through the final `nao suportado:` line.
 
 The rest of this chapter treats `gcd`, `numerator`/`denominator`,
 `degree`, `coefficient`, `collect`, `part`, `groebner`, and `at`
@@ -268,7 +284,7 @@ generally (see the quotient examples below):
 
 > expand((x+1)^-2)[exato] (x^2 + 2 * x + 1)^(-1)
 
-> expand((x+1)^(1/2))[exato] (x + 1)^(2^(-1))
+> expand((x+1)^(1/2))[exato] (x + 1)^(1/2)
 
 > expand((x+1)^x)[exato] (x + 1)^x
 
@@ -282,14 +298,14 @@ for `(x+1)^-1` the base is left alone. This is one rule, not two:
 reciprocal — for `|n| = 1` there is nothing to expand, and the
 result is the input's own reciprocal form. It matches the
 standard `Expand` convention. And `expand((x+1)^(1/2))`
-does not produce a square-root form at all; it merely rewrites
-`1/2` as `2^(-1)` in the exponent. If you want a sum or product
+does not produce a square-root form at all; it leaves the exponent
+as `1/2`, printing `(x + 1)^(1/2)`. If you want a sum or product
 of sines and cosines, that is `texp` (Section 3.9), not `expand`.
 
 Beyond the cases above, `expand` also splits an exponential of
 a sum, cancels a pure power quotient, and expands the base of a
-negative-integer or fractional power before reciprocating or
-rewriting the exponent:
+negative-integer power before reciprocating it. A fractional
+power such as `(x+1)^(1/3)` is left with its exponent as `1/3`:
 
 ```text
 > expand(2^(x+1))[exato] 2^x * 2
@@ -300,36 +316,35 @@ rewriting the exponent:
 
 > expand((x+1)^-4)[exato] (x^4 + 4 * x^3 + 6 * x^2 + 4 * x + 1)^(-1)
 
-> expand((x+1)^(1/3))[exato] (x + 1)^(3^(-1))
+> expand((x+1)^(1/3))[exato] (x + 1)^(1/3)
 ```
 
 So `expand((x+1)^-3)` and `expand((x+1)^-4)` follow the
 `(x+1)^-2` pattern (expand `base^|n|`, then take the reciprocal),
-while `expand((x+1)^(1/3))` only rewrites `1/3` as `3^(-1)` in
-the exponent, as with `1/2` above. And `expand(x^2/x)` cancels to
+while `expand((x+1)^(1/3))` is left as `(x + 1)^(1/3)`, with the
+exponent `1/3` unchanged, as with `1/2` above. And `expand(x^2/x)` cancels to
 `x`, even though `expand((x^2-1)/(x-1))` above only distributes
 the numerator over the negative power.
 
-**Cross-cutting display quirk: the empty numerator.** A unit
-numerator over a binomial or trinomial denominator prints with
-the `1` missing — ` / (x^2 - 1)` — and this is not specific to
-any one function. It occurs for `expand`, `cancel`, `factor`,
-and `together` alike:
+**Unit numerators print explicitly.** A unit numerator over a
+binomial or trinomial denominator prints as `1 / (x^2 - 1)`,
+with the `1` present. This occurs for `expand`, `cancel`,
+`factor`, and `together` alike:
 
 ```text
-> expand(1/(x^2-1))[exato]  / (x^2 - 1)
+> expand(1/(x^2-1))[exato] 1 / (x^2 - 1)
 
-> expand(1/(x^2+1))[exato]  / (x^2 + 1)
+> expand(1/(x^2+1))[exato] 1 / (x^2 + 1)
 
-> cancel(1/(x^2-1))[exato]  / (x^2 - 1)
+> cancel(1/(x^2-1))[exato] 1 / (x^2 - 1)
 
-> factor(1/(x^2-1))[exato]  / (x^2 - 1)
+> factor(1/(x^2-1))[exato] 1 / (x^2 - 1)
 
-> together(1/(x^2-1))[exato]  / (x^2 - 1)
+> together(1/(x^2-1))[exato] 1 / (x^2 - 1)
 ```
 
-`numerator(1/(x^2-1))` still returns `1` (Section 3.11); the
-missing `1` is a display artifact, not a missing value.
+`numerator(1/(x^2-1))` also returns `1` (Section 3.11), matching
+the printed unit numerator.
 
 **Declared functions.** After `f = function(x)`, the one-argument
 transforms preserve the application: `expand(f(x))` returns
@@ -498,7 +513,7 @@ input it is the input reordered:
 
 > factor(sin(x))[exato] sin(x)
 
-> factor(x^(1/2))[exato] x^(2^(-1))
+> factor(x^(1/2))[exato] x^(1/2)
 
 > factor(sin(x)^2+cos(x)^2)[exato] cos(x)^2 + sin(x)^2
 ```
@@ -629,13 +644,13 @@ as a set of opportunistic folds, not as "the shortest form".
 One display effect is *not* `simplify`'s doing:
 
 ```text
-> 3/2+1/3[exato] 1.83
+> 3/2+1/3[exato] 11/6
 
-> simplify(3/2+1/3)[exato] 1.83
+> simplify(3/2+1/3)[exato] 11/6
 ```
 
-The bare line prints `1.83` too. That is the display rule for
-certain rationals described in Chapter 2, not a numeric
+The bare line prints `11/6` too — the same reduced fraction.
+That is the display described in Chapter 2, not a numeric
 approximation introduced by `simplify`.
 
 **Refusals.** In these probes `simplify` refused nothing except
@@ -839,7 +854,7 @@ terms are in the same variable:
 
 > together(2*x/3+4*x/3)[exato] 2 * x
 
-> together(1/2+1/3)[exato] 0.83
+> together(1/2+1/3)[exato] 5/6
 ```
 
 What it does not combine is terms in *different* variables
@@ -864,9 +879,9 @@ squared denominators and function numerators it is the
 
 > together(sin(x)/x+1/x)[exato] (sin(x) * x + x) * x^(-2)
 
-> together(1/(x^2-1))[exato]  / (x^2 - 1)
+> together(1/(x^2-1))[exato] 1 / (x^2 - 1)
 
-> together(1/(x^2+1))[exato]  / (x^2 + 1)
+> together(1/(x^2+1))[exato] 1 / (x^2 + 1)
 
 > together(2/(x^2-1))[exato] 2 / (x^2 - 1)
 
@@ -874,11 +889,10 @@ squared denominators and function numerators it is the
 ```
 
 Compare `together(1/(x+1))`, which stays in power form
-`(x + 1)^(-1)`. The empty numerator in ` / (x^2 - 1)` is the
-cross-cutting display artifact described in Section 3.2
-(`expand`, `cancel`, `factor`, and `together` all print it
-this way): `numerator(1/(x^2-1))` still returns `1`
-(Section 3.11).
+`(x + 1)^(-1)`. The unit numerator in `1 / (x^2 - 1)` is printed
+explicitly, as described in Section 3.2 (`expand`, `cancel`,
+`factor`, and `together` all print it this way):
+`numerator(1/(x^2-1))` also returns `1` (Section 3.11).
 
 **Refusals.** Zero denominators and non-rationalisable
 inputs, with the same tag as `cancel`:
@@ -1045,8 +1059,8 @@ but only for simple poles. `apart(together(1/(x+1)+1/(x-1)))`
 gives `(x - 1)^(-1) + (x + 1)^(-1)`, where the direct
 two-argument call refuses and the one-argument call passes
 through unsplit. Conversely, `together(apart(1/(x^2-1)))`
-reproduces the ` / (x^2 - 1)` display quirk of Sections
-3.2 and 3.7. And the one-argument `apart(1/(x*y))` passes
+gives `1 / (x^2 - 1)`, with the unit numerator printed
+explicitly as in Sections 3.2 and 3.7. And the one-argument `apart(1/(x*y))` passes
 through as `(x * y)^(-1)`, while the two-argument form
 refuses with `<pole_shape_unsupported>`: `together` is
 multi-variable, `apart` is not.
@@ -1161,7 +1175,7 @@ coefficients *are* folded into the `1/2`: `treduce(2*sin(x)^2)`
 gives `1 - cos(2 * x)`, `treduce(2*cos(x)^2)` gives
 `cos(2 * x) + 1`, and `treduce(3*sin(x)^2)` gives
 `3/2 * (1 - cos(2 * x))`. The only unfolded case probed was
-a `1/2` coefficient, which stays as `1/2 * 2^(-1)`:
+a `1/2` coefficient, which stays as `1/2 * (1 - cos(2 * x))/2`:
 
 ```text
 > treduce(2*sin(x)^2)[exato] 1 - cos(2 * x)
@@ -1170,7 +1184,7 @@ a `1/2` coefficient, which stays as `1/2 * 2^(-1)`:
 
 > treduce(3*sin(x)^2)[exato] 3/2 * (1 - cos(2 * x))
 
-> treduce(1/2*sin(x)^2)[exato] 1/2 * 2^(-1) * (1 - cos(2 * x))
+> treduce(1/2*sin(x)^2)[exato] 1/2 * (1 - cos(2 * x))/2
 ```
 
 Scaled arguments are doubled in place, odd powers are left
@@ -1460,8 +1474,8 @@ two parts as separate, single values.
 **Interactions.** `numerator(together(1/x+1))` gives `x + 1`
 and `denominator(together(1/x+1))` gives `x` — the split of
 `together`'s single fraction. And `numerator(1/(x^2-1))`
-gives `1`, recovering the unit numerator that `together`
-drops from its display (Section 3.7).
+gives `1`, matching the unit numerator that `together`
+prints explicitly (Section 3.7).
 
 ## 3.12 `degree`: the net exponent of one variable
 
@@ -1839,7 +1853,7 @@ two halves:
 
 > part(x/2,1)[exato] x
 
-> part(x/2,2)[exato] 2^(-1)
+> part(x/2,2)[exato] 1/2
 
 > part(-x,1)[exato] -1
 
@@ -1853,7 +1867,7 @@ two halves:
 `part(x^2+x+1,1)` is `x^2 + x`, not `x^2`: the first half of
 the tree is `x^2 + x`, and `1` is the second half. Division
 is multiplication by an inverse, so `part(x/2,2)` is
-`2^(-1)`, not `2`. A function call has exactly one part —
+`1/2`, not `2`. A function call has exactly one part —
 its argument — and a power has two parts, base and exponent:
 
 ```text

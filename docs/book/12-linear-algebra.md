@@ -23,7 +23,7 @@ coordinates in which a derivative is taken. The vocabulary is:
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > det([[1,2],[3,4]])[exato] -2
 
@@ -187,51 +187,49 @@ The last line is the round trip that should hold for every
 invertible matrix: inverting twice returns the original. §12.5
 returns to this.
 
-## 12.2 Exact results and two-decimal presentation
+## 12.2 Exact results: fractions, not two-decimal rounding
 
 Almost every command in this chapter answers with the tag
-`[exato]`. That tag does **not** mean that the decimal you see is
-exact. In the default session format, a rational number that
-does not terminate is printed to two decimal places, while the
-tag stays `[exato]`:
+`[exato]`. A rational result is printed exactly — as a fraction,
+or as an exact terminating decimal such as `0.1` for `1/10` —
+never rounded to two decimal places:
 
 ```text
-> 1/3[exato] 0.33
+> 1/3[exato] 1/3
 
-> 1/6[exato] 0.17
+> 1/6[exato] 1/6
 
 > 1/4[exato] 1/4
 
-> 1/10[exato] 1/10
+> 1/10[exato] 0.1
 
-> det([[1/2,1/3],[1/4,1/5]])[exato] 0.02
+> det([[1/2,1/3],[1/4,1/5]])[exato] 1/60
 
-> det([[1/3,0],[0,1/3]])[exato] 0.11
+> det([[1/3,0],[0,1/3]])[exato] 1/9
 
-> det([[1/2,0],[0,1/3]])[exato] 0.17
+> det([[1/2,0],[0,1/3]])[exato] 1/6
 
 > det([[1/4,0],[0,1]])[exato] 1/4
 ```
 
 The determinant of `[[1/2,1/3],[1/4,1/5]]` is
-$1/10 - 1/12 = 1/60$, and `0.02` is its two-decimal presentation,
-not its value. Fractions that terminate — `1/4`, `1/10`, `1/2` —
-print as fractions; fractions that do not — `1/3`, `1/6`, `1/60` —
-print as decimals. The same rule applies inside lists, with one
-visible difference: entries of a printed list are shown as
-fractions even when they would be decimals as bare scalars:
+$1/10 - 1/12 = 1/60$, printed as `1/60` — not as a rounded
+`0.02`. Non-terminating rationals such as `1/3`, `1/6` and
+`1/60` print as fractions, and a terminating one such as `1/10`
+may print as the exact decimal `0.1`. The same exact printing
+applies inside lists:
 
 ```text
 > matmul([[1/2,0],[0,1/3]],[[1,0],[0,1]])[exato] list(list(1/2,0),list(0,1/3))
 
 > inverse([[2,0],[0,4]])[exato] list(list(1/2,0),list(0,1/4))
 
-> dot([1/2,1/3],[1/4,1/5])[exato] 0.19
+> dot([1/2,1/3],[1/4,1/5])[exato] 23/120
 ```
 
-`dot` returns a bare scalar, so `0.19` is the presentation of
-$1/8 + 1/15 = 23/120$. The escape hatch is the session format,
-as in Chapters 5 and 7:
+`dot` returns a bare scalar, printed exactly as `23/120` for
+$1/8 + 1/15$. The session format does not introduce rounding
+either:
 
 ```text
 > format canonical
@@ -242,45 +240,50 @@ as in Chapters 5 and 7:
 ```
 
 The `format canonical` line itself prints nothing beyond the
-prompt; the effect appears on the next result. Once `canonical`
-is on, `format linear`, `format 2d`, and `format standard`
-do **not** restore the two-decimal presentation when issued
-directly after it — the transcript above still prints `1/60`
-after `format linear`. Only `format pretty` reliably returns
-to two-decimal presentation after `canonical`:
+prompt; the effect appears on the next result. In the
+transcripts above `1/60` stays `1/60` under `canonical` and
+under `linear` issued after it — no format restores a
+two-decimal presentation for `1/3` or `1/60`:
 
 ```text
 > format canonical
+
 > 1/3[exato] 1/3
 
 > format linear
+
 > 1/3[exato] 1/3
 
 > format pretty
-> 1/3[exato] 0.33
+
+> 1/3[exato] 1/3
 ```
 
-From a fresh session `format linear`/`2d`/`standard` do print
-`0.33`; the stickiness is a transition out of `canonical`
-(see also Chapter 16). `precision` does not change this:
-it governs `numv` without explicit digits, not the exact
+What `canonical` does change is the printing of terminating
+rationals: it prints `1/10` as `1/10` and `49/20` as `49/20`,
+where `pretty` (and the default format) print them as `0.1`
+and `2.45`. That distinction never affects a non-terminating
+rational such as `1/3`, which prints as `1/3` in every format
+probed here. `precision` does not change this either: it
+governs `numv` without explicit digits, not the exact
 printer (Chapter 5).
 
 The genuinely numeric surface is `numv`, and it is a different
 kind of answer. It carries the tag `[aproximado]`, a
-`<machine-approximation>` status, a `~` prefix, and a
+`<machine-approximation>` status, a value with a
+`± 0.000001` tolerance (no `~` prefix for real results), and a
 `condicoes:` block. It works on the scalar results of this
 chapter:
 
 ```text
-> numv(det([[1,2],[3,4]]))[aproximado] <machine-approximation> ~-2.000000
+> numv(det([[1,2],[3,4]]))[aproximado] <machine-approximation> -2.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 
-> numv(det([[1/2,1/3],[1/4,1/5]]))[aproximado] <machine-approximation> ~0.016667
+> numv(det([[1/2,1/3],[1/4,1/5]]))[aproximado] <machine-approximation> 0.016667 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -301,9 +304,9 @@ different voices:
 ```
 
 The rule for this chapter is the one the whole book uses:
-quote `[exato]` results as printed, switch to `format canonical`
-when a two-decimal scalar hides a fraction you need, and use
-`numv` only for a scalar decimal you have explicitly asked for.
+quote `[exato]` results as printed — fractions or exact
+terminating decimals — and use `numv` only for a scalar decimal
+you have explicitly asked for.
 `eval(...)` and `simplify(...)` around a matrix command give the
 same `[exato]` answer as the bare call:
 
@@ -316,15 +319,16 @@ same `[exato]` answer as the bare call:
 ### 12.2.1 The decimal-literal trap
 
 A decimal literal and the fraction it denotes print identically
-as bare scalars, but they are not interchangeable inside
-matrices. `0.5` and `1/2` both print as `1/2`:
+as bare scalars — `0.5` and `1/2` both print as `1/2`, and
+`0.33` is the exact decimal for `33/100`, not a rounding of
+`1/3` — but they are not interchangeable inside matrices:
 
 ```text
 > 0.5[exato] 1/2
 
 > 1/2[exato] 1/2
 
-> 0.33[exato] 33/100
+> 0.33[exato] 0.33
 ```
 
 Yet six different commands accept the decimal spelling of an
@@ -377,7 +381,7 @@ commands, rewriting the entries as decimal literals
 where that does *not* help, because the 3×3 failures there are
 about size, not spelling.
 
-## 12.3 Multiplication, transposition, and the refusal of list arithmetic
+## 12.3 Multiplication, transposition, and list arithmetic
 
 Matrix multiplication is `matmul(A, B)`, with exactly two
 arguments. It is defined for rectangular matrices, not only
@@ -424,45 +428,52 @@ is refused with `<matmul_dim_mismatch>`:
 > transpose(transpose([[1,2],[3,4]]))[exato] list(list(1,2),list(3,4))
 ```
 
-There is no elementwise arithmetic on lists, and the engine
-says so by name. The ordinary operators `+`, `-`, `*`, `/`, and
-`^` refuse list operands, pointing at the named commands that
-*do* exist:
+List arithmetic is elementwise for `+`, `-`, `/`, and `^`:
+equal-length lists combine entry by entry, and a scalar operand
+broadcasts over the entries. `*` between two lists is the
+exception — it refuses, pointing at the named commands that
+do exist:
 
 ```text
 > [[1,2]] * [1,4]recusado: entrada invalida para esta operacao <mul_list_operands_use_dot_or_matmul>
 
-> [1,2] + [3,4]recusado: entrada invalida para esta operacao <add_list_operands_no_elementwise>
+> [1,2] + [3,4][exato] list(4,6)
 
-> [1,2] - [3,4]recusado: entrada invalida para esta operacao <neg_list_operand_unsupported>
+> [1,2] - [3,4][exato] list(-2,-2)
 
-> -[1,2]recusado: entrada invalida para esta operacao <neg_list_operand_unsupported>
+> -[1,2][exato] list(-1,-2)
 
-> [1,2] / [3,4]recusado: entrada invalida para esta operacao <div_list_operands_no_elementwise>
+> [1,2] / [3,4][exato] list(1/3,1/2)
 
-> [1,2] ^ 2recusado: entrada invalida para esta operacao <pow_list_base_unsupported>
+> [1,2] ^ 2[exato] list(1,4)
 ```
 
-The message for `*` is the most informative: use `dot` or
-`matmul`. The message for `+` is the least forgiving: there is
-no elementwise addition operator at all. The only elementwise
-addition is the named command `vadd`, in §12.8. Multiplication
-by a scalar is not refused, but it is not evaluated either — it
-comes back as a printed product, `list(1,2) * 3`, rather than
-being distributed:
+The message for `*` says to use `dot` or `matmul`. Elementwise
+addition is plain `[1,2] + [3,4]`; the named command `vadd`
+(§12.8) gives the same result for lists, with its own
+refusal tags for mismatched lengths. A length mismatch is
+refused, too: `[1,2] + [3,4,5]` gives
+`<add_list_length_mismatch>` (division and power give the
+analogous `<div_list_length_mismatch>` and
+`<pow_list_length_mismatch>`). Multiplication by a scalar is
+not refused, but it is not evaluated either — it comes back
+as a printed product, `list(1,2) * 3`, rather than being
+distributed, even though `[1,2] + 3` and `[1,2] / 2` do
+evaluate elementwise:
 
 ```text
 > [1,2]*3[exato] list(1,2) * 3
 
 > 3*[1,2][exato] 3 * list(1,2)
 
-> [1,2]/2[exato] list(1,2) * 2^(-1)
+> [1,2]/2[exato] list(1/2,1)
 ```
 
 ## 12.4 Determinant
 
 `det(A)` requires a square matrix. It works on integers,
-rationals (subject to the display rule of §12.2), symbols,
+rationals (printed exactly, as fractions or exact terminating
+decimals, §12.2), symbols,
 constants, and transcendental entries alike — the entries are
 evaluated as expressions, and only the squareness and the
 uniformity of the rows are structural:
@@ -525,8 +536,8 @@ the eigenvalues.
 
 `inverse(A)` also requires a square matrix. The answer is a
 matrix, printed as `list(...)` of rows, and its entries are
-fractions inside the list — the display rule of §12.2 does not
-round list entries:
+printed exactly inside the list — as fractions in the examples
+below, with no two-decimal rounding (§12.2):
 
 ```text
 > inverse([[1,2],[3,4]])[exato] list(list(-2,1),list(3/2,-1/2))
@@ -992,7 +1003,7 @@ product, and it is defined for vectors of equal length:
 
 > dot([x,y],[x,y])[exato] x * x + y * y
 
-> dot([1/2,1/3],[1/4,1/5])[exato] 0.19
+> dot([1/2,1/3],[1/4,1/5])[exato] 23/120
 ```
 
 `dot` is also the engine's matrix-times-vector form, but with
@@ -1029,8 +1040,8 @@ The dimension checks are named:
 A matrix–matrix call is refused with `<dot_element_not_scalar>`:
 the elements it would have to combine are lists, not scalars.
 
-The elementwise addition that §12.3 refused as `[1,2] +
-[3,4]` is the named command `vadd`:
+`[1,2] + [3,4]` already adds elementwise (§12.3); the named
+command `vadd` gives the same result, as a list command:
 
 ```text
 > vadd([1,2],[3,4])[exato] list(4,6)
@@ -1063,7 +1074,7 @@ only over scalars: nested lists are left as an unevaluated
 ```
 
 There is a subtraction counterpart, `vsub`, with the same
-shape and its own tags:
+shape and its own tags — likewise duplicating `[1,2] - [3,4]`:
 
 ```text
 > vsub([1,2],[3,4])[exato] list(-2,-2)
@@ -1078,7 +1089,9 @@ shape and its own tags:
 ```
 
 There is no scalar multiplication that distributes over a
-list (§12.3).
+list (§12.3): `[1,2] * 3` stays an unevaluated product, even
+though scalar addition and division broadcast (`[1,2] + 3`
+and `[1,2] / 2` evaluate elementwise).
 
 `cross` is the three-dimensional cross product, and `norm`
 is the Euclidean length:
@@ -1540,11 +1553,11 @@ Transcendental functions at a point give `[aproximado]`
 answers, not `[exato]`:
 
 ```text
-> classify_critical_point(sin(x),[0],[x])[aproximado] list(unverified,~0.000000)
+> classify_critical_point(sin(x),[0],[x])[aproximado] list(unverified,(0.000000 ± 0.000001))
 
-> classify_critical_point(exp(x),[0],[x])[aproximado] list(unverified,~1.000000)
+> classify_critical_point(exp(x),[0],[x])[aproximado] list(unverified,(1.000000 ± 0.000001))
 
-> classify_critical_point(x^2+y^2+sin(x),[0,0],[x,y])[aproximado] list(unverified,~0.000000)
+> classify_critical_point(x^2+y^2+sin(x),[0,0],[x,y])[aproximado] list(unverified,(0.000000 ± 0.000001))
 ```
 
 The value is digitised to six places, and the classification
@@ -1804,18 +1817,21 @@ evidence, and both are available when you want to see it.
   a list of scalars. Rows must be lists and must be uniform
   in length, or the refusal is `<matrix_row_not_a_list>` or
   `<matrix_rows_not_uniform>` before any arithmetic.
-- `[exato]` does not mean the printed decimal is exact:
-  non-terminating rationals print to two decimals in the
-  default format, and `format canonical` restores the
-  fraction. `numv` gives a genuine `[aproximado]` decimal
-  for scalars only. The spelling `0.5` and the spelling
-  `1/2` print identically but are treated differently by
-  `eigenvalues`, `charpoly`, `rank`, `permanent`, and
-  `inverse`.
+- `[exato]` rationals print exactly — as fractions such as
+  `1/3` and `23/120`, or as exact terminating decimals such
+  as `0.1` for `1/10` — never rounded to two decimals.
+  `format canonical` prints terminating rationals as
+  fractions (`1/10`, `49/20`). `numv` gives a genuine
+  `[aproximado]` decimal for scalars only. The spelling `0.5`
+  and the spelling `1/2` print identically but are treated
+  differently by `eigenvalues`, `charpoly`, `rank`,
+  `permanent`, and `inverse`.
 - `matmul` works for rectangles; `transpose` swaps rows and
-  columns; there is no elementwise `+`, `*`, or `-` on
-  lists — the named commands are `dot`, `matmul`, `vadd`,
-  `vsub`, `cross`, and `norm`.
+  columns; `+`, `-`, `/`, and `^` on lists are elementwise
+  (a scalar broadcasts), while `*` between two lists refuses
+  with `<mul_list_operands_use_dot_or_matmul>` — use `dot` or
+  `matmul`. The named commands `vadd`, `vsub`, `cross`, and
+  `norm` cover the same vector operations by name.
 - `det`, `inverse`, `permanent`, `eigenvalues`,
   `eigenvectors`, and `charpoly` are square-only, each with
   its own `<..._requires_square>` tag. `rank` is the

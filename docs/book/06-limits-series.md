@@ -37,7 +37,7 @@ sometimes (but not always) change the answer.
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > lim(sin(x)/x,x,0)[exato] <exists> 1
 
@@ -240,15 +240,19 @@ of Chapter 1, §1.7. First, a binding of the variable does not
 hijack the limit: with `x = 2` in force, `lim(x^2,x,0)` is still
 `<exists> 0`, and `lim(sin(x)/x,x,0)` is still `<exists> 1`. The
 limit treats its variable as a variable, not as the bound value.
-Second, `lim` (and `taylor`, §6.7) do not set `_`:
+Second, `lim` and `taylor` differ on `_`: a successful `lim`
+sets `_` to its value, while `taylor` never sets `_`:
 
 ```text
 > lim(sin(x)/x,x,0)[exato] <exists> 1
 
-> _erro[nome-desconhecido] coluna 1: '_' has no value yet (nothing evaluated in this session)
+> _[exato] 1
 ```
 
-Bind explicitly if you need a limit value in the next line.
+After `lim(sin(x)/x, x, 0)`, `_` already prints `1`. After a
+`taylor` call, `_` is left as it was — in a fresh session it
+reports "has no value yet". Bind explicitly if you need a
+Taylor expansion in the next line.
 
 ## 6.2 Finite points: substitution, removable singularities, and quirks
 
@@ -335,14 +339,13 @@ because numerator and denominator vanish together. These are the
 
 The last few are worth doing by hand once. `(x^2-2*x+1)/(x-1)^2`
 is `((x-1)^2)/(x-1)^2`, whose limit is `1`; `(exp(x)-exp(-x))/x`
-is `2*sinh(x)/x`, whose limit is `2`. The engine gets them. It
-does not always get them *cleanly*, though: `lim((sin(x)-x)/x^3,x,0)`
-prints `<exists> -0.17` — a decimal, not the exact `-1/6` that
-Taylor (§6.11) suggests. `simplify` does not suggest it either:
-`simplify((sin(x)-x)/x^3)` returns `(sin(x) - x) * x^(-3)`. Only
-`taylor((sin(x)-x)/x^3,x,0,3)` gives `-1/6 + 1/120 * x^2 + O(x^3)`. Treat decimal limit
-answers as approximations wearing an `[exato]` marker, and check
-them against a Taylor expansion when the exact coefficient matters.
+is `2*sinh(x)/x`, whose limit is `2`. The engine gets them —
+including `lim((sin(x)-x)/x^3,x,0)`, which prints
+`<exists> -1/6`, the exact coefficient. `simplify` does not
+suggest it either: `simplify((sin(x)-x)/x^3)` returns
+`(sin(x) - x) * x^(-3)`. The Taylor expansion agrees:
+`taylor((sin(x)-x)/x^3,x,0,3)` gives
+`-1/6 + 1/120 * x^2 + O(x^3)`, whose constant term is the limit.
 
 Three captured outputs in this family were engine quirks, fixed
 and now pinned by the regression corpus `505_lim_polos_basico`:
@@ -1162,7 +1165,7 @@ Other singular or non-analytic subjects are refused outright:
 
 > taylor(sqrt(x),x,0,3)ausente: o motor nao produziu resultado matematico
 
-> taylor(x^(1/2),x,0,3)[exato] O(x^3)
+> taylor(x^(1/2),x,0,3)ausente: o motor nao produziu resultado matematico
 
 > taylor(exp(1/x),x,0,3)ausente: o motor nao produziu resultado matematico
 
@@ -1174,10 +1177,11 @@ Other singular or non-analytic subjects are refused outright:
 ```
 
 `taylor(x^(1/2),x,0,3)` and `taylor(sqrt(x),x,0,3)` are both
-`ausente`: the fractional power has no integer-power expansion
-at `0`, and the engine refuses rather than publishing a bare
-`O(x^3)` that would wrongly claim `x^(1/2)` is `O(x^3)` as
-`x -> 0` (its degree is `1/2 < 3`).
+`ausente: o motor nao produziu resultado matematico`, with no
+reason given: the fractional power has no integer-power
+expansion at `0`. It does not return a bare `O(x^3)` — that
+would wrongly claim `x^(1/2)` is `O(x^3)` as `x -> 0` (its
+degree is `1/2 < 3`) — and it is not a `recusado` either.
 `log(x)` at `0` is `ausente` (as it must be — `log` is not
 analytic at `0`), while `log(x)` about `1` (§6.8) expands
 perfectly. `gamma`, `abs`, and `sign` have no Taylor expansion

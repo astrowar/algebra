@@ -19,7 +19,7 @@ printf '...' | timeout 10 ./build/ui/smu_adapter
 ```
 
 Nothing was built to produce them. The build that produced the binary reports
-itself as revision `77cba57d`; the banner, the catalog counts, and every other
+itself as revision `a358a6d8`; the banner, the catalog counts, and every other
 string quoted below are reproduced exactly as that build prints them. Some of
 those strings are in Portuguese — the program's own words. They are kept
 verbatim throughout this chapter, even inside English prose, because they are
@@ -47,11 +47,11 @@ fresh. Section 1.15 summarises exactly what survives what.
 The banner printed at startup states the program's own description of itself:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 ```
 
-Read that as: interface version `0.1`, revision `77cba57d`, a confirmed
-catalogue of 139 functions and 3 constants, and an invitation to type
+Read that as: interface version `0.1`, revision `a358a6d8`, a confirmed
+catalogue of 174 functions and 3 constants, and an invitation to type
 `:help`. The word "confirmado" (confirmed) is significant in the sense used
 by `:help`: the catalogue is closed. Names outside it are not silently
 accepted. Section 1.10 shows what happens when you try to go beyond it.
@@ -68,7 +68,7 @@ printf '1+2\n' | timeout 10 ./build/ui/smu_adapter
 Its output is:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > 1+2[exato] 3
 
@@ -96,7 +96,7 @@ printf '1+2' | timeout 10 ./build/ui/smu_adapter
 ```
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > 1+2[exato] 3
 
@@ -108,7 +108,7 @@ that it had nothing to work on:
 
 ```text
 $ printf '' | timeout 10 ./build/ui/smu_adapter
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > 
 stdin sem dado e sem terminal: nada foi avaliado.
@@ -181,7 +181,15 @@ The tag describes the kind of answer; it does not replace the
 
 ```text
 > intg(1/x,x)[exato] <closed> log(abs(x)) + C
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+condicoes:
+nonzero(x)
+
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
+condicoes:
+metodo:machin_leibniz
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.2e-16
 ```
 
 Errors look different. They begin with `erro[...]`, give a column, and give a
@@ -297,7 +305,7 @@ banner; use `:banner` (below) when you want the full startup line again.
 `:banner` reprints the startup banner, on demand:
 
 ```text
-> :bannersm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+> :bannersm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 ```
 
 It takes no argument. `:banner on`, `:banner off`, and `banner on` are all
@@ -430,6 +438,12 @@ rather than as `3`, and `:vars` shows only whatever has been evaluated since
 the clear (here, `_ = x` from the line `x` itself):
 
 ```text
+> x=3[exato] 3
+
+> :clear
+
+> x[exato] x
+
 > :varsbindings de sessao:
   _ = x
 ```
@@ -531,7 +545,7 @@ Not every catalog-looking name is reserved, however. In particular `i` and
 
 > i=5[exato] 5
 
-> numv(i)[aproximado] <machine-approximation> ~5.000000
+> numv(i)[aproximado] <machine-approximation> 5.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -614,23 +628,25 @@ Before anything has been evaluated, `_` is an error:
 
 Three subtleties govern `_`, and all three are easy to trip over.
 
-**First, `_` is not set by every line.** Ordinary expression lines set it:
-`1+1`, `x+1`, `pi`, `sqrt(2)`, `sin(x)`, `det([[1,2],[3,4]])`, `D(x^2,x)`,
-`x > 1`, and `eval(2+3)` all leave `_` holding their result. But the rule
-is per command, not "named engine commands never set `_`": the commands
-`diff(x^2,x)`, `simplify(x+1)`, `expand((x+1)^2)`, `solve(x==1,x)`,
-`numv(pi)`, `intg(x,x)`, `lim(1/x,x,0)`, `eq(x,x)`, `list(1,2)`, and
-`texp(sin(x))` print a result yet leave `_` with its previous value — or,
-if there is no previous value, still unset (commands such as `taylor`,
-`treduce`, `cancel`, and `factor` were also checked and likewise left `_`
-unchanged). Other named commands *do* set `_`, including `dsolve`,
-`analyze_rational`, and `recurrence`:
+**First, `_` is set by most lines, with a short list of exceptions.**
+Ordinary expression lines set it: `1+1`, `x+1`, `pi`, `sqrt(2)`,
+`sin(x)`, `x > 1`, and `eval(2+3)` all leave `_` holding their result.
+Most named commands set `_` too, including `diff`, `simplify`, `expand`,
+`intg`, `lim`, `eq`, `texp`, `treduce`, `cancel`, `factor`, `dsolve`,
+`analyze_rational`, `recurrence`, `sum`, `product`, `gcd`, `det`,
+`ndsolve`, and `roots_system` — for example, `diff(x^2,x)` leaves `_`
+holding `2 * x`, as the next transcript shows. The exceptions are the
+commands `solve`, `numv`, `list`, `taylor`, `map`, `apply`, `groebner`,
+and `at`: they print a result yet leave `_` with its previous value — or,
+if there is no previous value, still unset:
 
 ```text
 > diff(x^2,x)[exato] 2 * x
 
-> _erro[nome-desconhecido] coluna 1: '_' has no value yet (nothing evaluated in this session)
-> :varssem bindings de sessao (use 'nome = expressao')
+> _[exato] 2 * x
+
+> :varsbindings de sessao:
+  _ = (2 * x)
 ```
 
 By contrast, with `y = function(x)` declared first:
@@ -649,9 +665,13 @@ By contrast, with `y = function(x)` declared first:
 > _[exato] 1
 ```
 
-This is a real asymmetry of the interface, not a mistake in your input.
-When a computation matters for the next line, do not assume `_` captured it;
-bind it explicitly with `name = expr` instead, or repeat the expression.
+The `dsolve`, `analyze_rational`, and `recurrence` examples above are
+in the majority: most named commands do set `_`. Only the eight
+commands listed above — `solve`, `numv`, `list`, `taylor`, `map`,
+`apply`, `groebner`, and `at` — do not. When a computation from one of
+those eight matters for the next line, bind it explicitly with
+`name = expr` instead, or repeat the expression; for the other commands,
+`_` holds the result.
 
 **Second, bindings and function declarations do not set `_` either.** After
 `1+1`, binding `x = 5` leaves `_` at `2`:
@@ -676,6 +696,14 @@ And in a fresh session, `x = 5` alone leaves `_` unset:
 After `x = 3`, `x+1`, `_ * 2`, `_`:
 
 ```text
+> x=3[exato] 3
+
+> x+1[exato] 4
+
+> _ * 2[exato] 8
+
+> _[exato] 8
+
 > :varsbindings de sessao:
   x = 3
   _ = (((3)+1) * 2)
@@ -702,17 +730,17 @@ is evaluated immediately. That is the REPL's default behaviour:
 `eval(e)` evaluates the single expression `e`. It is value-equivalent to a
 standalone line, but not always the same printing: `eval(numv(pi))` prints
 the short form without the `condicoes:` block that a standalone `numv(pi)`
-prints, and `eval` always sets `_` (unlike `diff` alone):
+prints, and `eval` always sets `_`, as `diff` alone now does too:
 
 ```text
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> eval(numv(pi))[aproximado] ~3.141593
+> eval(numv(pi))[aproximado] 3.141593 ± 0.000001
 
 > eval(diff(x^2,x))[exato] 2 * x
 
@@ -785,12 +813,16 @@ not set `_`. Afterwards, `y` is a symbolic dependent variable: `y` prints as
 `y`, and `y(x)` — applying it to its declared variable — prints as `y` too:
 
 ```text
+> y = function(x)declared: y = function(x)
+
 > y(x)[exato] y
 ```
 
 Applying it to anything else is an error:
 
 ```text
+> y = function(x)declared: y = function(x)
+
 > y(2)erro[sintaxe] coluna 1: function application must match its declaration ('name = function(v)': only the declared variable is accepted)
 ```
 
@@ -979,7 +1011,7 @@ state its own number of digits:
 ```text
 > :precision 10precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=10;fonte:session;efetiva=10
@@ -1007,10 +1039,9 @@ result repeats the request with its source and the precision actually used
   digits in the captures. Asking for 30 gives:
 
   ```text
-  > :precision 30
-  precision: solicitada=30 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+  > :precision 30precision: solicitada=30 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-  > numv(pi)[aproximado] <machine-approximation> ~3.141593
+  > numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
   condicoes:
   metodo:machin_leibniz
     precisao:solicitada=30;fonte:session;efetiva=15
@@ -1029,7 +1060,7 @@ the new one is, and `:precision off` clears the session setting:
 
 > :precision 6precision: solicitada=6 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=6;fonte:session;efetiva=6
@@ -1043,14 +1074,14 @@ is labelled `fonte:explicita`:
 ```text
 > :precision 10precision: solicitada=10 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-> numv(pi, 20)[aproximado] <machine-approximation> ~3.141593
+> numv(pi, 20)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=20;fonte:explicita;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=10;fonte:session;efetiva=10
@@ -1064,7 +1095,7 @@ as `solicitada=16;efetiva=15`, with no `fonte` field:
 ```text
 > :precision offprecision: off (volta a precisao de trabalho da maquina)
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -1074,7 +1105,7 @@ metodo:machin_leibniz
 
 It is important to see what `:precision` does *not* do. It does not change
 the printing of ordinary exact results. With `:precision 10` in force,
-`1/3` still prints as `[exato] 0.33`. Precision governs `numv`'s
+`1/3` still prints as `[exato] 1/3`. Precision governs `numv`'s
 approximation request only; exact arithmetic remains exact.
 
 ## 1.13 `:width` and `:height`
@@ -1120,15 +1151,15 @@ An exact result is presented symbolically, in terms of the input's own
 objects — rationals, roots, `pi`, and symbols — rather than as a decimal:
 
 ```text
-> 1/3[exato] 0.33
+> 1/3[exato] 1/3
 
-> 0.123[exato] 0.12
+> 0.123[exato] 0.123
 
 > sqrt(2)[exato] 2^(1/2)
 
 > pi[exato] pi
 
-> 0.1+0.2[exato] 3/10
+> 0.1+0.2[exato] 0.3
 ```
 
 Note in particular that decimal input is handled exactly rather than as a
@@ -1138,19 +1169,34 @@ object, not a floating-point approximation wearing a decimal costume.
 
 ### `[aproximado]`
 
-An approximate result carries a `~` and is produced by `numv` (and by
-operations that must produce a machine value). The marker is `[aproximado]`,
-and the value is a decimal with the usual rounding:
+An approximate result is produced by `numv` (and by operations that must
+produce a machine value). The marker is `[aproximado]`. A real `numv`
+result carries no `~` prefix; it is a six-decimal value with an explicit
+tolerance, `± 0.000001` (for example, `3.141593 ± 0.000001`):
 
 ```text
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
-> numv(e)[aproximado] <machine-approximation> ~2.718282
-> numv(sqrt(2))[aproximado] ~1.414214
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
+condicoes:
+metodo:machin_leibniz
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.2e-16
+
+> numv(e)[aproximado] <machine-approximation> 2.718282 ± 0.000001
+condicoes:
+metodo:series_fatorial
+  precisao:solicitada=16;efetiva=15
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=1.4e-16
+
+> numv(sqrt(2))[aproximado] 1.414214 ± 0.000001
 ```
 
 The last line shows that not every approximate result carries a
-`<machine-approximation>` tag; the `~` and the `[aproximado]` marker are the
-constant signals.
+`<machine-approximation>` tag; the `[aproximado]` marker and the explicit
+`± 0.000001` tolerance are the constant signals for real values. The `~`
+prefix is still used for complex `numv` results (for example,
+`~0.000000+~1.000000I`).
 
 ### `condicoes:` blocks
 
@@ -1162,7 +1208,7 @@ records the method, the requested and effective precision, the rounding
 rule, and a bound on the error:
 
 ```text
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -1209,7 +1255,7 @@ piece of state does across the operations you will actually use.
 | State | Set by | Survives `:clear`? | Survives `:quit`? |
 |---|---|---|---|
 | Named bindings (`x = 3`) | `name = expr`, `name = function(v)` | No — cleared | No (new process) |
-| Last result `_` | Ordinary expression lines (Section 1.7) | No — cleared | No |
+| Last result `_` | Ordinary expression lines and most named commands (Section 1.7) | No — cleared | No |
 | Display format | `:format` | Yes | No |
 | Session precision | `:precision` | Yes | No |
 | History (last 8 lines) | Every non-empty input line | Yes — not cleared | No |
@@ -1223,9 +1269,10 @@ survives:
 > x=3[exato] 3
 
 > :clear
+
 > :varssem bindings de sessao (use 'nome = expressao')
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=10;fonte:session;efetiva=10
@@ -1266,7 +1313,7 @@ a function declaration, `:vars`, `:hist`, a format change, and `:precision`
 in one continuous run:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > x = 3[exato] 3
 
@@ -1343,11 +1390,14 @@ eight distinct names maximum; many catalog names and `_` are reserved
 `name = function(v)` declares a dependent variable of exactly one variable.
 `:=` is not supported, in either `x := 5` or `f(x) := ...` form.
 
-**Last result.** `_` is set by ordinary expression lines, and by some
-named commands (`dsolve`, `analyze_rational`, `recurrence`), but not by
-`diff`, `simplify`, `expand`, `solve`, `numv`, `intg`, `lim`, `eq`, `list`,
-`texp`, and not by bindings or declarations. Bind explicitly if you need a
-value to survive to the next line.
+**Last result.** `_` is set by ordinary expression lines and by most
+named commands, including `diff`, `simplify`, `expand`, `intg`, `lim`,
+`eq`, `texp`, `treduce`, `cancel`, `factor`, `dsolve`, `analyze_rational`,
+`recurrence`, `sum`, `product`, `gcd`, `det`, `ndsolve`, and
+`roots_system`. Only `solve`, `numv`, `list`, `taylor`, `map`, and
+`at` leave `_` unchanged (`apply`/`groebner` do set it on success),
+and bindings and declarations do not set `_` either. Bind explicitly if a value from one of those
+exceptions needs to survive to the next line.
 
 **Evaluation.** A standalone line evaluates immediately. `eval(e)` takes
 exactly one parenthesised argument, always sets `_`, and may drop a
@@ -1359,11 +1409,13 @@ exactly one parenthesised argument, always sets `_`, and may drop a
 `canonical`/`debug` visibly changed the piped output captured here.
 `:precision` accepts 1–1000000 or `off` and governs `numv` without explicit
 digits only. `:width` is 1–160, `:height` is 1–32. All three settings
-survive `:clear`. A shorter `:precision` does not reliably replace a longer
-one in the current binary — see Section 1.12.
+survive `:clear`. A shorter `:precision` replaces a longer one — see
+Section 1.12.
 
 **Reading results.** `[exato]` is exact and symbolic; `[aproximado]` is a
-machine approximation marked with `~`. A following `condicoes:` block
+machine approximation — for real `numv` values, a six-decimal result with
+explicit `± 0.000001` tolerance and no `~` prefix (complex `numv` results
+still use `~`). A following `condicoes:` block
 records method, precision, rounding, error bound, or domain conditions —
 read it as part of the answer. Errors are `erro[...] coluna N: ...` and do
 not end the session.

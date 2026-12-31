@@ -38,7 +38,7 @@ of an unnamed function (§9.9).
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
@@ -64,11 +64,13 @@ nao suportado: := , funcao abstrata f(x):=
 
 The `edo` help block is the whole grammar in miniature — and, as with
 the other help blocks in this book, it is a catalogue, not a
-complete specification. It does not say what order the numbers in a
-`constcoef` list go in (§9.3.3: lowest first), what `homog`'s `v`
-means (§9.3.5: $v = y/x$), or which initial-value forms `dsolve`
-itself accepts (§9.7.1: fewer than one would guess). The transcripts
-below are the specification.
+complete specification. It still prints the old class spellings
+(`constcoef`, `homog`, …), but the class forms themselves were
+removed (§9.3): there is no `constcoef` list order and no `homog`
+`v` to define any more. The order that does matter — `ode_series`
+coefficients, lowest power first — is defined in §9.8, and which
+initial-value forms `dsolve` itself accepts is §9.7.1: fewer than
+one would guess. The transcripts below are the specification.
 
 A word on language, as in every chapter: the program's own words —
 `recusado`, `entrada invalida para esta operacao`, `condicoes`,
@@ -120,7 +122,6 @@ The statuses seen in this chapter, and where each is produced:
 | `<special-ode>` | equation form, Airy or Bessel shape |
 | `<airy-parametric>` | equation form, Airy shape with a symbolic coefficient |
 | `<hermite-eigenfunction>` | equation form, Hermite eigenfunction gate (§9.5.3) |
-| `<generic>` | every class-form call (§9.3) |
 | `<determined>` | every successful `fix` (§9.7) |
 
 Two facts about the statuses matter before any mathematics does.
@@ -211,8 +212,7 @@ $y = 0$ prints the same line in the shorter form
 
 Note also the shape of a separable answer: it is a *relation*
 between $x$ and $y$ with a constant, `...==... + C1`, not an
-explicit function `y = ...`. Class-form answers for `homog` and
-`exact` are relations too (§9.3.4, §9.3.5). `fix` (§9.7) works on
+explicit function `y = ...`. `fix` (§9.7) works on
 explicit families; it does not solve relations, which is why the
 logistic family of §9.6 cannot be pinned by `fix` directly.
 
@@ -426,8 +426,8 @@ coefficients.
 ### 9.4.1 `<linear>`: first order, linear in $y$
 
 A first-order equation that is linear in $y$ and $y'$ but whose
-coefficients depend on $x$ gives `<linear>`, the equation-form
-cousin of the `linear` class (§9.3.2):
+coefficients depend on $x$ gives `<linear>`, the first-order
+linear route in the equation form (§9.3):
 
 ```text
 > dsolve(D(y,x)+x*y==0,y)[exato] <linear> exp(-1/2 * x^2) * C1
@@ -1096,8 +1096,8 @@ any special function:
 ode_series([a_0, ..., a_m], [y(x0), y'(x0), ...], [x0, n])
 ```
 
-The coefficient list is in **lowest-power first** order, like
-`constcoef` (§9.3.3): `[a_0, a_1, a_2]` means
+The coefficient list is in **lowest-power first** order:
+`[a_0, a_1, a_2]` means
 $a_0 y + a_1 y' + a_2 y'' = 0$. Thus `[1,0,1]` is $y'' + y = 0$
 and `[1,1]` is $y' + y = 0$ — both palindromic, so they do not
 by themselves show the order. An asymmetric list does:
@@ -1494,7 +1494,7 @@ readable from the status line alone.
   `<cauchy-euler>` at $x_0 \ne 0$, and `<special-ode>` /
   `<airy-parametric>` / `<parametric-coefficients>` /
   `<separable>` refused. `<special-ode>` and `<airy-parametric>`
-  answers (and `dsolve(bessel, ...)` class answers) do not bind
+  answers do not bind
   `_`. Neither `dsolve` data nor `fix` fixes a three-constant
   family or an implicit relation.
 - `ode_series` expands a constant-coefficient equation at a
@@ -1503,10 +1503,10 @@ readable from the status line alone.
 - `y = function(x)` declares a function; `D(y(x), x)` then
   differentiates it formally, printing `derivative(y,list(1))`
   and applying the product and chain rules to that symbol.
-- Unknown classes refuse with the vocabulary listed:
-  `direct,separable,linear,constcoef,exact,homog,bernoulli`
-  (seven names only — `bessel`, `riccati` and
-  `parabolic_cylindrical` are omitted). The refusal names the failure — nonlinear term, unsupported
+- There is no class vocabulary left to refuse by name: any
+  first argument that is not a relation — class name or not —
+  refuses with `<dsolve_equation_form_requires_relation>` (§9.10.1).
+  The refusal names the failure — nonlinear term, unsupported
   coefficient form, underdetermined or inconsistent data,
   non-rational coefficient — and that name is usually the
   whole diagnosis.

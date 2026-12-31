@@ -112,13 +112,15 @@ is which of five outcomes it is:
 | Evaluated | `sin(pi/2)[exato] 1` | A verified closed form exists for this argument. |
 | Inert | `sin(1)[exato] sin(1)` | No closed form is claimed. The call is printed back, argument normalised. |
 | Unfolded | `sec(x)[exato] cos(x)^(-1)` | The name is defined as a reciprocal (or a quotient) and the engine prints the definition. |
-| Approximate | `numv(sin(1))[aproximado] ~0.841471` | A decimal, requested explicitly. |
+| Approximate | `numv(sin(1))[aproximado] 0.841471 ± 0.000001` | A decimal, requested explicitly (real values carry no `~`; complex values keep one per component). |
 | Refused / unknown | `sen(x)erro[...]` or `...recusado: ...` | The name is not in the catalog, or the operation has no verified route. |
 
 The `:help` output lists the families and, on its `funcoes:` line,
-the trig and hyperbolic names that exist. It is worth reading in
-full once, because it both confirms the catalog and misleads by
-omission — it lists `coth`, `sech` and `csch`, but it does not
+the trig and hyperbolic names that exist. The excerpt below
+is abbreviated with `...`, so it is not the whole `:help`
+output, but it is worth reading once: it both confirms the
+catalog and misleads by omission — it lists `coth`, `sech`
+and `csch`, but it does not
 list `sec` or `csc`, which work, and it does not mention the
 inverse hyperbolic functions, which also work:
 
@@ -136,10 +138,10 @@ funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh co
 The banner makes the same point from the other side:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 ```
 
-"Catalogo confirmado" is the authority: 139 functions, and names
+"Catalogo confirmado" is the authority: 174 functions, and names
 outside the set are errors, not approximations. `cot` is a
 definitional alias, exactly like `sec` and `csc` — `cot(x)` unfolds
 immediately to `cos(x) * sin(x)^(-1)`:
@@ -184,9 +186,9 @@ they unfold immediately, on every call, to reciprocals:
 
 > csc(x)[exato] sin(x)^(-1)
 
-> sec(pi/6)[exato] cos(pi * 6^(-1))^(-1)
+> sec(pi/6)[exato] cos(pi/6)^(-1)
 
-> csc(pi/6)[exato] sin(pi * 6^(-1))^(-1)
+> csc(pi/6)[exato] sin(pi/6)^(-1)
 ```
 
 And the unfoldings survive `eval`:
@@ -281,9 +283,9 @@ not first rewrite it as `-sin(x)`. Numerically, parity is of
 course respected by `numv`:
 
 ```text
-> numv(sin(-1))[aproximado] ~-0.841471
+> numv(sin(-1))[aproximado] -0.841471 ± 0.000001
 
-> numv(cos(-1))[aproximado] ~0.540302
+> numv(cos(-1))[aproximado] 0.540302 ± 0.000001
 ```
 
 ### 11.2.1 Notable values: a sparse table
@@ -430,52 +432,52 @@ anywhere in this chapter: radical values, where they occur (the
 `sqrt(2)/2` and `sqrt(3)/2` are `numv` values:
 
 ```text
-> numv(sin(pi/4))[aproximado] <machine-approximation> ~0.707107
+> numv(sin(pi/4))[aproximado] <machine-approximation> 0.707107 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=7.1e-16
 
-> numv(cos(pi/4))[aproximado] <machine-approximation> ~0.707107
+> numv(cos(pi/4))[aproximado] <machine-approximation> 0.707107 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=7.1e-16
 
-> numv(cos(pi/6))[aproximado] <machine-approximation> ~0.866025
+> numv(cos(pi/6))[aproximado] <machine-approximation> 0.866025 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=5.6e-16
 
-> numv(sin(pi/3))[aproximado] <machine-approximation> ~0.866025
+> numv(sin(pi/3))[aproximado] <machine-approximation> 0.866025 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=9.3e-16
 
-> numv(tan(pi/3))[aproximado] <machine-approximation> ~1.732051
+> numv(tan(pi/3))[aproximado] <machine-approximation> 1.732051 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=3.3e-15
 
-> numv(cos(5*pi/6))[aproximado] <machine-approximation> ~-0.866025
+> numv(cos(5*pi/6))[aproximado] <machine-approximation> -0.866025 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.6e-15
 
-> numv(tan(pi/6))[aproximado] <machine-approximation> ~0.577350
+> numv(tan(pi/6))[aproximado] <machine-approximation> 0.577350 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=6.2e-16
 ```
@@ -486,13 +488,13 @@ effective precision, the rounding mode, and an error bound.
 Plain `numv(sin(1))` prints no such block, just the decimal:
 
 ```text
-> numv(sin(1))[aproximado] ~0.841471
+> numv(sin(1))[aproximado] 0.841471 ± 0.000001
 
-> numv(cos(1))[aproximado] ~0.540302
+> numv(cos(1))[aproximado] 0.540302 ± 0.000001
 
-> numv(tan(1))[aproximado] ~1.557408
+> numv(tan(1))[aproximado] 1.557408 ± 0.000001
 
-> numv(sin(pi/6))[aproximado] <machine-approximation> ~0.500000
+> numv(sin(pi/6))[aproximado] <machine-approximation> 0.500000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -512,13 +514,13 @@ does not evaluate to infinity, and `csc(pi/2)` does not evaluate
 to `1`, even though both are elementary:
 
 ```text
-> sec(pi/2)[exato] cos(pi * 2^(-1))^(-1)
+> sec(pi/2)[exato] cos(pi/2)^(-1)
 
-> csc(pi/2)[exato] sin(pi * 2^(-1))^(-1)
+> csc(pi/2)[exato] sin(pi/2)^(-1)
 
-> sec(pi/4)[exato] cos(pi * 4^(-1))^(-1)
+> sec(pi/4)[exato] cos(pi/4)^(-1)
 
-> csc(pi/4)[exato] sin(pi * 4^(-1))^(-1)
+> csc(pi/4)[exato] sin(pi/4)^(-1)
 ```
 
 The same non-evaluation happens even when the inner value is
@@ -547,14 +549,14 @@ evaluates, through `sin` only, while leaving `cos` inert:
 ```
 
 `csc(pi/2)` *is* recoverable numerically — `numv(csc(pi/2))`
-is `~1.000000` — while `sec(pi/2)` is refused, as a pole
+is `1.000000 ± 0.000001` — while `sec(pi/2)` is refused, as a pole
 should be, but only in `numv` (§11.12):
 
 ```text
-> numv(csc(pi/2))[aproximado] <machine-approximation> ~1.000000
+> numv(csc(pi/2))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.8e-15
 
@@ -679,7 +681,7 @@ canonical form before the call is printed back. The decimal
 values are `numv` values:
 
 ```text
-> numv(arcsin(3/5))[aproximado] ~0.643501
+> numv(arcsin(3/5))[aproximado] 0.643501 ± 0.000001
 
 > numv(arccos(2))[aproximado] <machine-approximation> ~0.000000+~1.316958I
 condicoes:
@@ -688,7 +690,7 @@ metodo:fn_complexa_ramo_principal
   arredondamento:ieee754-round-nearest
   erro_acotado:max=5.1e-16
 
-> numv(arctan(2))[aproximado] ~1.107149
+> numv(arctan(2))[aproximado] 1.107149 ± 0.000001
 ```
 
 ### 11.3.2 Domain restrictions: `|x| <= 1`
@@ -727,7 +729,7 @@ metodo:fn_complexa_ramo_principal
   arredondamento:ieee754-round-nearest
   erro_acotado:max=6.8e-16
 
-> numv(arcsin(1/2))[aproximado] ~0.523599
+> numv(arcsin(1/2))[aproximado] 0.523599 ± 0.000001
 ```
 
 The `metodo:fn_complexa_ramo_principal` tag is the engine
@@ -872,29 +874,29 @@ the signs:
 
 > tanh(-x)[exato] tanh(-x)
 
-> numv(sinh(-1))[aproximado] ~-1.175201
+> numv(sinh(-1))[aproximado] -1.175201 ± 0.000001
 
-> numv(cosh(-1))[aproximado] ~1.543081
+> numv(cosh(-1))[aproximado] 1.543081 ± 0.000001
 ```
 
 Decimals come from `numv`:
 
 ```text
-> numv(sinh(1))[aproximado] ~1.175201
+> numv(sinh(1))[aproximado] 1.175201 ± 0.000001
 
-> numv(cosh(1))[aproximado] ~1.543081
+> numv(cosh(1))[aproximado] 1.543081 ± 0.000001
 
-> numv(tanh(1))[aproximado] ~0.761594
+> numv(tanh(1))[aproximado] 0.761594 ± 0.000001
 
-> numv(coth(1))[aproximado] ~1.313035
+> numv(coth(1))[aproximado] 1.313035 ± 0.000001
 
-> numv(sech(1))[aproximado] ~0.648054
+> numv(sech(1))[aproximado] 0.648054 ± 0.000001
 
-> numv(csch(1))[aproximado] ~0.850918
+> numv(csch(1))[aproximado] 0.850918 ± 0.000001
 
-> numv(tanh(2))[aproximado] ~0.964028
+> numv(tanh(2))[aproximado] 0.964028 ± 0.000001
 
-> numv(cosh(2))[aproximado] ~3.762196
+> numv(cosh(2))[aproximado] 3.762196 ± 0.000001
 ```
 
 And the poles behave exactly as the circular poles do: inert
@@ -906,9 +908,9 @@ in exact mode, refused under `numv` with
 
 > numv(coth(0))recusado: operacao nao suportada pelo motor <denominator_near_zero>
 
-> numv(csch(1))[aproximado] ~0.850918
+> numv(csch(1))[aproximado] 0.850918 ± 0.000001
 
-> numv(sec(0))[aproximado] ~1.000000
+> numv(sec(0))[aproximado] 1.000000 ± 0.000001
 ```
 
 The last line is a control: `sec(0)` is `1`, and `numv`
@@ -922,9 +924,9 @@ first earns its keep, and it is proved by `treduce` in §11.6:
 `x = 1`, where both sides are inert exact expressions:
 
 ```text
-> numv(cosh(1)^2-sinh(1)^2)[aproximado] ~1.000000
+> numv(cosh(1)^2-sinh(1)^2)[aproximado] 1.000000 ± 0.000001
 
-> numv(sin(1)^2+cos(1)^2)[aproximado] ~1.000000
+> numv(sin(1)^2+cos(1)^2)[aproximado] 1.000000 ± 0.000001
 ```
 
 The second line is the circular counterpart. Neither is a
@@ -995,23 +997,23 @@ is `1/6 * pi`; `arcsinh(1)` is `arcsinh(1)`. `arccos(1)` is
 are notation in exact mode and decimals under `numv`:
 
 ```text
-> numv(arcsinh(1))[aproximado] ~0.881374
+> numv(arcsinh(1))[aproximado] 0.881374 ± 0.000001
 
-> numv(arcsinh(2))[aproximado] ~1.443635
+> numv(arcsinh(2))[aproximado] 1.443635 ± 0.000001
 
-> numv(arcsinh(-1))[aproximado] ~-0.881374
+> numv(arcsinh(-1))[aproximado] -0.881374 ± 0.000001
 
-> numv(arccosh(2))[aproximado] ~1.316958
+> numv(arccosh(2))[aproximado] 1.316958 ± 0.000001
 
-> numv(arccosh(3))[aproximado] ~1.762747
+> numv(arccosh(3))[aproximado] 1.762747 ± 0.000001
 
-> numv(arctanh(1/2))[aproximado] ~0.549306
+> numv(arctanh(1/2))[aproximado] 0.549306 ± 0.000001
 
-> numv(arccosh(5/4))[aproximado] ~0.693147
+> numv(arccosh(5/4))[aproximado] 0.693147 ± 0.000001
 ```
 
 (`arccosh(5/4)` digitises to the decimal `log(2)`,
-`~0.693147`; the exact-mode call `arccosh(5/4)` is inert,
+`0.693147 ± 0.000001`; the exact-mode call `arccosh(5/4)` is inert,
 §11.5.1.)
 
 ### 11.5.2 Domain restrictions
@@ -1302,15 +1304,15 @@ cos(2*x))` and `treduce(cos(x)^2) = 1/2 * (1 + cos(2*x))`.
 Those are the half-angle formulas, read backwards: replace
 `x` by `x/2` and `sin(x/2)^2 = 1/2 * (1 - cos(x))`. But there
 is no direct half-angle expansion of `sin(x/2)` or
-`cos(x/2)`: `texp` normalises the argument to `x * 2^(-1)`
+`cos(x/2)`: `texp` leaves `sin(x/2)` and `cos(x/2)` as printed
 and stops:
 
 ```text
-> texp(sin(x/2))[exato] sin(x * 2^(-1))
+> texp(sin(x/2))[exato] sin(x/2)
 
-> treduce(sin(x/2))[exato] sin(x * 2^(-1))
+> treduce(sin(x/2))[exato] sin(x/2)
 
-> texp(cos(x/2))[exato] cos(x * 2^(-1))
+> texp(cos(x/2))[exato] cos(x/2)
 ```
 
 No square-root formula, no sign discussion. The half-angle
@@ -2001,29 +2003,29 @@ asymptotically `x` near `0`.
 values, to complete the picture of what digitises:
 
 ```text
-> numv(sin(1))[aproximado] ~0.841471
+> numv(sin(1))[aproximado] 0.841471 ± 0.000001
 
-> numv(cos(1))[aproximado] ~0.540302
+> numv(cos(1))[aproximado] 0.540302 ± 0.000001
 
-> numv(tan(1))[aproximado] ~1.557408
+> numv(tan(1))[aproximado] 1.557408 ± 0.000001
 
-> numv(sec(pi/6))[aproximado] <machine-approximation> ~1.154701
+> numv(sec(pi/6))[aproximado] <machine-approximation> 1.154701 ± 0.000001
 condicoes:
 metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.3e-15
 
-> numv(csc(pi/6))[aproximado] <machine-approximation> ~2.000000
+> numv(csc(pi/6))[aproximado] <machine-approximation> 2.000000 ± 0.000001
 condicoes:
 metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.8e-15
 
-> numv(arcsin(1))[aproximado] ~1.570796
+> numv(arcsin(1))[aproximado] 1.570796 ± 0.000001
 
-> numv(arccosh(3))[aproximado] ~1.762747
+> numv(arccosh(3))[aproximado] 1.762747 ± 0.000001
 ```
 
 The `potencia_inteira_iterada` method tag on `sec` and `csc`
@@ -2349,7 +2351,7 @@ REPL correctly and misreading it.
 ```
 
    `numv(csc(0))` is refused but `numv(sec(0))` is
-   `~1.000000`, because `csc` has a pole at `0` and `sec`
+   `1.000000 ± 0.000001`, because `csc` has a pole at `0` and `sec`
    does not. The refusal is about the argument, not the
    family.
 

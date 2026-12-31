@@ -19,7 +19,7 @@ The indefinite form asks for a function whose derivative is `f`. The
 definite form asks for a number (or a closed expression in the
 symbols occurring in `a` and `b`) between the two bounds. Everything
 else in this chapter — the `<closed>` tag, the `condicoes:` blocks,
-the decimal `0.33` instead of the fraction `1/3`, the special
+the fraction `1/3` (not a two-decimal `0.33`), the special
 functions `si`, `ci`, `erf`, `erfi` and `W`, and the refusals — is a
 consequence of those two questions being answered by a single engine
 that verifies each antiderivative before it prints it, and that says
@@ -43,7 +43,7 @@ kinds of "no answer" apart — refused, absent, and
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > intg(x^2, x)[exato] <closed> 1/3 * x^3 + C
 
@@ -180,9 +180,9 @@ intg(<integrand>, x)[exato] <closed> <antiderivative> + C
 ```
 
 The tag `[exato]` says the answer is exact, not a decimal
-approximation — even when the printed body contains a decimal such
-as `0.33`, which is a printing decision, not an approximation
-(§5.9). The word `<closed>` says the engine closed the integral:
+approximation: the printed body is an exact value such as `1/3`
+(§5.9), and a decimal in the body is a decimal literal carried
+through the computation, not an approximation of a fraction. The word `<closed>` says the engine closed the integral:
 it found and verified a primitive, rather than returning a formal
 or unevaluated expression. A successful definite result has the
 same tag and no `+ C`:
@@ -195,7 +195,7 @@ same tag and no `+ C`:
 
 ### 5.2.1 The conditions block
 
-Some closed results are followed, on the next lines, by a
+Many closed results are followed, on the next lines, by a
 `condicoes:` block:
 
 ```text
@@ -287,9 +287,10 @@ conditions at all:
 > intg(exp(x), x)[exato] <closed> exp(x) + C
 ```
 
-Definite results normally suppress the conditions block, because
-the bounds have already fixed the domain question — but not
-always. The `<estado-desconhecido>` results of §5.7.3 carry a
+Definite `<closed>` results print no `condicoes:` block in the
+captures, because the bounds have already fixed the domain
+question — but definite `<estado-desconhecido>`
+`<formal_substitution>` results of §5.7.3 do append a
 `condicoes:` block that says, in Portuguese, that realness on the
 interval was not proven. That block is a different animal from the
 `nonzero(x)` block above, and §5.7.3 keeps them separate.
@@ -920,11 +921,11 @@ equal bounds give `0`:
 ```text
 > intg(u^2, u, x, 0)[exato] <closed> -1/3 * x^3
 
-> intg(u^2, u, 1, 0)[exato] <closed> -0.33
+> intg(u^2, u, 1, 0)[exato] <closed> -1/3
 
-> intg(u^2, u, 2, 1)[exato] <closed> -2.33
+> intg(u^2, u, 2, 1)[exato] <closed> -7/3
 
-> intg(x^2, x, 2, 1)[exato] <closed> -2.33
+> intg(x^2, x, 2, 1)[exato] <closed> -7/3
 
 > intg(sin(u), u, pi, 0)[exato] <closed> -2
 
@@ -935,9 +936,7 @@ equal bounds give `0`:
 > intg(exp(u), u, x, x)[exato] <closed> 0
 ```
 
-The decimal `-0.33` for `intg(u^2, u, 1, 0)` is the same
-two-decimal presentation as `0.33` for the forward integral,
-with the sign attached; see §5.9.
+Reversed bounds give the exact negative: `intg(u^2, u, 1, 0)` is `<closed> -1/3`, the negative of the forward `1/3`; see §5.9.
 
 ### 5.7.2 Infinite bounds: `oo` and `inf`
 
@@ -1198,7 +1197,7 @@ spelling tried, and `intg(ei(x), x)` is refused as well:
 
 > ei(1)[exato] ei(1)
 
-> numv(ei(1))[aproximado] ~1.895118
+> numv(ei(1))[aproximado] 1.895118 ± 0.000001
 ```
 
 Do not write `intg(exp(x)/x, x) = ei(x) + C` in this book: the
@@ -1244,9 +1243,9 @@ The definite value `1/2 * pi^(1/2) * erf(1)` is left symbolic;
 its decimal approximation is a separate step:
 
 ```text
-> numv(erf(1))[aproximado] ~0.842701
+> numv(erf(1))[aproximado] 0.842701 ± 0.000001
 
-> numv(intg(exp(-x^2), x, 0, 1))[aproximado] <machine-approximation> ~0.746824
+> numv(intg(exp(-x^2), x, 0, 1))[aproximado] <machine-approximation> 0.746824 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=16;efetiva=15
@@ -1349,11 +1348,10 @@ the integral is wrong — but it does mean the usual
 "differentiate it back" check is not as clean here as for
 `x^2` or `sin(x)`.
 
-## 5.9 How definite values are presented: exact, or decimal to two places?
+## 5.9 How definite values are presented: exact fractions
 
-The most surprising presentation rule in the chapter is that
-definite integrals print rational results in two different
-ways. Some stay fractions:
+Definite integrals print rational results as fractions in the
+default format. The first block shows the familiar cases:
 
 ```text
 > intg(x, x, 0, 1)[exato] <closed> 1/2
@@ -1368,81 +1366,79 @@ ways. Some stay fractions:
 
 > intg(x^3, x, 0, 3)[exato] <closed> 81/4
 
-> intg(1/10, x, 0, 1)[exato] <closed> 1/10
+> intg(1/10, x, 0, 1)[exato] <closed> 0.1
 
-> intg(1/100, x, 0, 1)[exato] <closed> 1/100
+> intg(1/100, x, 0, 1)[exato] <closed> 0.01
 ```
 
-and others print as decimals to two places, rounded to the
-nearest hundredth:
+The second block shows the same fraction form for denominators
+that a two-decimal rule used to round — thirds, sixths,
+sevenths, eighths, and the like:
 
 ```text
-> intg(x^2, x, 0, 1)[exato] <closed> 0.33
+> intg(x^2, x, 0, 1)[exato] <closed> 1/3
 
-> intg(x^2, x, 0, 2)[exato] <closed> 2.67
+> intg(x^2, x, 0, 2)[exato] <closed> 8/3
 
-> intg(x^2, x, 0, 10)[exato] <closed> 333.33
+> intg(x^2, x, 0, 10)[exato] <closed> 1000/3
 
-> intg(x^2, x, 0, 4)[exato] <closed> 21.33
+> intg(x^2, x, 0, 4)[exato] <closed> 64/3
 
-> intg(x^2, x, 0, 1/2)[exato] <closed> 0.04
+> intg(x^2, x, 0, 1/2)[exato] <closed> 1/24
 
-> intg(x^2, x, 0, 1/3)[exato] <closed> 0.01
+> intg(x^2, x, 0, 1/3)[exato] <closed> 1/81
 
-> intg(x^5, x, 0, 1)[exato] <closed> 0.17
+> intg(x^5, x, 0, 1)[exato] <closed> 1/6
 
-> intg(x^6, x, 0, 1)[exato] <closed> 0.14
+> intg(x^6, x, 0, 1)[exato] <closed> 1/7
 
-> intg(1/6, x, 0, 1)[exato] <closed> 0.17
+> intg(1/6, x, 0, 1)[exato] <closed> 1/6
 
-> intg(1/7, x, 0, 1)[exato] <closed> 0.14
+> intg(1/7, x, 0, 1)[exato] <closed> 1/7
 
-> intg(1/8, x, 0, 1)[exato] <closed> 0.13
+> intg(1/8, x, 0, 1)[exato] <closed> 1/8
 
-> intg(3/8, x, 0, 1)[exato] <closed> 0.38
+> intg(3/8, x, 0, 1)[exato] <closed> 3/8
 
-> intg(1/16, x, 0, 1)[exato] <closed> 0.06
+> intg(1/16, x, 0, 1)[exato] <closed> 1/16
 ```
 
 This is a property of the *printer*, not of `intg`: the same
 fractions typed as bare arithmetic print the same way.
 
 ```text
-> 1/3[exato] 0.33
+> 1/3[exato] 1/3
 
-> 1/6[exato] 0.17
+> 1/6[exato] 1/6
 
-> 1/8[exato] 0.13
+> 1/8[exato] 1/8
 
-> 1/10[exato] 1/10
+> 1/10[exato] 0.1
 
-> 1/12[exato] 0.08
+> 1/12[exato] 1/12
 
 > 1/2[exato] 1/2
 ```
 
-The pattern visible in these examples is that denominators
-whose decimal expansion terminates within two places and
-stays "nice" — `2`, `4`, `5`, `10`, `20`, `25`, `50`, `100` —
-keep the fraction form, while thirds, sixths, sevenths,
-eighths, and the like are rounded to two decimal places.
-Do not elevate that observation into a rule with a threshold
-the chapter has not tested; what matters operationally is:
+The only decimals in these examples are the decimal-preserving
+cases `1/10` → `0.1` and `1/100` → `0.01` (in the second block);
+a typed decimal literal such as `0.33` is likewise preserved.
+Every other rational prints as a fraction. What matters
+operationally is:
 
-1. the tag remains `[exato]` in both cases — `0.33` here is
-   the exact rational `1/3` *presented* to two places, not a
-   numerical approximation;
-2. the presentation can lose information badly for small
-   values: `intg(x^2, x, 0, 1/8)` prints `0.00`, and
-   `intg(x^2, x, 0, 1/5)` prints `0.00`, although neither
-   integral is zero;
+1. the tag remains `[exato]` in both cases — `1/3` is the
+exact rational, printed as a fraction, not `0.33` and not a
+numerical approximation;
+2. the presentation loses no information for small values:
+`intg(x^2, x, 0, 1/8)` prints `1/1536` and `intg(x^2, x, 0, 1/5)`
+prints `1/375` — neither is printed as `0.00`;
 3. `precision` does not change it. Setting `precision 10`
-   (or `precision 2`) leaves `intg(x^2, x, 0, 1)` printing
-   `0.33`; `precision` governs `numv` without explicit
-   digits, not the exact printer.
+(or `precision 2`) leaves `intg(x^2, x, 0, 1)` printing
+`1/3`; `precision` governs `numv` without explicit
+digits, not the exact printer.
 
-The escape hatch is the session format. In `format canonical`
-the same integrals print as exact fractions:
+`format canonical` prints the same fractions for these
+integrals:
 
 ```text
 > format canonical
@@ -1459,17 +1455,17 @@ the same integrals print as exact fractions:
 ```
 
 `format linear`, `format pretty`, `format 2d`, and
-`format standard` all keep the `0.33` presentation; only
-`canonical` restores the fraction. So: in the default
-session, quote `0.33` as printed, and if you need the exact
-rational, switch to `format canonical` first and say so.
-`eval` and `simplify` of a definite result keep the decimal
-presentation (`eval(intg(x^2, x, 0, 1))` prints `0.33`),
-while `numv` gives a genuine approximation, with the
+`format standard` all print the same fraction as the default
+format — `intg(x^2, x, 0, 1)` prints `1/3` in every one of
+them, including `canonical`. So: in the default session,
+quote `1/3` as printed; no format switch is needed to recover
+the exact rational. `eval` and `simplify` of a definite
+result keep the fraction (`eval(intg(x^2, x, 0, 1))` prints
+`1/3`), while `numv` gives a genuine approximation, with the
 `[aproximado]` tag and a conditions block:
 
 ```text
-> numv(intg(x^2, x, 0, 1))[aproximado] <machine-approximation> ~0.333333
+> numv(intg(x^2, x, 0, 1))[aproximado] <machine-approximation> 0.333333 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -1477,12 +1473,11 @@ metodo:folha_exata
   erro_acotado:max=0.0e+00
 ```
 
-The distinction to keep: `[exato] <closed> 0.33` (exact
-rational, two-decimal presentation) versus
-`[aproximado] ~0.333333` (a computed approximation).
-Multi-range integrals (§5.10) print in the same decimal
-style — `0.13`, `0.06`, `0.07` — which is why they look
-numeric even though they are `<closed>`.
+The distinction to keep: `[exato] <closed> 1/3` (exact
+rational, printed as a fraction) versus
+`[aproximado] 0.333333 ± 0.000001` (a computed approximation,
+no `~` prefix). Multi-range integrals (§5.10) print in the
+same fraction style — `1/8`, `1/4`, `1/15`.
 
 ### 5.9.1 What `n_integrate` is for, and what it is not
 
@@ -1564,15 +1559,15 @@ each of the form `[variable, lower, upper]`, and integrates
 successively, innermost range last in the list:
 
 ```text
-> intg(x * y, [x, 0, 1], [y, 0, x])[exato] <closed> 0.13
+> intg(x * y, [x, 0, 1], [y, 0, x])[exato] <closed> 1/8
 
 > intg(x * y, [x, 0, 1], [y, 0, 1])[exato] <closed> 1/4
 
-> intg(x * y, x, [0, 1], y, [0, x])[exato] <closed> 0.13
+> intg(x * y, x, [0, 1], y, [0, x])[exato] <closed> 1/8
 
-> intg(x * y^2, [x, 0, 1], [y, 0, x])[exato] <closed> 0.07
+> intg(x * y^2, [x, 0, 1], [y, 0, x])[exato] <closed> 1/15
 
-> intg(x * y * z, [z, 0, 1], [y, 0, 1], [x, 0, y])[exato] <closed> 0.06
+> intg(x * y * z, [z, 0, 1], [y, 0, 1], [x, 0, y])[exato] <closed> 1/16
 
 > intg(x + y, [x, 0, 1], [y, 0, 1])[exato] <closed> 1
 
@@ -1580,7 +1575,7 @@ successively, innermost range last in the list:
 
 > intg(x, [x, 0, 1])[exato] <closed> 1/2
 
-> intg(x^2, [x, 0, 1])[exato] <closed> 0.33
+> intg(x^2, [x, 0, 1])[exato] <closed> 1/3
 ```
 
 Two forms are equivalent *only when used uniformly*: the
@@ -1588,9 +1583,8 @@ bracketed triple `[y, 0, x]` and the pair form `y, [0, x]`.
 Mixing them refuses. The first range in the list is the
 outermost integral; a bound may depend on a variable
 integrated earlier (outer) in the list, as `[y, 0, x]`
-depends on `x`. The results print in the same two-decimal
-style as ordinary definite integrals — `0.13` is `1/8`
-presented, not an approximation:
+depends on `x`. The results print as exact fractions, as
+ordinary definite integrals do — `1/8`, `1/4`, `1/15`:
 
 ```text
 > intg(x * y, [x, 0, 1], y, [0, x])recusado: entrada invalida para esta operacao <intg_range_shape_invalid>
@@ -1639,7 +1633,7 @@ dominio_real_nao_provedo (substituicao formal; o integrando pode nao ser real na
 status, leaving the bare value:
 
 ```text
-> eval(intg(x * y, [x, 0, 1], [y, 0, x]))[exato] 0.13
+> eval(intg(x * y, [x, 0, 1], [y, 0, x]))[exato] 1/8
 ```
 
 ## 5.11 The Fundamental Theorem in this REPL
@@ -1868,11 +1862,11 @@ such, with its tag.
 ## 5.13 A worked session
 
 Putting the pieces together — indefinite, conditions,
-definite, decimal presentation, canonical, and a refusal —
+definite, exact-fraction presentation, canonical, and a refusal —
 in one session:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > intg(x^2 + 3 * x + 1, x)[exato] <closed> 1/3 * x^3 + 3/2 * x^2 + x + C
 
@@ -1886,7 +1880,7 @@ nonzero(x)
 
 > intg(exp(-x^2), x, 0, 1)[exato] <closed> 1/2 * pi^(1/2) * erf(1)
 
-> intg(x^2, x, 0, 1)[exato] <closed> 0.33
+> intg(x^2, x, 0, 1)[exato] <closed> 1/3
 
 > intg(sin(x^2), x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
 
@@ -1901,16 +1895,20 @@ aviso:goal-above-working-precision
 > intg(exp(-x^2), x)[exato] <closed> 1/2 * pi^(1/2) * erf(x) + C
 
 > 
+
+> 
+
+> 
 ```
 
 Every line in this session is a captured output, not an
-illustration: the decimal `0.33` (exact, presented), the
-`si` and `erf` rows, the `condicoes:` blocks, the refusal,
-and its numeric fallback. If `format canonical` had been
-issued before the `intg(x^2, x, 0, 1)` line, that line would
-have printed `1/3` instead of `0.33` — and both would be
-correct quotations of the same exact value, in different
-session formats.
+illustration: the exact fraction `1/3` for
+`intg(x^2, x, 0, 1)`, the `si` and `erf` rows, the
+`condicoes:` blocks, the refusal, and its numeric fallback.
+If `format canonical` had been issued before the
+`intg(x^2, x, 0, 1)` line, that line would still have printed
+`1/3` — the fraction is the default presentation, not a
+canonical-only escape hatch.
 
 ## 5.14 Summary
 
@@ -1920,8 +1918,10 @@ session formats.
 * Conditions follow as a `condicoes:` block: `nonzero(...)` for
   factors that must not vanish, `x != <value>` for poles. The
   block is part of the answer; do not complete it by analogy.
-  Definite results normally suppress it, except
-  `<estado-desconhecido>` results.
+  Definite `<closed>` results print no block in the
+  captures; definite `<estado-desconhecido>`
+  `<formal_substitution>` results append the Portuguese
+  block.
 * Polynomials and powers use the general power rule,
   including `x^(-1) -> log(abs(x)) + C` and symbolic exponents.
   Trig, hyperbolic, exponential, and `a^x` rows are exact and
@@ -1942,10 +1942,11 @@ session formats.
   `intg(log(u), u, 0, x)`; §5.7.3). The spelling
   `e^(-x^2)` refuses where `exp(-x^2)` closes.
 * In the default format, rational definite results print as
-  fractions when "nice" and as two-decimal values (`0.33`,
-  `2.67`, `0.17`) otherwise — exact values, not
-  approximations. `format canonical` restores exact
-  fractions; `precision` does not affect this. `n_integrate`
+  exact fractions (`1/3`, `8/3`, `1/24`) — not two-decimal
+  values. Decimal-preserving cases such as `1/10` → `0.1`
+  are the exception. `format canonical` prints the same
+  fractions here; `precision` does not affect this.
+  `n_integrate`
   is the numeric command, for numbers `intg` will not
   symbolically produce.
 * Iterated integrals use ranges: `intg(f, [x, a, b], [y, c, d])`,
@@ -1967,7 +1968,7 @@ intg(f, [x, a, b], ...)   iterated: outer range first
 n_integrate(f, x, a, b)   numeric: [aproximado] <converged> 0.33 style
 numv(intg(...))           decimal approximation of a closed result
 diff(intg(f, u, a, x), x) = f(x)     (Fundamental Theorem check)
-format canonical          exact fractions instead of 0.33 presentation
+format canonical          tree form (mul/add/pow) instead of infix
 ```
 
 The next chapter takes up limits, which complete the picture

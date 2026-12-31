@@ -23,7 +23,7 @@ rational arithmetic. The vocabulary is:
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > I[exato] I
 
@@ -221,7 +221,7 @@ And `i` can be used as a summation index, which is the role the
 `:help` line probably had in mind:
 
 ```text
-> n_sum(1/(i*i*i),i,1,10)[exato] <direct> 1.20
+> n_sum(1/(i*i*i),i,1,10)[exato] <direct> 19164113947/16003008000
 condicoes:
 convergencia:verificada
 ```
@@ -238,7 +238,7 @@ sees the bound value, not a free symbol:
 
 > i*i[exato] 25
 
-> numv(i)[aproximado] <machine-approximation> ~5.000000
+> numv(i)[aproximado] <machine-approximation> 5.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -839,28 +839,28 @@ work they agree:
 Numerically, `abs` goes through `numv` with its own method name:
 
 ```text
-> numv(abs(1+I))[aproximado] <machine-approximation> ~1.414214
+> numv(abs(1+I))[aproximado] <machine-approximation> 1.414214 ± 0.000001
 condicoes:
 metodo:abs_complexo
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.1e-16
+  erro_acotado:max=6.3e-16
 
-> numv(abs(3+4*I))[aproximado] <machine-approximation> ~5.000000
+> numv(abs(3+4*I))[aproximado] <machine-approximation> 5.000000 ± 0.000001
 condicoes:
 metodo:abs_complexo
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.1e-15
+  erro_acotado:max=3.1e-15
 ```
 
 `numv(abs_c(...))` is not the same route as `numv(abs(...))`,
 even though the values agree:
 
 ```text
-> numv(abs_c(1+I))[aproximado] ~1.414214
+> numv(abs_c(1+I))[aproximado] 1.414214 ± 0.000001
 
-> numv(abs_c(3+4*I))[aproximado] <machine-approximation> ~5.000000
+> numv(abs_c(3+4*I))[aproximado] <machine-approximation> 5.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -1060,47 +1060,47 @@ number, use `numv`, which uses the Euler method:
 > numv(exp(I*pi))[aproximado] <machine-approximation> ~-1.000000+~0.000000I
 condicoes:
 metodo:exp_complexo_euler
-  precisao:solicitada=16;efetiva=15
+  precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.4e-16
+  erro_acotado:max=1.0e-15
 
 > numv(exp(2*pi*I))[aproximado] <machine-approximation> ~1.000000+~-0.000000I
 condicoes:
 metodo:exp_complexo_euler
   precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.9e-15
+  erro_acotado:max=3.3e-15
 
 > numv(exp(I*pi/2))[aproximado] <machine-approximation> ~0.000000+~1.000000I
-condicoes:
-metodo:exp_complexo_euler
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=9.8e-16
-
-> numv(exp(2*pi*I/3))[aproximado] <machine-approximation> ~-0.500000+~0.866025I
 condicoes:
 metodo:exp_complexo_euler
   precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.7e-15
 
+> numv(exp(2*pi*I/3))[aproximado] <machine-approximation> ~-0.500000+~0.866025I
+condicoes:
+metodo:exp_complexo_euler
+  precisao:solicitada=16;efetiva=14
+  arredondamento:ieee754-round-nearest
+  erro_acotado:max=2.6e-15
+
 > numv(exp(pi*I/3))[aproximado] <machine-approximation> ~0.500000+~0.866025I
 condicoes:
 metodo:exp_complexo_euler
-  precisao:solicitada=16;efetiva=15
+  precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=7.3e-16
+  erro_acotado:max=1.2e-15
 
 > numv(exp(2*pi*I/5))[aproximado] <machine-approximation> ~0.309017+~0.951057I
 condicoes:
 metodo:exp_complexo_euler
   precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.1e-15
+  erro_acotado:max=1.7e-15
 ```
 
-The `-0.500000+~0.866025I` for `exp(2*pi*I/3)` is the floating-point
+The `~-0.500000+~0.866025I` for `exp(2*pi*I/3)` is the floating-point
 shadow of the exact `-1/2 + 3^(1/2)*I/2` that `solve(x^3-1==0,x)`
 returns (§13.7). Smaller explicit digit requests are honoured; only
 requests above the per-expression cap stay at the cap:
@@ -1111,14 +1111,14 @@ condicoes:
 metodo:exp_complexo_euler
   precisao:solicitada=6;fonte:explicita;efetiva=6
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.7e-15
+  erro_acotado:max=2.6e-15
 
 > numv(exp(2*pi*I/3),10)[aproximado] <machine-approximation> ~-0.500000+~0.866025I
 condicoes:
 metodo:exp_complexo_euler
   precisao:solicitada=10;fonte:explicita;efetiva=10
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.7e-15
+  erro_acotado:max=2.6e-15
 ```
 
 `numv(exp(2*pi*I/3),30)` (§13.9.3) still reports `efetiva=14`,
@@ -1545,49 +1545,49 @@ condicoes:
 metodo:potencia_inteira_iterada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+  erro_acotado:max=4.4e-16
 
 > numv(I^4)[aproximado] <machine-approximation> ~1.000000+~0.000000I
 condicoes:
 metodo:potencia_inteira_iterada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+  erro_acotado:max=8.9e-16
 
 > numv(I^10)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
 condicoes:
 metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=15
+  precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+  erro_acotado:max=2.2e-15
 
 > numv((1+I)*(1-I))[aproximado] <machine-approximation> ~2.000000+~0.000000I
 condicoes:
 metodo:produto_complexo
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=4.4e-16
+  erro_acotado:max=1.6e-15
 
 > numv((3+4*I)*(3-4*I))[aproximado] <machine-approximation> ~25.000000+~0.000000I
 condicoes:
 metodo:produto_complexo
-  precisao:solicitada=16;efetiva=15
+  precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.6e-15
+  erro_acotado:max=3.0e-14
 
 > numv((1+I)^4)[aproximado] <machine-approximation> ~-4.000000+~0.000000I
 condicoes:
 metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=15
+  precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=8.9e-16
+  erro_acotado:max=7.1e-15
 
 > numv(3*I*I)[aproximado] <machine-approximation> ~-3.000000+~0.000000I
 condicoes:
 metodo:produto_complexo
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=4.4e-16
+  erro_acotado:max=1.3e-15
 ```
 
 `I*I` and `I^2` give the *same* approximate answer by two different
@@ -1612,9 +1612,9 @@ metodo:trajetoria_exata_qi
 > numv(I^6)[aproximado] <machine-approximation> ~-1.000000+~0.000000I
 condicoes:
 metodo:potencia_inteira_iterada
-  precisao:solicitada=16;efetiva=15
+  precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=2.2e-16
+  erro_acotado:max=1.3e-15
 ```
 
 There is no simple rule of the form "powers are exact" or "products
@@ -1625,7 +1625,7 @@ Gaussian rational; anything else means a floating-point
 approximation with an error bound, whatever the mathematical value
 is. This is also why `numv` of a *bound* variable follows its
 value: `y = I` then `numv(y*y)` is the approximate
-`~ -1.000000+~0.000000I` by `produto_complexo`, even though `y*y`
+`~-1.000000+~0.000000I` by `produto_complexo`, even though `y*y`
 evaluates to `-1` bare.
 
 ### 13.9.2 Outside `Q(i)`, `numv` is approximate
@@ -1640,21 +1640,21 @@ condicoes:
 metodo:soma_complexa
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.1e-16
+  erro_acotado:max=7.0e-16
 
 > numv(pi+I)[aproximado] <machine-approximation> ~3.141593+~1.000000I
 condicoes:
 metodo:soma_complexa
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.2e-16
+  erro_acotado:max=8.5e-16
 
 > numv(I*pi)[aproximado] <machine-approximation> ~0.000000+~3.141593I
 condicoes:
 metodo:produto_complexo
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.2e-16
+  erro_acotado:max=8.2e-16
 
 > numv(log(-1))[aproximado] <machine-approximation> ~0.000000+~3.141593I
 condicoes:
@@ -1666,9 +1666,9 @@ metodo:fn_complexa_ramo_principal
 > numv(log(1+I))[aproximado] <machine-approximation> ~0.346574+~0.785398I
 condicoes:
 metodo:fn_complexa_ramo_principal
-  precisao:solicitada=16;efetiva=15
+  precisao:solicitada=16;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=4.1e-16
+  erro_acotado:max=1.3e-15
 ```
 
 `log(-1)` is `pi*I` on the principal branch, and `numv` says so
@@ -1678,14 +1678,14 @@ numerically: `~0.000000+~3.141593I`, by
 `[exato]` either:
 
 ```text
-> numv(0)[aproximado] <machine-approximation> ~0.000000
+> numv(0)[aproximado] <machine-approximation> 0.000000 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 
-> numv(1/2)[aproximado] <machine-approximation> ~0.500000
+> numv(1/2)[aproximado] <machine-approximation> 0.500000 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=16;efetiva=15
@@ -1694,7 +1694,8 @@ metodo:produto_valores_parciais
 ```
 
 (The method name `folha_exata` is a trap for the unwary: the label
-is still `[aproximado]` and the value is still printed as `~0.000000`.)
+is still `[aproximado]` and the value is still printed with its
+tolerance, `0.000000 ± 0.000001`.)
 
 ### 13.9.3 Digits do not change the trajectory
 
@@ -1729,7 +1730,7 @@ condicoes:
 metodo:exp_complexo_euler
   precisao:solicitada=30;fonte:explicita;efetiva=14
   arredondamento:ieee754-round-nearest
-  erro_acotado:max=1.7e-15
+  erro_acotado:max=2.6e-15
 
 > numv(sqrt(-1),30)[aproximado] <machine-approximation> ~0.000000+~1.000000I
 condicoes:

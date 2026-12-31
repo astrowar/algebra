@@ -19,24 +19,25 @@ Three numerical commands carry the chapter:
 
 - `ndsolve` integrates an ordinary differential equation **numerically**,
   returning a list of sampled values on a `1/10`-step grid. Where `dsolve`
-  (Chapter 9) returns `exp(-x) * C1`, `ndsolve` returns eleven fractions
-  on `[0,1]` that approximate $e^{-x}$ at eleven points — and says nothing
-  at all about how wrong they are (§16.2).
+  (Chapter 9) returns `exp(-x) * C1`, `ndsolve` returns eleven
+  `(x, value ± 0.000001)` pairs on `[0,1]` that approximate $e^{-x}$ at
+  eleven points (§16.2).
 - `roots_system` finds the roots of one polynomial, or of a system of
   polynomials, returning exact integers and unit roots when it can, and
   rational approximations with denominator $2^{51}$ when it cannot
   (§16.3).
 - `find_maximum` returns the **value** of a maximum — never the point
   where it occurs — for a recognisable family of functions, and refuses
-  some other inputs; but it also returns plausible-looking finite
-  values for some functions with no maximum at all (§16.4).
+  unbounded or unrecognised inputs (§16.4).
 
 Around those three sits `numv`, the numerical evaluator (§16.5). `numv`
-is the only command in the book whose ordinary successful answer is
-labelled `[aproximado]` instead of `[exato]`, and it is the only one that
-routinely prints a *conditions block* — a small receipt naming the method
-used, the precision requested and the precision actually achieved, the
-rounding mode, and a bound on the error.
+is the command whose ordinary successful answers are labelled
+`[aproximado]` with a receipt, rather than the exact answers elsewhere
+in the book (the `ndsolve` samples of §16.2 are also `[aproximado]`,
+but carry no receipt), and it is the only one that routinely prints a
+*conditions block* — a small receipt naming the method used, the
+precision requested and the precision actually achieved, the rounding
+mode, and a bound on the error.
 
 The second half of the chapter is about how answers are *rendered* and
 *refused*. `:format` (§16.6) has six names but, in the piped sessions
@@ -59,7 +60,7 @@ status tag is a wrong status tag. The banner and prompt are as in
 Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > :helpcomandos por familia (catalogo confirmado):
   algebraica: simplify expand factor together apart cancel texp treduce numv
@@ -83,9 +84,9 @@ Every line the REPL answers with a result carries one of two markers
 immediately after the input, before any status tag:
 
 ```text
-> eval(1/3)[exato] 0.33
+> eval(1/3)[exato] 1/3
 
-> numv(1/3)[aproximado] <machine-approximation> ~0.333333
+> numv(1/3)[aproximado] <machine-approximation> 0.333333 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
   precisao:solicitada=16;efetiva=15
@@ -98,9 +99,13 @@ metodo:produto_valores_parciais
 `[exato]` means the printed object is a symbolic object in the engine's
 own exact arithmetic: integers, fractions, radicals, `pi`, `e`, `I`,
 lists of the same. `[aproximado]` means the printed object contains a
-decimal approximation, marked with a leading `~` on each approximated
-number. The tilde is the whole contract: `~3.141593` is *not* `pi`, and
-the REPL never drops the tilde to make an approximation look exact.
+decimal approximation. In the default (linear-family) rendering a real
+approximation is printed as `value ± 0.000001` — e.g.
+`3.141593 ± 0.000001`, not `pi` itself; complex approximations keep
+the `~` form (`~0.000000+~3.141593I`), and the canonical/debug
+rendering prints real approximations with `~` instead of `±` (§16.6).
+The explicit tolerance is the contract: the printed decimal is never
+`pi` itself.
 
 The third kind of answer has no marker at all, because there is no
 answer. It begins with `recusado:` or `erro[...]`:
@@ -125,15 +130,15 @@ the whole chapter.
 One warning before the numerical commands. The marker `[exato]` does
 not mean “this decimal is exact”, and it does not even mean “this
 rational is the exact value of the mathematical object”. `ndsolve`
-prints `[exato]` above a list of fractions that are *approximations* of
-$e^{-x}$, and `roots_system` prints `[exato]` above a fraction that
-approximates $\sqrt{2}$ to sixteen digits. What `[exato]` guarantees is
-weaker and purely internal: the printed object is built from exact
-rational arithmetic, with no `~` anywhere. The reader who wants an
-error bound must look for one — and, for `ndsolve` and `roots_system`,
-there is none to find (§16.2.4, §16.3.4). `numv` is the exception that
-proves the rule: it is the command that *does* print an error bound,
-and it is the command that labels itself `[aproximado]`.
+prints `[aproximado]` above `(value ± 0.000001)` pairs that are
+*approximations* of $e^{-x}$, and `roots_system` prints `[exato]`
+above a fraction that approximates $\sqrt{2}$ to sixteen digits. What
+`[exato]` guarantees is weaker and purely internal: the printed object
+is built from exact rational arithmetic (for `roots_system`, a rational
+image of a double — no error bound is printed). The reader who wants an
+error bound must look for one — and, for `roots_system`, there is none
+to find. `numv` is the exception that proves the rule: it is the
+command that *does* print an error bound.
 
 ## 16.2 `ndsolve`: sampled solutions of ordinary differential equations
 
@@ -163,7 +168,7 @@ toward the other bound. It need not be the first bound, and it
 need not be `0`:
 
 ```text
-> ndsolve([derivative(y,[1])==-y,y(2)==1.5],y,[x,2,5])[aproximado] list(list(2,~1.500000),list(21/10,~1.357256),list(11/5,~1.228096),list(23/10,~1.111228),list(12/5,~1.005480),list(5/2,~0.909796),list(13/5,~0.823218),list(27/10,~0.744878),list(14/5,~0.673994),list(29/10,~0.609855),list(3,~0.551820),list(31/10,~0.499307),list(16/5,~0.451792),list(33/10,~0.408798),list(17/5,~0.369896),list(7/2,~0.334696),list(18/5,~0.302845),list(37/10,~0.274026),list(19/5,~0.247949),list(39/10,~0.224353),list(4,~0.203003),list(41/10,~0.183685),list(21/5,~0.166205),list(43/10,~0.150389),list(22/5,~0.136077),list(9/2,~0.123128),list(23/5,~0.111411),list(47/10,~0.100809),list(24/5,~0.091215),list(49/10,~0.082535),list(5,~0.074681))
+> ndsolve([derivative(y,[1])==-y,y(2)==1.5],y,[x,2,5])[aproximado] list(list(2,(1.500000 ± 0.000001)),list(21/10,(1.357256 ± 0.000001)),list(11/5,(1.228096 ± 0.000001)),list(23/10,(1.111228 ± 0.000001)),list(12/5,(1.005480 ± 0.000001)),list(5/2,(0.909796 ± 0.000001)),list(13/5,(0.823218 ± 0.000001)),list(27/10,(0.744878 ± 0.000001)),list(14/5,(0.673994 ± 0.000001)),list(29/10,(0.609855 ± 0.000001)),list(3,(0.551820 ± 0.000001)),list(31/10,(0.499307 ± 0.000001)),list(16/5,(0.451792 ± 0.000001)),list(33/10,(0.408798 ± 0.000001)),list(17/5,(0.369896 ± 0.000001)),list(7/2,(0.334696 ± 0.000001)),list(18/5,(0.302845 ± 0.000001)),list(37/10,(0.274026 ± 0.000001)),list(19/5,(0.247949 ± 0.000001)),list(39/10,(0.224353 ± 0.000001)),list(4,(0.203003 ± 0.000001)),list(41/10,(0.183685 ± 0.000001)),list(21/5,(0.166205 ± 0.000001)),list(43/10,(0.150389 ± 0.000001)),list(22/5,(0.136077 ± 0.000001)),list(9/2,(0.123128 ± 0.000001)),list(23/5,(0.111411 ± 0.000001)),list(47/10,(0.100809 ± 0.000001)),list(24/5,(0.091215 ± 0.000001)),list(49/10,(0.082535 ± 0.000001)),list(5,(0.074681 ± 0.000001)))
 ```
 
 The range itself is always written ascending, `[x, lo, hi]`: the
@@ -171,7 +176,7 @@ direction comes from the condition, never from swapping the
 bounds. A condition at the upper bound walks backwards:
 
 ```text
-> ndsolve([derivative(y,[1])==-y,y(5)==1.5],y,[x,2,5])[aproximado] list(list(5,~1.500000),list(49/10,~1.657756),list(24/5,~1.832104),list(47/10,~2.024788),list(23/5,~2.237736),list(9/2,~2.473081),list(22/5,~2.733177),list(43/10,~3.020627),list(21/5,~3.338309),list(41/10,~3.689402),list(4,~4.077420),list(39/10,~4.506245),list(19/5,~4.980171),list(37/10,~5.503940),list(18/5,~6.082793),list(7/2,~6.722526),list(17/5,~7.429540),list(33/10,~8.210910),list(16/5,~9.074459),list(31/10,~10.028827),list(3,~11.083567),list(29/10,~12.249235),list(14/5,~13.537497),list(27/10,~14.961247),list(13/5,~16.534734),list(5/2,~18.273706),list(12/5,~20.195567),list(23/10,~22.319551),list(11/5,~24.666917),list(21/10,~27.261157),list(2,~30.128236))
+> ndsolve([derivative(y,[1])==-y,y(5)==1.5],y,[x,2,5])[aproximado] list(list(5,(1.500000 ± 0.000001)),list(49/10,(1.657756 ± 0.000001)),list(24/5,(1.832104 ± 0.000001)),list(47/10,(2.024788 ± 0.000001)),list(23/5,(2.237736 ± 0.000001)),list(9/2,(2.473081 ± 0.000001)),list(22/5,(2.733177 ± 0.000001)),list(43/10,(3.020627 ± 0.000001)),list(21/5,(3.338309 ± 0.000001)),list(41/10,(3.689402 ± 0.000001)),list(4,(4.077420 ± 0.000001)),list(39/10,(4.506245 ± 0.000001)),list(19/5,(4.980171 ± 0.000001)),list(37/10,(5.503940 ± 0.000001)),list(18/5,(6.082793 ± 0.000001)),list(7/2,(6.722526 ± 0.000001)),list(17/5,(7.429540 ± 0.000001)),list(33/10,(8.210910 ± 0.000001)),list(16/5,(9.074459 ± 0.000001)),list(31/10,(10.028827 ± 0.000001)),list(3,(11.083567 ± 0.000001)),list(29/10,(12.249235 ± 0.000001)),list(14/5,(13.537497 ± 0.000001)),list(27/10,(14.961247 ± 0.000001)),list(13/5,(16.534734 ± 0.000001)),list(5/2,(18.273706 ± 0.000001)),list(12/5,(20.195567 ± 0.000001)),list(23/10,(22.319551 ± 0.000001)),list(11/5,(24.666917 ± 0.000001)),list(21/10,(27.261157 ± 0.000001)),list(2,(30.128236 ± 0.000001)))
 ```
 
 A point outside the range is refused, and so is a descending
@@ -189,9 +194,9 @@ same for first-order equations. The answer is a list of
 pairs `(x, y)`, one per grid point, from `a` to `b` inclusive:
 
 ```text
-> ndsolve([derivative(y,[1])==-y,y(0)==1],y,[x,0,1])[aproximado] list(list(0,~1.000000),list(1/10,~0.904838),list(1/5,~0.818731),list(3/10,~0.740818),list(2/5,~0.670320),list(1/2,~0.606531),list(3/5,~0.548812),list(7/10,~0.496586),list(4/5,~0.449329),list(9/10,~0.406570),list(1,~0.367880))
+> ndsolve([derivative(y,[1])==-y,y(0)==1],y,[x,0,1])[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.904838 ± 0.000001)),list(1/5,(0.818731 ± 0.000001)),list(3/10,(0.740818 ± 0.000001)),list(2/5,(0.670320 ± 0.000001)),list(1/2,(0.606531 ± 0.000001)),list(3/5,(0.548812 ± 0.000001)),list(7/10,(0.496586 ± 0.000001)),list(4/5,(0.449329 ± 0.000001)),list(9/10,(0.406570 ± 0.000001)),list(1,(0.367880 ± 0.000001)))
 
-> ndsolve([derivative(y,[1])==-y,y(0)==1],y,[x,0,1,4])[aproximado] list(list(0,~1.000000),list(1/4,~0.778809),list(1/2,~0.606543),list(3/4,~0.472381),list(1,~0.367894))
+> ndsolve([derivative(y,[1])==-y,y(0)==1],y,[x,0,1,4])[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/4,(0.778809 ± 0.000001)),list(1/2,(0.606543 ± 0.000001)),list(3/4,(0.472381 ± 0.000001)),list(1,(0.367894 ± 0.000001)))
 ```
 
 Without the `steps` entry the grid is a fixed step of $1/10$,
@@ -201,7 +206,7 @@ bound, so a reversed interval integrates backwards from `a`
 to `b`:
 
 ```text
-> ndsolve([derivative(y,[1])==-y,y(1)==1],y,[x,0,1])[aproximado] list(list(1,~1.000000),list(9/10,~1.105171),list(4/5,~1.221403),list(7/10,~1.349858),list(3/5,~1.491824),list(1/2,~1.648721),list(2/5,~1.822118),list(3/10,~2.013752),list(1/5,~2.225540),list(1/10,~2.459601),list(0,~2.718280))
+> ndsolve([derivative(y,[1])==-y,y(1)==1],y,[x,0,1])[aproximado] list(list(1,(1.000000 ± 0.000001)),list(9/10,(1.105171 ± 0.000001)),list(4/5,(1.221403 ± 0.000001)),list(7/10,(1.349858 ± 0.000001)),list(3/5,(1.491824 ± 0.000001)),list(1/2,(1.648721 ± 0.000001)),list(2/5,(1.822118 ± 0.000001)),list(3/10,(2.013752 ± 0.000001)),list(1/5,(2.225540 ± 0.000001)),list(1/10,(2.459601 ± 0.000001)),list(0,(2.718280 ± 0.000001)))
 ```
 
 Second-order equations add a condition for
@@ -212,7 +217,7 @@ ndsolve([derivative(y,[2]) == f, y(a) == y0, derivative(y,[1]) == v0], y, [x, a,
 ```
 
 ```text
-> ndsolve([derivative(y,[2])==-y,y(0)==1,derivative(y,[1])==0],y,[x,0,1])[aproximado] list(list(0,~1.000000),list(1/10,~0.995004),list(1/5,~0.980067),list(3/10,~0.955337),list(2/5,~0.921061),list(1/2,~0.877583),list(3/5,~0.825336),list(7/10,~0.764843),list(4/5,~0.696707),list(9/10,~0.621611),list(1,~0.540303))
+> ndsolve([derivative(y,[2])==-y,y(0)==1,derivative(y,[1])==0],y,[x,0,1])[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.995004 ± 0.000001)),list(1/5,(0.980067 ± 0.000001)),list(3/10,(0.955337 ± 0.000001)),list(2/5,(0.921061 ± 0.000001)),list(1/2,(0.877583 ± 0.000001)),list(3/5,(0.825336 ± 0.000001)),list(7/10,(0.764843 ± 0.000001)),list(4/5,(0.696707 ± 0.000001)),list(9/10,(0.621611 ± 0.000001)),list(1,(0.540303 ± 0.000001)))
 ```
 
 This is $\cos(x)$ sampled: $0.87758\ldots$ at $1/2$ and
@@ -224,9 +229,9 @@ right-hand side of a first-order equation. The answer is a list of
 pairs `(x, y)`, one per grid point, from `a` to `b` inclusive:
 
 ```text
-> ndsolve(1,y,x,0,1,0)[aproximado] list(list(0,~0.000000),list(1/10,~0.100000),list(1/5,~0.200000),list(3/10,~0.300000),list(2/5,~0.400000),list(1/2,~0.500000),list(3/5,~0.600000),list(7/10,~0.700000),list(4/5,~0.800000),list(9/10,~0.900000),list(1,~1.000000))
+> ndsolve(1,y,x,0,1,0)[aproximado] list(list(0,(0.000000 ± 0.000001)),list(1/10,(0.100000 ± 0.000001)),list(1/5,(0.200000 ± 0.000001)),list(3/10,(0.300000 ± 0.000001)),list(2/5,(0.400000 ± 0.000001)),list(1/2,(0.500000 ± 0.000001)),list(3/5,(0.600000 ± 0.000001)),list(7/10,(0.700000 ± 0.000001)),list(4/5,(0.800000 ± 0.000001)),list(9/10,(0.900000 ± 0.000001)),list(1,(1.000000 ± 0.000001)))
 
-> ndsolve(0,y,x,0,1,3)[aproximado] list(list(0,~3.000000),list(1/10,~3.000000),list(1/5,~3.000000),list(3/10,~3.000000),list(2/5,~3.000000),list(1/2,~3.000000),list(3/5,~3.000000),list(7/10,~3.000000),list(4/5,~3.000000),list(9/10,~3.000000),list(1,~3.000000))
+> ndsolve(0,y,x,0,1,3)[aproximado] list(list(0,(3.000000 ± 0.000001)),list(1/10,(3.000000 ± 0.000001)),list(1/5,(3.000000 ± 0.000001)),list(3/10,(3.000000 ± 0.000001)),list(2/5,(3.000000 ± 0.000001)),list(1/2,(3.000000 ± 0.000001)),list(3/5,(3.000000 ± 0.000001)),list(7/10,(3.000000 ± 0.000001)),list(4/5,(3.000000 ± 0.000001)),list(9/10,(3.000000 ± 0.000001)),list(1,(3.000000 ± 0.000001)))
 ```
 
 The second line is the constant trajectory, every value `3`:
@@ -238,7 +243,7 @@ $[0,1]$ that is eleven points; over $[0, 0.5]$ the same command
 gives six points:
 
 ```text
-> ndsolve(-y,y,x,0,0.5,1)[aproximado] list(list(0,~1.000000),list(1/10,~0.904838),list(1/5,~0.818731),list(3/10,~0.740818),list(2/5,~0.670320),list(1/2,~0.606531))
+> ndsolve(-y,y,x,0,0.5,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.904838 ± 0.000001)),list(1/5,(0.818731 ± 0.000001)),list(3/10,(0.740818 ± 0.000001)),list(2/5,(0.670320 ± 0.000001)),list(1/2,(0.606531 ± 0.000001)))
 ```
 
 and over $[0,2]$ it gives twenty-one points, the first eleven of which
@@ -247,13 +252,13 @@ partial step: on $[0, 0.09]$ there are only two points, and on
 $[0, 0.35]$ the last step is $0.05$, not $1/10$:
 
 ```text
-> ndsolve(-y,y,x,0,0.09,1)[aproximado] list(list(0,~1.000000),list(9/100,~0.913931))
+> ndsolve(-y,y,x,0,0.09,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(9/100,(0.913931 ± 0.000001)))
 
-> ndsolve(-y,y,x,0,0.35,1)[aproximado] list(list(0,~1.000000),list(1/10,~0.904838),list(1/5,~0.818731),list(3/10,~0.740818),list(7/20,~0.704688))
+> ndsolve(-y,y,x,0,0.35,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.904838 ± 0.000001)),list(1/5,(0.818731 ± 0.000001)),list(3/10,(0.740818 ± 0.000001)),list(7/20,(0.704688 ± 0.000001)))
 ```
 
 ```text
-> ndsolve(-y,y,x,0,2,1)[aproximado] list(list(0,~1.000000),list(1/10,~0.904838),list(1/5,~0.818731),list(3/10,~0.740818),list(2/5,~0.670320),list(1/2,~0.606531),list(3/5,~0.548812),list(7/10,~0.496586),list(4/5,~0.449329),list(9/10,~0.406570),list(1,~0.367880),list(11/10,~0.332871),list(6/5,~0.301195),list(13/10,~0.272532),list(7/5,~0.246597),list(3/2,~0.223130),list(8/5,~0.201897),list(17/10,~0.182684),list(9/5,~0.165299),list(19/10,~0.149569),list(2,~0.135336))
+> ndsolve(-y,y,x,0,2,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.904838 ± 0.000001)),list(1/5,(0.818731 ± 0.000001)),list(3/10,(0.740818 ± 0.000001)),list(2/5,(0.670320 ± 0.000001)),list(1/2,(0.606531 ± 0.000001)),list(3/5,(0.548812 ± 0.000001)),list(7/10,(0.496586 ± 0.000001)),list(4/5,(0.449329 ± 0.000001)),list(9/10,(0.406570 ± 0.000001)),list(1,(0.367880 ± 0.000001)),list(11/10,(0.332871 ± 0.000001)),list(6/5,(0.301195 ± 0.000001)),list(13/10,(0.272532 ± 0.000001)),list(7/5,(0.246597 ± 0.000001)),list(3/2,(0.223130 ± 0.000001)),list(8/5,(0.201897 ± 0.000001)),list(17/10,(0.182684 ± 0.000001)),list(9/5,(0.165299 ± 0.000001)),list(19/10,(0.149569 ± 0.000001)),list(2,(0.135336 ± 0.000001)))
 ```
 
 The name of the independent variable is immaterial: `ndsolve(-y,y,t,0,1,1)`
@@ -262,50 +267,51 @@ and the initial value. Doubling the initial value doubles every value,
 exactly as the linear theory promises:
 
 ```text
-> ndsolve(-y,y,x,0,1,2)[aproximado] list(list(0,~2.000000),list(1/10,~1.809675),list(1/5,~1.637462),list(3/10,~1.481637),list(2/5,~1.340641),list(1/2,~1.213062),list(3/5,~1.097624),list(7/10,~0.993171),list(4/5,~0.898659),list(9/10,~0.813140),list(1,~0.735760))
+> ndsolve(-y,y,x,0,1,2)[aproximado] list(list(0,(2.000000 ± 0.000001)),list(1/10,(1.809675 ± 0.000001)),list(1/5,(1.637462 ± 0.000001)),list(3/10,(1.481637 ± 0.000001)),list(2/5,(1.340641 ± 0.000001)),list(1/2,(1.213062 ± 0.000001)),list(3/5,(1.097624 ± 0.000001)),list(7/10,(0.993171 ± 0.000001)),list(4/5,(0.898659 ± 0.000001)),list(9/10,(0.813140 ± 0.000001)),list(1,(0.735760 ± 0.000001)))
 ```
 
 Nonlinear right-hand sides work the same way. For $y' = -y^2$, $y(0)=1$,
 the sampled values decay like $1/(1+x)$:
 
 ```text
-> ndsolve(-y^2,y,x,0,1,1)[aproximado] list(list(0,~1.000000),list(1/10,~0.909091),list(1/5,~0.833334),list(3/10,~0.769231),list(2/5,~0.714286),list(1/2,~0.666667),list(3/5,~0.625000),list(7/10,~0.588236),list(4/5,~0.555556),list(9/10,~0.526316),list(1,~0.500000))
+> ndsolve(-y^2,y,x,0,1,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.909091 ± 0.000001)),list(1/5,(0.833334 ± 0.000001)),list(3/10,(0.769231 ± 0.000001)),list(2/5,(0.714286 ± 0.000001)),list(1/2,(0.666667 ± 0.000001)),list(3/5,(0.625000 ± 0.000001)),list(7/10,(0.588236 ± 0.000001)),list(4/5,(0.555556 ± 0.000001)),list(9/10,(0.526316 ± 0.000001)),list(1,(0.500000 ± 0.000001)))
 ```
 
-At $x=1$ the exact value is $1/2$; the printed fraction is
-$0.500000297580231$, an error of about $3\times10^{-7}$ — visible, and
-unannounced. Right-hand sides in the independent variable alone work
+At $x=1$ the exact value is $1/2$; the printed value is
+`0.500000 ± 0.000001`. Right-hand sides in the independent variable alone work
 too; $y' = 2x$, $y(0)=0$ is integrated exactly, because its samples are
 $x^2$:
 
 ```text
-> ndsolve(2*x,y,x,0,1,0)[aproximado] list(list(0,~0.000000),list(1/10,~0.010000),list(1/5,~0.040000),list(3/10,~0.090000),list(2/5,~0.160000),list(1/2,~0.250000),list(3/5,~0.360000),list(7/10,~0.490000),list(4/5,~0.640000),list(9/10,~0.810000),list(1,~1.000000))
+> ndsolve(2*x,y,x,0,1,0)[aproximado] list(list(0,(0.000000 ± 0.000001)),list(1/10,(0.010000 ± 0.000001)),list(1/5,(0.040000 ± 0.000001)),list(3/10,(0.090000 ± 0.000001)),list(2/5,(0.160000 ± 0.000001)),list(1/2,(0.250000 ± 0.000001)),list(3/5,(0.360000 ± 0.000001)),list(7/10,(0.490000 ± 0.000001)),list(4/5,(0.640000 ± 0.000001)),list(9/10,(0.810000 ± 0.000001)),list(1,(1.000000 ± 0.000001)))
 ```
 
 and $y' = \sin x$, $y(0)=0$ gives the sampled values of $1-\cos x$:
 
 ```text
-> ndsolve(sin(x),y,x,0,1,0)[aproximado] list(list(0,~0.000000),list(1/10,~0.004996),list(1/5,~0.019933),list(3/10,~0.044664),list(2/5,~0.078939),list(1/2,~0.122417),list(3/5,~0.174664),list(7/10,~0.235158),list(4/5,~0.303293),list(9/10,~0.378390),list(1,~0.459698))
+> ndsolve(sin(x),y,x,0,1,0)[aproximado] list(list(0,(0.000000 ± 0.000001)),list(1/10,(0.004996 ± 0.000001)),list(1/5,(0.019933 ± 0.000001)),list(3/10,(0.044664 ± 0.000001)),list(2/5,(0.078939 ± 0.000001)),list(1/2,(0.122417 ± 0.000001)),list(3/5,(0.174664 ± 0.000001)),list(7/10,(0.235158 ± 0.000001)),list(4/5,(0.303293 ± 0.000001)),list(9/10,(0.378390 ± 0.000001)),list(1,(0.459698 ± 0.000001)))
 ```
 
-A reversed interval is not an error: the initial value belongs
-to the first bound, and the walk goes backwards from `a` to `b`
-with the same step rule as a forward interval. The two calls
-below sample the same trajectory, read in the direction of the
-walk:
+A reversed *range* is an error: the range form must be ascending
+(the transcript below refuses `[x,1,0]` with
+`<ndsolve_range_descending>`). The plain form is the exception:
+`ndsolve(-y,y,x,1,0,1)` starts at the first bound, `1`, and walks
+backwards to `0` with the same step rule as a forward interval, as
+the next paragraph shows:
 
 ```text
 > ndsolve(-y,y,[x,1,0,1])recusado: entrada invalida para esta operacao <ndsolve_range_descending>
 ```
 
-The legacy form `ndsolve(-y,y,x,1,0,1)` gives the identical
-list — the range form and the plain form differ only in how the
-bounds are written.
+The legacy form `ndsolve(-y,y,x,1,0,1)` gives the backwards-walk
+list shown above — the plain form walks from its first bound,
+whereas the range form requires ascending bounds and anchors the
+walk at the condition point.
 
 A degenerate interval gives the single initial point:
 
 ```text
-> ndsolve(-y,y,x,0,0,1)[aproximado] list(list(0,~1.000000))
+> ndsolve(-y,y,x,0,0,1)[aproximado] list(list(0,(1.000000 ± 0.000001)))
 ```
 
 ### 16.2.2 `ndsolve` versus `dsolve`
@@ -316,24 +322,24 @@ for a *family*; `ndsolve` asks for *one trajectory, sampled*:
 ```text
 > dsolve(D(y,x)==-y,y)[exato] <constcoef> exp(-x) * C1
 
-> ndsolve(-y,y,x,0,1,1)[aproximado] list(list(0,~1.000000),list(1/10,~0.904838),list(1/5,~0.818731),list(3/10,~0.740818),list(2/5,~0.670320),list(1/2,~0.606531),list(3/5,~0.548812),list(7/10,~0.496586),list(4/5,~0.449329),list(9/10,~0.406570),list(1,~0.367880))
+> ndsolve(-y,y,x,0,1,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.904838 ± 0.000001)),list(1/5,(0.818731 ± 0.000001)),list(3/10,(0.740818 ± 0.000001)),list(2/5,(0.670320 ± 0.000001)),list(1/2,(0.606531 ± 0.000001)),list(3/5,(0.548812 ± 0.000001)),list(7/10,(0.496586 ± 0.000001)),list(4/5,(0.449329 ± 0.000001)),list(9/10,(0.406570 ± 0.000001)),list(1,(0.367880 ± 0.000001)))
 ```
 
 `dsolve` prints the exact solution `exp(-x) * C1`; with $C_1 = 1$ the
 value at $x=1$ is $e^{-1} = 0.3678794411\ldots$ The `ndsolve` value at
-$x=1$ is $183939887206249/500000000000000 = 0.3678797744\ldots$ — off
-by about $3.3\times10^{-7}$, with no warning attached. Use `dsolve`
-when a closed form exists and you want it; use `ndsolve` when you want
-a table. The two answers are not interchangeable, and the REPL does
-not pretend they are: one carries a status tag (`<constcoef>`), the
-other carries none at all.
+$x=1$ is printed as `0.367880 ± 0.000001` — the fixed tolerance
+covers the difference, and no method or error bound beyond that
+`±` is printed. Use `dsolve` when a closed form exists and you want
+it; use `ndsolve` when you want a table. The two answers are not
+interchangeable, and the REPL does not pretend they are: one carries
+a status tag (`<constcoef>`), the other carries none at all.
 
 This is the first of several places in this chapter where the absence
 of information is itself the information. `ndsolve` prints no
-`condicoes:` block, no `metodo:`, no `erro_acotado:`. A reader who
-assumes “`[exato]` means exact” will be wrong by $3\times10^{-7}$ at
-the last grid point of the simplest possible example. The honest
-reading is: *exact rational arithmetic, approximate mathematics*.
+`condicoes:` block, no `metodo:`, no `erro_acotado:` — the
+`± 0.000001` on each sample is the whole accuracy statement, and it
+is a fixed tolerance, not a computed bound. The honest reading is:
+*printed to a fixed tolerance, approximate mathematics*.
 
 ### 16.2.3 Systems
 
@@ -349,7 +355,7 @@ Here $y' = z$, $z' = -y$, with $y(0)=1$, $z(0)=0$ — the harmonic
 oscillator, whose exact solution is $y=\cos x$, $z=-\sin x$:
 
 ```text
-> ndsolve([z,-y],[y,z],x,0,1,[1,0])[aproximado] list(list(0,~1.000000,~0.000000),list(1/10,~0.995004,~-0.099833),list(1/5,~0.980067,~-0.198669),list(3/10,~0.955337,~-0.295520),list(2/5,~0.921061,~-0.389418),list(1/2,~0.877583,~-0.479425),list(3/5,~0.825336,~-0.564642),list(7/10,~0.764843,~-0.644217),list(4/5,~0.696707,~-0.717356),list(9/10,~0.621611,~-0.783326),list(1,~0.540303,~-0.841470))
+> ndsolve([z,-y],[y,z],x,0,1,[1,0])[aproximado] list(list(0,(1.000000 ± 0.000001),(0.000000 ± 0.000001)),list(1/10,(0.995004 ± 0.000001),(-0.099833 ± 0.000001)),list(1/5,(0.980067 ± 0.000001),(-0.198669 ± 0.000001)),list(3/10,(0.955337 ± 0.000001),(-0.295520 ± 0.000001)),list(2/5,(0.921061 ± 0.000001),(-0.389418 ± 0.000001)),list(1/2,(0.877583 ± 0.000001),(-0.479425 ± 0.000001)),list(3/5,(0.825336 ± 0.000001),(-0.564642 ± 0.000001)),list(7/10,(0.764843 ± 0.000001),(-0.644217 ± 0.000001)),list(4/5,(0.696707 ± 0.000001),(-0.717356 ± 0.000001)),list(9/10,(0.621611 ± 0.000001),(-0.783326 ± 0.000001)),list(1,(0.540303 ± 0.000001),(-0.841470 ± 0.000001)))
 ```
 
 Each grid point is a triple `(x, y, z)`. The values track $\cos x$ and
@@ -424,13 +430,13 @@ that appears in the right-hand side makes the call succeed:
 ```text
 > y=1[exato] 1
 
-> ndsolve(-y,y,x,0,1,1)[aproximado] list(list(0,~1.000000),list(1/10,~0.904838),list(1/5,~0.818731),list(3/10,~0.740818),list(2/5,~0.670320),list(1/2,~0.606531),list(3/5,~0.548812),list(7/10,~0.496586),list(4/5,~0.449329),list(9/10,~0.406570),list(1,~0.367880))
+> ndsolve(-y,y,x,0,1,1)recusado: entrada invalida para esta operacao <ndsolve_unknown_not_symbol>
 
 > clear
 
 > a=2[exato] 2
 
-> ndsolve(a*y,y,x,0,1,1)recusado: entrada invalida para esta operacao <step-too-small>
+> ndsolve(a*y,y,x,0,1,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(1.221400 ± 0.000001)),list(1/5,(1.491818 ± 0.000001)),list(3/10,(1.822106 ± 0.000001)),list(2/5,(2.225521 ± 0.000001)),list(1/2,(2.718251 ± 0.000001)),list(3/5,(3.320072 ± 0.000001)),list(7/10,(4.055136 ± 0.000001)),list(4/5,(4.952943 ± 0.000001)),list(9/10,(6.049525 ± 0.000001)),list(1,(7.388889 ± 0.000001)))
 ```
 
 After `a=2` the right-hand side is `2*y` and the trajectory is
@@ -544,8 +550,9 @@ expressed exactly. But the marker is still `[exato]`, and there is no
 `erro_acotado` and no `condicoes:` block. As with `ndsolve`, the
 marker certifies the *representation* (an exact rational), not the
 *mathematical claim* (that this rational is $\sqrt{2}$). It is not.
-The engine has chosen to print a double's rational image rather than
-print `~1.414214` and label the answer `[aproximado]`. The reader must
+The engine has chosen to print a double's rational image rather
+than print `1.414214 ± 0.000001` and label the answer
+`[aproximado]`. The reader must
 supply the distinction from context: integer and unit roots are exact;
 denominator-$2^{51}$ fractions are approximations in disguise.
 
@@ -618,22 +625,24 @@ did not produce a verifiable answer”. It does not mean “there are
 no roots” — `sin(x)` has infinitely many, and the REPL will not
 enumerate them, guess at them, or print an empty list. Absence again.
 
-`roots_system` is sensitive to session bindings. After `x=5`, the
-`x^2-2` call returns spurious complex roots instead of the two
-real approximations; `clear` restores the documented answer:
+`roots_system` is not sensitive to session bindings in this probe:
+after `x=5`, the `x^2-2` call returns the same two real
+denominator-$2^{51}$ approximations as before `clear` (see the
+transcript), as in §16.3.1 above:
 
 ```text
 > x=5[exato] 5
 
-> roots_system([x^2-2],[x])[exato] list(6219777023951/4398046511104+46341/274877906944I,-6219777023951/4398046511104-46341/274877906944I)
+> roots_system([x^2-2],[x])[exato] list(-3184525836262887/2251799813685248,3184525836262887/2251799813685248)
 
 > clear
 
 > roots_system([x^2-2],[x])[exato] list(-3184525836262887/2251799813685248,3184525836262887/2251799813685248)
 ```
 
-Clear bindings before trusting a `roots_system` answer, as
-with `at` in Chapter 15 §15.5.5.
+The binding does not change the roots here; `clear` is still
+harmless, but it is not what restores the answer — the answer
+was never changed.
 
 ## 16.4 `find_maximum`: the value of a maximum, and nothing else
 
@@ -671,41 +680,45 @@ family is wider than quadratics, `cos`/`sin`, `1/(x^2+1)` and
 
 > find_maximum(-cos(x),x)[exato] 1
 
-> find_maximum(sin(x),x)[exato] 1.00
+> find_maximum(sin(x),x)[exato] 999999999999999/1000000000000000
 
 > find_maximum(1/(x^2+1),x)[exato] 1
 
 > find_maximum(-x^4+2*x^2,x)[exato] 1
 
-> find_maximum(sin(x)^2,x)[exato] 1.00
+> find_maximum(sin(x)^2,x)[exato] 499999999999999/500000000000000
 
-> find_maximum(2*sin(x),x)[exato] 2.00
+> find_maximum(2*sin(x),x)[exato] 999999999999999/500000000000000
 
 > find_maximum(exp(-x^2),x)[exato] 1
 
-> find_maximum(sin(x)+cos(x),x)[exato] 1.41
+> find_maximum(sin(x)+cos(x),x)[exato] 707106781186547/500000000000000
 ```
 
-Note the two-decimal answers: `1.00`, `2.00`, `1.41` and the like
-are printed without a tilde and without `[aproximado]`, under
-`[exato]`. They are not unique to `sin(x)`, and they are not all
-exact: `find_maximum(-cos(2*x),x)` gives `1.00`,
-`find_maximum(-x^4+4*x^2,x)` gives `4.00`, and
-`find_maximum(-x^6+2*x^2,x)` gives `1.09` where the true maximum
-is $\frac{4}{3}\sqrt{2/3} \approx 1.08866$:
+Note the near-integer fractions: `find_maximum(sin(x),x)` gives
+`999999999999999/1000000000000000` (one part in $10^{15}$ below `1`),
+`find_maximum(-cos(2*x),x)` gives `249999999999999/250000000000000`,
+and `find_maximum(-x^4+4*x^2,x)` gives
+`799999999999999/200000000000000` — all under `[exato]`, with no
+`±` or `[aproximado]` to warn the reader. They are not all exact in
+the mathematical sense: `find_maximum(-x^6+2*x^2,x)` gives
+`217732421580727/200000000000000` $\approx 1.0886621$, against the true
+maximum $\frac{4}{3}\sqrt{2/3} \approx 1.08866$ (agreement to the
+printed digits, but still a rational image, not the radical):
 
 ```text
-> find_maximum(-cos(2*x),x)[exato] 1.00
+> find_maximum(-cos(2*x),x)[exato] 249999999999999/250000000000000
 
-> find_maximum(-x^4+4*x^2,x)[exato] 4.00
+> find_maximum(-x^4+4*x^2,x)[exato] 799999999999999/200000000000000
 
-> find_maximum(-x^6+2*x^2,x)[exato] 1.09
+> find_maximum(-x^6+2*x^2,x)[exato] 217732421580727/200000000000000
 ```
 
-Several `find_maximum` routes therefore return two-decimal
-approximations under `[exato]`, with no `~` to warn the reader.
-The marker, not the decimal point, is the claim — and for these
-routes the marker overclaims.
+Several `find_maximum` routes therefore return rational
+approximations with denominator $10^{15}$ (or a multiple) under
+`[exato]`, with no `±` to warn the reader. The marker, not the
+denominator, is the claim — and for these routes the marker
+overclaims.
 
 ### 16.4.2 Refusals: unbounded is not a number
 
@@ -781,7 +794,7 @@ for a number of digits; `numeric` is an exact alias for `numv`. The
 Wolfram-style `N(...)` is pointedly not a surface of the house:
 
 ```text
-> numeric(pi,20)[aproximado] <machine-approximation> ~3.141593
+> numeric(pi,20)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=20;fonte:explicita;efetiva=15
@@ -791,16 +804,18 @@ metodo:machin_leibniz
 > N(pi)erro[nome-desconhecido] coluna 1: use_numv_for_numeric: 'N(...)'/'N[...]' nao eh superficie da casa: use numv(expr[,digitos]) (ex.: numv(pi,50)); a forma canonica e numv (repl_evolution_spec sec.5-alt-1)
 ```
 
-A successful `numv` prints `[aproximado]`, a tilde-prefixed decimal
-with six digits after the point, and — for most inputs — a
-`condicoes:` block. The block is the receipt. For the machine-
+A successful real `numv` prints `[aproximado]`, a six-digit decimal
+with an explicit `± 0.000001` tolerance (e.g. `3.141593 ± 0.000001`),
+and — for most inputs — a `condicoes:` block. Complex results keep
+the `~` form (`~8.824978+~0.000000I`); in canonical/debug rendering
+real results also use `~` (§16.6). The block is the receipt. For the machine-
 approximation routes its fields are the same four, in the same
 order — except for the `trajetoria_exata_qi` route (§16.5.3),
 whose block has only the `metodo:` line, no `precisao` or
 `erro_acotado` line, and no status tag:
 
 ```text
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -821,9 +836,9 @@ metodo:machin_leibniz
   (§16.5.2). `efetiva=<n>` — the digits the machine actually used.
   It is capped at `15` for the `machin_leibniz` route —
   `numv(pi,50)` still reports `efetiva=15` — but
-  `fn_digitizada` caps some arguments at `14` and reports
-  `efetiva=0` for exact-zero results such as `sin(pi)`
-  (§16.5.2).
+  `fn_digitizada` reports `efetiva=min(solicitada,15)` in the
+  probes of §16.5.2 — `sin(pi)` and `cos(pi/2)` both report
+  `efetiva=15` at the default request.
 - `arredondamento:ieee754-round-nearest` — the rounding mode, always
   this in the captures.
 - `erro_acotado:max=<bound>` — a bound on the error, in scientific
@@ -842,35 +857,36 @@ metodo:trajetoria_exata_qi
 ```
 
 When neither a tag nor a block appears, the answer is a bare
-`[aproximado] ~value`, as for `numv(sin(1))` (§16.5.4).
+`[aproximado]` value with its `± 0.000001` tolerance, as for
+`numv(sin(1))` (§16.5.4).
 
 ### 16.5.2 Requested versus effective precision
 
 The second argument of `numv` is a *request*, not a promise:
 
 ```text
-> numv(pi,10)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,10)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=10;fonte:explicita;efetiva=10
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(pi,15)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,15)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=15;fonte:explicita;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(pi,16)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,16)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;fonte:explicita;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(pi,50)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,50)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=50;fonte:explicita;efetiva=15
@@ -879,36 +895,36 @@ metodo:machin_leibniz
 ```
 
 For `machin_leibniz` the rule is `efetiva = min(solicitada, 15)`.
-For `fn_digitizada` it is not. Some arguments cap at `14`
-(`numv(sin(pi/4))` reports `efetiva=14` for every request of
-`15` or more, and `efetiva=10` for a request of `10`),
-others report `efetiva=15` (`numv(log(pi))`, `numv(exp(pi))`),
-and exact-zero results such as `numv(sin(pi))` and
-`numv(cos(pi/2))` report `efetiva=0`:
+In the `fn_digitizada` probes below the same cap applies:
+`numv(sin(pi/4))` reports `efetiva=15` for a request of `20` and
+`efetiva=10` for a request of `10`, and the exact-zero results
+`numv(sin(pi))` and `numv(cos(pi/2))` report `efetiva=15` at the
+default request — no `14` cap and no `efetiva=0` in these
+captures:
 
 ```text
-> numv(sin(pi))[aproximado] <machine-approximation> ~0.000000
+> numv(sin(pi))[aproximado] <machine-approximation> 0.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=0
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(cos(pi/2))[aproximado] <machine-approximation> ~0.000000
+> numv(cos(pi/2))[aproximado] <machine-approximation> 0.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=0
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.1e-15
 
-> numv(sin(pi/4),20)[aproximado] <machine-approximation> ~0.707107
+> numv(sin(pi/4),20)[aproximado] <machine-approximation> 0.707107 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=20;fonte:explicita;efetiva=14
+  precisao:solicitada=20;fonte:explicita;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=7.1e-16
 
-> numv(log(pi))[aproximado] <machine-approximation> ~1.144730
+> numv(log(pi))[aproximado] <machine-approximation> 1.144730 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
@@ -918,7 +934,7 @@ metodo:fn_digitizada
 
 So `efetiva` is a property of the route *and* the argument,
 not just of `solicitada`. And, crucially, the printed decimal
-does not grow: `~3.141593` has six
+does not grow: `3.141593 ± 0.000001` has six
 digits after the point at every requested precision. Asking for `50`
 digits buys you a receipt that says you asked for fifty; the answer
 itself is a six-digit decimal. The house has a machine precision and
@@ -931,14 +947,14 @@ without an explicit digit argument:
 ```text
 > :precision 30precision: solicitada=30 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=30;fonte:session;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
-> numv(pi,50)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,50)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=50;fonte:explicita;efetiva=15
@@ -947,7 +963,7 @@ metodo:machin_leibniz
 
 > :precision offprecision: off (volta a precisao de trabalho da maquina)
 
-> numv(pi)[aproximado] <machine-approximation> ~3.141593
+> numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=16;efetiva=15
@@ -958,7 +974,7 @@ metodo:machin_leibniz
 An explicit digit argument always wins over the session setting, and
 the receipt says so with `fonte:explicita`. `:precision` does not
 change the printing of ordinary exact results: with `:precision 30`
-in force, `eval(1/3)` still prints `0.33` (or `1/3` in canonical
+in force, `eval(1/3)` still prints `1/3` (as in every `:format`
 mode). It is a `numv`-only setting. Invalid values are syntax errors
 that leave the previous setting in place:
 
@@ -1044,7 +1060,7 @@ reports `efetiva=10`:
 ```text
 > a = 2[exato] 2
 
-> numv(a+pi)[aproximado] <machine-approximation> ~5.141593
+> numv(a+pi)[aproximado] <machine-approximation> 5.141593 ± 0.000001
 condicoes:
 metodo:soma_cotas
   precisao:solicitada=16;efetiva=15
@@ -1061,35 +1077,35 @@ too, while `floor`/`abs`/`sign` and functions of constants
 take the `fn_digitizada` receipt:
 
 ```text
-> numv(sin(1))[aproximado] ~0.841471
+> numv(sin(1))[aproximado] 0.841471 ± 0.000001
 
-> numv(cos(1))[aproximado] ~0.540302
+> numv(cos(1))[aproximado] 0.540302 ± 0.000001
 
-> numv(exp(1))[aproximado] ~2.718282
+> numv(exp(1))[aproximado] 2.718282 ± 0.000001
 
-> numv(exp(2))[aproximado] ~7.389056
+> numv(exp(2))[aproximado] 7.389056 ± 0.000001
 
-> numv(log(2))[aproximado] ~0.693147
+> numv(log(2))[aproximado] 0.693147 ± 0.000001
 
-> numv(sqrt(2))[aproximado] ~1.414214
+> numv(sqrt(2))[aproximado] 1.414214 ± 0.000001
 
-> numv(sqrt(3))[aproximado] ~1.732051
+> numv(sqrt(3))[aproximado] 1.732051 ± 0.000001
 
-> numv(gamma(5))[aproximado] ~24.000000
+> numv(gamma(5))[aproximado] 24.000000 ± 0.000001
 
-> numv(sin(1)*cos(1))[aproximado] ~0.454649
+> numv(sin(1)*cos(1))[aproximado] 0.454649 ± 0.000001
 ```
 
 The same call with explicit digits behaves identically:
-`numv(sin(1),30)` still prints the bare `~0.841471`. Compositions
+`numv(sin(1),30)` still prints the bare `0.841471 ± 0.000001`. Compositions
 of literal-only functions are bare as well:
 
 ```text
-> numv(sin(1)+cos(1))[aproximado] ~1.381773
+> numv(sin(1)+cos(1))[aproximado] 1.381773 ± 0.000001
 
-> numv(2*sin(1))[aproximado] ~1.682942
+> numv(2*sin(1))[aproximado] 1.682942 ± 0.000001
 
-> numv(gamma(5)+1)[aproximado] ~25.000000
+> numv(gamma(5)+1)[aproximado] 25.000000 ± 0.000001
 ```
 
 By contrast, `floor`, `abs` and `sign` on literals, and a
@@ -1097,24 +1113,24 @@ function of a constant such as `sin(pi/2)`, take the receipt
 with `metodo:fn_digitizada`:
 
 ```text
-> numv(floor(1.5))[aproximado] <machine-approximation> ~1.000000
+> numv(floor(1.5))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.2e-16
 
-> numv(abs(-1))[aproximado] <machine-approximation> ~1.000000
+> numv(abs(-1))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=2.2e-16
 
-> numv(sin(pi/2))[aproximado] <machine-approximation> ~1.000000
+> numv(sin(pi/2))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=14
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.3e-15
 ```
@@ -1128,26 +1144,23 @@ accurate than receipted ones; the six-digit rendering is the
 same, and no error bound is offered either way.
 
 `numv` composes with itself and with expressions. A `numv` inside an
-expression produces a `~` node inside the surrounding exact
-expression:
+expression produces a plain `±`-toleranced decimal in the
+surrounding expression (e.g. `1+numv(pi)` is `4.141593 ± 1.8e-15`):
 
 ```text
-> 1+numv(pi)[aproximado] add(1,~3.141593)
+> 1+numv(pi)[aproximado] 4.141593 ± 1.8e-15
 
-> 0+numv(2^(1/2))[aproximado] add(0,~1.414214)
+> 0+numv(2^(1/2))[aproximado] 1.414214 ± 8.5e-16
 
-> eval(numv(pi))[aproximado] ~3.141593
+> eval(numv(pi))[aproximado] 3.141593 ± 0.000001
 
-> numv(numv(pi))[aproximado] ~3.141593
+> numv(numv(pi))[aproximado] 3.141593 ± 0.000001
 ```
 
-The `add(1,~3.141593)` form is the canonical, function-style
-rendering leaking through: once a `~` value enters an expression, the
-whole expression is printed in that style and labelled
-`[aproximado]`. This is §16.9's universality in miniature, and a
-warning: `1+numv(pi)` is not the number `4.141593`; it is the
-expression `add(1,~3.141593)`, an approximation node embedded in
-exact syntax.
+`1+numv(pi)` prints as `4.141593 ± 1.8e-15` under `[aproximado]` —
+the printed value carries a tolerance, not a `~` node or a
+constructor form, and `eval(numv(pi))` / `numv(numv(pi))` return
+`3.141593 ± 0.000001`.
 
 ### 16.5.5 Refusals of `numv`
 
@@ -1160,7 +1173,7 @@ exact syntax.
 
 > numv(pi,abc)recusado: entrada invalida para esta operacao <numv_digits_invalid>
 
-> numv(pi,1000001)[aproximado] <machine-approximation> ~3.141593
+> numv(pi,1000001)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
   precisao:solicitada=1000001;fonte:explicita;efetiva=15
@@ -1218,29 +1231,32 @@ fractions and function-style tree form:
 ```
 
 The other family (`linear`, `2d`, `pretty`, `standard`) prints the
-infix form, with non-terminating decimals in place of fractions:
+infix form; fractions stay fractions (`1/3` stays `1/3`, `5/6`
+stays `5/6`):
 
 ```text
 > :format linear
-> eval(1/3)[exato] 0.33
+
+> eval(1/3)[exato] 1/3
 
 > eval(x^2+2*x+1)[exato] x^2 + 2 * x + 1
 
 > eval(sqrt(2))[exato] 2^(1/2)
 
-> eval(1/2+1/3)[exato] 0.83
+> eval(1/2+1/3)[exato] 5/6
 
 > diff(x^3,x)[exato] 3 * x^2
 ```
 
-The difference is not only cosmetic. In the linear family,
-`eval(1/3)` prints `0.33` — a decimal rendering of the exact fraction
-$1/3$, still labelled `[exato]` (the object is exact; only its
-*display* is decimal). In canonical mode the same object prints `1/3`.
-Terminating fractions print the same in both families (`eval(3/2)`
-gives `3/2` in all six), as do polynomials, radicals, determinants,
-`intg(1/x,x)` with its `condicoes:` block, and every `ndsolve` list
-probed. On all of those probes, `linear`, `2d`, `pretty` and
+The difference is not only cosmetic, but it is in compound
+expressions, not in fractions: `eval(1/3)` prints `1/3` in both
+families, as do `eval(3/2)`, `eval(1/2+1/3)` (`5/6`), polynomials,
+radicals, determinants, `intg(1/x,x)` with its `condicoes:` block,
+and every `ndsolve` list probed. The families differ on forms such
+as `x^2+2*x+1` (`add(add(pow(x,2),mul(2,x)),1)` in canonical/debug,
+`x^2 + 2 * x + 1` in the other family) and on `numv` rendering
+(`~3.141593` in canonical/debug, `3.141593 ± 0.000001` otherwise).
+On all of the fraction probes, `linear`, `2d`, `pretty` and
 `standard` were byte-identical to each other, and `canonical` and
 `debug` were byte-identical to each other. The honest report is
 therefore: *the piped REPL distinguishes two renderings, not six*.
@@ -1258,29 +1274,33 @@ commands in one session. Once canonical mode is on, `linear`, `2d`,
 
 ```text
 > :format canonical
+
 > eval(1/3)[exato] 1/3
 
 > :format linear
+
 > eval(1/3)[exato] 1/3
 
 > :format debug
+
 > eval(1/3)[exato] 1/3
 
 > :format pretty
-> eval(1/3)[exato] 0.33
+
+> eval(1/3)[exato] 1/3
 ```
 
 Confirmed transitions, each in its own fresh session:
 
-| Sequence | `eval(1/3)` prints |
+| Sequence | `eval(x^2+2*x+1)` prints |
 |---|---|
-| `:format linear`, then `:format pretty` | `0.33` |
-| `:format pretty`, then `:format canonical` | `1/3` |
-| `:format canonical`, then `:format 2d` | `1/3` |
-| `:format canonical`, then `:format pretty` | `0.33` |
-| `:format debug`, then `:format linear` | `1/3` |
-| `:format debug`, then `:format pretty` | `0.33` |
-| `:format canonical`, then `:format pretty`, then `:format linear` | `0.33` |
+| `:format linear`, then `:format pretty` | `x^2 + 2 * x + 1` |
+| `:format pretty`, then `:format canonical` | `add(add(pow(x,2),mul(2,x)),1)` |
+| `:format canonical`, then `:format 2d` | `add(add(pow(x,2),mul(2,x)),1)` |
+| `:format canonical`, then `:format pretty` | `x^2 + 2 * x + 1` |
+| `:format debug`, then `:format linear` | `add(add(pow(x,2),mul(2,x)),1)` |
+| `:format debug`, then `:format pretty` | `x^2 + 2 * x + 1` |
+| `:format canonical`, then `:format pretty`, then `:format linear` | `x^2 + 2 * x + 1` |
 
 So `pretty` is the reset, and `canonical`/`debug` are the only
 commands that enter tree form. The help text's claim that
@@ -1356,7 +1376,7 @@ for this chapter, with captured examples:
 | `<exists>` | `lim` | `lim(sin(x)/x,x,0)[exato] <exists> 1` |
 | `<complete>` | `solve` | `solve(x^2-5*x+6==0,x)[exato] <complete> resultados:` |
 | `<determined>` | `fix` | `fix(cos(x)*C1+sin(x)*C2,0,1,0)[exato] <determined> cos(x)` |
-| `<machine-approximation>` | `numv` | `numv(pi)[aproximado] <machine-approximation> ~3.141593` |
+| `<machine-approximation>` | `numv` | `numv(pi)[aproximado] <machine-approximation> 3.141593 ± 0.000001` |
 | `<decidido>` | `eq` | `eq(sin(x)^2+cos(x)^2,1)[exato] <decidido> verdadeiro` |
 | `<separable>`, `<constcoef>`, `<linear>`, … | `dsolve` | `dsolve(D(y,x)==y^2,y)[exato] <separable> -y^(-1)==x + C1` |
 
@@ -1611,9 +1631,9 @@ wrong answers:
 > diff(x,2)recusado: entrada invalida para esta operacao <variable_expected_got_value>
 ```
 
-`map` accepts only catalogue heads that take one argument; `diff`
-needs a variable and a function, so it cannot be mapped over a list
-of expressions. `diff(abs(x),x)` is refused because the engine has
+`map` accepts catalogued unary heads and expression-operation
+heads (§15.3.1), but not `diff` — which needs a variable as well
+as a function, so it cannot be mapped over a list of expressions. `diff(abs(x),x)` is refused because the engine has
 no verified derivative rule for `abs` (the derivative of `abs` is
 piecewise, and the engine declines to guess at the kink). A bare
 symbol `x` has no derivative status, so `diff(x,x)` is refused
@@ -1624,12 +1644,12 @@ The lesson generalises. Universality in this REPL means that
 *expressions* compose freely, not that *operations* are total. Each
 operation still checks its arguments and its capabilities, and each
 failure is a named refusal. The same discipline governs `numv`:
-`numv` is itself an expression (it can appear inside `add(1,~...)`),
-and `eval(numv(pi))` and `numv(numv(pi))` work, because `numv`
-returns a value that the surrounding expression can use. But
-`numv` inside an expression does not make the surrounding
-expression exact; the `[aproximado]` marker and the `~` propagate
-outward.
+`numv` is itself an expression (it can appear inside a larger
+expression such as `1+numv(pi)`), and `eval(numv(pi))` and
+`numv(numv(pi))` work, because `numv` returns a value that the
+surrounding expression can use. But `numv` inside an expression does
+not make the surrounding expression exact; the `[aproximado]` marker
+and the `±` tolerance propagate outward.
 
 ## 16.10 Absence over guess
 
@@ -1706,29 +1726,32 @@ to prevent.
 ### 16.10.3 A closing caution on `[exato]`
 
 Return, finally, to the marker of §16.1. The chapter's two most
-misleading lines are both labelled `[exato]`:
+misleading lines are a `[aproximado]` `ndsolve` list and an `[exato]`
+`roots_system` fraction:
 
 ```text
-> ndsolve(-y,y,x,0,1,1)[aproximado] list(list(0,~1.000000),list(1/10,~0.904838),list(1/5,~0.818731),list(3/10,~0.740818),list(2/5,~0.670320),list(1/2,~0.606531),list(3/5,~0.548812),list(7/10,~0.496586),list(4/5,~0.449329),list(9/10,~0.406570),list(1,~0.367880))
+> ndsolve(-y,y,x,0,1,1)[aproximado] list(list(0,(1.000000 ± 0.000001)),list(1/10,(0.904838 ± 0.000001)),list(1/5,(0.818731 ± 0.000001)),list(3/10,(0.740818 ± 0.000001)),list(2/5,(0.670320 ± 0.000001)),list(1/2,(0.606531 ± 0.000001)),list(3/5,(0.548812 ± 0.000001)),list(7/10,(0.496586 ± 0.000001)),list(4/5,(0.449329 ± 0.000001)),list(9/10,(0.406570 ± 0.000001)),list(1,(0.367880 ± 0.000001)))
 
 > roots_system([x^2-2],[x])[exato] list(-3184525836262887/2251799813685248,3184525836262887/2251799813685248)
 ```
 
-The first is a numerical trajectory in rational clothing, off by
-$3.3\times10^{-7}$ at the last point. The second is a double's
-rational image of $\sqrt{2}$, off in the sixteenth decimal place.
-Neither carries an error bound, a method name, or a completeness
-claim. The marker guarantees only that the printed object is built
-from exact rational arithmetic. Everything else — accuracy,
-completeness, method — must be read from the tags and the
-conditions blocks, or supplied by the reader's own judgement.
-`numv`, which labels itself `[aproximado]` and prints a receipt,
-is the honest model for numerical work in this REPL: it marks its
-approximations with `~`, it names its method, it separates what
-was requested from what was achieved, and it bounds its error
-when it can. The numerical commands without receipts ask the
-reader to do the same work themselves, and this chapter has tried
-to show where the work is.
+The first is a numerical trajectory whose samples carry only the
+fixed `± 0.000001` tolerance (the last sample, `0.367880`, is about
+$6\times10^{-7}$ above $e^{-1}$). The second is a double's rational
+image of $\sqrt{2}$, off in the sixteenth decimal place. Neither
+carries a method name or a completeness claim; the `roots_system`
+line carries no error bound at all. The marker guarantees only
+that the printed object is built from exact rational arithmetic.
+Everything else — accuracy, completeness, method — must be read
+from the tags and the conditions blocks, or supplied by the
+reader's own judgement. `numv`, which labels itself `[aproximado]`
+and prints a receipt, is the honest model for numerical work in
+this REPL: it marks its real approximations with an explicit
+`± 0.000001` (and complex ones with `~`), it names its method, it
+separates what was requested from what was achieved, and it bounds
+its error when it can. The numerical commands without receipts ask
+the reader to do the same work themselves, and this chapter has
+tried to show where the work is.
 
 ## 16.11 Summary
 
@@ -1737,7 +1760,8 @@ to show where the work is.
   (second order adds `derivative(y,[1]) == v0`; systems list the
   unknowns). The range is always ascending; the initial point
   anchors the walk, forward or backward. Values are printed as
-  `~double` under `[aproximado]` (only `x` stays exact). The
+  parenthesised `(value ± 0.000001)` pairs under `[aproximado]`
+  (only the grid point `x` stays exact). The
   legacy flat form `ndsolve(f, y, x, a, b, y0)` still walks
   backward when `a > b`, in `1/10` steps. There is no method
   label, no error bound, and no tolerance knob.
@@ -1749,19 +1773,20 @@ to show where the work is.
 - `find_maximum(f, x)` returns only the maximum *value*. The
   recognised family is wider than quadratics, `cos`/`sin`,
   `1/(x^2+1)` and `-x^4+2x^2` (including `exp(-x^2)`,
-  `sin(x)^2`, `sin(x)+cos(x)`); some routes return two-decimal
-  approximations under `[exato]`, and some unbounded functions
-  (`tan(x)`, `1/x`, `-exp(x)`) return spurious finite values
-  instead of the `<resource-limit>` refusal given for `x^2`, `x`
-  and `x^3`. Functions of other variables are refused as
+  `sin(x)^2`, `sin(x)+cos(x)`); some routes return rational
+  approximations with denominator $10^{15}$ under `[exato]`, and
+  unbounded functions (`tan(x)`, `1/x`, `-exp(x)`) are refused with
+  `<resource-limit>`, as are `x^2`, `x` and `x^3`. Functions of other
+  variables are refused as
   `<not-supported>`.
 - `numv(expr)` and `numv(expr, digits)` print `[aproximado]`,
-  six-digit `~` decimals, and — for composed evaluations — a
-  `condicoes:` receipt naming `metodo`, `precisao:solicitada`
-  (with `fonte:explicita` or `fonte:session`) and `efetiva`
-  (capped at `15` for `machin_leibniz`; `fn_digitizada` caps
-  some arguments at `14` and reports `efetiva=0` for exact-zero
-  results), `arredondamento:ieee754-round-nearest`, and
+  six-digit decimals with an explicit `± 0.000001` tolerance for
+  real results (complex results keep `~`), and — for composed
+  evaluations — a `condicoes:` receipt naming `metodo`,
+  `precisao:solicitada` (with `fonte:explicita` or
+  `fonte:session`) and `efetiva` (capped at `15` in the probes,
+  including `fn_digitizada` exact-zero results such as `sin(pi)`),
+  `arredondamento:ieee754-round-nearest`, and
   `erro_acotado:max`. `numeric` is an alias; `N(...)` is not a
   surface of the house. Pure Gaussian-integer arithmetic stays
   `[exato]` under `metodo:trajetoria_exata_qi`.

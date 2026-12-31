@@ -35,7 +35,7 @@ them as part of the language.
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > diff(sin(x),x)[exato] cos(x)
 
@@ -510,7 +510,7 @@ exponents alike:
 
 > diff(x^3,x,4)[exato] 0
 
-> diff(x^(1/2),x)[exato] x^2^(-1) * 1/2 * x^(-1)
+> diff(x^(1/2),x)[exato] x^1/2 * 1/2 * x^(-1)
 
 > diff(sqrt(x),x)[exato] 1/2 * x^(-1/2)
 
@@ -526,18 +526,18 @@ exponents alike:
 ```
 
 The derivative of `x^(1/2)` is printed in an unsimplified form,
-`x^2^(-1) * 1/2 * x^(-1)`; `simplify` (or `expand`) cleans it to
+`x^1/2 * 1/2 * x^(-1)`; `simplify` (or `expand`) cleans it to
 `1/2 * x^(-1/2)`. Differentiation computes; simplification is a
 separate step, and the REPL does not always perform it for you:
 
 ```text
-> diff(x^(1/2),x)[exato] x^2^(-1) * 1/2 * x^(-1)
+> diff(x^(1/2),x)[exato] x^1/2 * 1/2 * x^(-1)
 
 > simplify(diff(x^(1/2),x))[exato] 1/2 * x^(-1/2)
 
 > expand(diff(x^(1/2),x))[exato] 1/2 * x^(-1/2)
 
-> eval(diff(x^(1/2),x))[exato] x^2^(-1) * 1/2 * x^(-1)
+> eval(diff(x^(1/2),x))[exato] x^1/2 * 1/2 * x^(-1)
 ```
 
 ### 4.4.2 Powers with the variable in the exponent
@@ -1073,7 +1073,7 @@ derivative symbol, and it is observable:
 
 > D(derivative(y,[1]),x)recusado: entrada invalida para esta operacao <differentiate_absent>
 
-> diff(derivative(y,[1]),x)recusado: operacao nao suportada pelo motor <differentiate_absent]
+> diff(derivative(y,[1]),x)recusado: operacao nao suportada pelo motor <differentiate_absent>
 
 > y = function(x)declared: y = function(x)
 

@@ -54,7 +54,7 @@ costs a reader ten minutes if met unannounced:
 The banner and the prompt are as in Chapter 1:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > 2*k+1 > 0[exato] k > -1/2
 
@@ -1052,6 +1052,9 @@ Under `x > 0`: `abs(x)` becomes `x`, `sqrt(x^2)` becomes `x`,
 traversed, and the matching subterm is rewritten:
 
 ```text
+> assume x > 0hipoteses:
+  x > 0
+
 > refine(abs(x)+1)[exato] x + 1
 
 > refine(sqrt(x^2)+1)[exato] x + 1
@@ -1506,12 +1509,11 @@ metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 The whole line prints in the constructor form
 `and(>(x,-infinity),<(x,+infinity))` (§14.3.2), and the empty set
 prints as `sem solucoes (conjunto vazio provado)` — *proved*
-empty, not merely "no solutions found". One printing oddity to
-record verbatim — for the literal input `x >= -1/2` only: the
-bound comes out as `-2^(-1)`:
+empty, not merely "no solutions found". Negative-half bounds print as ordinary fractions, in every form
+probed — the literal input `x >= -1/2` included:
 
 ```text
-> solve(x >= -1/2,x)[exato] <complete> list((x >= -2^(-1)))
+> solve(x >= -1/2,x)[exato] <complete> list((x >= -1/2))
 condicoes:
 metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 
@@ -1523,18 +1525,16 @@ metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 condicoes:
 metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 
-> solve(x>=-3/2,x)[exato] <complete> list((x >= -3 * 2^(-1)))
+> solve(x>=-3/2,x)[exato] <complete> list((x >= -3/2))
 condicoes:
 metodo:amostragem_exata_entre_criticos;criticos:enumeracao_completa_do_solver
 ```
 
-`-2^(-1)` is `-1/2` written as a reciprocal power. The value is
-right; the spelling is the engine's, and it is worth recognising
-so that `x >= -2^(-1)` is not misread as `x >= -2^...` anything
-else. Other input forms do not use it: `2*x>=-1` prints the bound
-as `-1/2`, and `x>=-3/2` prints `-3 * 2^(-1)`. The oddity is a
-property of the literal `x >= -1/2` input, not a general rule for
-negative-half bounds.
+`2*x>=-1` and `x >= -1/2` both print the bound as `-1/2`, and
+`x>=-3/2` prints `-3/2` — no reciprocal-power spelling
+(`-2^(-1)`, `-3 * 2^(-1)`) appears in these captures. The bound
+is the fraction itself, in the form the input's arithmetic gives
+it.
 
 ### 14.6.3 Filtering equations with inequalities
 
@@ -1856,27 +1856,30 @@ polynomial has none. `analyze_rational(x, x)` still answers —
 `x` is a rational function — and says so in the only way it
 can.
 
-> **Known engine bug (not fixed in this chapter).** When the
-> numerator and denominator share a factor whose denominator
-> multiplicity exceeds the numerator's, `analyze_rational`
-> drops the resulting pole from its output. `(x^2-1)/(x-1)^2`
-> reduces to `(x+1)/(x-1)`, a pole of order `1` at `x=1`, yet:
+> **Partial cancellation reports the pole.** When the numerator
+> and denominator share a factor whose denominator multiplicity
+> exceeds the numerator's, the surviving denominator factor is a
+> pole, and `analyze_rational` reports it. `(x^2-1)/(x-1)^2`
+> reduces to `(x+1)/(x-1)`, a pole of order `1` at `x=1`, and
+> the answer is:
 >
 > ```text
-> > analyze_rational((x^2-1)/(x-1)^2,x)[exato] list(list(horizontal_asymptote,1))
+> > analyze_rational((x^2-1)/(x-1)^2,x)[exato] list(list(pole,1,1,+infinity,-infinity),list(horizontal_asymptote,1))
+> 
 > > classify_continuity_at((x^2-1)/(x-1)^2,x,1)[exato] infinite
-> > analyze_rational((x-1)/(x-1)^2,x)[exato] list(list(horizontal_asymptote,0))
+> 
+> > analyze_rational((x-1)/(x-1)^2,x)[exato] list(list(pole,1,1,+infinity,-infinity),list(horizontal_asymptote,0))
 > ```
 >
-> Only the horizontal asymptote is reported; the pole (and any
-> hole) is missing, although `classify_continuity_at` correctly
-> reports `infinite` at `x=1`. Equal multiplicities give a hole
-> as expected (§14.7.2 above), and `1/(x-1)^2` gives its pole —
-> the drop happens only after partial cancellation. Recorded as
-> EB-13-14-1 in `docs/book/audits/engine-bugs-13-14.md`; the
-> transcript above is verbatim from the binary, and the engine
-> was not changed. Do not read a missing pole entry as "no pole"
-> for this shape.
+> The pole entry is `list(pole,1,1,+infinity,-infinity)`, with
+> the horizontal asymptote `1`; `classify_continuity_at` agrees,
+> reporting `infinite` at `x=1`. The simpler `(x-1)/(x-1)^2`
+> likewise reports its order-`1` pole at `1` (with horizontal
+> asymptote `0`). Equal multiplicities give a hole as expected
+> (§14.7.2 above), and `1/(x-1)^2` gives its order-`2` pole.
+> The transcript above is verbatim from the binary: after
+> partial cancellation there is no missing pole entry to
+> interpret as "no pole".
 
 ### 14.7.3 Refusals and the precedence trap
 
@@ -2350,8 +2353,8 @@ state.
   `+infinity`. An even-order pole has the same sign on both
   sides. The `hole` entry gives the cancelled limit
   value, not the original expression's value. One known
-  engine bug drops a pole when a shared factor's denominator
-  multiplicity exceeds the numerator's (§14.7.2).
+  the surviving pole is reported after partial cancellation
+  (§14.7.2).
 - **`recurrence` is first- and second-order here.** Order
   three is refused; a first-order fractional coefficient is
   refused but a fractional first coefficient works in second
@@ -2416,8 +2419,8 @@ state.
 - `analyze_rational(f, x)` returns holes (with cancelled
   limit values), poles (order, then right limit, then left
   limit), horizontal and slant asymptotes, and
-  `crosses_asymptote` points — except for the known engine
-  bug that drops a pole after partial cancellation (§14.7.2).
+  `crosses_asymptote` points, including the pole left by
+  partial cancellation (§14.7.2).
   `recurrence([c..], [a0..])` returns a closed form in `n`
   from the characteristic roots — powers for rational roots,
   radical powers for irrational roots, `cos`/`sin` in `n` for

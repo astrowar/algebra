@@ -25,7 +25,7 @@ actually does with those four arguments — captured, not idealised.
 The banner is the one you have seen in every previous chapter:
 
 ```text
-sm-ui 0.1 (rev 77cba57d) | nucleo C99 puro | catalogo confirmado: 139 funcs, 3 consts | digite ':help'
+sm-ui 0.1 (rev a358a6d8) | nucleo C99 puro | catalogo confirmado: 174 funcs, 3 consts | digite ':help'
 
 > sum(k,k,1,10)[exato] 55
 
@@ -58,7 +58,7 @@ and sometimes it is not a value at all. `sum` and `product`
 have three kinds of outcome, and learning to tell them apart is
 most of learning this chapter. A closed answer carries the tag
 `[exato]` and a value, whether that value is an integer, a
-fraction, a two-decimal presentation of a fraction (§7.14), a
+fraction (§7.14), a
 polynomial in `n`, a `harmonic_number`, a `zeta`, a `polygamma`,
 or a `gamma` ratio. A non-answer carries `[exato]` and the
 marker `<unevaluated>`, followed by the request rewritten in
@@ -421,13 +421,13 @@ substituted into the closed-form formula, and the result
 is whatever the formula gives:
 
 ```text
-> sum(k,k,1,2.5)[exato] 4.38
+> sum(k,k,1,2.5)[exato] 35/8
 
-> sum(k,k,1.5,10)[exato] 54.63
+> sum(k,k,1.5,10)[exato] 437/8
 ```
 
-In `format canonical` (see §7.14) the first of these is
-`35/8`: the polynomial `1/2*hi^2 + 1/2*hi` evaluated at
+The first of these is `35/8` (in the default format, as in
+`format canonical`): the polynomial `1/2*hi^2 + 1/2*hi` evaluated at
 `hi = 5/2`, not a sum over `1, 2` and a half of `3`. The
 engine does not step over integers when a bound is
 fractional; it applies the formula. This is the same
@@ -655,7 +655,7 @@ formula for the range actually given. The same holds for
 bases below `1`:
 
 ```text
-> sum(1/2^k,k,1,10)[exato] 1.00
+> sum(1/2^k,k,1,10)[exato] 1023/1024
 
 > sum(1/2^k,k,1,n)[exato] -(-1 + (1/2)^n)
 
@@ -668,9 +668,9 @@ bases below `1`:
 > sum((1/3)^k,k,1,infinity)[exato] 1/2
 ```
 
-`sum(1/2^k,k,1,10)` prints `1.00`: the exact value is
-`1023/1024`, presented to two decimal places (§7.14), and
-in `format canonical` it is `1023/1024`. The geometric
+`sum(1/2^k,k,1,10)` prints `1023/1024` in the default
+format, and `format canonical` prints the same `1023/1024`
+(§7.14). The geometric
 infinite sums are in §7.7; the finite forms here are the
 same formula with the tail term `(1/2)^n` or `(1/3)^n`
 still present.
@@ -685,28 +685,27 @@ only for numeric bounds:
 
 > sum((-1)^(k+1),k,1,n)[exato] -1/2 * (-1 + (-1)^n)
 
-> sum((-1)^k/k,k,1,10)[exato] -0.65
+> sum((-1)^k/k,k,1,10)[exato] -1627/2520
 
-> sum((-1)^(k+1)/k,k,1,10)[exato] 0.65
+> sum((-1)^(k+1)/k,k,1,10)[exato] 1627/2520
 
 > sum((-1)^k/k,k,1,n)[exato] <unevaluated> sum((-1)^k * k^(-1),list(k,1,n))
 
 > sum((-1)^(k+1)/k,k,1,n)[exato] <unevaluated> sum((-1)^(k + 1) * k^(-1),list(k,1,n))
 ```
 
-The numeric alternating harmonic sums are two-decimal
-presentations of rationals (`-0.65` is `-1627/2520` in
-`format canonical`; `0.65` is its negative). Their
+The numeric alternating harmonic sums print as exact
+fractions: `-1627/2520` and its negative `1627/2520`. Their
 infinite counterparts, which do close, are in §7.7.
 The mixed term `2^k/k` shows the boundary of the
 geometric rule: for a numeric bound the engine evaluates
-it term by term to a decimal, and for a symbolic bound
-it leaves the request unevaluated:
+it term by term to an exact fraction (`74752/315`), and
+for a symbolic bound it leaves the request unevaluated:
 
 ```text
-> sum(2^k/k,k,1,10)[exato] 237.31
+> sum(2^k/k,k,1,10)[exato] 74752/315
 
-> sum(1/(2^k*k),k,1,10)[exato] 0.69
+> sum(1/(2^k*k),k,1,10)[exato] 44711/64512
 
 > sum(1/(2^k*k),k,1,n)[exato] <unevaluated> sum((2^k * k)^(-1),list(k,1,n))
 ```
@@ -747,7 +746,7 @@ denominators and not for others. The canonical example
 is `1/(k*(k+1))`:
 
 ```text
-> sum(1/(k*(k+1)),k,1,10)[exato] 0.91
+> sum(1/(k*(k+1)),k,1,10)[exato] 10/11
 
 > sum(1/(k*(k+1)),k,1,n)[exato] 1 - (1 + n)^(-1)
 
@@ -755,16 +754,15 @@ is `1/(k*(k+1))`:
 
 > sum(1/(k*(k+1)),k,1,1)[exato] 1/2
 
-> sum(1/(k*(k+1)),k,1,2)[exato] 0.67
+> sum(1/(k*(k+1)),k,1,2)[exato] 2/3
 
 > sum(1/(k*(k+1)),k,1,3)[exato] 3/4
 ```
 
 The symbolic form `1 - (1+n)^(-1)` is `n/(n+1)` in
 unsimplified dress; `simplify` writes it as
-`n * (n + 1)^(-1)`, and the numeric values are the
-two-decimal presentations of `10/11`, `2/3`, and `3/4`
-respectively. The `lo = 2` form `1/2 - (1+n)^(-1)` is the
+`n * (n + 1)^(-1)`, and the numeric values print as the
+exact fractions `10/11`, `2/3`, and `3/4` respectively. The `lo = 2` form `1/2 - (1+n)^(-1)` is the
 same telescope with the first surviving term `1/2` left
 explicit, rather than folded into the constant `1`.
 
@@ -772,13 +770,13 @@ The next simplest telescope, with a gap of two, keeps a
 two-term tail:
 
 ```text
-> sum(1/(k*(k+2)),k,1,10)[exato] 0.66
+> sum(1/(k*(k+2)),k,1,10)[exato] 175/264
 
 > sum(1/(k*(k+2)),k,1,n)[exato] 3/4 - 1/2 * (1 + n)^(-1) - 1/2 * (2 + n)^(-1)
 
-> sum(1/(k*(k+2)),k,1,1)[exato] 0.33
+> sum(1/(k*(k+2)),k,1,1)[exato] 1/3
 
-> sum(1/(k*(k+2)),k,1,2)[exato] 0.46
+> sum(1/(k*(k+2)),k,1,2)[exato] 11/24
 ```
 
 The constant `3/4` is the limit as `n -> infinity` of the
@@ -789,7 +787,7 @@ with three tail terms:
 ```text
 > sum(1/(k*(k+3)),k,1,n)[exato] 11/18 - 1/3 * (1 + n)^(-1) - 1/3 * (2 + n)^(-1) - 1/3 * (3 + n)^(-1)
 
-> sum(1/(k*(k+3)),k,1,10)[exato] 0.53
+> sum(1/(k*(k+3)),k,1,10)[exato] 905/1716
 ```
 
 The difference-of-squares forms telescope too, once the
@@ -798,11 +796,11 @@ range starts above the pole:
 ```text
 > sum(1/(k*k-1),k,2,n)[exato] 3/4 - 1/2 * n^(-1) - 1/2 * (1 + n)^(-1)
 
-> sum(1/(k*k-1),k,2,10)[exato] 0.65
+> sum(1/(k*k-1),k,2,10)[exato] 36/55
 
 > sum(1/(k*k-4),k,3,n)[exato] 25/48 - 1/4 * (-1 + n)^(-1) - 1/4 * n^(-1) - 1/4 * (1 + n)^(-1) - 1/4 * (2 + n)^(-1)
 
-> sum(1/(k*k-4),k,3,10)[exato] 0.42
+> sum(1/(k*k-4),k,3,10)[exato] 1681/3960
 ```
 
 `1/(k*k-1) = 1/(k-1) - 1/(k+1)`, halved, telescopes
@@ -910,39 +908,32 @@ harmonic number `harmonic_number(n,p)`:
 
 Again the `lo > 1` forms subtract the head terms:
 `1 + 1/4 = 5/4` for `lo = 3` and `p = 2`. Numeric upper
-bounds, by contrast, evaluate to decimals (fractions in
-`format canonical`):
+bounds, by contrast, evaluate to exact fractions:
 
 ```text
 > sum(1/(k*k),k,1,2)[exato] 5/4
 
-> sum(1/(k*k),k,1,3)[exato] 1.36
+> sum(1/(k*k),k,1,3)[exato] 49/36
 
-> sum(1/(k*k),k,1,4)[exato] 1.42
+> sum(1/(k*k),k,1,4)[exato] 205/144
 
-> sum(1/(k*k),k,1,10)[exato] 1.55
+> sum(1/(k*k),k,1,10)[exato] 1968329/1270080
 
-> sum(1/(k*k),k,2,10)[exato] 0.55
+> sum(1/(k*k),k,2,10)[exato] 698249/1270080
 
-> sum(1/(k*k*k),k,1,10)[exato] 1.20
+> sum(1/(k*k*k),k,1,10)[exato] 19164113947/16003008000
 
 > sum(1/(k*k),k,1,1)[exato] 1
 
 > sum(1/(k*k),k,2,2)[exato] 1/4
 ```
 
-In `format canonical` the `1.55` above is
-`1968329/1270080`, and the `1.36` is `49/36`. The
-decimals are presentations, not approximations; §7.14
-explains the switch. The `5/4` for `hi = 2` and the
-`1/4` for the singleton `k = 2` show the usual "nice
-denominator" fraction rule discussed in Chapter 5:
-denominators whose decimal expansion terminates within
-two places keep the fraction form, others round to two
-places. Note that the decimal forms appear only for
-numeric bounds. With symbolic `n`, the engine prefers
-the `harmonic_number` name, and it does not try to
-evaluate it.
+The values above print as fractions in the default
+format: `1968329/1270080` for `hi = 10` and `49/36` for
+`hi = 3`, with no two-decimal rounding (§7.14). Note that
+these fraction forms appear for numeric bounds. With
+symbolic `n`, the engine prefers the `harmonic_number`
+name, and it does not try to evaluate it.
 
 The shifted reciprocal `1/(k+1)` and `1/(k+2)` sum to
 polygamma differences, not to `harmonic_number`:
@@ -973,15 +964,15 @@ rule:
 ```text
 > sum(1/(2*k),k,1,n)[exato] <unevaluated> sum((2 * k)^(-1),list(k,1,n))
 
-> sum(1/(2*k),k,1,10)[exato] 1.46
+> sum(1/(2*k),k,1,10)[exato] 7381/5040
 
 > sum(1/(2*k),k,1,2)[exato] 3/4
 
-> sum(1/(2*k),k,1,3)[exato] 0.92
+> sum(1/(2*k),k,1,3)[exato] 11/12
 ```
 
 For numeric bounds the sum is evaluated (to `7381/5040`
-in `format canonical` for `hi = 10`), but for symbolic
+for `hi = 10`), but for symbolic
 `n` the request is left `<unevaluated>`. The contrast
 with `1/(k+1)` is instructive: adding a constant to the
 denominator is recognised, multiplying it by a constant
@@ -1212,27 +1203,27 @@ The two-factor telescopes of §7.5 close at infinity by
 dropping the tail terms:
 
 ```text
-> sum(1/(k*(k+1)),k,1,infinity)[exato] 1^(-1)
+> sum(1/(k*(k+1)),k,1,infinity)[exato] 1
 
 > sum(1/(k*(k+2)),k,1,infinity)[exato] 3/4
 
 > sum(1/(k*k-1),k,2,infinity)[exato] 3/4
 
-> sum(1/(k*(k+3)),k,1,infinity)[exato] 0.61
+> sum(1/(k*(k+3)),k,1,infinity)[exato] 11/18
 
-> sum(1/(k*k-4),k,3,infinity)[exato] 0.52
+> sum(1/(k*k-4),k,3,infinity)[exato] 25/48
 ```
 
-The `1^(-1)` for `1/(k*(k+1))` is the engine's
-unsimplified form of `1`: the finite formula
-`1 - (1+n)^(-1)` at `n -> infinity` leaves the
-constant `1` written as `1^(-1)`, and `simplify`
-repairs it:
+The infinite value prints as `1` in the default format
+(the finite formula `1 - (1+n)^(-1)` at `n -> infinity`
+leaves the constant `1`); `simplify` also prints `1`.
+The `pow(1,-1)` spelling appears only under
+`format canonical` (§7.14).
 
 ```text
 > simplify(sum(1/(k*(k+1)),k,1,infinity))[exato] 1
 
-> numv(sum(1/(k*(k+1)),k,1,infinity))[aproximado] <machine-approximation> ~1.000000
+> numv(sum(1/(k*(k+1)),k,1,infinity))[aproximado] <machine-approximation> 1.000000 ± 0.000001
 condicoes:
 metodo:potencia_inteira_iterada
   precisao:solicitada=16;efetiva=15
@@ -1240,9 +1231,8 @@ metodo:potencia_inteira_iterada
   erro_acotado:max=0.0e+00
 ```
 
-The decimals `0.61` and `0.52` are the two-decimal
-presentations of `11/18` and `25/48` (in
-`format canonical`); the finite forms of §7.5 show the
+The values print as the exact fractions `11/18` and
+`25/48` in the default format; the finite forms of §7.5 show the
 constants `11/18` and `25/48` explicitly, so the
 infinite values are the limits of those constants as
 the tails vanish. The three-factor telescopes do not
@@ -1618,9 +1608,9 @@ cases to a two-gamma ratio:
 ```text
 > simplify(product((k+1)/k,k,1,10))[exato] 11
 
-> simplify(product(k/(k+1),k,1,10))[exato] 0.09
+> simplify(product(k/(k+1),k,1,10))[exato] 1/11
 
-> simplify(product(k/(k+2),k,1,10))[exato] 0.02
+> simplify(product(k/(k+2),k,1,10))[exato] 1/66
 
 > simplify(product((k+1)/k,k,1,n))[exato] gamma(2 + n) * gamma(1 + n)^(-1)
 
@@ -1634,29 +1624,28 @@ cases to a two-gamma ratio:
 `eval` wrapper gives the same `11`. The symbolic
 `simplify` forms are still gamma ratios —
 `gamma(2+n)/gamma(1+n)` is `n+1` in disguise, but
-the engine does not unwrap it. The decimals `0.09`
-and `0.02` are the two-decimal presentations of
-`1/11` and `1/55` respectively. The reciprocal
+the engine does not unwrap it. The `simplify` forms
+above print the numeric values as exact fractions —
+`1/11` and `1/66`. The reciprocal
 product is the reciprocal factorial:
 
 ```text
-> product(1/k,k,1,10)[exato] 0.00
+> product(1/k,k,1,10)[exato] 1/3628800
 
 > product(1/k,k,1,2)[exato] 1/2
 
-> product(1/k,k,1,3)[exato] 0.17
+> product(1/k,k,1,3)[exato] 1/6
 
-> product(1/k,k,1,4)[exato] 0.04
+> product(1/k,k,1,4)[exato] 1/24
 
-> simplify(product(1/k,k,1,10))[exato] 0.00
+> simplify(product(1/k,k,1,10))[exato] 1/3628800
 ```
 
-`product(1/k,k,1,10) = 1/3628800`, and in `format
-canonical` it is `1/3628800`; in the default
-presentation it rounds to `0.00`. This is the
-presentation loss of §7.14 at its most extreme: a
-nonzero product printed as zero, with the `[exato]`
-tag intact. The constant-term products show the
+`product(1/k,k,1,10) = 1/3628800`, and `format
+canonical` prints the same `1/3628800`; the default
+presentation prints the fraction itself. There is no
+presentation loss here — §7.14 — and no nonzero product
+is printed as zero. The constant-term products show the
 same unsimplified habit as sums:
 
 ```text
@@ -1811,13 +1800,13 @@ printed as `zeta(p)` (§7.7.1). The function
 asymmetrically between order `1` and higher orders:
 
 ```text
-> harmonic_number(10)[exato] 2.93
+> harmonic_number(10)[exato] 7381/2520
 
-> harmonic_number(4)[exato] 2.08
+> harmonic_number(4)[exato] 25/12
 
-> harmonic_number(3)[exato] 1.83
+> harmonic_number(3)[exato] 11/6
 
-> harmonic_number(5)[exato] 2.28
+> harmonic_number(5)[exato] 137/60
 
 > harmonic_number(2)[exato] 3/2
 
@@ -1836,10 +1825,10 @@ asymmetrically between order `1` and higher orders:
 > harmonic_number(n,2)[exato] harmonic_number(n,2)
 ```
 
-Order `1` with a numeric argument evaluates (to a
-two-decimal presentation; `harmonic_number(10)` is
-`7381/2520` in `format canonical`, and
-`harmonic_number(4)` is `25/12`), while order `>= 2`
+Order `1` with a numeric argument evaluates to an exact
+fraction: `harmonic_number(10)` is `7381/2520` and
+`harmonic_number(4)` is `25/12`, in the default format
+as in `format canonical`. Order `>= 2`
 with a numeric argument stays symbolic, even for
 `harmonic_number(10,2)`, whose value is the finite
 sum `sum(1/(k*k),k,1,10) = 1968329/1270080`. The
@@ -1849,7 +1838,7 @@ ones directly; it evaluates them only when they
 arrive as a `sum` with a numeric upper bound (§7.6).
 The one-argument `harmonic` name appears in the
 corpus with the same order-`1` values
-(`harmonic(4)` prints `2.08`); this chapter uses
+(`harmonic(4)` prints `25/12`); this chapter uses
 `harmonic_number`, the form that `sum` produces.
 
 `numv` is the bridge from the symbolic names to
@@ -1857,13 +1846,13 @@ decimals, and it reports the same value by either
 route:
 
 ```text
-> numv(harmonic_number(10))[aproximado] ~2.928968
+> numv(harmonic_number(10))[aproximado] 2.928968 ± 0.000001
 
-> numv(zeta(3))[aproximado] ~1.202057
+> numv(zeta(3))[aproximado] 1.202057 ± 0.000001
 
-> numv(sum(1/(k*k*k),k,1,infinity))[aproximado] ~1.202057
+> numv(sum(1/(k*k*k),k,1,infinity))[aproximado] 1.202057 ± 0.000001
 
-> numv(sum(1/(k*k),k,1,10))[aproximado] <machine-approximation> ~1.549768
+> numv(sum(1/(k*k),k,1,10))[aproximado] <machine-approximation> 1.549768 ± 0.000001
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -1872,11 +1861,11 @@ metodo:folha_exata
 ```
 
 `zeta(3)` and the infinite sum that equals it give
-the same approximation `~1.202057`, as they must.
-`numv` of a `sum` carries the conditions block of
-Chapter 5; `numv` of a bare `harmonic_number` or
-`zeta` call prints the bare `~` value with no block
-in the captures above. The distinction is about
+the same approximation `1.202057 ± 0.000001`, as they
+must. `numv` of a `sum` carries the conditions block
+of Chapter 5; `numv` of a bare `harmonic_number` or
+`zeta` call prints the bare `value ± 0.000001` with no
+block in the captures above. The distinction is about
 which object was passed, not about accuracy.
 
 The `zeta` function also has values outside the
@@ -1888,11 +1877,11 @@ engine knows them:
 
 > zeta(0)[exato] -1/2
 
-> zeta(-1)[exato] -0.08
+> zeta(-1)[exato] -1/12
 
 > zeta(-2)[exato] 0
 
-> zeta(-3)[exato] 0.01
+> zeta(-3)[exato] 1/120
 
 > zeta(-4)[exato] 0
 
@@ -1904,9 +1893,9 @@ a refusal — the `<sum_divergent>` refusal of
 §7.9 belongs to `sum(1/k,k,1,oo)`, not to the
 function. `zeta(2,2)` is an arity refusal with the
 named reason `<fn_arity_invalid>`, because `zeta`
-takes one argument here. The negative values are
-two-decimal presentations of the Bernoulli numbers
-(`zeta(-1) = -1/12`, printed `-0.08`); the chapter
+takes one argument here. The negative values print as exact fractions — the
+Bernoulli numbers (`zeta(-1) = -1/12`, printed as
+`-1/12`); the chapter
 quotes them as printed and does not re-derive them.
 
 ## 7.13 Declared functions, free variables, and `n_sum` / `n_product`
@@ -1968,15 +1957,15 @@ convergencia:verificada
 
 > n_sum(1/(k*k*k),k,1,n)[exato] harmonic_number(n,3)
 
-> n_sum(1/(k*k*k),k,1,10)[exato] <direct> 1.20
+> n_sum(1/(k*k*k),k,1,10)[exato] <direct> 19164113947/16003008000
 condicoes:
 convergencia:verificada
 
-> n_sum(1/(k*k),k,1,10)[exato] <direct> 1.55
+> n_sum(1/(k*k),k,1,10)[exato] <direct> 1968329/1270080
 condicoes:
 convergencia:verificada
 
-> n_sum(1/k,k,1,10)[exato] <direct> 2.93
+> n_sum(1/k,k,1,10)[exato] <direct> 7381/2520
 condicoes:
 convergencia:verificada
 
@@ -2001,42 +1990,41 @@ concrete finite numeric bounds: symbolic results such
 as `n_sum(1/(k*k*k),k,1,n)` and infinite results such
 as `n_product(1/(k*k),k,1,infinity)` carry neither.
 The mathematics is the same — `n_sum(1/(k*k),k,1,10)`
-is the `1.55` of §7.6, `n_product(k,k,1,n)` is the
+is `1968329/1270080`, as in §7.6, `n_product(k,k,1,n)` is the
 gamma ratio of §7.10, and `n_sum(1/k,k,1,infinity)`
 is refused with `<sum_divergent>` just as `sum` is.
 This chapter's main line is `sum` and `product`;
-`n_sum` and `n_product` are the numeric-presentation
-counterparts, to be used when the conditions block
+`n_sum` and `n_product` are the `<direct>` counterparts,
+to be used when the conditions block
 and the `<direct>` marker are wanted. The
 `convergencia:verificada` line is printed even for
 `n_sum(sin(k),k,1,6)`, a finite sum with no
 convergence question; the condition is a property of
 the `n_` entry point, not a mathematical certificate.
 
-## 7.14 Presentation: two decimals, `format canonical`, `simplify`, `numv`
+## 7.14 Presentation: exact fractions, `format canonical`, `simplify`, `numv`
 
 Everything in this chapter was captured in the default
-session format, in which certain exact rationals print
-to two decimal places. The tag remains `[exato]` in
-both cases; the decimal is a presentation of an exact
-rational, as Chapter 5 explained for integrals:
+session format, in which exact rationals print as
+fractions. The tag remains `[exato]`; the fraction is
+the exact value, as Chapter 5 explained for integrals:
 
 ```text
-> sum(1/(k*k),k,1,10)[exato] 1.55
+> sum(1/(k*k),k,1,10)[exato] 1968329/1270080
 
 > sum(1/(k*k),k,1,2)[exato] 5/4
 
-> sum(1/(k*k),k,1,3)[exato] 1.36
+> sum(1/(k*k),k,1,3)[exato] 49/36
 
-> sum(1/2^k,k,1,10)[exato] 1.00
+> sum(1/2^k,k,1,10)[exato] 1023/1024
 
-> harmonic_number(10)[exato] 2.93
+> harmonic_number(10)[exato] 7381/2520
 
-> product(1/k,k,1,10)[exato] 0.00
+> product(1/k,k,1,10)[exato] 1/3628800
 ```
 
-The switch that restores exact fractions is
-`format canonical`, which also prints the internal
+`format canonical` prints the same exact fractions
+for these simple cases, and also prints the internal
 prefix-tree form for compound objects:
 
 ```text
@@ -2058,22 +2046,22 @@ prefix-tree form for compound objects:
 
 The `format canonical` line itself prints nothing
 beyond the prompt; the effect appears on the next
-result. Returning to a non-canonical format restores
-the two-decimal presentation:
+result. Returning to a non-canonical format prints
+the same fractions:
 
 ```text
 > format pretty
-> sum(1/(k*k),k,1,10)[exato] 1.55
+
+> sum(1/(k*k),k,1,10)[exato] 1968329/1270080
 ```
 
-The chapter quotes default-format results as printed,
-and uses `format canonical` only to identify the
-exact rational behind a decimal when the distinction
-matters — most urgently for `product(1/k,k,1,10)`,
-whose default `0.00` hides `1/3628800`. The
-`1^(-1)` of §7.7.3 is also shown here as `pow(1,-1)`
-in canonical form: the quirk is in the value's
-presentation, not in the format.
+The chapter quotes default-format results as printed
+— they are fractions, not decimals. `format canonical`
+is used here only to show the prefix-tree form and
+the one remaining quirk: `sum(1/(k*(k+1)),k,1,infinity)`
+prints `1` in the default (and `pretty`) format but
+`pow(1,-1)` in canonical form. The quirk is in
+canonical printing, not in the value.
 
 `simplify` changes the *form* of a closed result
 without changing its value, and `eval` mostly leaves
@@ -2097,8 +2085,10 @@ the bare result alone:
 > eval(product(k,k,1,n))[exato] gamma(1 + n) * gamma(1)^(-1)
 ```
 
-`simplify` factored the polynomial, unwrapped the
-`1^(-1)`, and cancelled the unit gamma factors, but
+`simplify` factored the polynomial, printed the
+infinite telescope as `1` (removing the `pow(1,-1)`
+form even under `format canonical`), and cancelled
+the unit gamma factors, but
 it did not unwrap `gamma(2+n)/gamma(1+n)` into `n+1`
 (§7.10.1). `eval` collapses the numeric telescoping
 product to `11` but leaves the gamma ratio of
@@ -2119,7 +2109,7 @@ is left unevaluated:
 
 > sum(k*k,k,1,10)[exato] 385
 
-> sum(1/(k*k),k,1,10)[exato] 1.55
+> sum(1/(k*k),k,1,10)[exato] 1968329/1270080
 
 > sum(1/(1+k*k),k,1,10)[exato] -1/2 * I * (polygamma(0,11 - I) - polygamma(0,1 - I) - polygamma(0,11 + I) + polygamma(0,1 + I))
 
@@ -2136,7 +2126,7 @@ is left unevaluated:
 
 Read top to bottom, the session is the chapter in
 miniature: a polynomial sum, a reciprocal-power sum
-in decimal presentation, a digamma sum, a divergent
+printed as an exact fraction, a digamma sum, a divergent
 refusal, an unevaluated echo, a factorial product,
 and a telescoping product that needs `simplify` to
 show its value. Nothing in the session required
@@ -2198,9 +2188,11 @@ the binary answering a typed request.
   `p`-series and `zeta(p)` its infinite limit;
   `harmonic_number` of order `1` evaluates for
   numeric arguments, higher orders stay symbolic.
-- Default presentation rounds some exact rationals to
-  two decimals, still tagged `[exato]`; `format
-  canonical` restores the fractions. `n_sum` and
+- Default presentation prints exact rationals as
+  fractions, still tagged `[exato]`; `format
+  canonical` prints the same fractions for simple
+  cases (and the prefix-tree form for compound
+  objects). `n_sum` and
   `n_product` share the exact rules and report
   results for concrete finite numeric bounds as
   `<direct>` with a `convergencia:verificada`
