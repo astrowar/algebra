@@ -806,30 +806,27 @@ six-decimal value:
 No simple short-versus-full criterion can be read off these examples: the
 choice follows the route the engine takes, not the shape of the input
 (`numv(sin(1))` is short, while `numv(sin(pi))` below is full, for the
-same function). One exception to the precision rule of §2.10 belongs
-here: `numv(sin(pi))` reports `efetiva=0` for *every* requested digit
-count, including `10` and `100`, although the printed value is correct
-and other `fn_digitizada` calls such as `numv(exp(pi))` report
-`efetiva=15`:
+same function). The effective precision follows the rule of §2.10 even
+for values whose magnitude is at the machine-epsilon scale, such as
+`numv(sin(pi))` — the printed value is `~0.000000` and the effective
+precision is the requested value (capped at the machine working
+digits):
 
 ```text
 > numv(sin(pi))[aproximado] <machine-approximation> ~0.000000
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=16;efetiva=0
+  precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 
 > numv(sin(pi),10)[aproximado] <machine-approximation> ~0.000000
 condicoes:
 metodo:fn_digitizada
-  precisao:solicitada=10;fonte:explicita;efetiva=0
+  precisao:solicitada=10;fonte:explicita;efetiva=10
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 ```
-
-Treat `efetiva=0` as a defect of the current binary (recorded in
-`docs/book/audits/engine-bugs-01-02.md`), not as a precision rule.
 
 Others carry a **conditions block** (`condicoes:`) naming the route
 taken and bounding the error. The block has four fields, in this order:
@@ -895,14 +892,14 @@ they misprint the fractional part while still claiming
 `erro_acotado:max=0.0e+00`:
 
 ```text
-> numv(999999999999)[aproximado] <machine-approximation> ~999999999999.000064
+> numv(999999999999)[aproximado] <machine-approximation> ~999999999999.000000
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
   arredondamento:ieee754-round-nearest
   erro_acotado:max=0.0e+00
 
-> numv(1000000000001)[aproximado] <machine-approximation> ~1000000000000.999936
+> numv(1000000000001)[aproximado] <machine-approximation> ~1000000000001.000000
 condicoes:
 metodo:folha_exata
   precisao:solicitada=16;efetiva=15
@@ -910,8 +907,7 @@ metodo:folha_exata
   erro_acotado:max=0.0e+00
 ```
 
-Treat that as a defect of the current binary (recorded in
-`docs/book/audits/engine-bugs-01-02.md`). A non-zero bound, such as
+A non-zero bound, such as
 `1.2e-16` for `pi`, is the honest statement that the printed six
 decimals come from a finite machine computation. The printed value
 itself is always six decimal places, whatever the requested

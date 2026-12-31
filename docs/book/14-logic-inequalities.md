@@ -1696,12 +1696,17 @@ second:
 ```
 
 A pole of order `1` has opposite signs, and the tuple tells you
-which side is which. One entry per feature is the rule — with
-one known exception, flagged at the end of §14.7.2: when the
-numerator and denominator share a factor whose denominator
-multiplicity exceeds the numerator's, the pole is dropped
-from the output (engine bug EB-13-14-1, recorded in
-`docs/book/audits/engine-bugs-13-14.md`).
+which side is which. One entry per feature is the rule — also
+when the numerator and denominator share a factor whose
+denominator multiplicity exceeds the numerator's: after
+partial cancellation the surviving denominator factor is a
+pole, not a hole:
+
+```text
+> analyze_rational((x^2-1)/(x-1)^2,x)[exato] list(list(pole,1,1,+infinity,-infinity),list(horizontal_asymptote,1))
+
+> analyze_rational((x-1)/(x-1)^2,x)[exato] list(list(pole,1,1,+infinity,-infinity),list(horizontal_asymptote,0))
+```
 
 ### 14.7.2 Holes, slant asymptotes, and crossings
 

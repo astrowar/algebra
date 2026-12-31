@@ -1337,29 +1337,24 @@ mathematics, or your expectations:
 | `parcial: limite de recurso do motor atingido ... <resource-limit>` | `dsolve(homog,(v+1)/v)` | resource budget exhausted; no result is guaranteed |
 | `erro[...]` | `erro[aridade]`, `erro[nome-desconhecido]` | parser/session error, before any mathematics |
 
-### 9.10.1 Unknown classes: the refusal lists seven names
+### 9.10.1 No class names any more
 
-An unknown class name is refused with seven class names, in
-fixed order — useful, but not the full vocabulary: the list
-omits the three working classes `bessel`, `riccati` and
-`parabolic_cylindrical` (§9.3.8, §9.5.3), so do not read it as
-an exhaustive catalogue:
+There is no vocabulary of class names left to misspell. Any
+first argument that is not a relation refuses with the same
+tag, whatever it says:
 
 ```text
-> dsolve(talmint,void,1)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>
+> dsolve(talmint,void,1)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
 
-> dsolve(foo,1)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>
+> dsolve(foo,1)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
 
-> dsolve(Direct,x,2)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>
+> dsolve(laplace,1)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
 ```
 
-Class names are case-sensitive: `Direct` is not `direct`.
-`laplace` is refused differently, with its own tag, because it
-names a transform the engine knows about but does not provide:
-
-```text
-> dsolve(laplace,1)recusado: operacao nao suportada pelo motor <no_laplace_transform>
-```
+Class names are case-sensitive only in the sense that they
+are not names at all: `Direct` is not `direct`, and neither
+is a relation. The engine does not know Laplace transforms,
+and says so only by refusing the call as a non-relation.
 
 ### 9.10.2 Malformed calls
 
@@ -1371,20 +1366,14 @@ number of trailing arguments all refuse by name:
 
 > dsolve(y+y,y)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
 
-> dsolve(D(y,x,2)+y==0,y,x,0)recusado: entrada invalida para esta operacao <dsolve_arg_count>
-
 > dsolve(D(y,x,2)+y==0,y,y)recusado: entrada invalida para esta operacao <dependent_is_variable>
 
-> dsolve(direct,x)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
-
-> dsolve(bernoulli,1,1,2,3)ausente: o motor nao produziu resultado matematico <not-proven>
+> dsolve(D(y,x,2)+y==0,y,x,0)recusado: entrada invalida para esta operacao
 ```
 
-The last line is a fourth, rarer channel: `ausente`, "absent" —
-the engine produced no result at all, tagged
-`<not-proven>`. Do not confuse it with a refusal of the input;
-the input was accepted, and the engine simply did not prove
-anything.
+A trailing `x0` without a matching `y0` is not an IVP call
+and refuses by arity; an IVP needs `x0` and `y0` together
+(§9.7.1).
 
 ### 9.10.3 Equations outside the routes
 
@@ -1453,16 +1442,6 @@ readable from the status line alone.
 |---|---|---|---|
 | `dsolve(eq, y)` | relation in `D(y,x[,n])` | `[exato] <constcoef>` / `<direct>` / `<linear>` / `<separable>` / `<cauchy-euler>` / `<parametric-coefficients>` / `<special-ode>` / `<hermite-eigenfunction>` | `<nonlinear_dependent_term>`, `<coefficient_unsupported_form>`, `<dsolve_equation_form_requires_relation>` |
 | `dsolve(eq, y, x, x0, y0[, y'])` | initial data | same statuses, constants gone | `<dsolve_ivp_underdetermined>`, `<dsolve_ivp_inconsistent>`, `<dsolve_arg_count>` |
-| `dsolve(direct, f, n)` | right-hand side, order | `[exato] <generic>` | `<invalid-argument>`, `<dsolve_equation_form_requires_relation>` |
-| `dsolve(linear, p, q)` | $y' + p\,y = q$ | `[exato] <generic>` | as above |
-| `dsolve(constcoef, [p0..], q)` | lowest-first coefficients, RHS | `[exato] <generic>` | `<not-supported>` (repeated roots, some RHS), `<dsolve_equation_form_requires_relation>` |
-| `dsolve(exact, M, N)` | $M\,dx + N\,dy = 0$ | `[exato] <generic>` $\varphi == C1$ | `<not-supported>` if not exact |
-| `dsolve(homog, F)` | $y' = F(y/x)$ | `[exato] <generic>` | `<resource-limit>` |
-| `dsolve(bernoulli, P, Q, n)` | $y' + P\,y = Q\,y^n$ | `[exato] <generic>` | `<resource-limit>` |
-| `dsolve(separable, A, B)` | $y' = A(x) B(y)$ | `[exato] <generic>` | — |
-| `dsolve(bessel, nu[, var])` | order, optional variable | `[exato] <generic>`, `greater(var,0)` | — |
-| `dsolve(riccati, A, B, C, particular)` | $y' = A + B y + C y^2$, constant particular | `[exato] <generic>` | `<resource-limit>` for a non-particular constant; tag-less refusal if `particular` omitted |
-| `dsolve(parabolic_cylindrical, a)` | non-negative integer, or symbol | `[exato] <generic>` | `<invalid-argument>` for non-integer / negative numeric `a` |
 | `fix(family, x0, y0[, y'])` | family, data | `[exato] <determined>` | `<fix_underdetermined>`, `<fix_inconsistent>`, `<fix_nonlinear_constant>`, `<fix_non_rational_coefficient>`, `<fix_variable_not_symbol>` |
 | `ode_series([a..], [y..], [x0, n])` | coefficients lowest-first, integer-valued, initials | `[exato]` polynomial, 6 terms by default | `<invalid-argument>`, `<not-supported>`, `<ode_series_arity>`, `<ode_series_options_requires_pair>` |
 | `y = function(x)` | declaration | `declared: y = function(x)` | `erro[sintaxe]` for reserved names |
@@ -1470,17 +1449,15 @@ readable from the status line alone.
 
 ### Summary
 
-- `dsolve` has two forms: the equation form, which recognises
+- `dsolve` has one form: the equation form, which recognises
   the route and reports it as `<constcoef>`, `<direct>`,
   `<linear>`, `<separable>`, `<cauchy-euler>`,
   `<parametric-coefficients>`, `<special-ode>`,
-  `<hermite-eigenfunction>`; and the class form, which names
-  the route and always reports `<generic>`. The `constcoef`
-  list and the `ode_series` list are both lowest-power first.
-  Three further classes — `bessel`, `riccati` and
-  `parabolic_cylindrical` — work but are absent from both the
-  `edo` help block and the seven-name refusal list. Class forms
-  take at most one trailing variable name and no initial data.
+  `<hermite-eigenfunction>`. The `ode_series` list is
+  lowest-power first. The class forms (`dsolve(constcoef, ...)`,
+  `dsolve(homog, ...)`, ...) were removed; a non-relation
+  first argument refuses with
+  `<dsolve_equation_form_requires_relation>`.
 - Constant-coefficient equations are solved exactly, including
   repeated roots (extra factor of `x`), irrational and decimal
   frequencies (printed exactly), and resonant right-hand sides.

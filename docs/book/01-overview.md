@@ -1021,35 +1021,21 @@ result repeats the request with its source and the precision actually used
   The requested value is recorded faithfully (`solicitada=30`), but the
   effective value (`efetiva=15`) is what the arithmetic could deliver.
 
-Re-setting `:precision` does **not** reliably replace the previous value in
-the current binary (revision `77cba57d`). A shorter value overwrites only
-the leading characters of the previous one, leaving the old suffix in
-place:
+Re-setting `:precision` replaces the previous value, however short
+the new one is, and `:precision off` clears the session setting:
 
 ```text
 > :precision 12345precision: solicitada=12345 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
-> :precision 6precision: solicitada=62345 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
+> :precision 6precision: solicitada=6 (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)
 
 > numv(pi)[aproximado] <machine-approximation> ~3.141593
 condicoes:
 metodo:machin_leibniz
-  precisao:solicitada=62345;fonte:session;efetiva=15
+  precisao:solicitada=6;fonte:session;efetiva=6
   arredondamento:ieee754-round-nearest
   erro_acotado:max=1.2e-16
 ```
-
-Likewise `:precision 1000000` followed by `:precision 10` still reports
-`solicitada=1000000`, and `:precision off` does **not** clear the stale
-value either (`:precision 12345`, `:precision off`, `:precision 6` still
-gives `solicitada=62345`). In the probes, a new value at least as long as the immediately
-previous one (for example `10` then `30`) replaced it cleanly; a
-shorter one did not. Treat this as a defect of the current binary
-(recorded in `docs/book/audits/engine-bugs-01-02.md`), not as intended
-semantics: a successful `:precision N` should replace the previous
-setting, and `:precision off` should clear it. If the reported
-`solicitada=` value looks wrong, restart the process rather than relying
-on a shorter re-setting.
 
 An explicit digit count in the `numv` call overrides the session setting and
 is labelled `fonte:explicita`:

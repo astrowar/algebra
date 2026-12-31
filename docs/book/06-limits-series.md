@@ -983,12 +983,10 @@ reason given — and the `64`/`65` boundary is not specific to
 
 Each of those works at order `64` and is `ausente` at `65`.
 Ask for the order you need, not the largest order you can
-type. One defect at the boundary: a *dense* order-`64`
-expansion — one with a non-zero coefficient for every degree
-`< 64`, such as `exp(x)` or `1/(1-x)` — prints its 64 terms
-with no `O(x^64)` remainder, so it looks like an exact finite
-polynomial; sparse expansions such as `sin(x)` and `x^2` keep
-`O(x^64)`. See `docs/book/audits/engine-bugs-05-06.md`.
+type. Order `64` always carries its remainder, dense or
+sparse: a dense expansion such as `exp(x)` ends
+`... + O(x^64)`, exactly as a sparse one such as `sin(x)`
+does.
 
 ## 6.8 Expansions about a non-zero centre
 
@@ -1175,16 +1173,11 @@ Other singular or non-analytic subjects are refused outright:
 > taylor(sign(x),x,0,3)ausente: o motor nao produziu resultado matematico
 ```
 
-`taylor(x^(1/2),x,0,3)` returns the bare remainder `O(x^3)` —
-the engine writes nothing, because the fractional power has no
-integer-power expansion at `0`, yet it does not refuse either.
-This one is a degenerate engine answer, not a genuine big-O
-bound: `x^(1/2)` has degree `1/2 < 3` and is *not* `O(x^3)`
-as `x -> 0` (likewise `O(x^2)` at `n = 2`). Do not read it
-under §6.10's degree rule — see
-`docs/book/audits/engine-bugs-05-06.md`.
-`taylor(sqrt(x),x,0,3)`, the same function in root notation,
-is `ausente`: the two spellings are not treated alike.
+`taylor(x^(1/2),x,0,3)` and `taylor(sqrt(x),x,0,3)` are both
+`ausente`: the fractional power has no integer-power expansion
+at `0`, and the engine refuses rather than publishing a bare
+`O(x^3)` that would wrongly claim `x^(1/2)` is `O(x^3)` as
+`x -> 0` (its degree is `1/2 < 3`).
 `log(x)` at `0` is `ausente` (as it must be — `log` is not
 analytic at `0`), while `log(x)` about `1` (§6.8) expands
 perfectly. `gamma`, `abs`, and `sign` have no Taylor expansion
@@ -1250,9 +1243,6 @@ the reading is mechanical:
   remainder (if the coefficient is zero, as for `sin` at `n = 3`
   and `cos` at `n = 4`).
 
-  Exception: `taylor(x^(1/2),x,0,3)` is the bare `O(x^3)` (§6.9),
-  although `x^(1/2)` has degree `1/2 < 3` and is not `O(x^3)`.
-  That degenerate answer is not read under this degree rule.
 
 ```text
 > taylor(exp(x),x,0,3)[exato] 1 + x + 1/2 * x^2 + O(x^3)

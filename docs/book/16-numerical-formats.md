@@ -514,7 +514,15 @@ principles. The contract is: *the roots it found, in the
 order it found them*. Compare `solve` (Chapter 8), which
 prints numbered results with a `<complete>` tag and a
 claim of completeness. `roots_system` prints no such
-claim.
+claim. The declared variables are formal: a session
+binding such as `x=5` does not change the roots, exactly
+as with `solve`:
+
+```text
+> x=5[exato] 5
+
+> roots_system([x^2-2],[x])[exato] list(-3184525836262887/2251799813685248,3184525836262887/2251799813685248)
+```
 
 ### 16.3.2 Approximate roots: rationals with denominator $2^{51}$
 
@@ -741,23 +749,21 @@ the distinction between *unbounded* and *unrecognised* — for the
 cases in the transcript above. `x^2`, `x`, `-x` and `x^3` are
 perfectly good functions of `x` with no global maximum; the engine
 refuses them as if it had run out of budget, which is a misleading
-name for “the supremum is $+\infty$”. But unbounded does *not*
-always mean `<resource-limit>`: some unbounded functions return a
-plausible-looking finite value under `[exato]`:
+name for “the supremum is $+\infty$”. The same refusal covers
+functions that grow toward a pole or a horizontal asymptote, and
+functions whose supremum is not attained:
 
 ```text
-> find_maximum(tan(x),x)[exato] 13245401.61
+> find_maximum(tan(x),x)recusado: entrada invalida para esta operacao <resource-limit>
 
-> find_maximum(1/x,x)[exato] 8388608
+> find_maximum(1/x,x)recusado: entrada invalida para esta operacao <resource-limit>
 
-> find_maximum(-exp(x),x)[exato] 0
+> find_maximum(-exp(x),x)recusado: entrada invalida para esta operacao <resource-limit>
 ```
 
 `tan(x)` and `1/x` have no global maximum, and `-exp(x)` has
 supremum `0` which is not attained, so none of these three has a
-maximum at all. The finite values above are sampling artefacts,
-not maxima (recorded as an engine bug in
-`docs/book/audits/engine-bugs-15-16.md`). A finite
+maximum at all. A finite
 `find_maximum` answer is therefore not proof that a maximum
 exists. An expression in another variable, or in a free parameter
 `z`, is not a function of the declared variable at all, and is
@@ -1726,18 +1732,15 @@ to show where the work is.
 
 ## 16.11 Summary
 
-- `ndsolve(f, y, x, a, b, y0)` returns sampled values on a fixed
-  `1/10`-step grid (plus a final partial step to `b`), as exact
-  rationals under an `[exato]` marker — eleven points on `[0,1]`,
-  twenty-one on `[0,2]`. A reversed interval returns only `a` and
-  `b`, with a single `1/10`-step value (an engine bug). Systems
-  take lists of right-hand sides and initial values. There is no
-  method label, no error bound, and no tolerance knob; refusals
-  are `<ndsolve_arity>`, `<ndsolve_unknown_not_symbol>`,
-  `<ndsolve_variable_not_symbol>`,
-  `<ndsolve_system_dim_mismatch>`, `<step-too-small>`, and
-  `<not-converged>`. Bounds and the initial value must be integers
-  or decimals; fractions and constants give `<not-converged>`.
+- `ndsolve` takes an equation list and a range:
+  `ndsolve([derivative(y,[1]) == f, y(a) == y0], y, [x, a, b])`
+  (second order adds `derivative(y,[1]) == v0`; systems list the
+  unknowns). The range is always ascending; the initial point
+  anchors the walk, forward or backward. Values are printed as
+  `~double` under `[aproximado]` (only `x` stays exact). The
+  legacy flat form `ndsolve(f, y, x, a, b, y0)` still walks
+  backward when `a > b`, in `1/10` steps. There is no method
+  label, no error bound, and no tolerance knob.
 - `roots_system([polynomials], [variables])` returns exact integer
   and unit roots when available, and denominator-$2^{51}$ rational
   approximations otherwise, also under `[exato]` and with no error
