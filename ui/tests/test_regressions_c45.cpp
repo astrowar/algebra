@@ -124,13 +124,13 @@ int main() {
   /* --- [SHC-227][CONTRACT] A named reason produced by an inner layer keeps its name at the
    * renderer boundary across EVERY typed refusal (previously only ABSENT carried one).
    * Drift-zero on ABSENT-with-empty-qualifier rendering is asserted byte-for-byte. ---------- */
+  /* apart(tan(x)): sem fração a decompor, a operação devolve a entrada intacta
+   * (no-op), em vez de recusar — mesmo contrato de factor/simplify. ---------- */
   {
     sm_result out{};
     const sm_status st = invoke_list(SYM_OP_APART, {"tan(x)"}, &out);
-    char buf[512];
-    sm_render_result(buf, sizeof(buf), st, &out);
-    HT_CHECK(st == SYM_OP_INVALID_ARG);
-    HT_CHECK(strstr(buf, "<variable_absent_from_denom") != nullptr);
+    HT_CHECK(st == SYM_OP_OK);
+    HT_CHECK_STR(out.text, "tan(x)");
   }
   {
     for (sm_status st : {SYM_OP_NOT_SUPPORTED, SYM_OP_INVALID_ARG, SYM_OP_RESOURCE_LIMIT,
@@ -320,7 +320,7 @@ int main() {
     HT_CHECK_STR(tan_sym.qualifier, "symbolic_bounds_not_rational");
 
     /* [ERFI] exp(x^2) passou a fechar via erfi (d/dx[sqrt(pi)/2 * erfi(x)] = exp(x^2),
-     * verificado por diferencia��o): o pin de recusa migra para exp(x^3), ainda sem primitiva. */
+     * verificado por diferencia��o): o pin de recusa migra para exp(x^3), ainda sem primitiva. */
     sm_result no_primitive{};
     HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^3)", "x", "0", "1"}, &no_primitive) ==
              SYM_OP_NOT_SUPPORTED);

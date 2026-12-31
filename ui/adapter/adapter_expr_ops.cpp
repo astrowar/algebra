@@ -859,10 +859,13 @@ static bool op_simplify(const std::string& name, const sm_parse_ctx& pc,
                     Expression* out) {
     /* qualifier genérico estável: nome exato da porta já vem do canal de erro da sessão */
     if (args.size() != 1u) return conv_refuse("frontier_arity");
-    FrontierReport rep = (name == "simplify") ? simplify_report(args[0])
-                          : (name == "factor") ? factor_report(args[0])
-                          : (name == "together") ? together_report(args[0])
-                                                 : cancel_report(args[0]);
+    /* Funções declaradas chegam demotadas a cabeçalho; restaurar antes da porta
+     * (sem isto, simplify(y(x)^2) devolvia y^2, perdendo a aplicação). */
+    const Expression restored = restore_declared_for_solve(args[0], std::vector<Expression>{});
+    FrontierReport rep = (name == "simplify") ? simplify_report(restored)
+                          : (name == "factor") ? factor_report(restored)
+                          : (name == "together") ? together_report(restored)
+                                                 : cancel_report(restored);
     if (rep.failed()) {
       return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : "frontier_refused");
     }
@@ -889,7 +892,9 @@ static bool op_expand(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 1u) return conv_refuse("expand_arity");
-    Expression r = expand(args[0]);
+    /* Funções declaradas (y = function(x)) chegam demotadas a cabeçalho y; sem
+     * restaurar, expand(y(x)) devolvia y (perdia a aplicação). */
+    Expression r = expand(restore_declared_for_solve(args[0], std::vector<Expression>{}));
     if (r.is_null()) return conv_refuse("expand_absent");
     *out = r;
     return true;
@@ -899,7 +904,9 @@ static bool op_texp(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 1u) return conv_refuse("trig_arity");
-    Expression r = (name == "texp") ? trig_expand(args[0]) : trig_reduce(args[0]);
+    Expression r = (name == "texp")
+                       ? trig_expand(restore_declared_for_solve(args[0], std::vector<Expression>{}))
+                       : trig_reduce(restore_declared_for_solve(args[0], std::vector<Expression>{}));
     if (r.is_null()) return conv_refuse("trig_transform_absent");
     *out = r;
     return true;
@@ -909,9 +916,10 @@ static bool op_full_simplify(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 1u) return conv_refuse("frontier_arity");
-    FrontierReport rep = (name == "full_simplify") ? full_simplify_report(args[0])
-                          : (name == "expand_all") ? expand_all_report(args[0])
-                                                   : trig_factor_report(args[0]);
+    const Expression restored = restore_declared_for_solve(args[0], std::vector<Expression>{});
+    FrontierReport rep = (name == "full_simplify") ? full_simplify_report(restored)
+                          : (name == "expand_all") ? expand_all_report(restored)
+                                                   : trig_factor_report(restored);
     if (rep.failed()) return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : "frontier_refused");
     if (rep.expression.is_null()) return conv_refuse("frontier_absent");
     *out = rep.expression;
@@ -922,12 +930,13 @@ static bool op_function_expand(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 1u) return conv_refuse("expand_simplify_arity");
+    const Expression restored = restore_declared_for_solve(args[0], std::vector<Expression>{});
     Expression r;
-    if (name == "function_expand") r = function_expand(args[0]);
-    else if (name == "power_expand") r = power_expand(args[0], Assumptions{});
-    else if (name == "complex_expand") r = complex_expand(args[0], Assumptions{});
-    else if (name == "refine") r = refine(args[0], Assumptions{});
-    else r = piecewise_expand(args[0]);
+    if (name == "function_expand") r = function_expand(restored);
+    else if (name == "power_expand") r = power_expand(restored, Assumptions{});
+    else if (name == "complex_expand") r = complex_expand(restored, Assumptions{});
+    else if (name == "refine") r = refine(restored, Assumptions{});
+    else r = piecewise_expand(restored);
     if (r.is_null()) return conv_refuse("expand_simplify_absent");
     *out = r;
     return true;
@@ -1772,18 +1781,45 @@ static bool op_lp_minimize(const std::string& name, const sm_parse_ctx& pc,
 static bool op_gcd(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
-    if (args.size() != 2u) return conv_refuse("gcd_arity");
-    const auto a = args[0].try_rational();
-    const auto b = args[1].try_rational();
-    if (a && b && a->is_integer() && b->is_integer()) {
-      *out = number(igcd(a->numerator(), b->numerator())); /* inteiros: igcd da lib
-                                                            * (polynomial_gcd só cobre
-                                                            * polinômios em variável) */
-      return true;
+    /* gcd é associativo: gcd(a,b,c) = gcd(gcd(a,b),c) — dobra variádica sobre
+     * a face binária (inteiros via igcd; polinômios via polynomial_gcd). */
+    if (args.size() < 2u) return conv_refuse("gcd_arity");
+    Expression acc = args[0];
+    for (std::size_t k = 1; k < args.size(); ++k) {
+      const auto a = acc.try_rational();
+      const auto b = args[k].try_rational();
+      if (a && b && a->is_integer() && b->is_integer()) {
+        acc = number(igcd(a->numerator(), b->numerator()));
+        continue;
+      }
+      const Expression g = symmath::polynomial_gcd(acc, args[k]);
+      if (g.is_null()) return conv_refuse("gcd_absent");
+      acc = g;
     }
-    const Expression g = symmath::polynomial_gcd(args[0], args[1]);
-    if (g.is_null()) return conv_refuse("gcd_absent");
-    *out = g;
+    *out = acc;
+    return true;
+}
+
+static bool op_lcm(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* lcm só de inteiros (como o caminho de inteiros de gcd): lcm(a,b) =
+     * |a·b| / gcd(a,b), dobrado associativamente. Racionais/polinômios: recusa nomeada. */
+    if (args.size() < 2u) return conv_refuse("lcm_arity");
+    long long acc = 0;
+    bool first = true;
+    for (const Expression& arg : args) {
+      const auto r = arg.try_rational();
+      if (!r || !r->is_integer()) return conv_refuse("lcm_integer_only");
+      const long long v = r->numerator().to_long_long();
+      if (first) { acc = v < 0 ? -v : v; first = false; continue; }
+      const long long g = igcd(Integer{acc}, Integer{v}).to_long_long();
+      if (g == 0) return conv_refuse("lcm_zero");
+      const long long av = v < 0 ? -v : v;
+      if (acc / g > LLONG_MAX / av) return conv_refuse("lcm_overflow");
+      acc = acc / g * av;
+    }
+    *out = number(acc);
     return true;
 }
 
@@ -2279,6 +2315,7 @@ static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers
   {"lp_minimize", op_lp_minimize},
   {"lp_maximize", op_lp_minimize},
   {"gcd", op_gcd},
+  {"lcm", op_lcm},
   {"numerator", op_numerator},
   {"denominator", op_numerator},
   {"degree", op_degree},

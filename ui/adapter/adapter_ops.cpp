@@ -2474,23 +2474,41 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_PRODUCT: return op_sum_product(argv, argc, out, true);
     case SYM_OP_SIMPLIFY:
       return run_frontier_report_hyps(
-          [](const Expression& e, const Assumptions& hyps) { return simplify_report(e, hyps); },
+          [](const Expression& e, const Assumptions& hyps) {
+            return simplify_report(restore_declared_for_solve(e, std::vector<Expression>{}), hyps); },
           argv, argc, out, true);
     case SYM_OP_EXPAND:
-      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return expand(e, hyps); },
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) {
+                             return expand(restore_declared_for_solve(e, std::vector<Expression>{}), hyps); },
                            argv, argc, out);
-    case SYM_OP_FACTOR:
+    case SYM_OP_FACTOR: {
       // [SHC-226 / BATCH-ui-seam-fixes member 1] The factor door now routes through the PUBLIC
       // factor_report sibling (SHC-195) instead of pure factor(): interrupted scans and domain
       // refusals reach the user as typed statuses with named reasons via the SAME emission helper
       // extracted for SHC-223 (that extraction was built for exactly this moment). The report's
       // expression echoes the INPUT under refusal and is never published as an outcome.
-      return run_frontier_report_hyps(
-          [](const Expression& e, const Assumptions& hyps) { return factor_report(e, hyps); },
-          argv, argc, out);
+      // Excecao: OutsidePolynomialDomain (ex.: 1/(x+1), ja fatorada como reciproca) nao é
+      // erro — devolve a entrada intacta, como as demais transformacoes no-op.
+      Expression e;
+      sm_err_cat cat = SYM_ERR_NONE;
+      Assumptions hyps;
+      if (!text_to_expr(argv[0], &e, &cat) || !optional_assumptions(argv, argc, &hyps))
+        return SYM_OP_INVALID_ARG;
+      const Expression restored = restore_declared_for_solve(e, std::vector<Expression>{});
+      const FrontierReport rep = factor_report(restored, hyps);
+      if (rep.failed() && rep.reason == FailureDetail::OutsidePolynomialDomain) {
+        bool too_big = false;
+        out->n_entries = 1;
+        out->exact = true;
+        return expr_to_text(restored, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+      }
+      return emit_frontier_report(rep, out);
+    }
     case SYM_OP_TOGETHER:
       return run_frontier_report<>(
-          [](const Expression& e) { return together_report(e); }, argv[0], out);
+          [](const Expression& e) {
+            return together_report(restore_declared_for_solve(e, std::vector<Expression>{})); },
+          argv[0], out);
     case SYM_OP_APART: {
       // [SHC-223 / BATCH-ui-fixes member 2] apart(e[,x]): the second variable is advertised by
       // grammar.md and the CMD table but was silently dropped; the library's two-argument overload
@@ -2511,12 +2529,37 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
           // channel family and diagnostic style as SHC-222; parseable slots keep their exact paths.
           return SYM_OP_INVALID_ARG;
         }
+        apart_e = restore_declared_for_solve(apart_e, std::vector<Expression>{});
         apart_rep = argc >= 2 ? apart_report(apart_e, apart_v) : apart_report(apart_e);
+      if (apart_rep.failed() && argc < 2 && apart_rep.reason != FailureDetail::NotRationalizable) {
+        /* Sem decomposicao a fazer (denominador constante, polo irredutivel, sem
+         * simbolo unico...): a operacao devolve a entrada intacta, como factor/
+         * simplify fazem — recusa so quando nem racionalizavel ela é. */
+        bool too_big = false;
+        out->n_entries = 1;
+        out->exact = true;
+        /* Sem fator unitario explicito: restore deixou Mul(1, (x^2+1)^-1), que o
+         * renderer imprimia como " / (x^2+1)" (o caminho normal dobra antes). */
+        Expression identity = apart_e;
+        if (identity.type() == identity_of(AlgebraicNodeType::Mul) &&
+            identity.args().size() >= 2u) {
+          std::vector<Expression> kept;
+          for (const Expression& f : identity.args()) {
+            if (const auto rat = f.try_rational(); rat && rat->is_one()) continue;
+            kept.push_back(f);
+          }
+          if (kept.size() == 1u) identity = kept[0];
+          else if (!kept.empty()) identity = make_mul(kept);
+        }
+        return expr_to_text(identity, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
+      }
       return emit_frontier_report(apart_rep, out);
     }
     case SYM_OP_CANCEL:
       return run_frontier_report<>(
-          [](const Expression& e) { return cancel_report(e); }, argv[0], out);
+          [](const Expression& e) {
+            return cancel_report(restore_declared_for_solve(e, std::vector<Expression>{})); },
+          argv[0], out);
     case SYM_OP_NUMERIC: return op_numeric(argv, argc, out);
     case SYM_OP_EQUIVALENT: return op_equivalent(argv, argc, out);
     case SYM_OP_SOLVE: return op_solve(argv, argc, out);
@@ -2546,7 +2589,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
           return SYM_OP_INVALID_ARG;
         }
         out->exact = true;
-        Expression r = trig_expand(e);
+        Expression r = trig_expand(restore_declared_for_solve(e, std::vector<Expression>{}));
         if (r.is_null()) {
           return SYM_OP_ABSENT;
         }
@@ -2564,7 +2607,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
           return SYM_OP_INVALID_ARG;
         }
         out->exact = true;
-        Expression r = trig_reduce(e);
+        Expression r = trig_reduce(restore_declared_for_solve(e, std::vector<Expression>{}));
         if (r.is_null()) {
           return SYM_OP_ABSENT;
         }
@@ -2575,27 +2618,37 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     }
     case SYM_OP_FULL_SIMPLIFY:
       return run_frontier_report_hyps(
-          [](const Expression& e, const Assumptions& hyps) { return full_simplify_report(e, hyps); },
+          [](const Expression& e, const Assumptions& hyps) {
+            return full_simplify_report(restore_declared_for_solve(e, std::vector<Expression>{}), hyps); },
           argv, argc, out, true);
     case SYM_OP_EXPAND_ALL:
-      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return expand_all(e, hyps); },
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) {
+                             return expand_all(restore_declared_for_solve(e, std::vector<Expression>{}), hyps); },
                            argv, argc, out);
     case SYM_OP_TRIG_FACTOR:
       return run_frontier_report<>(
           [](const Expression& e) { return trig_factor_report(e); }, argv[0], out);
     case SYM_OP_FUNCTION_EXPAND:
-      return run_pure(function_expand, argv[0], out);
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) {
+                             return function_expand(restore_declared_for_solve(e, std::vector<Expression>{})); },
+                           argv, argc, out);
     case SYM_OP_POWER_EXPAND:
       /* lambda: o nome power_expand tem dois overloads no header (Assumptions/bool) */
-      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return power_expand(e, hyps); },
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) {
+                             return power_expand(restore_declared_for_solve(e, std::vector<Expression>{}), hyps); },
                            argv, argc, out);
     case SYM_OP_COMPLEX_EXPAND:
-      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return complex_expand(e, hyps); },
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) {
+                             return complex_expand(restore_declared_for_solve(e, std::vector<Expression>{}), hyps); },
                            argv, argc, out);
     case SYM_OP_REFINE:
-      return run_pure_hyps(refine, argv, argc, out);
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) {
+                             return refine(restore_declared_for_solve(e, std::vector<Expression>{}), hyps); },
+                           argv, argc, out);
     case SYM_OP_PIECEWISE_EXPAND:
-      return run_pure(piecewise_expand, argv[0], out);
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) {
+                             return piecewise_expand(restore_declared_for_solve(e, std::vector<Expression>{})); },
+                           argv, argc, out);
     case SYM_OP_DECLARE_FN:
       return op_declare_fn(argv, argc, out); /* [DECL-FIRST] registro de declarações */
     case SYM_OP_SET_PRECISION: {

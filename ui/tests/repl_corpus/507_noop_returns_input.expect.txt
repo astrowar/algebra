@@ -1,0 +1,9 @@
+apart(x)[exato] x
+apart(5)[exato] 5
+apart(1/(x^2+1))[exato] (x^2 + 1)^(-1)
+apart(1/(x-1)^2)[exato] (x - 1)^(-2)
+apart(1/(x^2-1))[exato] 1/2 * (x - 1)^(-1) - 1/2 * (x + 1)^(-1)
+factor(1/(x+1))[exato] (x + 1)^(-1)
+factor(a+b)[exato] b + a
+expand(5)[exato] 5
+simplify(x+1)[exato] x + 1

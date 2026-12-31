@@ -1,0 +1,9 @@
+gcd(12, 18, 30)[exato] 6
+gcd(12, 18, 30, 42, 60)[exato] 6
+gcd(x^2-1, x-1)[exato] x - 1
+gcd(x^2-1, x-1, x+1)recusado: entrada invalida para esta operacao <gcd_absent>
+lcm(4, 6)[exato] 12
+lcm(4, 6, 8)[exato] 24
+lcm(-4, 6)[exato] 12
+lcm(0, 5)[exato] 0
+lcm(4, 1/2)recusado: entrada invalida para esta operacao <lcm_integer_only>

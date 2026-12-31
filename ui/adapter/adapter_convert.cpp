@@ -392,7 +392,7 @@ bool is_expression_op_name(const std::string& n) {
                                          "eigenvalues", "eigenvectors", "charpoly",
                                          "lp_minimize", "lp_maximize",
                                          /* [REPL-COV] faces polinomiais/estruturais/numéricas */
-                                         "gcd", "numerator", "denominator", "degree", "coefficient",
+                                         "gcd", "lcm", "numerator", "denominator", "degree", "coefficient",
                                          "collect", "part", "groebner", "find_maximum",
                                          "roots_system", "ndsolve", "ode_series", "logistic",
                                          "transform"};

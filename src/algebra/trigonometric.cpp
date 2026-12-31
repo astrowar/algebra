@@ -375,6 +375,30 @@ std::optional<Expression> half_angle_fn_power(const Expression& node, long long 
  * @param expr Árvore reduzida.
  * @return Árvore com potências pares reduzidas; entrada preservada quando nenhuma redução se aplica.
  */
+// Aplaina Mul aninhados e funde os fatores racionais num único (2 * (1/2 * S) -> S;
+// 4 * (1/2 * S) -> 2 * S). Sem isto, rebuild_with deixava mul(2, mul(1/2, ...)) e a
+// saída imprimia "2 * 1/2 * ..." em vez de dobrar os coeficientes.
+Expression flatten_mul_rationals(const Expression& expr) {
+  if (expr.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(expr) < 2) return expr;
+  Rational coeff{1};
+  std::vector<Expression> rest;
+  const auto collect = [&](const Expression& node, auto&& self) -> void {
+    if (node.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(node) >= 2) {
+      for (std::size_t i = 0; i < ast_arg_count(node); ++i) self(ast_arg_at(node, i), self);
+      return;
+    }
+    if (const auto rat = node.try_rational()) {
+      coeff = canon_rat_mul(coeff, *rat);
+      return;
+    }
+    rest.push_back(node);
+  };
+  collect(expr, collect);
+  if (!coeff.is_one()) rest.insert(rest.begin(), canon_rat_expr(coeff));
+  if (rest.empty()) return canon_rat_expr(coeff);
+  return rest.size() == 1u ? rest.front() : make_mul(rest);
+}
+
 Expression reduce_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
   // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
@@ -419,6 +443,10 @@ Expression reduce_tree(const Expression& expr) {
     children.push_back(next);
   }
   const Expression rebuilt = changed ? rebuild_with(expr, children) : expr;
+  // Mul reconstruído com filho Mul (ex.: coeficiente externo vezes forma de meia
+  // potência): aplaina e funde racionais para não imprimir "2 * 1/2 * ...".
+  if (rebuilt.type() == identity_of(AlgebraicNodeType::Mul))
+    return flatten_mul_rationals(rebuilt);
   // [C-F10] Composição sin(atan x) = x/√(1+x²) — reescrita trigonométrica (não
   // simplificação por custo: vive em trig_reduce, não no gate de simplify).
   if (rebuilt.type() == identity_of(FunctionalNodeType::Fn) && rebuilt.fn_kind() == FnKind::Sin &&

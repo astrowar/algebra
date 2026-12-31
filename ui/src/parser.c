@@ -176,7 +176,7 @@ static const char* const catalog_fns[] = {
    * gcd (polynomial_gcd), numerator/denominator, degree, coefficient, collect,
    * part (Index), groebner (solve do sistema via Groebner), find_maximum,
    * roots_system (varredura diagonal), ndsolve (n_ode_solve). */
-  "gcd", "numerator", "denominator", "degree", "coefficient", "collect", "part",
+  "gcd", "lcm", "numerator", "denominator", "degree", "coefficient", "collect", "part",
   "groebner", "find_maximum", "roots_system", "ndsolve",
   /* [REPL-COV] séries de potência e logística: faces de ode_families sem comando */
   "ode_series", "logistic",

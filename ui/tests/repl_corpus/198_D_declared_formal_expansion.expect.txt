@@ -9,7 +9,7 @@ a = function(t); u = 3; D(u,t)declared: a = function(t)
 [exato] 0
 D(q,x)recusado: entrada invalida para esta operacao <function_status_undeclared>
 y = function(x); expand(D(y,x))declared: y = function(x)
-[exato] derivative(y,list(1))
+[exato] derivative(y(x),list(1))
 z = function(w); D(z,w)declared: z = function(w)
 [exato] derivative(z,list(1))
 clear

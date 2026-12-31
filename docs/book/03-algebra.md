@@ -266,10 +266,20 @@ fractional powers into sums, and it does not cancel fractions:
 
 Note the asymmetry in the negative-power cases: for `(x+1)^-2`
 the *base* is expanded first and only then raised to `-1`, while
-for `(x+1)^-1` the base is left alone. And `expand((x+1)^(1/2))`
+for `(x+1)^-1` the base is left alone. This is one rule, not two:
+`expand` expands the positive power `base^|n|` and then takes the
+reciprocal — for `|n| = 1` there is nothing to expand, and the
+result is the input's own reciprocal form. It matches the
+standard `Expand` convention. And `expand((x+1)^(1/2))`
 does not produce a square-root form at all; it merely rewrites
 `1/2` as `2^(-1)` in the exponent. If you want a sum or product
 of sines and cosines, that is `texp` (Section 3.9), not `expand`.
+
+**Declared functions.** After `f = function(x)`, the one-argument
+transforms preserve the application: `expand(f(x))` returns
+`f(x)`, `simplify(f(x)^2)` returns `f(x)^2`, and `factor(f(x)^2-1)`
+returns `(f(x) - 1) * (f(x) + 1)` — the header is never demoted
+to a bare symbol `f`.
 
 **Refusals.** In the probes for this chapter, `expand` refused
 nothing except arity/syntax errors and unknown function names

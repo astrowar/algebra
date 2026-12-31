@@ -1,0 +1,9 @@
+f = function(x)declared: f = function(x)
+expand(f(x))[exato] f(x)
+simplify(f(x)^2)[exato] f(x)^2
+texp(f(x))[exato] f(x)
+factor(f(x)^2-1)[exato] (f(x) - 1) * (f(x) + 1)
+texp(sin(x+y))[exato] sin(x) * cos(y) + cos(x) * sin(y)
+treduce(sin(x)^2+cos(x)^2)[exato] 1
+expand((x+y)^-1)[exato] (y + x)^(-1)
+expand((x+y)^-2)[exato] (y^2 + x^2 + 2 * x * y)^(-1)
