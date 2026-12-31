@@ -1,0 +1,5 @@
+solve(abs(x)==2,x)
+solve(abs(x)==-2,x)
+solve(abs(x)==0,x)
+solve(abs(x)==1/2,x)
+solve(abs(2*x)==4,x)

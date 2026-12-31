@@ -1,0 +1,6 @@
+solve(sqrt(x)==-2,x)[exato] <complete> x=4
+solve(x^(1/2)==-2,x)[exato] <complete> x=4
+solve(sqrt(x)==I,x)[exato] <complete> x=-1
+solve(sqrt(x)==2*I,x)[exato] <complete> x=-4
+solve(sqrt(x)==1+I,x)[exato] <complete> x=0+2I
+solve(sqrt(x)==1/2,x)[exato] <complete> x=1/4

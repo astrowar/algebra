@@ -684,16 +684,27 @@ particular contexts. The value is exact; the typography varies.
 
 > solve(x^(1/2)==2,x)[exato] <complete> x=4
 
-> solve(sqrt(x)==-2,x)recusado: operacao nao suportada pelo motor
+> solve(sqrt(x)==-2,x)[exato] <complete> x=4
 
-> solve(abs(x)==2,x)recusado: operacao nao suportada pelo motor
+> solve(sqrt(x)==I,x)[exato] <complete> x=-1
+
+> solve(sqrt(x)==1+I,x)[exato] <complete> x=0+2I
+
+> solve(abs(x)==2,x)[exato] <complete> resultados:
+1) x=2
+2) x=-2
+
+> solve(abs(x)==-2,x)[exato] <complete> sem solucoes (conjunto vazio provado)
 ```
 
 Squaring `sqrt(x)==2` is legitimate, and `x=4` is returned. The
-mirror image `sqrt(x)==-2` is refused — the engine will not square
-blindly and will not prove emptiness through a square root. `abs` is
-not a solving route at all. These are bare refusals (no angle-bracket
-tag); §8.12 collects them.
+mirror image `sqrt(x)==-2` also squares to `x=4`: the engine works
+in the complex domain with the power read multivalued, so a negative
+or complex right-hand side is computed as `x = c^q` (for `sqrt`,
+`c^2`) — `sqrt(x)==1+I` gives the complex number `x=0+2I`. `abs`
+*splits* instead of squaring: `abs(x)==2` offers both outputs
+(`x=2` and `x=-2`), `abs(x)==0` gives `x=0`, and `abs(x)==-2` is a
+proved empty set, since `abs` is never negative.
 
 ### 8.3.4 Rational equations: clearing denominators, then checking poles
 

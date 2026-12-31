@@ -42,6 +42,7 @@
 #include "calculus/calc_detail.hpp"   /* [LAMBERT] calc_detail::fold_exact p/ coeficientes afins */
 #include "symmath/algebra/structural.hpp"   /* [SOLV-PARTIAL] substitute p/ verificação exata */
 #include "symmath/algebra/simplify.hpp"     /* [LAMBERT] dedup dos ramos no ponto de ramificação */
+#include "symmath/core/constants.hpp"     /* imaginary_unit: RHS complexo das rotas de raiz/abs */
 #include "symmath/core/equivalence.hpp"   /* [SOLV-PARTIAL] equivalent p/ prova de raiz */
 #include "symmath/linalg/solve.hpp"
 #include "internal/small_sort.hpp"
@@ -789,7 +790,8 @@ PureRootPowRead read_pure_root_pow_case(const Expression& equation, const Expres
   }
   PureRootCase matched;
   matched.radicand = *coeffs;
-  matched.rhs = ast_arg_at(equation, 1).try_rational();
+  // '1/2' chega como Mul/Pow: dobra constantes antes de ler o RHS racional.
+  matched.rhs = calc_detail::fold_exact(ast_arg_at(equation, 1)).try_rational();
   matched.index = denominator.to_long_long();   // seguro: fits_long_long+orcamento ja conferidos
   matched.numerator = numerator.to_long_long();   // seguro: fits_long_long conferido acima
   return PureRootPowRead{std::move(matched), PureRootRead::NotPureRoot};
@@ -893,6 +895,84 @@ std::optional<SolutionSet> symbolic_hypothesis_root_set(const PureRootCase& matc
  * @param options domínio, política de forma fechada e limites
  * @return conjunto de soluções quando decidível por aritmética; recusa nomeada caso contrário.
  */
+/* Constante gaussiana literal (re + im·I, re/im ∈ Q): racional puro, nó Complex
+ * canônico, I puro ou Add/Mul com um único fator I e coeficientes racionais.
+ * nullopt fora dessas formas literais (símbolo livre, transcedente, raiz…). */
+std::optional<std::pair<Rational, Rational>> complex_constant_parts(const Expression& node) {
+  if (const auto r = node.try_rational()) return std::make_pair(*r, Rational{0});
+  if (is_complex_number(node)) {
+    const auto re = complex_real_part(node);
+    const auto im = complex_imaginary_part(node);
+    if (re && im) {
+      const auto re_r = re->try_rational();
+      const auto im_r = im->try_rational();
+      if (re_r && im_r) return std::make_pair(*re_r, *im_r);
+    }
+    return std::nullopt;
+  }
+  if (expr_equal(node, imaginary_unit())) return std::make_pair(Rational{0}, Rational{1});
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    canon_flatten(node, identity_of(AlgebraicNodeType::Mul), factors);
+    Rational coeff{1};
+    bool saw_i = false;
+    for (const Expression& factor : factors) {
+      if (expr_equal(factor, imaginary_unit())) {
+        if (saw_i) return std::nullopt;
+        saw_i = true;
+      } else if (const auto r = factor.try_rational()) {
+        coeff = canon_rat_mul(coeff, *r);
+      } else {
+        return std::nullopt;
+      }
+    }
+    if (!saw_i) return std::nullopt;
+    return std::make_pair(Rational{0}, coeff);
+  }
+  if (node.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Expression> terms;
+    canon_flatten(node, identity_of(AlgebraicNodeType::Add), terms);
+    Rational re{0}, im{0};
+    for (const Expression& term : terms) {
+      if (const auto r = term.try_rational()) {
+        re = canon_rat_add(re, *r);
+      } else if (const auto parts = complex_constant_parts(term)) {
+        if (!parts->first.is_zero()) return std::nullopt;
+        im = canon_rat_add(im, parts->second);
+      } else {
+        return std::nullopt;
+      }
+    }
+    return std::make_pair(re, im);
+  }
+  return std::nullopt;
+}
+
+/* Potência inteira de uma constante gaussiana, com a forma canônica de saída
+ * (racional puro, I puro, -I ou nó Complex re/im). */
+Expression gaussian_power_expression(const Rational& re, const Rational& im, long long exponent) {
+  Rational cur_re{1}, cur_im{0};
+  const long long count = exponent < 0 ? -exponent : exponent;
+  for (long long k = 0; k < count; ++k) {
+    const Rational next_re = canon_rat_sub(canon_rat_mul(cur_re, re), canon_rat_mul(cur_im, im));
+    const Rational next_im = canon_rat_add(canon_rat_mul(cur_re, im), canon_rat_mul(cur_im, re));
+    cur_re = next_re;
+    cur_im = next_im;
+  }
+  if (exponent < 0) {
+    const Rational norm = canon_rat_add(canon_rat_mul(cur_re, cur_re), canon_rat_mul(cur_im, cur_im));
+    if (norm.is_zero()) return Expression();
+    const auto inv = canon_rat_div(Rational{1}, norm);
+    if (!inv) return Expression();
+    cur_re = canon_rat_mul(canon_rat_mul(*inv, cur_re), Rational{1});
+    cur_im = canon_rat_mul(canon_rat_neg(*inv), cur_im);
+  }
+  if (cur_im.is_zero()) return canon_rat_expr(cur_re);
+  if (cur_re.is_zero() && cur_im == Rational{1}) return imaginary_unit();
+  if (cur_re.is_zero() && cur_im == Rational{-1}) return make_mul({number(-1), imaginary_unit()});
+  return complex_number(canon_rat_expr(cur_re), canon_rat_expr(cur_im));
+}
+
 std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Expression& var,
                                            const Assumptions& assumptions,
                                            const SolveOptions& options) {
@@ -936,6 +1016,24 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
         return std::nullopt;   // radicandos nao-polinomiais: recusa generica, sem palpite
       }
     }
+    /* [COMPLEX-RHS] pow(u,1/q)=c com c constante gaussiana de parte imaginaria != 0,
+     * sob dominio Complexo: u=c^q (potencia multivaluada; c^q calculado em Q(i)).
+     * Restrito a radicando == var (raiz direta, sem polinomio de coeficientes complexos);
+     * radicando geral com c complexo segue recusado, sem palpite. */
+    if (matched->numerator == 1 && options.domain == SolveDomain::Complex &&
+        radicand_is_unknown(matched->radicand)) {
+      if (const auto parts = complex_constant_parts(rhs_expr)) {
+        if (!parts->second.is_zero()) {
+          const Expression target =
+              gaussian_power_expression(parts->first, parts->second, matched->index);
+          if (!target.is_null()) {
+            TRACE_STEP("solve/radical_complex_rhs", equation, list({target}),
+                       "pow(var,1/q)=c complexo (dominio Complexo): var=c^q em Q(i)");
+            return closed_set(wrap(var, {target}));
+          }
+        }
+      }
+    }
     const auto hypothesized = symbolic_hypothesis_root_set(*matched, equation, var, assumptions);
     if (hypothesized) return *hypothesized;
     return refuse_radical_rhs(
@@ -944,11 +1042,15 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
         "sinal indecidivel => ausencia nomeada (nao publica raizes de u=c^q sob hypothese de "
         "signo do RHS nao declarada no canal de conditions)");
   }
-  if (matched->rhs->is_negative())
+  if (matched->rhs->is_negative() && !(matched->numerator == 1 &&
+                                        options.domain == SolveDomain::Complex))
     return refuse_radical_rhs(
         equation,
         "RAD-01: pow(u,1/q)=c com c NEGATIVO literal: a raiz principal nunca vale c<0 => ausencia "
         "nomeada (sem publicacao de valor; c=0 cai no irmao zero-set BUG-22)");
+  /* [COMPLEX-RHS] c<0 literal, numerador 1, dominio Complexo: potencia multivaluada,
+   * u=c^q (ex.: pow(x,1/2)==-2 => x=4, ramo nao-principal). O fluxo c>=0 abaixo
+   * trata target racional e shifted_root_set (dominio Real mantem a recusa). */
   // c >= 0 aritmeticamente decidido: publica as raizes de u - t (prova no cabecalho do tipo).
   const Rational target(matched->rhs->numerator().pow(static_cast<unsigned>(matched->index)),
                         matched->rhs->denominator().pow(static_cast<unsigned>(matched->index)));
@@ -964,6 +1066,50 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
         "SLD-08.a: pow(u,p/q)=c com p>=2 e raiz p-esima de c^q NAO-EXATA em Q => ausencia nomeada "
         "(a solucao real pode ser irracional; sem fabricacao de radical simbolico)");
   return shifted_root_set(matched->radicand, *root, equation, var, options, true);
+}
+
+/* |u| = c com u polinomial em var e c racional literal: c<0 => vazio provado;
+ * c==0 => raizes de u; c>0 => uniao das raizes de u-c e u+c (duas saidas,
+ * ex.: abs(x)==2 => x=2, x=-2). c simbolico/complexo: nullopt (fluxo intacto). */
+std::optional<SolutionSet> abs_rhs_set(const Expression& equation, const Expression& var,
+                                       const SolveOptions& options) {
+  if (ast_arg_count(equation) != 2) return std::nullopt;
+  const Expression sides[2] = {ast_arg_at(equation, 0), ast_arg_at(equation, 1)};
+  const Expression* abs_side = nullptr;
+  const Expression* other_side = nullptr;
+  for (int i = 0; i < 2; ++i) {
+    const Expression& side = sides[i];
+    if (side.type() == identity_of(FunctionalNodeType::Fn) && side.fn_kind() == FnKind::Abs &&
+        ast_arg_count(side) == 1) {
+      if (abs_side) return std::nullopt;
+      abs_side = &side;
+      other_side = &sides[1 - i];
+    }
+  }
+  if (!abs_side || !other_side) return std::nullopt;
+  // '1/2' chega como Mul/Pow, nao como no Rational: dobra constantes antes de ler c.
+  const auto c = calc_detail::fold_exact(*other_side).try_rational();
+  if (!c) return std::nullopt;
+  const auto coeffs = solver_detail::univariate_coeffs(ast_arg_at(*abs_side, 0), var, Assumptions{});
+  if (!coeffs || coeffs->empty()) return std::nullopt;
+  if (c->is_negative()) return closed_set({});  // |u| >= 0 sempre: vazio provado
+  if (c->is_zero())
+    return shifted_root_set(*coeffs, Rational{0}, equation, var, options, false);
+  std::vector<std::vector<Replacement>> solutions;
+  for (const Rational& target : {*c, canon_rat_neg(*c)}) {
+    const auto part = shifted_root_set(*coeffs, target, equation, var, options, false);
+    if (!part) return std::nullopt;
+    if (part->failure != FailureKind::None) return *part;
+    for (const auto& sol : part->solutions) {
+      bool duplicate = false;
+      for (const auto& kept : solutions)
+        if (kept.size() == sol.size() && expr_equal(kept.front().to, sol.front().to)) duplicate = true;
+      if (!duplicate) solutions.push_back(sol);
+    }
+  }
+  SolutionSet solved = closed_set(solutions);
+  TRACE_STEP("solve/abs_rhs", equation, Expression(), "|u|=c (c>0 racional): uniao de u=c e u=-c");
+  return solved;
 }
 
 /**
@@ -2326,6 +2472,8 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       // (hipótese decidida por aritmética; ausência nomeada caso contrário — ver helper).
       const auto with_rhs = radical_rhs_set(equations.front(), var, assumptions, options);
       if (with_rhs.has_value()) return *with_rhs;
+      const auto abs_route = abs_rhs_set(equations.front(), var, options);
+      if (abs_route.has_value()) return *abs_route;
       // [SOLV-F3 fatia-1/DEC-28] Roteador exp/log sobre argumento afim (porta ADITIVA: fora
       // das quatro rotas devolve nullopt e o fluxo de recusa legado permanece intacto).
       const auto transcendental =

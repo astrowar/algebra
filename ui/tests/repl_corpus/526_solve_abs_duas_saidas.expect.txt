@@ -1,0 +1,11 @@
+solve(abs(x)==2,x)[exato] <complete> resultados:
+1) x=2
+2) x=-2
+solve(abs(x)==-2,x)[exato] <complete> sem solucoes (conjunto vazio provado)
+solve(abs(x)==0,x)[exato] <complete> x=0
+solve(abs(x)==1/2,x)[exato] <complete> resultados:
+1) x=1/2
+2) x=-1/2
+solve(abs(2*x)==4,x)[exato] <complete> resultados:
+1) x=2
+2) x=-2
