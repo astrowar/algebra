@@ -1,0 +1,21 @@
+dsolve(D(y,x)==x/y,y)[exato] <separable> 1/2 * y^2==1/2 * x^2 + C1
+condicoes:
+nonzero(y)
+dsolve(bessel,1)recusado: entrada invalida para esta operacao <dsolve_equation_form_requires_relation>
+dsolve(D(y,x,2)==0,y)[exato] <direct> C2 * x + C1
+fix(_,0,2,3)[exato] <determined> 3 * x + 2
+fix(_,1,2,3)[exato] <determined> 3 * x - 1
+fix(_,2,5,1)[exato] <determined> x + 3
+ode_series([0.5,0,1],[1,0],[0,5])[exato] 1/96 * x^4 - 1/4 * x^2 + 1
+ode_series([1/2,0,1],[1,0],[0,5])recusado: entrada invalida para esta operacao <not-supported>
+ode_series([1.5,0,1],[1,0],[0,5])[exato] 3/32 * x^4 - 3/4 * x^2 + 1
+dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,2,1,0)[exato] <cauchy-euler> x^(-1) + 1/4 * x
+condicoes:
+nonzero(x)
+dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,1/2,1,0)[exato] <cauchy-euler> 1/4 * x^(-1) + x
+condicoes:
+nonzero(x)
+dsolve(D(y,x,2)+y==0,y,2,1,0)recusado: entrada invalida para esta operacao <invalid-argument>
+dsolve(D(y,x,2)+y==0,y,pi,1,0)recusado: entrada invalida para esta operacao <invalid-argument>
+dsolve(D(y,x)==y-y^2,y,0,1/2)recusado: entrada invalida para esta operacao <invalid-argument>
+dsolve(D(y,x)==y-y^2,y,0,0.5)recusado: entrada invalida para esta operacao <invalid-argument>

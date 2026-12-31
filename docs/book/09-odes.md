@@ -467,8 +467,14 @@ nonzero(y), nonzero(x)
   solucoes_singulares:0
 ```
 
-`y' = x/y` is the circle family $y^2 - x^2 = 2C_1$, printed as
-`1/2 * y^2==1/2 * x^2 + C1`. `y' = y^2/x` separates as
+`y' = x/y` is the rectangular-hyperbola family
+$y^2 - x^2 = 2C_1$, printed as
+`1/2 * y^2==1/2 * x^2 + C1`: for $C_1 \ne 0$ the level
+sets are hyperbolas (the two branches, in the two quadrants
+where $y$ and $x$ have the same sign or opposite sign), and
+for $C_1 = 0$ they degenerate to the lines $y = \pm x$,
+with the origin excluded by `nonzero(y)`. `y' = y^2/x`
+separates as
 $-1/y = \log|x| + C_1$. The logistic equation (§9.6) is the
 separable case $y' = y - y^2 = y(1 - y)$.
 
@@ -786,14 +792,13 @@ and $y = 1$, or $y = 2$ for the carrying capacity $2$. The
 general formula is undefined at both, and `solucoes_singulares:`
 lists them.
 
-There is no `logistic` class. `dsolve(logistic, 1, 1, 1, y)` is
-refused with the vocabulary list, and the equation form does
+There is no `logistic` class, and the equation form does
 not accept initial values for this route (§9.7.1):
 
 ```text
-> dsolve(logistic,1,1,1,y)recusado: entrada invalida para esta operacao <classes:direct,separable,linear,constcoef,exact,homog,bernoulli>
+> dsolve(logistic,1,1,1,y)recusado: entrada invalida para esta operacao
 
-> dsolve(D(y,x)==y-y^2,y,x,0,1)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+> dsolve(D(y,x)==y-y^2,y,x,0,1)recusado: entrada invalida para esta operacao <invalid-argument>
 ```
 
 Nor can `fix` pin the implicit family: `fix` expects an explicit
@@ -850,34 +855,39 @@ without the explicit `x`:
 The `<direct>` (polynomial) families accept initial values at any
 $x_0$, as the last three lines show. The `<constcoef>` families
 accept them, in the captures here, only at $x_0 = 0$: at
-$x_0 = 1$ the call is refused with `<dsolve_arg_count>`, because
+$x_0 = 1$ the call is refused with `<invalid-argument>`, because
 evaluating `cos(1)` and `sin(1)` produces coefficients the
 initial-value machinery does not handle. Initial values are
-route-specific well beyond `<direct>` and `<constcoef>`:
+route-specific well beyond `<direct>` and `<constcoef>`.
+The table records the cases captured; the initial-value
+machinery works with rational data only, so a rational
+$x_0 \ne 0$ succeeds for `<cauchy-euler>` (and `<direct>`)
+but a non-rational centre such as $\pi$ or $\sqrt{2}$ is
+refused everywhere:
 
 | Route | Initial values | Captured behaviour |
 |---|---|---|
 | `<direct>` | any $x_0$ | `dsolve(D(y,x,2)==0,y,1,2,3)` gives `3 * x - 1` |
-| `<constcoef>` | $x_0 = 0$ only | at $x_0 = 1$: `<dsolve_arg_count>` |
-| `<linear>` | $x_0 = 0$ only | `dsolve(D(y,x)+x*y==0,y,0,1)` gives `exp(-1/2 * x^2)`; at $x_0 = 1$: `<dsolve_arg_count>` |
-| `<cauchy-euler>` | $x_0 \ne 0$ | `dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,1,1,0)` gives `1/2 * x^(-1) + 1/2 * x` with `nonzero(x)`; at $x_0 = 0$: `<dsolve_arg_count>` |
-| `<hermite-eigenfunction>` | $x_0 = 0$ only | `dsolve(D(y,x,2)+(1-x^2)*y==0,y,0,1,0)` gives `exp(-1/2 * x^2)`; at $x_0 = 1$: `<dsolve_arg_count>` |
+| `<constcoef>` | $x_0 = 0$ only | at $x_0 = 1$: `<invalid-argument>` |
+| `<linear>` | $x_0 = 0$ only | `dsolve(D(y,x)+x*y==0,y,0,1)` gives `exp(-1/2 * x^2)`; at $x_0 = 1$: `<invalid-argument>` |
+| `<cauchy-euler>` | $x_0 \ne 0$, rational | `dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,1,1,0)` gives `1/2 * x^(-1) + 1/2 * x` with `nonzero(x)`; at $x_0 = 0$: `<invalid-argument>` |
+| `<hermite-eigenfunction>` | $x_0 = 0$ only | `dsolve(D(y,x,2)+(1-x^2)*y==0,y,0,1,0)` gives `exp(-1/2 * x^2)`; at $x_0 = 1$: `<invalid-argument>` |
 | `<special-ode>` / `<airy-parametric>` | refused | Airy and Bessel equations with data at $x_0 = 0$: `<not-supported>` |
-| `<parametric-coefficients>` | refused | `dsolve(D(y,x,2)+k^2*y==0,y,0,1,0)` and at $x_0 = 1$: `<dsolve_arg_count>` |
-| `<separable>` | refused | `dsolve(D(y,x)==y-y^2,y,0,1/2)`: `<dsolve_arg_count>` |
+| `<parametric-coefficients>` | refused | `dsolve(D(y,x,2)+k^2*y==0,y,0,1,0)` and at $x_0 = 1$: `<invalid-argument>` |
+| `<separable>` | refused | `dsolve(D(y,x)==y-y^2,y,0,1/2)`: `<invalid-argument>` |
 
 Class forms take no initial data at all (§9.3). Verbatim:
 
 ```text
 > dsolve(D(y,x)+x*y==0,y,0,1)[exato] <linear> exp(-1/2 * x^2)
 
-> dsolve(D(y,x)+x*y==0,y,1,1)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+> dsolve(D(y,x)+x*y==0,y,1,1)recusado: entrada invalida para esta operacao <invalid-argument>
 
 > dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,1,1,0)[exato] <cauchy-euler> 1/2 * x^(-1) + 1/2 * x
 condicoes:
 nonzero(x)
 
-> dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,0,1,0)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+> dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y,0,1,0)recusado: entrada invalida para esta operacao <invalid-argument>
 
 > dsolve(D(y,x,2)+(1-x^2)*y==0,y,0,1,0)[exato] <hermite-eigenfunction> exp(-1/2 * x^2)
 
@@ -887,9 +897,9 @@ nonzero(x)
 ```
 
 ```text
-> dsolve(D(y,x,2)+y==0,y,1,0,-1)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+> dsolve(D(y,x,2)+y==0,y,1,0,-1)recusado: entrada invalida para esta operacao <invalid-argument>
 
-> dsolve(D(y,x)+y==0,y,x,1,1)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+> dsolve(D(y,x)+y==0,y,x,1,1)recusado: entrada invalida para esta operacao <invalid-argument>
 ```
 
 Too few data are refused as underdetermined, and contradictory
@@ -907,7 +917,7 @@ single trailing number after the variable is an arity error, not
 a value:
 
 ```text
-> dsolve(D(y,x,2)+y==0,y,x,0)recusado: entrada invalida para esta operacao <dsolve_arg_count>
+> dsolve(D(y,x,2)+y==0,y,x,0)recusado: entrada invalida para esta operacao
 ```
 
 ### 9.7.2 `fix`: fixing constants after `dsolve`
@@ -935,19 +945,12 @@ member through that point, tagged `<determined>`:
 
 The `_` form refers to the last result — the family just produced
 by `dsolve`. Not every `dsolve` route binds `_`, however:
-`<special-ode>` (Airy and Bessel) and `<airy-parametric>`
-answers, and the `dsolve(bessel, 1)` class form, do not set `_`
-— a following `fix(_, ...)` or bare `_` reports that `_` has no
+`<special-ode>` (Airy and Bessel) answers do not set `_` — a
+following `fix(_, ...)` or bare `_` reports that `_` has no
 value yet, even though the `dsolve` just succeeded:
 
 ```text
 > dsolve(D(y,x,2)-x*y==0,y)[exato] <special-ode> AiryBi(x) * C2 + AiryAi(x) * C1
-
-> fix(_,0,1,0)erro[nome-desconhecido] coluna 5: '_' has no value yet (nothing evaluated in this session)
-
-> dsolve(bessel,1)[exato] <generic> BesselY(1,x) * C2 + BesselJ(1,x) * C1
-condicoes:
-greater(x,0)
 
 > fix(_,0,1,0)erro[nome-desconhecido] coluna 5: '_' has no value yet (nothing evaluated in this session)
 ```
@@ -1161,10 +1164,13 @@ $-1/2 + 1 + 1/2 = 1$, as required.
 
 The shape of the call is checked strictly. The initial-value
 list must match the order, the count must be positive, and
-the coefficients and the centre must be integer-valued:
-decimal literals are converted to the integer they denote
-(`[0.5,0,1]` and `[1.5,0,1]` work), but fraction literals and
-non-integer centres are refused with `<not-supported>`. The
+the coefficients must be integer-valued *or decimal*: a
+decimal literal is an exact rational in this REPL, so
+`[0.5,0,1]` and `[1.5,0,1]` work and keep the fraction in
+the result (`1/96 * x^4 - 1/4 * x^2 + 1` for `[0.5,0,1]`),
+but the fraction-literal spelling `[1/2,0,1]` is refused
+with `<not-supported>`. Non-integer centres are refused the
+same way. The
 third argument, when present, must be a pair; a one- or
 three-element third argument gives
 `<ode_series_options_requires_pair>`. The malformed calls
@@ -1441,7 +1447,7 @@ readable from the status line alone.
 | Command | Input | Success | Refuses / other status |
 |---|---|---|---|
 | `dsolve(eq, y)` | relation in `D(y,x[,n])` | `[exato] <constcoef>` / `<direct>` / `<linear>` / `<separable>` / `<cauchy-euler>` / `<parametric-coefficients>` / `<special-ode>` / `<hermite-eigenfunction>` | `<nonlinear_dependent_term>`, `<coefficient_unsupported_form>`, `<dsolve_equation_form_requires_relation>` |
-| `dsolve(eq, y, x, x0, y0[, y'])` | initial data | same statuses, constants gone | `<dsolve_ivp_underdetermined>`, `<dsolve_ivp_inconsistent>`, `<dsolve_arg_count>` |
+| `dsolve(eq, y, x, x0, y0[, y'])` | initial data | same statuses, constants gone | `<dsolve_ivp_underdetermined>`, `<dsolve_ivp_inconsistent>`, `<invalid-argument>` |
 | `fix(family, x0, y0[, y'])` | family, data | `[exato] <determined>` | `<fix_underdetermined>`, `<fix_inconsistent>`, `<fix_nonlinear_constant>`, `<fix_non_rational_coefficient>`, `<fix_variable_not_symbol>` |
 | `ode_series([a..], [y..], [x0, n])` | coefficients lowest-first, integer-valued, initials | `[exato]` polynomial, 6 terms by default | `<invalid-argument>`, `<not-supported>`, `<ode_series_arity>`, `<ode_series_options_requires_pair>` |
 | `y = function(x)` | declaration | `declared: y = function(x)` | `erro[sintaxe]` for reserved names |

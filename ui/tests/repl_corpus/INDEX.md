@@ -2664,3 +2664,13 @@ verificações independentes por avaliação das condições em 0. Só `y(0)` é
 `y'(0)=5` para `exp(-x)*C1` é `fix_inconsistent` (C1=1 contra C1=-5 provado na
 RREF exata); `C1^2` é `fix_nonlinear_constant` (dependência não-linear nunca
 dobrada). no-gt.
+
+## 512_ch9_review_regressions
+Regressões da revisão do Ch. 9 (docs/book/09-odes.md): `y'=x/y` é a
+família de hipérboles `y²-x²=2C₁` (não círculos); `dsolve(bessel,1)`
+recusa (`<dsolve_equation_form_requires_relation>`, formas de família
+removidas); cadeia `fix(_,0,2,3)` / `fix(_,1,2,3)` / `fix(_,2,5,1)`
+reusa a mesma família (fix não sobrescreve `_`); `ode_series` aceita
+`0.5`/`1.5` como racionais exatos e recusa `1/2`; IVP de Cauchy–Euler
+em `x₀=2` e `x₀=1/2` funciona, `constcoef` em `x₀=2`/`π` e `separable`
+recusam. no-gt.
