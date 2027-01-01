@@ -772,6 +772,98 @@ Result<Element> embed_second(const Compositum& comp, const Element& x);
  *        `DomainMismatch` — use `embed_first`/`embed_second`.
  */
 Result<Element> embed(const Compositum& comp, const Element& x);
+// ------------------------------------------------- Embedded compositum ----
+// Embedding-aware compositum (src/algebra/algebraic_compositum.cpp).
+// `compose_fields` above is the ABSTRACT version: a `Field` carries only
+// a monic modulus, so it cannot tell +sqrt(2) from -sqrt(2) (or i from
+// -i, or one root of t^3-2 from another) and may return an embedding
+// pair with equal instead of opposite signs. This layer carries the
+// missing data: an `EmbeddedField` pairs a `Field` with a `Number`
+// isolating ONE root of its modulus. The `Number` itself is the root
+// selector: its isolating interval (real) or certified complex box is
+// the certified selector, and refining that interval/box never changes
+// which root it isolates. `compose_embedded` uses the same tensor
+// algebra, first linear dependence, factor selection and modulus
+// verification as `compose_fields`, plus certified interval/box
+// compatibility of the reduced image polynomials with the two input
+// selectors; candidates that cannot be uniquely certified are
+// rejected (next c / next factor), never guessed. Shortcuts: same
+// field + same embedding (identity) and rational fields. No floating
+// point is used in any decision.
+/**
+ * @details Corpo embutido: um `Field` (módulo mônico) acompanhado de
+ *        um `Number` `root` que isola UMA raiz do módulo. O próprio
+ *        `Number` é o seletor de raiz (`RootSelector`): seu intervalo
+ *        isolante real ou sua caixa complexa certificada é o seletor
+ *        certificado; refinar esse intervalo/caixa nunca muda a
+ *        identidade da raiz isolada. `root.minpoly()` deve coincidir
+ *        com `field.modulus()` (forma canônica devolvida por
+ *        `rootof`/`root_in_box`/`roots_complex`/`roots_real`).
+ */
+struct EmbeddedField {
+  Field field;
+  Number root;
+};
+/**
+ * @details Resultado de um compositum embutido: `target` é o corpo-alvo
+ *        embutido (seu `root` isola `theta` no alvo), `image_first` e
+ *        `image_second` são os elementos de `target.field` que são as
+ *        imagens dos geradores das fontes sob os embutimentos
+ *        selecionados (polinômios em `theta` reduzidos módulo o
+ *        módulo do alvo). Diferente de `Compositum`, aqui as imagens
+ *        distinguem raízes conjugadas: compor `+sqrt(2)` com
+ *        `-sqrt(2)` dá `image_first + image_second == 0`.
+ */
+struct EmbeddedCompositum {
+  EmbeddedField target;
+  Element image_first;
+  Element image_second;
+};
+/**
+ * @details Lado de origem para `embed(const Number&, ...)`: primeira
+ *        ou segunda fonte do `EmbeddedCompositum`.
+ */
+enum class InputSide : std::uint8_t { First, Second };
+/**
+ * @details Compositum embutido de `a` e `b`: corpo-alvo gerado por
+ *        `theta = alpha + c*beta` no tensor `Q[x,y]/(m1,m2)`, para
+ *        `c` em ordem determinística `1, -1, 2, -2, ...`, com
+ *        verificações de `m1(image_first) == 0`,
+ *        `m2(image_second) == 0`, `theta == image_first + c*image_second`
+ *        e compatibilidade certificada por intervalo/caixa das
+ *        imagens reduzidas com os seletores `a.root`/`b.root`
+ *        (refinando o isolamento em vez de decidir na fronteira).
+ *        Grau nunca é assumido `d1*d2`. Sem candidato unicamente
+ *        certificado devolve `BudgetExceeded`/`UnknownIrreducibility`.
+ *        Atalhos: mesmo campo + mesma raiz (identidade) e campos
+ *        racionais. Mínimo igual NÃO implica mesma raiz.
+ *        @param a Primeira fonte embutida (corpo + raiz isolada).
+ *        @param b Segunda fonte embutida.
+ *        @param limits Orçamentos de grau/bits/trabalho.
+ */
+Result<EmbeddedCompositum> compose_embedded(const EmbeddedField& a,
+                                            const EmbeddedField& b,
+                                            const Limits& limits = {});
+/**
+ * @details Embute um `Number` da primeira ou segunda fonte de
+ *        `comp` no campo-alvo: compõe os coeficientes do número no
+ *        polinômio de imagem correspondente (`image_first`/
+ *        `image_second`), reduz módulo o módulo do alvo e
+ *        recanonicaliza para um `Number` isolando a mesma raiz
+ *        usando o intervalo/caixa do `Number` de origem como
+ *        seletor (por `root_in_interval`/`root_in_box` sobre o
+ *        mínimo do elemento embutido). Se o mínimo do número não
+ *        for o módulo da fonte, ele é primeiro expresso como
+ *        polinômio no gerador da fonte via compositum intermediário
+ *        embutido; se o número não pertencer ao campo da fonte,
+ *        devolve `DomainMismatch`. Diferente de
+ *        `embed(const Compositum&, const Element&)` (versão abstrata,
+ *        por módulo), esta versão distingue embutimentos conjugados.
+ *        @param a Número da fonte indicada por `side`.
+ *        @param comp Compositum embutido de destino.
+ *        @param side `InputSide::First` ou `InputSide::Second`.
+ */
+Result<Number> embed(const Number& a, const EmbeddedCompositum& comp, InputSide side);
 /**
  * @details Stub de Fase E: corpos finitos ainda não implementados.
  *        Sempre devolve `Unsupported`.
@@ -892,10 +984,13 @@ Result<Truth> algebraic_equal(const Expression& a, const Expression& b,
 //     -- e.g. `1/a` under `a^2 == 0`, where `a` is a zero divisor.
 //     Nothing claims a reducible quotient ring is a field.
 //   * Rational-function cancellation is NOT performed: `(a^2-1)/(a-1)`
-//     is not reduced to `a+1` (the denominator can be zero). There is
-//     no QPoly-level rational-function entry point for this layer;
-//     cancelling a factor is the caller's responsibility under an
-//     explicit `a != 1`-style assumption. Documented gap.
+//     is not reduced to `a+1` (the denominator can be zero). Inverting
+//     an arbitrary element (`inverse_element_mod_relation`) is refused
+//     when `gcd(element, relation) != 1`, so `a-1` has no inverse
+//     modulo `a^2-1` and the quotient cannot be formed in the quotient
+//     ring; cancelling a factor is the caller's responsibility under
+//     an explicit `a != 1`-style assumption. Documented gap: there is
+//     still no QPoly-level rational-function entry point.
 //   * Sign selection uses `roots_real`, whose completeness is certified
 //     by Sturm over a proved factorization, and exact `sign()` on each
 //     root. It needs no irreducibility (a reducible relation may still
@@ -962,6 +1057,22 @@ Result<QPoly> reduce_mod_relation(const QPoly& p, const QPoly& relation,
  */
 Result<QPoly> inverse_mod_relation(const QPoly& relation,
                                    const Limits& limits = {});
+/**
+ * @details Inverso de um elemento arbitrário `element` módulo
+ *        `relation` (o elemento `1/element` em Q[t]/(relation)),
+ *        calculado por MDC estendido de `element` e da relação
+ *        mônica normalizada. Existe exatamente quando
+ *        `gcd(element, relation) == 1`; quando `gcd != 1` devolve
+ *        `NonInvertible` (ex.: `t-1` módulo `t^2-1`, onde
+ *        `gcd(t-1, t^2-1) = t-1` e `t-1` é divisor de zero), e
+ *        `DivisionByZero` quando `element` se reduz a 0 módulo a
+ *        relação. Generaliza `inverse_mod_relation` (o caso
+ *        `element = t`) para elementos não geradores, sem exigir
+ *        irredutibilidade da relação.
+ */
+Result<QPoly> inverse_element_mod_relation(const QPoly& element,
+                                           const QPoly& relation,
+                                           const Limits& limits = {});
 /**
  * @details Potência `t^exponent` módulo `relation` no anel de
  *        quociente (expoentes negativos usam o inverso por MDC
@@ -1139,6 +1250,15 @@ struct BivariateAssumptions {
   std::vector<BiPoly> relations;
   bool first_nonzero = false;
   bool second_nonzero = false;
+  // Real-domain flags: `false` (the default) means the variable is
+  // over C; `true` asserts it denotes a real number. Only rules
+  // that are valid over R use them (e.g. a positive-coefficient
+  // sum of even single-variable powers `c1*a^2 + c2*b^2 == 0`
+  // forces `a == 0` and `b == 0` when both variables are real,
+  // but not over C, where `(i, -i)` is a solution). Without the
+  // flags such queries stay `Truth::Unknown`, never guessed.
+  bool first_real = false;
+  bool second_real = false;
 };
 /** @details Variável de uma consulta bivariada: primeira (`a`) ou segunda (`b`). */
 enum class BiVariable : std::uint8_t { First, Second };
@@ -1158,7 +1278,11 @@ Result<Truth> check_consistency(const BivariateAssumptions& assumptions,
  *        limitadas: hipótese de não nulo (`False`), relações
  *        univariadas na variável (MDC potência de `t`), monômios
  *        puros e produtos `var^i * other^j == 0` (com o outro
- *        variável assumido não nulo). Senão `Unknown`. Hipóteses
+ *        variável assumido não nulo), e — somente quando as
+ *        variáveis envolvidas têm `*_real` — somas de potências
+ *        pares de variável única com coeficientes positivos
+ *        (`c1*a^2 + c2*b^2 == 0` com `a, b` reais força `a == 0`;
+ *        sobre C devolve `Unknown`). Senão `Unknown`. Hipóteses
  *        provadas inconsistentes dão `Unknown`.
  */
 Result<Truth> implies_zero(const BivariateAssumptions& assumptions, BiVariable var,
@@ -1509,5 +1633,88 @@ Result<FFElement> dy_dx(const FunctionField& field);
  *        (sum i a_i y^{i-1}) * (dy/dx)`.
  */
 Result<FFElement> derivative(const FFElement& a);
+
+// ------------------------------------- Rational powers (branch policies) ----
+// Number-level rational powers (src/algebra/algebraic_nthroot.cpp).
+// This region is additive: the existing `pow(const Number&, std::int64_t)`
+// is untouched (including its `0^0 == 1` convention). The new entry points
+// below are the ONLY rational-power API for `Number`.
+//
+// Algorithm (general, no per-case rules): for `a` with minpoly `m_a`, any
+// `n`-th root `b` satisfies `m_a(b^n) == 0`, so `m_a(t^n)` is an
+// annihilator. `m_a(t^n)` is factored into certified irreducible factors
+// (the existing rational factorization machinery), and for each factor a
+// root is selected by policy. Every returned result is certified by
+// `b^n == a` exactly: the enclosure of `b^n` (interval/box arithmetic on
+// `b`'s isolating interval/box) is refined until it fits inside a
+// certified isolating box/interval of the specific root `a` of `m_a`
+// (obtained from `roots_complex(m_a)`), which together with the exact
+// polynomial identity `f | m_a(t^n)` proves `b^n` is that root. Budget
+// exhaustion returns `BudgetExceeded`, never the nearest root. No floating
+// point is used in any decision.
+/**
+ * @details Politica de ramo para raizes/potencias racionais de
+ *          `Number`. `RealRoot`: somente raizes reais (denominador par
+ *          exige `a >= 0`; raiz par nao-negativa, raiz impar preserva
+ *          o sinal). `PrincipalComplex`: ramo principal, argumento de
+ *          `a` em `(-pi, pi]` (eixo real negativo = `+pi`); a raiz tem
+ *          argumento `arg(a)/n` em `(-pi/n, pi/n]`, com o caso de
+ *          fronteira `arg = +/-pi/n` tomando o lado `+pi/n`. A
+ *          selecao usa apenas sinais de determinantes racionais
+ *          contra os raios ciclotomicos `exp(+/-i*pi/n)` (nunca
+ *          `atan2(double)`). `ExplicitRoot`: a raiz e' escolhida pela
+ *          compatibilidade do seu intervalo/caixa isolante com o
+ *          `Number` seletor passado explicitamente.
+ */
+enum class BranchPolicy : std::uint8_t { RealRoot, PrincipalComplex, ExplicitRoot };
+/**
+ * @details Raiz `n`-esima de `a` sob a politica de ramo.
+ *          `n == 0` devolve erro de argumento (`InvalidPolynomial`).
+ *          `a == 0` devolve o zero para `RealRoot`/`PrincipalComplex`.
+ *          Com `RealRoot`, `a` nao real ou `n` par com `a < 0`
+ *          devolve `NotReal` (erro de dominio: sem raiz real).
+ *          Todo resultado satisfaz `b^n == a` exatamente, certificado
+ *          como descrito na secao; esgotamento de orcamento devolve
+ *          `BudgetExceeded`. A politica padrao nao e' implicita:
+ *          o chamador escolhe explicitamente (nao ha sobrecarga sem
+ *          politica), e `pow(Number, int64_t)` pre-existente segue
+ *          inalterado.
+ *          @param a Base.
+ *          @param n Indice da raiz (>= 1).
+ *          @param policy Politica de ramo.
+ *          @param limits Orcamentos de grau/bits/refinamentos.
+ */
+Result<Number> nth_root(const Number& a, std::uint32_t n, BranchPolicy policy,
+                        const Limits& limits = {});
+/**
+ * @details Raiz `n`-esima de `a` com politica `ExplicitRoot`: o
+ *          argumento `selector` e' um `Number` cuja raiz isolada
+ *          (intervalo/caixa) deve coincidir com a raiz escolhida;
+ *          candidatos incompatíveis sao rejeitados e, se nenhum for
+ *          compativel, devolve `InvalidCertificate`. `n == 0`
+ *          devolve erro de argumento. Todo resultado satisfaz
+ *          `b^n == a` exatamente (mesma certificacao de
+ *          `nth_root` acima).
+ *          @param selector `Number` da raiz desejada (mesmo minimo e
+ *                      isolamento compativel com a raiz devolvida).
+ */
+Result<Number> nth_root(const Number& a, std::uint32_t n, const Number& selector,
+                        const Limits& limits = {});
+/**
+ * @details Potencia racional `a^(p/q)` com `q > 0` e fracao reduzida
+ *          (garantido pela normalizacao de `Rational`). Calcula
+ *          primeiro a raiz `q`-esima sob `policy` e depois eleva a
+ *          potencia inteira `p` (nunca calcula `a^p` primeiro).
+ *          `p < 0` exige `a != 0` (`DivisionByZero` caso contrario).
+ *          `q == 1` delega a potencia inteira (com o caminho de
+ *          caixa para bases complexas). Expoente `0`: devolve `1`
+ *          para `a != 0` e erro (`DivisionByZero`) para `a == 0` --
+ *          diferenca deliberada em relacao a `pow(Number, int64_t)`,
+ *          que mantem a convencao pre-existente `0^0 == 1`. Numerador
+ *          fora de `int64_t` devolve `BudgetExceeded` (honesto, sem
+ *          truncamento).
+ */
+Result<Number> pow(const Number& a, const Rational& exponent, BranchPolicy policy,
+                   const Limits& limits = {});
 
 }  // namespace symmath::algebraic

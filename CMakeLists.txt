@@ -230,6 +230,7 @@ elseif(SYMMATH_ALGEBRAIC_PROFILE STREQUAL "Standard")
     src/algebra/algebraic_kpoly.cpp
     src/algebra/algebraic_cyclotomic.cpp
     src/algebra/algebraic_compositum.cpp
+    src/algebra/algebraic_nthroot.cpp
     src/algebra/algebraic_profile_stubs.cpp)
 else() # Full
   target_sources(symmath PRIVATE
@@ -237,6 +238,7 @@ else() # Full
     src/algebra/algebraic_kpoly.cpp
     src/algebra/algebraic_cyclotomic.cpp
     src/algebra/algebraic_compositum.cpp
+    src/algebra/algebraic_nthroot.cpp
     src/algebra/algebraic_trager.cpp
     src/algebra/algebraic_expression.cpp
     src/algebra/algebraic_assumptions.cpp
@@ -653,6 +655,26 @@ symmath_add_test_family(algebraic_function_field_audit
   SUITE algebraic
   SOURCES
     algebraic_function_field_audit_test.cpp)
+symmath_add_test_family(algebraic_embedding_compositum
+  SUITE algebraic
+  SOURCES
+    algebraic_embedding_compositum_test.cpp)
+symmath_add_test_family(algebraic_nthroot
+  SUITE algebraic
+  SOURCES
+    algebraic_nthroot_test.cpp)
+symmath_add_test_family(algebraic_trager_spec
+  SUITE algebraic
+  SOURCES
+    algebraic_trager_spec_test.cpp)
+symmath_add_test_family(algebraic_assumptions_spec
+  SUITE algebraic
+  SOURCES
+    algebraic_assumptions_spec_test.cpp)
+symmath_add_test_family(algebraic_expression_spec
+  SUITE algebraic
+  SOURCES
+    algebraic_expression_spec_test.cpp)
 endif()
 
 # Deterministic property tests: Eisenstein-generated fields + independent

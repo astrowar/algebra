@@ -125,6 +125,32 @@ Result<QPoly> inverse_from_monic(const QPoly& monic, const Limits& limits) {
   return Result<QPoly>::make_ok(std::move(inv));
 }
 
+// Inverse of an arbitrary element modulo a monic relation, via
+// the extended gcd. `monic` must already be normalized. The
+// element is reduced first: a zero reduction is DivisionByZero
+// (the zero element has no inverse, distinct from a zero divisor).
+// gcd degree > 0 means the element is not a unit modulo `monic`.
+Result<QPoly> inverse_element_from_monic(const QPoly& element_in,
+                                         const QPoly& monic,
+                                         const Limits& limits) {
+  QPoly reduced = detail::p_rem(element_in, monic);
+  detail::trim(reduced);
+  if (reduced.empty())
+    return Result<QPoly>::make_err(ErrorCode::DivisionByZero,
+                                   "element is zero modulo the relation");
+  const XgcdOut x = xgcd_qpoly(reduced, monic);
+  if (x.gcd.size() != 1)
+    return Result<QPoly>::make_err(ErrorCode::NonInvertible,
+                                   "element is not invertible modulo the relation "
+                                   "(gcd(element, relation) != 1)");
+  QPoly inv = detail::p_rem(x.s, monic);
+  detail::trim(inv);
+  if (!coeff_bits_ok(inv, limits))
+    return Result<QPoly>::make_err(ErrorCode::BudgetExceeded,
+                                   "inverse coefficient bits over limit");
+  return Result<QPoly>::make_ok(std::move(inv));
+}
+
 // Positive power of `base` (already reduced) modulo monic relation.
 QPoly pow_positive_mod(const QPoly& base, const QPoly& monic,
                        std::uint64_t exponent) {
@@ -357,6 +383,14 @@ Result<QPoly> inverse_mod_relation(const QPoly& relation, const Limits& limits) 
     return Result<QPoly>::make_err(ErrorCode::DivisionByZero,
                                    "generator is zero modulo (t)");
   return inverse_from_monic(monic.value, limits);
+}
+
+Result<QPoly> inverse_element_mod_relation(const QPoly& element,
+                                           const QPoly& relation,
+                                           const Limits& limits) {
+  const auto monic = normalize_relation(relation, limits);
+  if (!monic.ok) return err_as<QPoly>(monic);
+  return inverse_element_from_monic(element, monic.value, limits);
 }
 
 Result<QPoly> pow_mod_relation(const QPoly& relation, std::int64_t exponent,
@@ -665,10 +699,61 @@ Result<Truth> check_consistency(const BivariateAssumptions& assumptions,
       mixed = true;
   }
   if (mixed && !all_first && !all_second) {
-    // At least one genuinely mixed relation together with other
-    // relations: no exact decision in this fragment.
-    // (A lone mixed relation is also undecided here: consistency of
-    // e.g. a*b == 1 needs more than the gcd fragment.)
+    // Genuinely mixed systems have no general decision in this
+    // fragment (e.g. a lone a*b == 1 is consistent but unproved
+    // here, so Unknown). One bounded contradiction IS decidable
+    // exactly: a variable forced to 0 by a single-variable relation
+    // (gcd a power of t) or by a monomial relation with the other
+    // variable assumed nonzero, while also forced nonzero by a
+    // product-minus-nonzero-constant relation, a single-variable
+    // relation coprime to t, or its *_nonzero flag. E.g. a*b == 1
+    // together with a == 0 is inconsistent. (The helpers above
+    // this function are used; the evidence scan below is for the
+    // implication queries, which return Unknown under False.)
+    for (const BiVariable var : {BiVariable::First, BiVariable::Second}) {
+      bool zero_forced = false;
+      bool nonzero_forced = (var == BiVariable::First ? assumptions.first_nonzero
+                                                      : assumptions.second_nonzero);
+      const bool other_nonzero =
+          var == BiVariable::First ? assumptions.second_nonzero : assumptions.first_nonzero;
+      std::vector<QPoly> single_var;
+      for (const BiPoly& rel : assumptions.relations) {
+        if (bipoly_is_zero(rel)) continue;
+        if (var == BiVariable::First && bipoly_is_single_var_first(rel))
+          single_var.push_back(bipoly_extract_first(rel));
+        else if (var == BiVariable::Second && bipoly_is_single_var_second(rel))
+          single_var.push_back(bipoly_extract_second(rel));
+      }
+      if (!single_var.empty()) {
+        const auto prep = prepare_univariate(single_var, limits);
+        if (!prep.ok) return err_as<Truth>(prep);
+        if (prep.value.has_nonconstant && is_power_of_t(prep.value.gcd))
+          zero_forced = true;
+        if (prep.value.has_nonconstant &&
+            detail::p_gcd_monic(QPoly{Rational{0}, Rational{1}}, prep.value.gcd).size() <= 1)
+          nonzero_forced = true;
+      }
+      for (const BiPoly& rel : assumptions.relations) {
+        std::vector<std::tuple<std::size_t, std::size_t, Rational>> entries;
+        for (std::size_t i = 0; i < rel.size(); ++i)
+          for (std::size_t j = 0; j < rel[i].size(); ++j)
+            if (!rel[i][j].is_zero()) entries.emplace_back(i, j, rel[i][j]);
+        if (entries.size() == 1 && other_nonzero) {
+          const auto& [i, j, c] = entries.front();
+          if (i > 0 && j > 0 && !c.is_zero()) zero_forced = true;
+        }
+        if (entries.size() == 2) {
+          const auto* constant = &entries[0];
+          const auto* other = &entries[1];
+          if (std::get<0>(*constant) == 0 && std::get<1>(*constant) == 0 &&
+              !std::get<2>(*constant).is_zero()) {
+            if (var == BiVariable::First && std::get<0>(*other) > 0) nonzero_forced = true;
+            if (var == BiVariable::Second && std::get<1>(*other) > 0) nonzero_forced = true;
+          }
+        }
+      }
+      if (zero_forced && nonzero_forced) return Result<Truth>::make_ok(Truth::False);
+    }
     return Result<Truth>::make_ok(Truth::Unknown);
   }
   if (all_first || all_second) {
@@ -711,10 +796,48 @@ struct Evidence {
   bool nonzero_forced = false;
 };
 
+// Real-only sum-of-squares rule: every term is a single-variable
+// even power with a positive coefficient, at least one term in
+// `var`, and each variable appearing is marked real. Over R every
+// term is >= 0, so the sum being 0 forces each term (hence `var`)
+// to 0. Over C this fails (e.g. a^2 + b^2 == 0 has (i, -i)), so
+// the real flags are part of the soundness condition.
+bool positive_even_single_var_sum(const BiPoly& rel, BiVariable var, bool var_real,
+                                  bool other_real) {
+  bool has_var_term = false;
+  for (std::size_t i = 0; i < rel.size(); ++i) {
+    for (std::size_t j = 0; j < rel[i].size(); ++j) {
+      const Rational& c = rel[i][j];
+      if (c.is_zero()) continue;
+      if (c.sign() <= 0) return false;
+      if (i == 0 && j == 0) return false;  // constant term
+      if (i > 0 && j > 0) return false;    // cross term
+      if (i > 0) {
+        if (i % 2 != 0) return false;
+        if (var == BiVariable::First) {
+          has_var_term = true;
+          if (!var_real) return false;
+        } else if (!other_real) {
+          return false;
+        }
+      } else {
+        if (j % 2 != 0) return false;
+        if (var == BiVariable::Second) {
+          has_var_term = true;
+          if (!var_real) return false;
+        } else if (!other_real) {
+          return false;
+        }
+      }
+    }
+  }
+  return has_var_term;
+}
+
 // Exact monomial / product-minus-constant / single-variable rules
 // for one relation. Sets evidence for `var` only.
 void scan_relation_evidence(const BiPoly& rel, BiVariable var, bool other_nonzero,
-                            Evidence& ev) {
+                            bool var_real, bool other_real, Evidence& ev) {
   struct Entry {
     std::size_t i;
     std::size_t j;
@@ -724,6 +847,10 @@ void scan_relation_evidence(const BiPoly& rel, BiVariable var, bool other_nonzer
   for (std::size_t i = 0; i < rel.size(); ++i)
     for (std::size_t j = 0; j < rel[i].size(); ++j)
       if (!rel[i][j].is_zero()) entries.push_back(Entry{i, j, rel[i][j]});
+  if (!entries.empty() && positive_even_single_var_sum(rel, var, var_real, other_real)) {
+    ev.zero_forced = true;
+    return;
+  }
   if (entries.size() == 1) {
     const Entry& e = entries[0];
     const bool var_is_first = var == BiVariable::First;
@@ -788,9 +915,12 @@ Result<Truth> bivariate_evidence_query(const BivariateAssumptions& assumptions,
   const bool var_nonzero =
       var == BiVariable::First ? assumptions.first_nonzero : assumptions.second_nonzero;
   if (var_nonzero) ev.nonzero_forced = true;
+  const bool var_real = var == BiVariable::First ? assumptions.first_real : assumptions.second_real;
+  const bool other_real =
+      var == BiVariable::First ? assumptions.second_real : assumptions.first_real;
   for (const BiPoly& rel : assumptions.relations) {
     if (bipoly_is_zero(rel)) continue;
-    scan_relation_evidence(rel, var, other_nonzero, ev);
+    scan_relation_evidence(rel, var, other_nonzero, var_real, other_real, ev);
   }
   if (ev.zero_forced && ev.nonzero_forced)
     return Result<Truth>::make_ok(Truth::Unknown);  // conflicting evidence: undecided here

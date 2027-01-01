@@ -87,6 +87,15 @@ Result<Element> embed_second(const Compositum&, const Element&) {
 Result<Element> embed(const Compositum&, const Element&) {
   return unsupported_stub<Element>(kProfileMessage);
 }
+Result<Number> nth_root(const Number&, std::uint32_t, BranchPolicy, const Limits&) {
+  return unsupported_stub<Number>(kProfileMessage);
+}
+Result<Number> nth_root(const Number&, std::uint32_t, const Number&, const Limits&) {
+  return unsupported_stub<Number>(kProfileMessage);
+}
+Result<Number> pow(const Number&, const Rational&, BranchPolicy, const Limits&) {
+  return unsupported_stub<Number>(kProfileMessage);
+}
 #endif  // SYMMATH_ALGEBRAIC_PROFILE_MINIMAL
 
 // --- Full only: Trager, expression, assumptions, function fields ------
@@ -119,6 +128,9 @@ Result<QPoly> reduce_mod_relation(const QPoly&, const QPoly&, const Limits&) {
   return unsupported_stub<QPoly>(kProfileMessage);
 }
 Result<QPoly> inverse_mod_relation(const QPoly&, const Limits&) {
+  return unsupported_stub<QPoly>(kProfileMessage);
+}
+Result<QPoly> inverse_element_mod_relation(const QPoly&, const QPoly&, const Limits&) {
   return unsupported_stub<QPoly>(kProfileMessage);
 }
 Result<QPoly> pow_mod_relation(const QPoly&, std::int64_t, const Limits&) {

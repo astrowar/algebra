@@ -176,10 +176,14 @@ int suite_algebraic_expression_audit() {
                 "sqrt(2)*sqrt(-1): minpoly t^2+2");
   check_equal_expr(pow_r(number(-1), 3, 2), number(-1) * imaginary_unit(),
                    "(-1)^(3/2) == -i (principal, q=2)");
-  // Gaps: principal powers needing a root of unity beyond I.
-  check_gap_refusal(sq(imaginary_unit()), "sqrt(i) (principal (1+i)/sqrt2)");
-  check_gap_refusal(sq(number(-1) * imaginary_unit()), "sqrt(-i) (principal (1-i)/sqrt2)");
-  check_gap_refusal(pow_r(number(-1), 1, 4), "(-1)^(1/4) (principal root of unity)");
+  // Principal powers needing a root of unity beyond I (now resolved
+  // via Number-level nth_root with PrincipalComplex policy).
+  check_minpoly(sq(imaginary_unit()), poly_i({1, 0, 0, 0, 1}),
+                "sqrt(i): minpoly t^4+1");
+  check_minpoly(sq(number(-1) * imaginary_unit()), poly_i({1, 0, 0, 0, 1}),
+                "sqrt(-i): minpoly t^4+1");
+  check_minpoly(pow_r(number(-1), 1, 4), poly_i({1, 0, 0, 0, 1}),
+                "(-1)^(1/4): minpoly t^4+1");
   // Convention mismatches vs principal: odd denominators use the
   // engine real-root convention (DEC-02), documented in
   // gaussian_foundation_test. Recorded, not forced to principal.
@@ -253,8 +257,9 @@ int suite_algebraic_expression_audit() {
     check(r.ok && r.value.minpoly() == poly_i({1, 0, -10, 0, 1}),
           "control: sqrt(2)+sqrt(3) minpoly t^4-10t^2+1 (tensor)");
   }
-  check_gap_refusal(sq(number(2) + sq(number(2))) + sq(number(3)),
-                    "sqrt(2+sqrt2)+sqrt(3) (nested radical + separate radical)");
+  check_minpoly(sq(number(2) + sq(number(2))) + sq(number(3)),
+                poly_i({1, 0, -76, 0, 98, 0, -20, 0, 1}),
+                "sqrt(2+sqrt2)+sqrt(3): minpoly t^8-20t^6+98t^4-76t^2+1");
   {
     const auto r = algebraic_equal(::symmath::sin(number(1)), number(1));
     check(r.ok && r.value == Truth::Unknown, "algebraic_equal(sin(1), 1) == Unknown (gap)");

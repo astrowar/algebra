@@ -26,6 +26,64 @@
 //     >= 3 are refused: this engine's `RootOf` index is a real-root
 //     ordering, and inventing a complex ordering would risk a wrong
 //     expression.
+//   * Branch policies for Pow (added on branch v2): a `Pow(base,
+//     p/q)` with rational exponent that the tensor/tower paths
+//     refuse (plus nested `Pow(Pow(rational, _), _)` up front, where
+//     tensor flattening can be wrong) is routed through the
+//     Number-level rational power `pow(Number, Rational,
+//     BranchPolicy)` (algebraic_nthroot.cpp), converting `base`
+//     with `to_algebraic` first. The policy is
+//     chosen per node, never silently changed for the whole engine:
+//       - base provably real AND q odd  -> `RealRoot` (the engine's
+//         documented DEC-02 real-root convention, e.g.
+//         (-8)^(1/3) == -2, (-1)^(2/3) == 1, (-8)^(2/3) == 4).
+//         This preserves the previous public default for exactly
+//         that subset.
+//       - otherwise (complex base, or even q) -> `PrincipalComplex`
+//         (arg in (-pi, pi], boundary to +pi/n; e.g. sqrt(i) ==
+//         (1+i)/sqrt(2), sqrt(-i) == (1-i)/sqrt(2),
+//         (-1)^(1/4) == (1+i)/sqrt(2), sqrt(-4) == 2*I,
+//         (-1)^(3/2) == -I). For positive real bases the two
+//         policies agree, so this does not move positive roots.
+//     The Number-level principal values of negative real bases with
+//     odd q (e.g. (-8)^(1/3) principal == 1+i*sqrt(3)) are
+//     available through `pow(Number, Rational, PrincipalComplex)`
+//     directly; `to_algebraic` deliberately keeps the DEC-02 value
+//     above, as the previous audit recorded. When the nth-root TU is
+//     not linked (algebraic_nthroot.cpp is not in CMakeLists.txt),
+//     the weak `pow` pointer below is null and the tensor/tower
+//     paths below are used unchanged instead of failing to link.
+//   * Sums/products of Numbers from different fields (e.g.
+//     sqrt(2+sqrt(2)) + sqrt(3)) are combined by `combine_numbers`:
+//     first the Number `add`/`mul` (same field / rational), then
+//     `compose_embedded` when that TU is linked (weak pointer),
+//     then a two-field tensor `Q[x]/(m1) x Q[y]/(m2)` whose
+//     minpoly is isolated from the sum/product interval. All of
+//     these are success-only fallbacks: a failure falls through to
+//     the tensor error, never to a guessed value.
+#include "symmath/core/rational_value.hpp"
+
+// Entry points from algebraic_nthroot.cpp / algebraic_compositum.cpp,
+// declared BEFORE algebraic.hpp so the header's ordinary declarations
+// merge with these. algebraic_expression.cpp is compiled only in the
+// Full profile, where both defining TUs are always linked, so the
+// calls below are direct (a weak reference would not pull the
+// defining archive member, since the linker only searches archives
+// for strong undefined symbols).
+namespace symmath::algebraic {
+struct Number;
+struct Limits;
+enum class BranchPolicy : std::uint8_t;
+struct EmbeddedField;
+struct EmbeddedCompositum;
+template <typename T>
+struct Result;
+Result<Number> pow(const Number&, const ::symmath::Rational&,
+                   BranchPolicy, const Limits&);
+Result<EmbeddedCompositum> compose_embedded(
+    const EmbeddedField&, const EmbeddedField&, const Limits&);
+}  // namespace symmath::algebraic
+
 #include "algebra/algebraic_internal.hpp"
 
 #include <algorithm>
@@ -1146,6 +1204,310 @@ Result<Number> tensor_to_number(const TensorCtx& ctx, const Tensor& z, const Lim
   return last;
 }
 
+// ------------------------------------------------- Number-level Pow ----
+// Branch-policy routing for Pow (see file header). The nth-root TU is
+// reached only through a weak function pointer: when
+// algebraic_nthroot.cpp is linked (standalone test line) the pointer
+// is non-null and this path runs; otherwise pow_via_number fails
+// honestly and to_algebraic falls through to the tensor/tower paths.
+using RationalPowNumberFn =
+    Result<Number> (*)(const Number&, const Rational&, BranchPolicy, const Limits&);
+RationalPowNumberFn rational_pow_number_fn() {
+  RationalPowNumberFn fn = &pow;
+  return fn;
+}
+using ComposeEmbeddedFn = Result<EmbeddedCompositum> (*)(const EmbeddedField&,
+                                                          const EmbeddedField&,
+                                                          const Limits&);
+ComposeEmbeddedFn compose_embedded_fn() {
+  ComposeEmbeddedFn fn = &compose_embedded;
+  return fn;
+}
+bool number_is_provably_real(const Number& a) {
+  if (!a.has_complex_box()) return true;
+  const auto r = is_real(a);
+  return r.ok && r.value;
+}
+BranchPolicy pow_policy_for(const Number& base, const Rational& exponent) {
+  if (exponent.is_integer()) return BranchPolicy::PrincipalComplex;
+  const bool odd_denominator =
+      exponent.denominator() % Integer{2} != Integer{0};
+  if (odd_denominator && number_is_provably_real(base))
+    return BranchPolicy::RealRoot;  // DEC-02 real-root convention
+  return BranchPolicy::PrincipalComplex;
+}
+// nth_root/pow return complex-box Numbers even for real roots
+// (via roots_complex); the tensor/tower paths return real-interval
+// Numbers, and `equal`/`from_algebraic` treat the two forms
+// differently. Re-isolate a provably real result as a real Number
+// whenever its Re interval (refined if needed) isolates it; on
+// failure keep the box result (still exact, just boxed).
+Result<Number> canonicalize_real_number(const Number& r, const Limits& limits) {
+  if (!r.has_complex_box()) return Result<Number>::make_ok(r);
+  const auto real = is_real(r);
+  if (!real.ok || !real.value) return Result<Number>::make_ok(r);
+  const RationalInterval first = r.re_interval();
+  if (const auto c = root_in_interval(r.minpoly(), first.lower(), first.upper(), limits); c.ok)
+    return c;
+  for (const std::uint32_t bits : {8u, 16u, 32u, 64u, 96u, 128u}) {
+    const auto refined = isolate_real(r, bits, limits);
+    if (!refined.ok) break;
+    if (const auto c = root_in_interval(r.minpoly(), refined.value.lower(),
+                                        refined.value.upper(), limits); c.ok)
+      return c;
+  }
+  return Result<Number>::make_ok(r);
+}
+Result<Number> pow_via_number(const Expression& expr, const Limits& limits) {
+  const auto args = expr.args();
+  if (args.size() != 2)
+    return Result<Number>::make_err(ErrorCode::Unsupported, "Pow node with != 2 operands");
+  const auto ex = as_rational_expr(args[1]);
+  if (!ex)
+    return Result<Number>::make_err(ErrorCode::Unsupported, "non-rational exponent");
+  const RationalPowNumberFn fn = rational_pow_number_fn();
+  if (!fn)
+    return Result<Number>::make_err(ErrorCode::Unsupported,
+                                    "Number rational pow not linked (algebraic_nthroot.cpp)");
+  const auto base = to_algebraic(args[0], limits);
+  if (!base.ok) return Result<Number>::make_err(base.error.code, base.error.message);
+  if (ex->is_zero() && base.value.point_exact() &&
+      base.value.interval().lower().is_zero())
+    return Result<Number>::make_err(ErrorCode::Unsupported, "0^0 is undefined");
+  const auto r = fn(base.value, *ex, pow_policy_for(base.value, *ex), limits);
+  if (!r.ok) return r;
+  return canonicalize_real_number(r.value, limits);
+}
+
+// ------------------------------------------- two-field compositum ----
+// Q[x]/(m1) x Q[y]/(m2) tensor used only to combine two real Numbers
+// whose fields differ (the fallback when compose_embedded is not
+// linked). The first linear dependence of 1, theta, theta^2, ... in
+// the tensor ring gives an annihilator of theta = x +/- y (or x*y);
+// the embedding is then certified by isolating theta in the
+// sum/product interval, exactly as tensor_to_number does.
+struct TwoFieldCtx {
+  QPoly m1;
+  QPoly m2;
+  std::size_t d1 = 0;
+  std::size_t d2 = 0;
+  std::size_t index(std::size_t i, std::size_t j) const { return i * d2 + j; }
+};
+using TwoVec = std::vector<Rational>;
+TwoVec two_vec_zero(const TwoFieldCtx& ctx) { return TwoVec(ctx.d1 * ctx.d2, Rational{}); }
+TwoVec two_mul(const TwoFieldCtx& ctx, const TwoVec& a, const TwoVec& b) {
+  const std::size_t w1 = 2 * ctx.d1;
+  const std::size_t w2 = 2 * ctx.d2;
+  std::vector<std::vector<Rational>> acc(w1, std::vector<Rational>(w2, Rational{}));
+  for (std::size_t ia = 0; ia < ctx.d1; ++ia)
+    for (std::size_t ja = 0; ja < ctx.d2; ++ja) {
+      if (a[ctx.index(ia, ja)].is_zero()) continue;
+      for (std::size_t ib = 0; ib < ctx.d1; ++ib)
+        for (std::size_t jb = 0; jb < ctx.d2; ++jb) {
+          if (b[ctx.index(ib, jb)].is_zero()) continue;
+          acc[ia + ib][ja + jb] = detail::r_add(
+              acc[ia + ib][ja + jb],
+              detail::r_mul(a[ctx.index(ia, ja)], b[ctx.index(ib, jb)]));
+        }
+    }
+  // Reduce x^i, i >= d1, descending: x^d1 = -sum_k m1[k] x^k.
+  for (std::size_t i = w1; i-- > ctx.d1;) {
+    for (std::size_t j = 0; j < w2; ++j) {
+      if (acc[i][j].is_zero()) continue;
+      const Rational c = acc[i][j];
+      acc[i][j] = Rational{};
+      for (std::size_t k = 0; k < ctx.d1; ++k)
+        acc[i - ctx.d1 + k][j] =
+            detail::r_sub(acc[i - ctx.d1 + k][j], detail::r_mul(c, ctx.m1[k]));
+    }
+  }
+  // Reduce y^j, j >= d2, descending: y^d2 = -sum_k m2[k] y^k.
+  for (std::size_t i = 0; i < w1; ++i) {
+    for (std::size_t j = w2; j-- > ctx.d2;) {
+      if (acc[i][j].is_zero()) continue;
+      const Rational c = acc[i][j];
+      acc[i][j] = Rational{};
+      for (std::size_t k = 0; k < ctx.d2; ++k)
+        acc[i][j - ctx.d2 + k] =
+            detail::r_sub(acc[i][j - ctx.d2 + k], detail::r_mul(c, ctx.m2[k]));
+    }
+  }
+  TwoVec out = two_vec_zero(ctx);
+  for (std::size_t i = 0; i < ctx.d1; ++i)
+    for (std::size_t j = 0; j < ctx.d2; ++j) out[ctx.index(i, j)] = acc[i][j];
+  return out;
+}
+Result<QPoly> two_field_minpoly(const TwoFieldCtx& ctx, const TwoVec& theta) {
+  const std::size_t dim = ctx.d1 * ctx.d2;
+  std::vector<TwoVec> powers;
+  powers.push_back(two_vec_zero(ctx));
+  powers.back()[ctx.index(0, 0)] = Rational{1};
+  TwoVec cur = powers.back();
+  for (std::size_t deg = 1; deg <= dim; ++deg) {
+    cur = two_mul(ctx, cur, theta);
+    powers.push_back(cur);
+    std::vector<std::vector<Rational>> mat(dim, std::vector<Rational>(deg));
+    std::vector<Rational> rhs(dim);
+    for (std::size_t row = 0; row < dim; ++row) {
+      for (std::size_t j = 0; j < deg; ++j) mat[row][j] = powers[j][row];
+      rhs[row] = detail::r_neg(powers[deg][row]);
+    }
+    if (const auto sol = solve_linear_system(mat, rhs)) {
+      QPoly mp = *sol;
+      mp.push_back(Rational{1});
+      detail::trim(mp);
+      return Result<QPoly>::make_ok(std::move(mp));
+    }
+  }
+  return Result<QPoly>::make_err(ErrorCode::InternalInvariant,
+                                 "two-field: no dependence by dimension");
+}
+Result<Number> isolate_real_combination(const QPoly& poly, Number a, Number b,
+                                        bool is_add, const Limits& limits) {
+  Result<Number> last = Result<Number>::make_err(ErrorCode::BudgetExceeded,
+                                                 "combination isolation failed");
+  static constexpr std::uint32_t kBits[] = {8, 12, 16, 24, 32, 48, 64, 96};
+  for (const std::uint32_t bits : kBits) {
+    RationalInterval iv = is_add ? a.interval().add(b.interval())
+                                 : a.interval().mul(b.interval());
+    if (const auto widened = widen_if_point(iv, bits)) {
+      last = root_in_interval(poly, widened->lower(), widened->upper(), limits);
+      if (last.ok) return last;
+    }
+    const auto ra = isolate_real(a, bits, limits);
+    if (!ra.ok) return Result<Number>::make_err(ra.error.code, ra.error.message);
+    a.interval_ = ra.value;
+    const auto rb = isolate_real(b, bits, limits);
+    if (!rb.ok) return Result<Number>::make_err(rb.error.code, rb.error.message);
+    b.interval_ = rb.value;
+  }
+  return last;
+}
+Result<Number> combine_via_two_field_tensor(const Number& a, const Number& b,
+                                            bool is_add, const Limits& limits) {
+  if (!number_is_provably_real(a) || !number_is_provably_real(b))
+    return Result<Number>::make_err(ErrorCode::Unsupported,
+                                    "two-field tensor fallback: non-real operand");
+  TwoFieldCtx ctx;
+  ctx.m1 = a.minpoly();
+  ctx.m2 = b.minpoly();
+  if (ctx.m1.empty() || ctx.m2.empty())
+    return Result<Number>::make_err(ErrorCode::InvalidPolynomial, "two-field: empty minpoly");
+  ctx.d1 = ctx.m1.size() - 1;
+  ctx.d2 = ctx.m2.size() - 1;
+  if (ctx.d1 * ctx.d2 > limits.max_degree)
+    return Result<Number>::make_err(ErrorCode::BudgetExceeded,
+                                    "two-field degree exceeds max_degree");
+  TwoVec x = two_vec_zero(ctx);
+  x[ctx.index(1, 0)] = Rational{1};
+  TwoVec y = two_vec_zero(ctx);
+  y[ctx.index(0, 1)] = Rational{1};
+  TwoVec theta;
+  if (is_add) {
+    theta = two_vec_zero(ctx);
+    for (std::size_t i = 0; i < theta.size(); ++i)
+      theta[i] = detail::r_add(x[i], y[i]);
+  } else {
+    theta = two_mul(ctx, x, y);
+  }
+  const auto mp = two_field_minpoly(ctx, theta);
+  if (!mp.ok) return Result<Number>::make_err(mp.error.code, mp.error.message);
+  return isolate_real_combination(mp.value, a, b, is_add, limits);
+}
+
+// Combine two Numbers via compose_embedded (when linked): evaluate
+// each operand's coefficients at the compositum images, add/multiply
+// the resulting Elements, and isolate the result from its interval
+// (real) or box (complex). Failure is honest: the caller falls back
+// to the two-field tensor.
+Result<Number> combine_via_compose_embedded(const Number& a, const Number& b,
+                                            bool is_add, const Limits& limits) {
+  const ComposeEmbeddedFn fn = compose_embedded_fn();
+  if (!fn)
+    return Result<Number>::make_err(ErrorCode::Unsupported,
+                                    "compose_embedded not linked");
+  const auto fa = make_field(a.minpoly(), limits);
+  if (!fa.ok) return Result<Number>::make_err(fa.error.code, fa.error.message);
+  const auto fb = make_field(b.minpoly(), limits);
+  if (!fb.ok) return Result<Number>::make_err(fb.error.code, fb.error.message);
+  if (fa.value.modulus() != a.minpoly() || fb.value.modulus() != b.minpoly())
+    return Result<Number>::make_err(ErrorCode::InvalidPolynomial,
+                                    "compose_embedded: field modulus mismatch");
+  EmbeddedField efa;
+  efa.field = fa.value;
+  efa.root = a;
+  EmbeddedField efb;
+  efb.field = fb.value;
+  efb.root = b;
+  const auto comp = fn(efa, efb, limits);
+  if (!comp.ok) return Result<Number>::make_err(comp.error.code, comp.error.message);
+  const auto ea = ::symmath::algebraic::eval(a.coefficients(), comp.value.image_first);
+  if (!ea.ok) return Result<Number>::make_err(ea.error.code, ea.error.message);
+  const auto eb = ::symmath::algebraic::eval(b.coefficients(), comp.value.image_second);
+  if (!eb.ok) return Result<Number>::make_err(eb.error.code, eb.error.message);
+  const auto res = is_add ? ::symmath::algebraic::add(ea.value, eb.value)
+                          : ::symmath::algebraic::mul(ea.value, eb.value);
+  if (!res.ok) return Result<Number>::make_err(res.error.code, res.error.message);
+  const auto mp = ::symmath::algebraic::minpoly(res.value);
+  if (!mp.ok) return Result<Number>::make_err(mp.error.code, mp.error.message);
+  if (number_is_provably_real(a) && number_is_provably_real(b))
+    return isolate_real_combination(mp.value, a, b, is_add, limits);
+  auto box_of_number = [](const Number& n) -> std::pair<RationalInterval, RationalInterval> {
+    if (n.has_complex_box()) return {n.re_interval(), n.im_interval()};
+    return {n.interval(), *RationalInterval::build(Rational{}, Rational{})};
+  };
+  const auto [re_a, im_a] = box_of_number(a);
+  const auto [re_b, im_b] = box_of_number(b);
+  RationalInterval re;
+  RationalInterval im;
+  if (is_add) {
+    re = re_a.add(re_b);
+    im = im_a.add(im_b);
+  } else {
+    re = re_a.mul(re_b).sub(im_a.mul(im_b));
+    im = re_a.mul(im_b).add(im_a.mul(re_b));
+  }
+  return root_in_box(mp.value, re, im, limits);
+}
+
+// Combine two Numbers: same-field Number arithmetic first, then the
+// embedding-aware compositum, then the two-field tensor fallback.
+Result<Number> combine_numbers(const Number& a, const Number& b, bool is_add,
+                              const Limits& limits) {
+  const auto direct = is_add ? ::symmath::algebraic::add(a, b)
+                             : ::symmath::algebraic::mul(a, b);
+  if (direct.ok) return direct;
+  if (const auto r = combine_via_compose_embedded(a, b, is_add, limits); r.ok) return r;
+  if (const auto r = combine_via_two_field_tensor(a, b, is_add, limits); r.ok) return r;
+  return Result<Number>::make_err(ErrorCode::Unsupported,
+                                  "different fields: compositum unavailable");
+}
+
+// Generic Add/Mul fallback: evaluate each child with to_algebraic
+// (smaller expressions, so this terminates) and combine Numbers.
+// Handles e.g. sqrt(2+sqrt(2)) + sqrt(3), whose summands come from
+// the tower / tensor paths but live in different fields.
+Result<Number> generic_number_eval(const Expression& e, const Limits& limits) {
+  const bool is_add = is_node(e, AlgebraicNodeType::Add);
+  const bool is_mul = is_node(e, AlgebraicNodeType::Mul);
+  if (!is_add && !is_mul)
+    return Result<Number>::make_err(ErrorCode::Unsupported,
+                                    "generic eval: not Add/Mul");
+  const auto args = e.args();
+  if (args.empty())
+    return Result<Number>::make_err(ErrorCode::Unsupported, "generic eval: empty Add/Mul");
+  const auto first = to_algebraic(args[0], limits);
+  if (!first.ok) return Result<Number>::make_err(first.error.code, first.error.message);
+  Result<Number> acc = first;
+  for (std::size_t i = 1; i < args.size(); ++i) {
+    const auto child = to_algebraic(args[i], limits);
+    if (!child.ok) return Result<Number>::make_err(child.error.code, child.error.message);
+    acc = combine_numbers(acc.value, child.value, is_add, limits);
+    if (!acc.ok) return acc;
+  }
+  return acc;
+}
+
 }  // namespace
 
 // ------------------------------------------------------------- public API
@@ -1158,6 +1520,20 @@ Result<Number> to_algebraic(const Expression& expr, const Limits& limits) {
   // taken before it. A parse failure is an honest Unsupported (the
   // tensor path would refuse the same expression).
   if (contains_rootof(expr)) return to_algebraic_rootof_arith(expr, limits);
+  // Nested Pow(Pow(rational, _), _) is the one shape the tensor
+  // ring's flattening can get *wrong* (successfully): it merges
+  // ((-1)^2)^(1/2) into (-1)^1 == -1 instead of evaluating the base
+  // first (1^(1/2) == 1). For that shape only, try the Number-level
+  // branch-policy power first; every other Pow uses the tensor
+  // primary below, whose canonical real Numbers `equal` /
+  // `from_algebraic` already understand.
+  if (is_node(expr, AlgebraicNodeType::Pow)) {
+    const auto args = expr.args();
+    if (args.size() == 2 && is_node(args[0], AlgebraicNodeType::Pow) &&
+        as_rational_expr(args[1]) && flatten_rational_pow(args[0])) {
+      if (const auto r = pow_via_number(expr, limits); r.ok) return r;
+    }
+  }
   // Primary path: prime-root tensor ring. Only when it refuses do the
   // fallback paths run, so every previously accepted expression keeps
   // its previous result exactly.
@@ -1173,6 +1549,18 @@ Result<Number> to_algebraic(const Expression& expr, const Limits& limits) {
   if (primary.ok) return primary;
   if (const auto sq = square_power_abs(expr, limits); sq.ok) return sq;
   if (const auto tw = tower_to_number(expr, limits); tw.ok) return tw;
+  // Pow shapes the tensor/tower paths refuse (complex bases,
+  // even denominators != 2 for negative bases, powers of non-
+  // constant algebraic bases): Number-level branch-policy power.
+  // Success-only, so error codes from the primary path are
+  // preserved whenever this also fails.
+  if (is_node(expr, AlgebraicNodeType::Pow)) {
+    const auto args = expr.args();
+    if (args.size() == 2 && as_rational_expr(args[1])) {
+      if (const auto r = pow_via_number(expr, limits); r.ok) return r;
+    }
+  }
+  if (const auto gen = generic_number_eval(expr, limits); gen.ok) return gen;
   return primary;
 }
 
