@@ -194,7 +194,9 @@ target_sources(symmath PRIVATE
   src/algebra/complex.cpp
   src/algebra/structural.cpp
   src/algebra/arith_fold.cpp
-  src/algebra/parity.cpp)
+  src/algebra/parity.cpp
+  src/algebra/algebraic_field.cpp
+  src/algebra/algebraic_root.cpp)
 
 target_sources(symmath PRIVATE
   src/inequalities/inequality.cpp
@@ -526,6 +528,27 @@ symmath_add_test_family(gaussian
   SOURCES
     runner_contract_tests.cpp
     gaussian_foundation_test.cpp)
+
+symmath_add_test_family(algebraic
+  SUITE algebraic
+  SOURCES
+    runner_contract_tests.cpp
+    algebraic_field_test.cpp)
+
+# Differential harness (host-only SymPy oracle via tools/gen_algebraic_cases.py).
+add_executable(symmath_algebraic_harness tests/algebraic_harness.cpp)
+target_link_libraries(symmath_algebraic_harness PRIVATE symmath::symmath)
+target_include_directories(symmath_algebraic_harness PRIVATE "${PROJECT_SOURCE_DIR}/src")
+if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
+  target_precompile_headers(symmath_algebraic_harness REUSE_FROM symmath)
+endif()
+symmath_set_warnings(symmath_algebraic_harness)
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+  add_test(NAME algebraic_harness
+    COMMAND sh -c "${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/gen_algebraic_cases.py --seed 0xA19EB4 --count 100 | $<TARGET_FILE:symmath_algebraic_harness> --input -")
+  set_tests_properties(algebraic_harness PROPERTIES LABELS functional)
+endif()
 
 symmath_add_test_family(math_calculus
   SUITE calculus
