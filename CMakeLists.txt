@@ -632,6 +632,27 @@ symmath_add_test_family(algebraic_function_field
   SUITE algebraic
   SOURCES
     algebraic_function_field_test.cpp)
+# Audit regressions (adversarial cases from the post-P1-P5 audit round).
+symmath_add_test_family(algebraic_compositum_audit
+  SUITE algebraic
+  SOURCES
+    algebraic_compositum_audit_test.cpp)
+symmath_add_test_family(algebraic_trager_audit
+  SUITE algebraic
+  SOURCES
+    algebraic_trager_audit_test.cpp)
+symmath_add_test_family(algebraic_expression_audit
+  SUITE algebraic
+  SOURCES
+    algebraic_expression_audit_test.cpp)
+symmath_add_test_family(algebraic_assumptions_audit
+  SUITE algebraic
+  SOURCES
+    algebraic_assumptions_audit_test.cpp)
+symmath_add_test_family(algebraic_function_field_audit
+  SUITE algebraic
+  SOURCES
+    algebraic_function_field_audit_test.cpp)
 endif()
 
 # Deterministic property tests: Eisenstein-generated fields + independent

@@ -180,6 +180,14 @@ Result<bool> is_square_in_qx(const QPoly&, const Limits&) {
 Result<FunctionField> make_function_field(const QPoly&, const Limits&) {
   return unsupported_stub<FunctionField>(kProfileMessage);
 }
+Result<FunctionField> make_function_field_from_modulus(
+    const std::vector<RationalFunction>&, const Limits&) {
+  return unsupported_stub<FunctionField>(kProfileMessage);
+}
+Result<FunctionField> make_function_field_from_poly_coeffs(const std::vector<QPoly>&,
+                                                           const Limits&) {
+  return unsupported_stub<FunctionField>(kProfileMessage);
+}
 
 Result<FFElement> zero(const FunctionField&) { return unsupported_stub<FFElement>(kProfileMessage); }
 Result<FFElement> one(const FunctionField&) { return unsupported_stub<FFElement>(kProfileMessage); }
@@ -196,6 +204,10 @@ Result<FFElement> from_rational_function(const FunctionField&, const RationalFun
   return unsupported_stub<FFElement>(kProfileMessage);
 }
 Result<FFElement> from_ab(const FunctionField&, const RationalFunction&, const RationalFunction&) {
+  return unsupported_stub<FFElement>(kProfileMessage);
+}
+Result<FFElement> from_coefficients(const FunctionField&,
+                                    const std::vector<RationalFunction>&) {
   return unsupported_stub<FFElement>(kProfileMessage);
 }
 Result<FFElement> add(const FFElement&, const FFElement&) {

@@ -794,12 +794,19 @@ inline bool expression_integration_supported() { return false; }
 // inverses (negative integer powers / division) of those. A
 // `RootOf(poly, k)` whose polynomial is a rational-coefficient
 // univariate polynomial in one dummy symbol is converted with the
-// existing real-root isolation (`rootof`). Everything else is refused
-// with a typed error: symbols, floating-point nodes, transcendental
-// functions, rational powers of non-constant algebraic bases, negative
-// radicands with even denominator other than 2, and bases whose prime
-// factorisation is not certified by the bounded sieve + Miller-Rabin
-// check. No floating point is used in any decision.
+// existing real-root isolation (`rootof`); rational functions of a
+// single such `RootOf` atom (Add/Mul/integer Pow) are reduced modulo
+// its minpoly and evaluated, so non-radical minima need no radical
+// form. Real radical towers `sqrt(a + b*sqrt(...))` (affine steps
+// only) and `sqrt((F^m)^(1/2))` for even `m` are handled as fallbacks
+// when the tensor ring refuses. Negative bases with odd denominators
+// use the engine real-root convention (DEC-02), not the principal
+// complex root. Everything else is refused with a typed error:
+// symbols, floating-point nodes, transcendental functions, rational
+// powers of non-constant algebraic bases outside those fallbacks,
+// negative radicands with even denominator other than 2, and bases
+// whose prime factorisation is not certified by the bounded sieve +
+// Miller-Rabin check. No floating point is used in any decision.
 /**
  * @details Converte uma expressao livre de variaveis para um `Number`
  *        exato (mínimo irredutível + isolamento certificado). Aceita
@@ -838,10 +845,13 @@ Result<Expression> from_algebraic(const Number& a, const Limits& limits = {});
 Result<Expression> algebraic_reduce(const Expression& expr, const Limits& limits = {});
 /**
  * @details Decisão ternária de algebraicidade: `True` somente quando
- *        `to_algebraic` constrói o número; `False` somente para
- *        constantes transcendentes prováveis (`pi`, `e`) e para
- *        `sin`/`cos`/`tan`/`exp`/`log` de argumento algébrico
- *        não-nulo (Lindemann–Weierstrass); `Unknown` em todos os
+ *        `to_algebraic` constrói o número, ou para `sin`/`cos`/`tan`
+ *        de múltiplo racional de `pi` (e `exp(r*I*pi)`); `False`
+ *        somente para constantes transcendentes prováveis (`pi`, `e`)
+ *        e para `sin`/`cos`/`tan`/`exp`/`log` de argumento algébrico
+ *        não-nulo (Lindemann–Weierstrass) ou potências `alpha^beta`
+ *        com `alpha` algébrico fora de {0, 1, -1} e `beta` algébrico
+ *        irracional (Gelfond–Schneider); `Unknown` em todos os
  *        demais casos — nunca adivinha.
  *        @param expr Expressao examinada.
  *        @param limits Orçamentos.
@@ -870,9 +880,22 @@ Result<Truth> algebraic_equal(const Expression& a, const Expression& b,
 // Expression engine / `Assumptions` is future work, documented as such.
 //
 // Honesty rules, shared by every entry point below:
-//   * A reduction is performed only after `make_field` PROVES the
-//     relation irreducible. `ReducibleModulus` / `UnknownIrreducibility`
-//     propagate as errors; nothing is reduced "as if it were a field".
+//   * Polynomial reduction is quotient-ring reduction Q[t]/(relation):
+//     the remainder is unique for ANY nonzero relation of degree >= 1,
+//     irreducible or not. Irreducibility is a requirement for a FIELD
+//     (`make_field` / `Field` arithmetic), not for a remainder. So
+//     `x^2 - 1` reduces `a^4 -> 1`, `(a-1)(a+1) -> 0`, and `1/a -> a`
+//     because `gcd(t, x^2-1) == 1` makes `t` a unit modulo `x^2-1`.
+//     Inverses / negative powers are computed by the extended gcd and
+//     refused (`NonInvertible`, or `DivisionByZero` when the generator
+//     itself is zero modulo the relation) when `gcd(t, relation) != 1`
+//     -- e.g. `1/a` under `a^2 == 0`, where `a` is a zero divisor.
+//     Nothing claims a reducible quotient ring is a field.
+//   * Rational-function cancellation is NOT performed: `(a^2-1)/(a-1)`
+//     is not reduced to `a+1` (the denominator can be zero). There is
+//     no QPoly-level rational-function entry point for this layer;
+//     cancelling a factor is the caller's responsibility under an
+//     explicit `a != 1`-style assumption. Documented gap.
 //   * Sign selection uses `roots_real`, whose completeness is certified
 //     by Sturm over a proved factorization, and exact `sign()` on each
 //     root. It needs no irreducibility (a reducible relation may still
@@ -882,6 +905,13 @@ Result<Truth> algebraic_equal(const Expression& a, const Expression& b,
 //   * Non-uniqueness is a first-class outcome (`Truth::Unknown` with the
 //     exact `matching_count`), never a guess: with no sign, `t^2 - 2`
 //     does not determine `t`.
+//   * Consistency / implication queries are three-valued and do not
+//     explode: under inconsistent assumptions the implication queries
+//     return `Truth::Unknown` (not `True` by vacuity); only
+//     `check_consistency` / `check_chain_consistency` report `False`.
+//     Univariate consistency is exact over C for the polynomial part
+//     (common root iff the gcd of the relations has degree >= 1) and
+//     over R only when a sign condition asserts a real variable.
 //   * No floating point is used in any decision: all arithmetic is over
 //     the existing `Rational` / `detail` kernels.
 /**
@@ -911,26 +941,32 @@ struct SignRootResult {
   std::uint32_t matching_count = 0;
 };
 /**
- * @details Resto de `p` módulo a relação mônica `relation` (o
- *        resto é único mesmo para entrada não mônica, normalizada
- *        por `make_field`). A relação deve ser provada irredutível
- *        por `make_field`; módulos redutíveis ou não provados
- *        devolvem erro tipado e nenhum resto é produzido.
+ * @details Resto de `p` módulo a relação `relation`, no anel de
+ *        quociente Q[t]/(relation): o resto é único para qualquer
+ *        relação não nula de grau >= 1, irredutível ou não (entrada
+ *        não mônica é normalizada para a forma mônica). Relação
+ *        nula ou constante devolve `InvalidPolynomial`; grau acima
+ *        de `limits.max_degree` devolve `BudgetExceeded`. Nenhuma
+ *        prova de irredutibilidade é exigida -- irreducibilidade
+ *        é propriedade de campo, não de resto.
  */
 Result<QPoly> reduce_mod_relation(const QPoly& p, const QPoly& relation,
                                   const Limits& limits = {});
 /**
- * @details Inverso de `t` módulo `relation` (o elemento `1/t` no
- *        corpo Q[t]/relation, via `inv` do gerador). Relação
- *        não provada irredutível devolve erro; relação `t` (gerador
- *        zero) devolve `DivisionByZero`.
+ * @details Inverso de `t` módulo `relation` (o elemento `1/t` em
+ *        Q[t]/(relation)), calculado por MDC estendido. Existe
+ *        exatamente quando `gcd(t, relation) == 1` (ex.: `a^2 == 1`
+ *        dá `1/a == a`); quando `gcd != 1` devolve `NonInvertible`
+ *        (ex.: `a^2 == 0`, onde `a` é divisor de zero), e
+ *        `DivisionByZero` se a relação é `t` (gerador zero).
  */
 Result<QPoly> inverse_mod_relation(const QPoly& relation,
                                    const Limits& limits = {});
 /**
- * @details Potência `t^exponent` módulo `relation` (expoentes
- *        negativos usam o inverso). Relação não provada irredutível
- *        devolve erro tipado.
+ * @details Potência `t^exponent` módulo `relation` no anel de
+ *        quociente (expoentes negativos usam o inverso por MDC
+ *        estendido, com as mesmas recusas de `inverse_mod_relation`).
+ *        Expoentes positivos não exigem irredutibilidade.
  */
 Result<QPoly> pow_mod_relation(const QPoly& relation, std::int64_t exponent,
                                const Limits& limits = {});
@@ -948,10 +984,13 @@ Result<SignRootResult> select_root_by_sign(const QPoly& relation,
 /**
  * @details Elimina a segunda variável: dada `relation_second(b) = 0`
  *        e `b = second_as_poly_in_first(a)`, devolve a relação
- *        mônica em `a`, `relation_second(second_as_poly_in_first(a))`,
- *        somente após provar a irredutibilidade de
- *        `relation_second` e da relação composta (`make_field`).
- *        Ex.: `b^2 - 2` com `b = a^2` devolve `a^4 - 2`.
+ *        mônica em `a`, `relation_second(second_as_poly_in_first(a))`.
+ *        A composição é uma identidade polinomial: vale para
+ *        relações redutíveis também (ex.: `b - 1` com `b = a^2`
+ *        devolve `a^2 - 1`). Composição nula ou constante não nula
+ *        devolve `InvalidPolynomial` (a constante não nula é um
+ *        sistema inconsistente; a nula é degenerada). Ex.:
+ *        `b^2 - 2` com `b = a^2` devolve `a^4 - 2`.
  */
 Result<QPoly> eliminate_second(const QPoly& relation_second,
                                const QPoly& second_as_poly_in_first,
@@ -969,33 +1008,195 @@ Result<QPoly> reduce_with_chain(const QPoly& relation_second,
  * @details Reduz `p(a, b)` módulo o ideal separável
  *        `<relation_first(a), relation_second(b)>`, reduzindo em
  *        `b` por linha e depois em `a` sobre coeficientes em `b`.
- *        Ambas as relações devem ser provadas irredutíveis
- *        (`make_field`); relações não separáveis (ex. `a^2 - b`)
- *        estão fora deste escopo — use `reduce_with_chain`.
+ *        Vale para relações não nulas de grau >= 1, irredutíveis
+ *        ou não; relações não separáveis (ex. `a^2 - b`) estão
+ *        fora deste escopo — use `reduce_with_chain`.
  *        Ex.: `(a + b)^2` sob `a^2 - 2`, `b^2 - 3` devolve `5 + 2ab`.
  */
 Result<BiPoly> reduce_bivariate(const BiPoly& p, const QPoly& relation_first,
                                 const QPoly& relation_second,
                                 const Limits& limits = {});
 
+// --- Assumption sets and three-valued queries (QPoly level only) ---
+// These are deliberately small, exact fragments of an assumption
+// system -- not a full logic. The variable is the single dummy `t`
+// of a `QPoly` (univariate) or the pair `(a, b)` of a `BiPoly`
+// (rows = powers of `a`, inner `QPoly` = powers of `b`). There is no
+// Expression / symbol layer here and no general solver: queries
+// that need more than the rules documented per function return
+// `Truth::Unknown`, and bivariate consistency for genuinely mixed
+// systems is a documented gap returning `Unknown`.
+/**
+ * @details Conjunto de hipóteses sobre uma única variável `t`:
+ *        relações polinomiais `relations[i](t) == 0` (polinômio
+ *        zero é ignorado), condições de sinal `signs` (`Positive`:
+ *        `t > 0`, `Negative`: `t < 0`, `None` sem efeito) e
+ *        hipótese opcional `assume_nonzero` (`t != 0`). Múltiplas
+ *        condições de sinal são mantidas como lista justamente
+ *        para detectar contradições (`Positive` + `Negative`).
+ */
+struct UnivariateAssumptions {
+  std::vector<QPoly> relations;
+  std::vector<SignCondition> signs;
+  bool assume_nonzero = false;
+};
+/**
+ * @details Consistência de um `UnivariateAssumptions`: `False`
+ *        somente quando provada inconsistente -- relação constante
+ *        não nula; MDC das relações de grau 0 (sem raiz comum em
+ *        C); `Positive` e `Negative` juntos; sinal sem raiz real
+ *        de `sign` do MDC (variável real); ou `assume_nonzero`
+ *        com o MDC sendo potência de `t`. Caso contrário `True`
+ *        (raiz comum em C do MDC, e raiz real de sinal quando um
+ *        sinal é imposto). Erros de enumeração de raízes propagam.
+ */
+Result<Truth> check_consistency(const UnivariateAssumptions& assumptions,
+                                const Limits& limits = {});
+/**
+ * @details `True`/`False`/`Unknown` para `t != 0` sob as hipóteses:
+ *        `True` por `assume_nonzero`, por sinal positivo/negativo,
+ *        ou quando `gcd(t, MDC) == 1` (0 não é raiz); `False` quando
+ *        o MDC é potência de `t` (t é forçado a 0); senão `Unknown`.
+ *        Hipóteses inconsistentes dão `Unknown` (sem explosão).
+ */
+Result<Truth> implies_nonzero(const UnivariateAssumptions& assumptions,
+                              const Limits& limits = {});
+/**
+ * @details `t == c` (c racional) sob as hipóteses: `True` quando
+ *        o MDC é potência de `(t - c)` (sem sinal) ou a única raiz
+ *        real de sinal é `c`; `False` quando `c` viola um sinal, ou
+ *        `MDC(c) != 0` (sem sinal), ou nenhuma raiz de sinal é `c`;
+ *        senão `Unknown` (c é raiz, mas há outras). Hipóteses
+ *        inconsistentes dão `Unknown`.
+ */
+Result<Truth> implies_equals_constant(const UnivariateAssumptions& assumptions,
+                                      const Rational& c, const Limits& limits = {});
+/**
+ * @details Raiz real única de `t` sob as hipóteses: usa o MDC das
+ *        relações (raízes comuns) filtrado pelo sinal efetivo e por
+ *        `assume_nonzero`. `determination == True` somente com
+ *        exatamente uma raiz distinta coincidente (então `root`
+ *        é válida); senão `Unknown` com `matching_count` exata.
+ *        Hipóteses inconsistentes dão `Unknown` aqui -- use
+ *        `check_consistency` para distinguir inconsistência de
+ *        ambiguidade.
+ */
+Result<SignRootResult> determine_root(const UnivariateAssumptions& assumptions,
+                                      const Limits& limits = {});
+/**
+ * @details Elimina uma cadeia de definições: `steps[i]` é a
+ *        próxima variável como polinômio na anterior
+ *        (`steps[0]`: v1 em v0, `steps[1]`: v2 em v1, ...),
+ *        `final_relation` é a relação da última variável. Devolve
+ *        a relação mônica composta na primeira variável, pela
+ *        composição iterada de trás para frente. Ex.:
+ *        `steps = {t^2, t^2}`, `final = t^2 - 2` devolve `t^8 - 2`
+ *        (a^2=b, b^2=c, c^2=2). Composição constante não nula
+ *        devolve `InvalidPolynomial` (inconsistente); composição
+ *        nula devolve o polinômio zero (nenhuma restrição na
+ *        primeira variável).
+ */
+Result<QPoly> eliminate_chain(const std::vector<QPoly>& steps,
+                              const QPoly& final_relation,
+                              const Limits& limits = {});
+/**
+ * @details Consistência de uma cadeia (`eliminate_chain`): `False`
+ *        quando a composição é constante não nula; `True` quando
+ *        a composição é calculável (grau >= 1 ou nula). Erros de
+ *        entrada propagam.
+ */
+Result<Truth> check_chain_consistency(const std::vector<QPoly>& steps,
+                                      const QPoly& final_relation,
+                                      const Limits& limits = {});
+/**
+ * @details `t == c` na primeira variável de uma cadeia: derivada
+ *        via `eliminate_chain` + `implies_equals_constant`.
+ *        Cadeia inconsistente dá `Unknown`.
+ */
+Result<Truth> chain_implies_equals_constant(const std::vector<QPoly>& steps,
+                                            const QPoly& final_relation,
+                                            const Rational& c,
+                                            const Limits& limits = {});
+/**
+ * @details `t^exponent == c` na primeira variável de uma cadeia:
+ *        `True` quando `t^exponent` reduz para a constante `c`
+ *        módulo a relação derivada; `False` quando reduz para
+ *        outra constante; senão `Unknown`. Cadeia inconsistente
+ *        dá `Unknown`. Ex.: a^2=b, b^2=c, c^2=2 dá `t^8 == 2`.
+ */
+Result<Truth> chain_implies_power_equals(const std::vector<QPoly>& steps,
+                                         const QPoly& final_relation,
+                                         std::uint32_t exponent,
+                                         const Rational& c,
+                                         const Limits& limits = {});
+/**
+ * @details Hipóteses bivariadas em `(a, b)` (`BiPoly`: linhas =
+ *        potências de `a`, interno = potências de `b`): relações
+ *        polinomiais `== 0` e hipóteses opcionais `a != 0` /
+ *        `b != 0`. É um fragmento, não um solver geral.
+ */
+struct BivariateAssumptions {
+  std::vector<BiPoly> relations;
+  bool first_nonzero = false;
+  bool second_nonzero = false;
+};
+/** @details Variável de uma consulta bivariada: primeira (`a`) ou segunda (`b`). */
+enum class BiVariable : std::uint8_t { First, Second };
+/**
+ * @details Consistência bivariada, fragmento exato: `False` para
+ *        relação constante não nula, ou quando todas as relações
+ *        são univariadas na mesma variável (ou separadas em
+ *        a-only / b-only) e o MDC correspondente tem grau 0.
+ *        Sistemas genuinamente mistos (ex.: `a*b == 1`) devolvem
+ *        `Unknown`: decidir consistência geral exige Groebner /
+ *        resultantes, fora deste escopo (gap documentado).
+ */
+Result<Truth> check_consistency(const BivariateAssumptions& assumptions,
+                                const Limits& limits = {});
+/**
+ * @details `var == 0` sob hipóteses bivariadas, por regras exatas
+ *        limitadas: hipótese de não nulo (`False`), relações
+ *        univariadas na variável (MDC potência de `t`), monômios
+ *        puros e produtos `var^i * other^j == 0` (com o outro
+ *        variável assumido não nulo). Senão `Unknown`. Hipóteses
+ *        provadas inconsistentes dão `Unknown`.
+ */
+Result<Truth> implies_zero(const BivariateAssumptions& assumptions, BiVariable var,
+                           const Limits& limits = {});
+/**
+ * @details `var != 0` sob hipóteses bivariadas, por regras exatas
+ *        limitadas: hipótese de não nulo, relações univariadas na
+ *        variável com `gcd(t, rel) == 1`, e produtos
+ *        `var^i * other^j == c` com `c != 0`. Senão `Unknown`.
+ *        Hipóteses provadas inconsistentes dão `Unknown`.
+ */
+Result<Truth> implies_nonzero(const BivariateAssumptions& assumptions, BiVariable var,
+                              const Limits& limits = {});
+
 // ----------------------------------------- Priority 5: function fields ----
-// Quadratic function fields y^2 = f(x) over the rational function field
-// Q(x) (FIRST increment, scoped honestly to degree 2 in y; y^n = f(x) for
-// n >= 3 and general monic quadratics y^2 + A(x)*y + B(x) are future
-// work, not simulated). Q(x) elements are reduced pairs of Q[x]
-// polynomials: gcd-reduced with `detail::p_gcd_monic` and stored with a
-// monic denominator (zero is `({}, {1})`). A function-field element is
-// `a(x) + b(x)*y` with `a, b` in Q(x), reduced by y^2 -> f(x). Products
-// use (a1+b1 y)(a2+b2 y) = (a1 a2 + b1 b2 f) + (a1 b2 + a2 b1) y;
-// inverses use the norm N(a+by) = a^2 - b^2 f:
-// (a+by)^{-1} = (a-by)/N(a+by). `y^2 - f(x)` is irreducible over Q(x)
-// iff f is not a square in Q(x) (squarefree decomposition of f: every
-// squarefree component with even multiplicity and a rational-square
-// leading coefficient, verified by reconstruction); square f is
-// refused with `ReducibleModulus`. Differentiation is implicit:
-// 2*y*(dy/dx) = f'(x), i.e. dy/dx = f'(x)/(2y) = (f'(x)/(2 f(x)))*y,
-// computed exactly in the field. See
-// `src/algebra/algebraic_function_field.cpp`.
+// General function fields K = Q(x)[y] / (m(x,y)), where m is monic in y
+// of arbitrary degree n >= 1 and its coefficients are in Q(x). The
+// legacy `make_function_field(f)` builds the special case m = y^2 - f.
+// Q(x) elements are reduced pairs of Q[x] polynomials: gcd-reduced
+// with `detail::p_gcd_monic` and stored with a monic denominator
+// (zero is `({}, {1})`). A function-field element is
+// a_0(x) + a_1(x)*y + ... + a_{n-1}(x)*y^{n-1} with a_i in Q(x),
+// reduced modulo m via y^n = -sum_{i<n} c_i(x) y^i. Products reduce
+// the same way; inverses are obtained from the determinant of the
+// multiplication matrix over Q(x) (equivalently, by solving that
+// matrix against e_0), so `norm(a)` is that determinant.
+// Irreducibility over Q(x) is only ever accepted on a proof: the
+// quadratic discriminant, the pure-power (Capelli) criterion for
+// y^n - f, Eisenstein at a prime p(x) of Q[x] (valuation in Q(x)),
+// integer Eisenstein after clearing denominators, a repeated-factor
+// (gcd with dm/dy) detection for refusals, and rational
+// specialization (irreducibility of m(a, y) over Q for one rational a
+// implies irreducibility over Q(x) for a monic m). Anything else is
+// refused with `UnknownIrreducibility` -- never accepted unproven.
+// Differentiation is generic implicit differentiation:
+// dy/dx = -(dm/dx) / (dm/dy), evaluated in the field, and
+// derivative(sum a_i y^i) = sum a_i' y^i + (sum i a_i y^{i-1}) dy/dx.
+// See `src/algebra/algebraic_function_field.cpp`.
 /**
  * @details Funcao racional em `Q(x)`: par reduzido `(num, den)` de
  *        polinomios sobre Q (coeficientes crescentes, aparados).
@@ -1088,50 +1289,109 @@ Result<RationalFunction> derivative(const RationalFunction& a,
  */
 Result<bool> is_square_in_qx(const QPoly& f, const Limits& limits = {});
 /**
- * @details Corpo de funcoes quadratico `Q(x)(y)` com `y^2 = f(x)`.
- *        O polinomio `f_` e mantido como dado (apanhado), sem
- *        normalizacao: `y^2 = f` e `y^2 = c^2*f` sao definicoes
- *        distintas (geradores escalados), como os modulos de `Field`.
- *        Construidos apenas por `make_function_field`, apos prova
- *        de que `f` nao e quadrado em Q(x).
+ * @details Corpo de funcoes `Q(x)[y]/(m)`, com `m` mônico em `y` de
+ *        grau `degree() >= 1` e coeficientes em `Q(x)` guardados em
+ *        ordem crescente `coeffs()[0..n]` (o ultimo e `1`). `f()`
+ *        e legado: so e preenchido quando `m = y^2 - f(x)` com
+ *        `f` polinomio em `x` (caso `make_function_field(f)`); em
+ *        campos gerais fica vazio. Construidos apenas pelas
+ *        fabricas, apos prova de irreducibilidade de `m` sobre
+ *        `Q(x)` (ver comentario da secao). "Mesmo campo" significa
+ *        mesmos coeficientes normalizados.
  */
 class FunctionField {
  public:
   FunctionField() = default;
+  // Legacy: `f` of `y^2 = f(x)`; empty for general moduli.
   const QPoly& f() const { return f_; }
   const Limits& limits() const { return limits_; }
-  bool valid() const { return !f_.empty(); }
+  bool valid() const { return degree_ >= 1 && coeffs_.size() == degree_ + 1; }
+  std::uint32_t degree() const { return degree_; }
+  const std::vector<RationalFunction>& coeffs() const { return coeffs_; }
+  const RationalFunction& coeff(std::size_t i) const { return coeffs_.at(i); }
+  bool is_pure_quadratic() const {
+    return degree_ == 2 && coeffs_.size() == 3 && coeffs_[1].is_zero();
+  }
 
-  // Construction state; set only by make_function_field.
+  // Construction state; set only by the factories.
   QPoly f_;
   Limits limits_;
+  std::vector<RationalFunction> coeffs_;
+  std::uint32_t degree_ = 0;
   friend Result<FunctionField> make_function_field(const QPoly& f, const Limits& limits);
+  friend Result<FunctionField> make_function_field_from_modulus(
+      const std::vector<RationalFunction>& coeffs, const Limits& limits);
+  friend Result<FunctionField> make_function_field_from_poly_coeffs(
+      const std::vector<QPoly>& coeffs, const Limits& limits);
 };
 /**
- * @details Construi o corpo de funcoes `y^2 = f(x)`. Refusa com
+ * @details Construi o corpo de funcoes legado `y^2 = f(x)` (equival.
+ *        `m = y^2 - f`, coeficientes em `Q(x)`). Refusa com
  *        `InvalidPolynomial` para `f` zero, com `ReducibleModulus`
  *        quando `f` e um quadrado em Q(x) (`y^2 - f` redutivel) e
  *        com `BudgetExceeded` para grau/bits acima de `limits`.
  */
 Result<FunctionField> make_function_field(const QPoly& f, const Limits& limits = {});
 /**
- * @details Elemento de um corpo de funcoes: `a(x) + b(x)*y` com
- *        `a`, `b` em Q(x) na forma reduzida. Construidos apenas por
- *        fabricas (`zero`/`one`/`generator`/`from_*`); operacoes
- *        entre corpos com `f` diferente falham com `DomainMismatch`.
+ * @details Construi `Q(x)[y]/(m)` a partir dos coeficientes de `m`
+ *        em `y`, em ordem crescente, cada um em `Q(x)`. O coeficiente
+ *        lider e normalizado para `1` (os demais sao divididos por
+ *        ele); coeficientes finais nulos sao aparados. Aceita
+ *        somente apos prova de irreducibilidade de `m` sobre `Q(x)`
+ *        (discriminante quadratico / criterio de potencia pura /
+ *        Eisenstein em `p(x)` ou inteiro / especializacao racional);
+ *        redutibilidade provada devolve `ReducibleModulus`, falta
+ *        de prova devolve `UnknownIrreducibility`.
+ */
+Result<FunctionField> make_function_field_from_modulus(
+    const std::vector<RationalFunction>& coeffs, const Limits& limits = {});
+/**
+ * @details Como `make_function_field_from_modulus`, mas com os
+ *        coeficientes dados como polinomios em `x` (coeridos para
+ *        `Q(x)` com denominador `1`).
+ */
+Result<FunctionField> make_function_field_from_poly_coeffs(
+    const std::vector<QPoly>& coeffs, const Limits& limits = {});
+/**
+ * @details Elemento de um corpo de funcoes: `sum_{i<n} a_i(x) y^i`
+ *        com `a_i` em Q(x) na forma reduzida (guardados em
+ *        `coeffs()`, de tamanho `field().degree()`). `a()` e `b()`
+ *        sao os atalhos legados para os coeficientes de `y^0` e
+ *        `y^1` (zero quando o grau e menor). Construidos apenas
+ *        por fabricas (`zero`/`one`/`generator`/`from_*`);
+ *        operacoes entre campos diferentes falham com
+ *        `DomainMismatch`.
  */
 class FFElement {
  public:
   FFElement() = default;
   const FunctionField& field() const { return field_; }
-  const RationalFunction& a() const { return a_; }
-  const RationalFunction& b() const { return b_; }
-  bool is_zero() const { return a_.is_zero() && b_.is_zero(); }
+  const std::vector<RationalFunction>& coeffs() const { return coeffs_; }
+  const RationalFunction& coeff(std::size_t i) const {
+    return i < coeffs_.size() ? coeffs_[i] : zero_ref();
+  }
+  const RationalFunction& a() const { return coeff(0); }
+  const RationalFunction& b() const { return coeff(1); }
+  bool is_zero() const {
+    for (const RationalFunction& c : coeffs_)
+      if (!c.is_zero()) return false;
+    return true;
+  }
 
   // Construction state; set only by factories (invariants maintained there).
   FunctionField field_;
-  RationalFunction a_;
-  RationalFunction b_;
+  std::vector<RationalFunction> coeffs_;
+
+ private:
+  static const RationalFunction& zero_ref() {
+    static const RationalFunction z = [] {
+      RationalFunction r;
+      r.num = {};
+      r.den = {Rational{1}};
+      return r;
+    }();
+    return z;
+  }
 };
 /**
  * @details Elemento zero do corpo de funcoes.
@@ -1142,7 +1402,8 @@ Result<FFElement> zero(const FunctionField& field);
  */
 Result<FFElement> one(const FunctionField& field);
 /**
- * @details Gerador formal `y` do corpo de funcoes (`a = 0`, `b = 1`).
+ * @details Gerador formal `y` do corpo de funcoes (reduzido modulo
+ *        `m` quando o grau e `1`, em que `y` vale `-c_0(x)`).
  */
 Result<FFElement> generator(const FunctionField& field);
 /**
@@ -1162,13 +1423,23 @@ Result<FFElement> from_rational_function(const FunctionField& field,
                                          const RationalFunction& r);
 /**
  * @details Construi `a(x) + b(x)*y` a partir das partes em Q(x),
- *        renormalizando cada parte via `make_rational_function`.
+ *        renormalizando cada parte via `make_rational_function`
+ *        e reduzindo modulo `m` (no grau `1`, `y` e substituido
+ *        por `-c_0(x)`).
  */
 Result<FFElement> from_ab(const FunctionField& field, const RationalFunction& a,
                           const RationalFunction& b);
 /**
- * @details Soma de elementos do mesmo corpo de funcoes (mesmo `f`).
- *        @return A soma, ou `DomainMismatch` se os `f` diferirem.
+ * @details Construi um elemento a partir dos coeficientes
+ *        `a_0..a_k` em Q(x) (ordem crescente), renormalizando
+ *        cada um e reduzindo modulo `m` quando `k >= grau(m)`;
+ *        coeficientes omisso apos o ultimo dado valem zero.
+ */
+Result<FFElement> from_coefficients(const FunctionField& field,
+                                    const std::vector<RationalFunction>& coeffs);
+/**
+ * @details Soma de elementos do mesmo campo.
+ *        @return A soma, ou `DomainMismatch` se os campos diferirem.
  */
 Result<FFElement> add(const FFElement& a, const FFElement& b);
 /**
@@ -1180,16 +1451,17 @@ Result<FFElement> sub(const FFElement& a, const FFElement& b);
  */
 Result<FFElement> neg(const FFElement& a);
 /**
- * @details Produto em `y^2 -> f(x)`: `(a1+b1 y)(a2+b2 y) =
- *        (a1 a2 + b1 b2 f) + (a1 b2 + a2 b1) y`.
+ * @details Produto em `Q(x)[y]/(m)`: convolucao em `y` seguida
+ *        de reducao `y^n = -sum_{i<n} c_i y^i`.
  *        @return O produto, ou `DomainMismatch`/`BudgetExceeded`.
  */
 Result<FFElement> mul(const FFElement& a, const FFElement& b);
 /**
- * @details Inverso via norma: `(a+by)^{-1} = (a-by)/(a^2 - b^2 f)`.
- *        `inv(0)` devolve `DivisionByZero`; norma zero para elemento
- *        nao nulo devolve `NonInvertible` (defensivo: nao ocorre em
- *        corpos validos, pois implicaria `f` quadrado em Q(x)).
+ * @details Inverso via a matriz de multiplicacao sobre `Q(x)`:
+ *        resolve `M_a * v = e_0` (o determinante de `M_a` e a
+ *        norma). `inv(0)` devolve `DivisionByZero`; matriz singular
+ *        para elemento nao nulo devolve `NonInvertible`
+ *        (defensivo: nao ocorre em campos validos).
  */
 Result<FFElement> inv(const FFElement& a);
 /**
@@ -1207,30 +1479,34 @@ Result<FFElement> pow(const FFElement& a, std::int64_t exponent);
  */
 Result<bool> is_zero(const FFElement& a);
 /**
- * @details Igualdade no mesmo corpo de funcoes: mesmo `f` e partes
- *        reduzidas identicas. `DomainMismatch` se os `f` diferirem.
+ * @details Igualdade no mesmo campo: mesmo modulo normalizado e
+ *        coeficientes reduzidos identicos. `DomainMismatch` se os
+ *        campos diferirem.
  */
 Result<bool> equal_same_field(const FFElement& a, const FFElement& b);
 /**
- * @details Conjugado galoisiano `a - b*y` (a outra raiz de `y^2 - f`
- *        e `-y`, logo o conjugado de `a + b y` e `a - b y`).
+ * @details Conjugado galoisiano `a - b*y` -- somente para
+ *        `m = y^2 - f(x)` puro quadratico (a outra raiz e `-y`).
+ *        Em outros graus devolve `Unsupported` (conjugacao nao
+ *        e necessaria nem geral sem especificar o automorfismo).
  */
 Result<FFElement> conjugate(const FFElement& a);
 /**
- * @details Norma relativa a Q(x): `N(a+by) = a^2 - b^2*f`, como
- *        funcao racional em Q(x). Nao e zero para `a+by` nao nulo em
- *        corpo valido.
+ * @details Norma relativa a Q(x): determinante da matriz de
+ *        multiplicacao por `a` sobre `Q(x)`. Nao e zero para
+ *        `a` nao nulo em campo valido.
  */
 Result<RationalFunction> norm(const FFElement& a);
 /**
- * @details Derivada implicita `dy/dx = f'(x)/(2y)`, representada
- *        exata como `(f'(x)/(2 f(x))) * y` (pois `1/y = y/f`).
- *        Satisfaz `2*y*(dy/dx) == f'(x)` em todo o corpo.
+ * @details Derivada implicita `dy/dx = -(dm/dx)/(dm/dy)`, avaliada
+ *        exatamente no campo (quociente dos elementos `dm/dx` e
+ *        `dm/dy`). Satisfaz `dm/dx + (dm/dy)*(dy/dx) == 0`.
  */
 Result<FFElement> dy_dx(const FunctionField& field);
 /**
- * @details Derivada em relacao a `x` de `a(x) + b(x)*y`, tratando
- *        `y` como funcao de `x`: `a' + (b' + b*f'/(2f)) * y`.
+ * @details Derivada em relacao a `x` de `sum a_i(x) y^i`, tratando
+ *        `y` como funcao de `x`: `sum a_i' y^i +
+ *        (sum i a_i y^{i-1}) * (dy/dx)`.
  */
 Result<FFElement> derivative(const FFElement& a);
 

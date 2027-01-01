@@ -105,15 +105,20 @@ int suite_algebraic_assumptions_reduce() {
                       "a^4 mod (a^3-2) == 2a");
   expect_qpoly_result(reduce_mod_relation(poly_i({0, 0, 1}), poly_i({-3, 1})), poly_i({9}),
                       "a^2 mod (a-3) == 9");
-  // Refusals: reducible, zero, constant, unproved (degree 3, proofs off).
-  expect_error(reduce_mod_relation(poly_i({0, 0, 0, 0, 1}), poly_i({-1, 0, 1})),
-               ErrorCode::ReducibleModulus, "a^4 mod (a^2-1) reducible refused");
+  // Reducible relations reduce in the quotient ring Q[t]/(x^2-1);
+  // no irreducibility proof is needed for a remainder.
+  expect_qpoly_result(reduce_mod_relation(poly_i({0, 0, 0, 0, 1}), poly_i({-1, 0, 1})),
+                      poly_i({1}), "a^4 mod (a^2-1) == 1 (reducible, quotient ring)");
+  expect_qpoly_result(reduce_mod_relation(poly_i({-1, 0, 1}), poly_i({-1, 0, 1})), QPoly{},
+                      "(a-1)(a+1) mod (a^2-1) == 0");
+  // Proof controls no longer gate reduction: a remainder needs no
+  // irreducibility certificate.
+  expect_qpoly_result(reduce_mod_relation(poly_i({0, 0, 0, 1}), kT3m2, no_proof_limits()),
+                      poly_i({2}), "a^3 mod (a^3-2) == 2 with proofs off");
   expect_error(reduce_mod_relation(poly_i({1}), QPoly{}), ErrorCode::InvalidPolynomial,
                "zero relation refused");
   expect_error(reduce_mod_relation(poly_i({1}), poly_i({5})), ErrorCode::InvalidPolynomial,
                "constant relation refused");
-  expect_error(reduce_mod_relation(poly_i({0, 0, 0, 1}), kT3m2, no_proof_limits()),
-               ErrorCode::UnknownIrreducibility, "a^3 mod (a^3-2) unproved refused");
 
   // Inverse: 1/a = a/2 for a^2 = 2; also via pow(-1).
   expect_qpoly_result(inverse_mod_relation(kT2m2), poly({0, 1, 1, 2}),
@@ -127,10 +132,13 @@ int suite_algebraic_assumptions_reduce() {
   expect_qpoly_result(inverse_mod_relation(poly_i({-3, 1})), poly({1, 3}), "1/a mod (a-3) == 1/3");
   expect_error(pow_mod_relation(poly_i({0, 1}), -1), ErrorCode::DivisionByZero,
                "inverse of generator of (t) is DivisionByZero");
-  expect_error(inverse_mod_relation(poly_i({-1, 0, 1})), ErrorCode::ReducibleModulus,
-               "inverse mod (a^2-1) reducible refused");
-  expect_error(pow_mod_relation(kT3m2, 3, no_proof_limits()), ErrorCode::UnknownIrreducibility,
-               "a^3 (pow) unproved refused");
+  // 1/a is a unit mod (a^2-1) (gcd(t, a^2-1) == 1), but not mod (a^2).
+  expect_qpoly_result(inverse_mod_relation(poly_i({-1, 0, 1})), poly_i({0, 1}),
+                      "1/a mod (a^2-1) == a");
+  expect_error(inverse_mod_relation(poly_i({0, 0, 1})), ErrorCode::NonInvertible,
+               "1/a mod (a^2) refused NonInvertible");
+  expect_qpoly_result(pow_mod_relation(kT3m2, 3, no_proof_limits()), poly_i({2}),
+                      "a^3 (pow) == 2 with proofs off");
   return 0;
 }
 
@@ -213,14 +221,14 @@ int suite_algebraic_assumptions_two_var() {
                       poly_i({0, 0, 2}), "a^6 under a^2=b, b^2=2 == 2a^2");
   expect_qpoly_result(reduce_with_chain(b_sq2, b_as_a_sq, b_as_a_sq), b_as_a_sq,
                       "a^2 reduced under a^4-2 is a^2 (representation of b)");
-  // Refusals: composed relation reducible (b-1 with b=a^2 -> a^2-1),
-  // and source relation reducible.
-  expect_error(eliminate_second(poly_i({-1, 1}), b_as_a_sq), ErrorCode::ReducibleModulus,
-               "eliminate_second(b-1, b=a^2) -> a^2-1 reducible refused");
-  expect_error(eliminate_second(poly_i({-1, 0, 1}), poly_i({0, 1})), ErrorCode::ReducibleModulus,
-               "eliminate_second(b^2-1, b=a) source reducible refused");
-  expect_error(reduce_with_chain(poly_i({-1, 0, 1}), poly_i({0, 1}), poly_i({0, 0, 0, 0, 1})),
-               ErrorCode::ReducibleModulus, "reduce_with_chain with reducible source refused");
+  // Reducible compositions/sources are now valid polynomial identities:
+  // b-1 with b=a^2 gives a^2-1, and b^2-1 with b=a gives a^2-1.
+  expect_qpoly_result(eliminate_second(poly_i({-1, 1}), b_as_a_sq), poly_i({-1, 0, 1}),
+                      "eliminate_second(b-1, b=a^2) == a^2-1");
+  expect_qpoly_result(eliminate_second(poly_i({-1, 0, 1}), poly_i({0, 1})), poly_i({-1, 0, 1}),
+                      "eliminate_second(b^2-1, b=a) == a^2-1");
+  expect_qpoly_result(reduce_with_chain(poly_i({-1, 0, 1}), poly_i({0, 1}), poly_i({0, 0, 0, 0, 1})),
+                      poly_i({1}), "a^4 under b=a, b^2=1 == 1");
 
   // a^2 = 2, b^2 = 3: (a+b)^2 = 5 + 2ab, no sign assumptions.
   const QPoly rel_a = poly_i({-2, 0, 1});
@@ -249,10 +257,13 @@ int suite_algebraic_assumptions_two_var() {
   expect_bipoly_result(reduce_bivariate(a2b2, rel_a, rel_b), BiPoly{poly_i({6})},
                        "a^2 b^2 == 6");
   expect_bipoly_result(reduce_bivariate(BiPoly{}, rel_a, rel_b), BiPoly{}, "0 == 0");
-  expect_bipoly_error(reduce_bivariate(sum_sq, poly_i({-1, 0, 1}), rel_b),
-                      ErrorCode::ReducibleModulus, "reduce_bivariate rel_a reducible refused");
-  expect_bipoly_error(reduce_bivariate(sum_sq, rel_a, poly_i({-4, 0, 1})),
-                      ErrorCode::ReducibleModulus, "reduce_bivariate rel_b reducible refused");
+  // Reducible separable relations reduce per-variable as well.
+  expect_bipoly_result(reduce_bivariate(sum_sq, poly_i({-1, 0, 1}), rel_b),
+                       BiPoly{poly_i({4}), poly_i({0, 2})},
+                       "(a+b)^2 mod (a^2-1, b^2-3) == 4+2ab");
+  expect_bipoly_result(reduce_bivariate(sum_sq, rel_a, poly_i({-4, 0, 1})),
+                       BiPoly{poly_i({6}), poly_i({0, 2})},
+                       "(a+b)^2 mod (a^2-2, b^2-4) == 6+2ab");
   return 0;
 }
 

@@ -403,6 +403,10 @@ Result<Tensor> radical_leaf(const TensorCtx& ctx, const Rational& base, const Ra
   const int64_t q = *q_opt;
   const int64_t p = *p_opt;
   if (base.is_negative()) {
+    // Odd denominator: engine real-root convention (DEC-02: the real
+    // odd root, sign = sign(base)^p), NOT the principal complex root.
+    // Even denominator 2 below is principal (sqrt(-4) == 2*I); every
+    // other even denominator needs a root of unity and is refused.
     if (q % 2 == 1) {
       const auto pos = radical_leaf(ctx, detail::r_abs(base), exp);
       if (!pos.ok) return pos;
@@ -659,6 +663,371 @@ Result<Number> to_algebraic_rootof(const Expression& e, const Limits& limits) {
   return rootof(poly.value, static_cast<uint32_t>(*idx64), limits);
 }
 
+
+// ------------------------------------------------ RootOf arithmetic ----
+// Expressions built from a SINGLE RootOf atom with rational constants
+// via Add/Mul and integer Pow (including division, represented as a
+// negative integer Pow) are rational functions of that root. Reduce
+// them modulo the root's minpoly in Q[t]/m (proved irreducible by
+// make_field) and evaluate with eval_at: no radical form is ever
+// assumed, so this works for non-radical minima such as t^5-t-1.
+bool contains_rootof(const Expression& e) {
+  if (is_node(e, AlgebraicNodeType::RootOf)) return true;
+  for (const Expression& child : e.args())
+    if (contains_rootof(child)) return true;
+  return false;
+}
+struct RootOfAtom {
+  QPoly poly;
+  std::uint32_t index = 0;
+  Expression expr;
+  bool set = false;
+};
+struct RatFunc {
+  QPoly num;
+  QPoly den;  // never empty (zero polynomial)
+};
+std::optional<RatFunc> ratfunc_pow(RatFunc base, int64_t e) {
+  if (e < 0) std::swap(base.num, base.den);
+  const int64_t n = e < 0 ? -e : e;
+  if (n > 1000) return std::nullopt;
+  RatFunc result{QPoly{Rational{1}}, QPoly{Rational{1}}};
+  for (int64_t i = 0; i < n; ++i) {
+    result.num = detail::p_mul(result.num, base.num);
+    result.den = detail::p_mul(result.den, base.den);
+    detail::trim(result.num);
+    detail::trim(result.den);
+    if (result.num.size() > 2048 || result.den.size() > 2048) return std::nullopt;
+    if (result.den.empty()) return std::nullopt;
+  }
+  return result;
+}
+std::optional<RatFunc> parse_ratfunc(const Expression& e, RootOfAtom& atom) {
+  if (const auto r = as_rational_expr(e)) return RatFunc{QPoly{*r}, QPoly{Rational{1}}};
+  if (is_node(e, AlgebraicNodeType::RootOf)) {
+    const auto args = e.args();
+    if (args.size() != 2) return std::nullopt;
+    const auto idx = as_rational_expr(args[1]);
+    const auto idx64 = idx ? rat_as_int64(*idx) : std::nullopt;
+    if (!idx || !idx64 || *idx64 < 0 || *idx64 > 4294967295LL) return std::nullopt;
+    const auto poly = poly_from_expression(args[0]);
+    if (!poly.ok) return std::nullopt;
+    if (!atom.set) {
+      atom.set = true;
+      atom.poly = poly.value;
+      atom.index = static_cast<std::uint32_t>(*idx64);
+      atom.expr = e;
+    } else if (atom.poly != poly.value || atom.index != static_cast<std::uint32_t>(*idx64)) {
+      return std::nullopt;  // two different RootOf atoms: compositum
+    }
+    return RatFunc{QPoly{Rational{}, Rational{1}}, QPoly{Rational{1}}};
+  }
+  if (is_node(e, AlgebraicNodeType::Add)) {
+    RatFunc result{QPoly{}, QPoly{Rational{1}}};
+    for (const Expression& child : e.args()) {
+      const auto c = parse_ratfunc(child, atom);
+      if (!c) return std::nullopt;
+      result.num = detail::p_add(detail::p_mul(result.num, c->den),
+                                 detail::p_mul(c->num, result.den));
+      result.den = detail::p_mul(result.den, c->den);
+      detail::trim(result.num);
+      detail::trim(result.den);
+      if (result.den.empty()) return std::nullopt;
+    }
+    return result;
+  }
+  if (is_node(e, AlgebraicNodeType::Mul)) {
+    RatFunc result{QPoly{Rational{1}}, QPoly{Rational{1}}};
+    for (const Expression& child : e.args()) {
+      const auto c = parse_ratfunc(child, atom);
+      if (!c) return std::nullopt;
+      result.num = detail::p_mul(result.num, c->num);
+      result.den = detail::p_mul(result.den, c->den);
+      detail::trim(result.num);
+      detail::trim(result.den);
+      if (result.den.empty()) return std::nullopt;
+    }
+    return result;
+  }
+  if (is_node(e, AlgebraicNodeType::Pow)) {
+    const auto args = e.args();
+    if (args.size() != 2) return std::nullopt;
+    const auto ex = as_rational_expr(args[1]);
+    const auto e64 = ex ? rat_as_int64(*ex) : std::nullopt;
+    if (!ex || !e64 || !ex->is_integer() || *e64 > 10000 || *e64 < -10000) return std::nullopt;
+    const auto base = parse_ratfunc(args[0], atom);
+    if (!base) return std::nullopt;
+    return ratfunc_pow(*base, *e64);
+  }
+  return std::nullopt;
+}
+Result<Number> to_algebraic_rootof_arith(const Expression& e, const Limits& limits) {
+  RootOfAtom atom;
+  const auto fn = parse_ratfunc(e, atom);
+  if (!fn || !atom.set)
+    return Result<Number>::make_err(ErrorCode::Unsupported,
+                                    "expression in a RootOf atom is not a rational function of a single root");
+  const auto a = to_algebraic_rootof(atom.expr, limits);
+  if (!a.ok) return Result<Number>::make_err(a.error.code, a.error.message);
+  const QPoly& m = a.value.minpoly();
+  QPoly num_r = detail::p_rem(fn->num, m);
+  QPoly den_r = detail::p_rem(fn->den, m);
+  detail::trim(num_r);
+  detail::trim(den_r);
+  if (den_r.empty())
+    return Result<Number>::make_err(ErrorCode::DivisionByZero,
+                                    "RootOf denominator vanishes at the root");
+  if (num_r.empty()) return Result<Number>::make_ok(from_rational_number(Rational{}));
+  const auto field = make_field(m, limits);
+  if (!field.ok) return Result<Number>::make_err(field.error.code, field.error.message);
+  const auto num_elem = from_coefficients(field.value, num_r, limits);
+  if (!num_elem.ok) return Result<Number>::make_err(num_elem.error.code, num_elem.error.message);
+  const auto den_elem = from_coefficients(field.value, den_r, limits);
+  if (!den_elem.ok) return Result<Number>::make_err(den_elem.error.code, den_elem.error.message);
+  const auto value = div(num_elem.value, den_elem.value);
+  if (!value.ok) return Result<Number>::make_err(value.error.code, value.error.message);
+  QPoly coeffs = value.value.coefficients();
+  detail::trim(coeffs);
+  return eval_at(a.value, coeffs);
+}
+
+// --------------------------------------------------- nested radicals ----
+// Real radical towers built from rational constants by Add/Mul and
+// sqrt of a sub-tower (affine steps only: a + b*B). Each step keeps
+// a monic minpoly plus an isolating interval: affine steps shift and
+// scale the minpoly; sqrt(B) composes B's minpoly with z^2 and picks
+// the unique root whose square equals B (via equal()), certifying the
+// principal real root. Complex radicands and sums of two different
+// radicals are refused (tensor ring / Unsupported), never guessed.
+struct TowerValue {
+  QPoly poly;  // monic irreducible; for a point, t - c
+  RationalInterval interval;
+  bool point = false;
+  Rational point_value{};
+};
+TowerValue tower_rational(const Rational& c) {
+  TowerValue v;
+  v.poly = {detail::r_neg(c), Rational{1}};
+  v.interval = *RationalInterval::build(c, c);
+  v.point = true;
+  v.point_value = c;
+  return v;
+}
+std::optional<TowerValue> tower_affine(const TowerValue& v, const Rational& a, const Rational& b) {
+  if (b.is_zero()) return std::nullopt;
+  if (v.point) return tower_rational(detail::r_add(a, detail::r_mul(b, v.point_value)));
+  const std::size_t deg = v.poly.size() - 1;
+  QPoly result;
+  QPoly shift_pow{Rational{1}};  // (t - a)^i
+  for (std::size_t i = 0; i <= deg; ++i) {
+    const auto coeff = rational_pow_int(b, static_cast<int64_t>(deg - i));
+    if (!coeff) return std::nullopt;
+    QPoly term = detail::p_scale(shift_pow, detail::r_mul(v.poly[i], *coeff));
+    result = detail::p_add(result, term);
+    shift_pow = detail::p_mul(shift_pow, QPoly{detail::r_neg(a), Rational{1}});
+  }
+  detail::trim(result);
+  if (result.empty() || result.size() != deg + 1 || !result.back().is_one()) return std::nullopt;
+  Rational lo = detail::r_add(a, detail::r_mul(b, v.interval.lower()));
+  Rational hi = detail::r_add(a, detail::r_mul(b, v.interval.upper()));
+  if (b.is_negative()) std::swap(lo, hi);
+  const auto iv = RationalInterval::build(lo, hi);
+  if (!iv) return std::nullopt;
+  TowerValue out;
+  out.poly = std::move(result);
+  out.interval = *iv;
+  out.point = false;
+  return out;
+}
+std::optional<TowerValue> tower_sqrt(const TowerValue& v, const Limits& limits) {
+  if (v.point) {
+    if (v.point_value.is_negative()) return std::nullopt;
+    if (const auto root = exact_sqrt(v.point_value)) return tower_rational(*root);
+    TowerValue out;
+    out.poly = {detail::r_neg(v.point_value), Rational{}, Rational{1}};
+    const auto iv = RationalInterval::build(Rational{}, detail::r_add(v.point_value, Rational{1}));
+    if (!iv) return std::nullopt;
+    out.interval = *iv;
+    out.point = false;
+    return out;
+  }
+  auto bnum = root_in_interval(v.poly, v.interval.lower(), v.interval.upper(), limits);
+  if (!bnum.ok) return std::nullopt;
+  if (bnum.value.point_exact()) {
+    if (bnum.value.interval().lower().is_negative()) return std::nullopt;
+    return tower_sqrt(tower_rational(bnum.value.interval().lower()), limits);
+  }
+  // Refine the isolating interval of B until positivity is certified.
+  Number refined = bnum.value;
+  static constexpr std::uint32_t kBits[] = {8, 12, 16, 24, 32, 48, 64, 96};
+  for (const std::uint32_t bits : kBits) {
+    if (refined.interval().lower() > Rational{}) break;
+    const auto iv = isolate_real(refined, bits, limits);
+    if (!iv.ok) return std::nullopt;
+    refined.interval_ = iv.value;
+  }
+  if (!(refined.interval().lower() > Rational{})) return std::nullopt;  // B <= 0 unproved-positive
+  const std::size_t deg = v.poly.size() - 1;
+  QPoly composed(2 * deg + 1, Rational{});
+  for (std::size_t i = 0; i <= deg; ++i) composed[2 * i] = v.poly[i];
+  const auto roots = roots_real(composed, limits);
+  if (!roots.ok) return std::nullopt;
+  for (const RealRoot& rr : roots.value) {
+    const Number& cand = rr.number;
+    // Exact sign, not an interval endpoint test: roots_real intervals
+    // may touch 0 as an endpoint, and both +/- roots square to B.
+    const auto cand_sign = sign(cand);
+    if (!cand_sign.ok || cand_sign.value <= 0) continue;  // negative (or zero) root
+    if (cand.point_exact() && cand.interval().lower() < Rational{}) continue;
+    const auto squared = pow(cand, 2);
+    if (!squared.ok) continue;
+    const auto eq = equal(squared.value, refined);
+    if (eq.ok && eq.value == Truth::True) {
+      TowerValue out;
+      out.poly = cand.minpoly();
+      out.interval = cand.interval();
+      out.point = cand.point_exact();
+      if (out.point) out.point_value = cand.interval().lower();
+      return out;
+    }
+  }
+  return std::nullopt;
+}
+std::optional<std::pair<Rational, Expression>> coeff_times_sqrt(const Expression& e) {
+  std::function<std::optional<std::pair<Rational, Expression>>(const Expression&)> go =
+      [&](const Expression& x) -> std::optional<std::pair<Rational, Expression>> {
+    if (is_node(x, AlgebraicNodeType::Pow)) {
+      const auto args = x.args();
+      if (args.size() == 2) {
+        if (const auto ex = as_rational_expr(args[1])) {
+          if (*ex == Rational{Integer{1}, Integer{2}}) return std::make_pair(Rational{1}, args[0]);
+        }
+      }
+      return std::nullopt;
+    }
+    if (is_node(x, AlgebraicNodeType::Mul)) {
+      Rational coeff{1};
+      bool found = false;
+      Expression base;
+      for (const Expression& f : x.args()) {
+        if (const auto r = as_rational_expr(f)) {
+          coeff = detail::r_mul(coeff, *r);
+          continue;
+        }
+        const auto sub = go(f);
+        if (!sub) return std::nullopt;
+        if (found) return std::nullopt;
+        found = true;
+        coeff = detail::r_mul(coeff, sub->first);
+        base = sub->second;
+      }
+      if (!found) return std::nullopt;
+      return std::make_pair(coeff, base);
+    }
+    return std::nullopt;
+  };
+  return go(e);
+}
+std::optional<TowerValue> tower_parse(const Expression& e, const Limits& limits) {
+  std::function<std::optional<TowerValue>(const Expression&)> go =
+      [&](const Expression& x) -> std::optional<TowerValue> {
+    if (const auto r = as_rational_expr(x)) return tower_rational(*r);
+    if (is_node(x, AlgebraicNodeType::Add)) {
+      Rational a{};
+      bool have_radical = false;
+      TowerValue inner;
+      Rational coeff;
+      for (const Expression& child : x.args()) {
+        if (const auto r = as_rational_expr(child)) {
+          a = detail::r_add(a, *r);
+          continue;
+        }
+        const auto cs = coeff_times_sqrt(child);
+        if (!cs) return std::nullopt;
+        if (have_radical) return std::nullopt;  // two different radicals
+        const auto radicand = go(cs->second);
+        if (!radicand) return std::nullopt;
+        const auto v = tower_sqrt(*radicand, limits);
+        if (!v) return std::nullopt;
+        have_radical = true;
+        inner = *v;
+        coeff = cs->first;
+      }
+      if (!have_radical) return tower_rational(a);
+      return tower_affine(inner, a, coeff);
+    }
+    if (is_node(x, AlgebraicNodeType::Mul)) {
+      Rational product{1};
+      bool have_nonrat = false;
+      TowerValue nonrat;
+      for (const Expression& child : x.args()) {
+        if (const auto r = as_rational_expr(child)) {
+          product = detail::r_mul(product, *r);
+          continue;
+        }
+        const auto v = go(child);
+        if (!v) return std::nullopt;
+        if (have_nonrat) return std::nullopt;  // product of two radicals
+        have_nonrat = true;
+        nonrat = *v;
+      }
+      if (!have_nonrat) return tower_rational(product);
+      return tower_affine(nonrat, Rational{}, product);
+    }
+    if (is_node(x, AlgebraicNodeType::Pow)) {
+      const auto args = x.args();
+      if (args.size() == 2) {
+        if (const auto ex = as_rational_expr(args[1])) {
+          if (*ex == Rational{Integer{1}, Integer{2}}) {
+            const auto base = go(args[0]);
+            if (!base) return std::nullopt;
+            return tower_sqrt(*base, limits);
+          }
+        }
+      }
+      return std::nullopt;
+    }
+    return std::nullopt;
+  };
+  return go(e);
+}
+Result<Number> tower_to_number(const Expression& e, const Limits& limits) {
+  const auto v = tower_parse(e, limits);
+  if (!v) return Result<Number>::make_err(ErrorCode::Unsupported, "nested radical tower not in affine/sqrt form");
+  if (v->point) return Result<Number>::make_ok(from_rational_number(v->point_value));
+  return root_in_interval(v->poly, v->interval.lower(), v->interval.upper(), limits);
+}
+// sqrt((F^m)^(1/2)) with even m: principal value is |F|^(m/2).
+Result<Number> square_power_abs(const Expression& e, const Limits& limits) {
+  auto unsupported = [](const std::string& m) {
+    return Result<Number>::make_err(ErrorCode::Unsupported, m);
+  };
+  if (!is_node(e, AlgebraicNodeType::Pow)) return unsupported("not a Pow");
+  const auto args = e.args();
+  if (args.size() != 2) return unsupported("Pow needs 2 operands");
+  const auto ex = as_rational_expr(args[1]);
+  if (!ex || (*ex != Rational{Integer{1}, Integer{2}} && *ex != Rational{Integer{-1}, Integer{2}}))
+    return unsupported("square_power_abs: exponent must be +/-1/2");
+  if (!is_node(args[0], AlgebraicNodeType::Pow)) return unsupported("square_power_abs: base must be a Pow");
+  const auto inner = args[0].args();
+  if (inner.size() != 2) return unsupported("square_power_abs: inner Pow needs 2 operands");
+  const auto mexp = as_rational_expr(inner[1]);
+  const auto m64 = mexp ? rat_as_int64(*mexp) : std::nullopt;
+  if (!mexp || !mexp->is_integer() || !m64 || *m64 == 0 || *m64 % 2 != 0 || *m64 > 1000 || *m64 < -1000)
+    return unsupported("square_power_abs: inner exponent must be a nonzero even integer");
+  const auto f = to_algebraic(inner[0], limits);
+  if (!f.ok) return Result<Number>::make_err(f.error.code, f.error.message);
+  if (f.value.has_complex_box()) return unsupported("square_power_abs: base is complex");
+  const auto h = pow(f.value, *m64 / 2);
+  if (!h.ok) return Result<Number>::make_err(h.error.code, h.error.message);
+  const auto s = sign(h.value);
+  if (!s.ok) return Result<Number>::make_err(s.error.code, s.error.message);
+  Result<Number> abs_h = s.value < 0 ? neg(h.value) : h;
+  if (!abs_h.ok) return Result<Number>::make_err(abs_h.error.code, abs_h.error.message);
+  if (*ex == Rational{Integer{-1}, Integer{2}}) return inv(abs_h.value);
+  return abs_h;
+}
+
 // ------------------------------------------------------- tensor -> Number
 std::optional<RationalInterval> widen_if_point(const RationalInterval& iv, std::uint32_t bits) {
   if (!iv.is_point()) return iv;
@@ -784,11 +1153,27 @@ Result<Number> to_algebraic(const Expression& expr, const Limits& limits) {
   if (expr.is_null())
     return Result<Number>::make_err(ErrorCode::Unsupported, "null expression");
   if (is_node(expr, AlgebraicNodeType::RootOf)) return to_algebraic_rootof(expr, limits);
-  const auto ctx = collect_context(expr, limits);
-  if (!ctx.ok) return Result<Number>::make_err(ctx.error.code, ctx.error.message);
-  const auto value = eval_tensor(ctx.value, expr);
-  if (!value.ok) return Result<Number>::make_err(value.error.code, value.error.message);
-  return tensor_to_number(ctx.value, value.value, limits);
+  // Compound expressions in a RootOf atom are rational functions of a
+  // single root; the tensor ring has no RootOf node, so this path is
+  // taken before it. A parse failure is an honest Unsupported (the
+  // tensor path would refuse the same expression).
+  if (contains_rootof(expr)) return to_algebraic_rootof_arith(expr, limits);
+  // Primary path: prime-root tensor ring. Only when it refuses do the
+  // fallback paths run, so every previously accepted expression keeps
+  // its previous result exactly.
+  Result<Number> primary;
+  if (const auto ctx = collect_context(expr, limits); ctx.ok) {
+    if (const auto value = eval_tensor(ctx.value, expr); value.ok)
+      primary = tensor_to_number(ctx.value, value.value, limits);
+    else
+      primary = Result<Number>::make_err(value.error.code, value.error.message);
+  } else {
+    primary = Result<Number>::make_err(ctx.error.code, ctx.error.message);
+  }
+  if (primary.ok) return primary;
+  if (const auto sq = square_power_abs(expr, limits); sq.ok) return sq;
+  if (const auto tw = tower_to_number(expr, limits); tw.ok) return tw;
+  return primary;
 }
 
 namespace {
@@ -931,6 +1316,71 @@ Result<Expression> algebraic_reduce(const Expression& expr, const Limits& limits
   return from_algebraic(value.value, limits);
 }
 
+namespace {
+// Flatten Mul chains into factors (nested Mul nodes included).
+void flatten_mul_factors(const Expression& e, std::vector<Expression>& out) {
+  if (is_node(e, AlgebraicNodeType::Mul)) {
+    for (const Expression& child : e.args()) flatten_mul_factors(child, out);
+  } else {
+    out.push_back(e);
+  }
+}
+// Value of a factor that is a rational constant, or a rational constant
+// raised to an integer power (e.g. 7^-1); nullopt otherwise.
+std::optional<Rational> rational_factor_value(const Expression& e) {
+  if (const auto r = as_rational_expr(e)) return *r;
+  if (is_node(e, AlgebraicNodeType::Pow)) {
+    const auto args = e.args();
+    if (args.size() == 2) {
+      if (const auto base = as_rational_expr(args[0])) {
+        if (const auto ex = as_rational_expr(args[1])) {
+          const auto e64 = rat_as_int64(*ex);
+          if (ex->is_integer() && e64) return rational_pow_int(*base, *e64);
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+// True when e == r * pi for a rational r (pi alone, r*pi, pi/r, ...).
+bool parse_pi_multiple(const Expression& e, Rational& r) {
+  if (is_constant_named(e, "pi")) { r = Rational{1}; return true; }
+  if (!is_node(e, AlgebraicNodeType::Mul)) return false;
+  std::vector<Expression> factors;
+  flatten_mul_factors(e, factors);
+  int pi_count = 0;
+  Rational product{1};
+  for (const Expression& f : factors) {
+    if (is_constant_named(f, "pi")) { ++pi_count; continue; }
+    const auto v = rational_factor_value(f);
+    if (!v) return false;
+    product = detail::r_mul(product, *v);
+  }
+  if (pi_count != 1) return false;
+  r = product;
+  return true;
+}
+// True when e == r * I * pi for a rational r.
+bool parse_imag_pi_multiple(const Expression& e, Rational& r) {
+  if (!is_node(e, AlgebraicNodeType::Mul)) return false;
+  std::vector<Expression> factors;
+  flatten_mul_factors(e, factors);
+  int i_count = 0;
+  int pi_count = 0;
+  Rational product{1};
+  for (const Expression& f : factors) {
+    if (is_constant_named(f, "I")) { ++i_count; continue; }
+    if (is_constant_named(f, "pi")) { ++pi_count; continue; }
+    const auto v = rational_factor_value(f);
+    if (!v) return false;
+    product = detail::r_mul(product, *v);
+  }
+  if (i_count != 1 || pi_count != 1) return false;
+  r = product;
+  return true;
+}
+}  // namespace
+
 Result<Truth> is_algebraic(const Expression& expr, const Limits& limits) {
   if (to_algebraic(expr, limits).ok) return Result<Truth>::make_ok(Truth::True);
   if (is_constant_named(expr, "pi") || is_constant_named(expr, "e"))
@@ -941,14 +1391,50 @@ Result<Truth> is_algebraic(const Expression& expr, const Limits& limits) {
     if (kind && args.size() == 1 &&
         (*kind == FnKind::Sin || *kind == FnKind::Cos || *kind == FnKind::Tan ||
          *kind == FnKind::Exp || *kind == FnKind::Log)) {
+      // Rational multiples of pi: sin/cos (and tan away from poles)
+      // of r*pi are algebraic, as roots of unity combinations.
+      Rational r;
+      if (*kind == FnKind::Sin || *kind == FnKind::Cos) {
+        if (parse_pi_multiple(args[0], r)) return Result<Truth>::make_ok(Truth::True);
+      } else if (*kind == FnKind::Tan) {
+        if (parse_pi_multiple(args[0], r)) {
+          const auto twice = detail::r_mul(r, Rational{2});
+          if (twice.is_integer() && twice.numerator().fits_long_long() &&
+              twice.numerator().to_long_long() % 2 != 0)
+            return Result<Truth>::make_ok(Truth::Unknown);  // pole: undefined
+          return Result<Truth>::make_ok(Truth::True);
+        }
+      } else if (*kind == FnKind::Exp) {
+        // exp(r * I * pi) is a root of unity, hence algebraic.
+        if (parse_imag_pi_multiple(args[0], r)) return Result<Truth>::make_ok(Truth::True);
+      }
       const auto arg_value = to_algebraic(args[0], limits);
       if (arg_value.ok) {
         const QPoly mp = arg_value.value.minpoly();
         const bool is_zero = mp.size() == 2 && mp[0].is_zero() && mp[1] == Rational{1};
         const bool is_one = mp.size() == 2 && mp[0] == Rational{-1} && mp[1] == Rational{1};
+        if (is_zero && (*kind == FnKind::Sin || *kind == FnKind::Cos ||
+                        *kind == FnKind::Tan || *kind == FnKind::Exp))
+          return Result<Truth>::make_ok(Truth::True);  // 0 / 1 / -1 values
+        if (is_one && *kind == FnKind::Log)
+          return Result<Truth>::make_ok(Truth::True);  // log(1) == 0
         if (!is_zero && (*kind != FnKind::Log || !is_one))
-          return Result<Truth>::make_ok(Truth::False);
+          return Result<Truth>::make_ok(Truth::False);  // Lindemann-Weierstrass
       }
+    }
+  }
+  // Gelfond-Schneider: alpha algebraic != 0, 1 and beta algebraic
+  // irrational imply alpha^beta transcendental. Base -1 is excluded
+  // (branch convention for negative bases is engine-specific).
+  if (is_node(expr, AlgebraicNodeType::Pow) && expr.args().size() == 2) {
+    const auto base = to_algebraic(expr.args()[0], limits);
+    const auto expo = to_algebraic(expr.args()[1], limits);
+    if (base.ok && expo.ok && expo.value.minpoly().size() > 2) {
+      const bool excluded_base = base.value.point_exact() &&
+          (base.value.interval().lower() == Rational{} ||
+           base.value.interval().lower() == Rational{1} ||
+           base.value.interval().lower() == Rational{-1});
+      if (!excluded_base) return Result<Truth>::make_ok(Truth::False);
     }
   }
   return Result<Truth>::make_ok(Truth::Unknown);
