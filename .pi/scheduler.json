@@ -1,20 +1,4 @@
 {
   "version": 1,
-  "tasks": [
-    {
-      "id": "jget5qsq",
-      "prompt": "check if any script or tool is stuck or running without generate any output by 8min or more",
-      "kind": "recurring",
-      "enabled": true,
-      "createdAt": 1798664250805,
-      "nextRunAt": 1798672663208,
-      "intervalMs": 300000,
-      "expiresAt": 1798923450805,
-      "jitterMs": 12403,
-      "runCount": 8,
-      "pending": false,
-      "lastRunAt": 1798672473570,
-      "lastStatus": "success"
-    }
-  ]
+  "tasks": []
 }

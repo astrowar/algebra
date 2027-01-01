@@ -1,0 +1,748 @@
+numv((7/10))  ->  [aproximado] <machine-approximation> ~0.700000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(2)  ->  [aproximado] <machine-approximation> ~2.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(3)  ->  [aproximado] <machine-approximation> ~3.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((-1))  ->  [aproximado] <machine-approximation> ~-1.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((1/2))  ->  [aproximado] <machine-approximation> ~0.500000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(pi)  ->  [aproximado] <machine-approximation> ~3.141593
+condicoes:
+metodo:machin_leibniz
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.2e-16
+numv(e)  ->  [aproximado] <machine-approximation> ~2.718282
+condicoes:
+metodo:series_fatorial
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-16
+numv(sin(pi))  ->  [aproximado] <machine-approximation> ~0.000000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=0
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.2e-16
+numv(sin(e))  ->  [aproximado] <machine-approximation> ~0.410781
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.4e-16
+numv(cos(pi))  ->  [aproximado] <machine-approximation> ~-1.000000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.4e-16
+numv(cos(e))  ->  [aproximado] <machine-approximation> ~-0.911734
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.5e-16
+numv(e(7/10)p((7/10)))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(2))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(3))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p((-1)))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p((1/2)))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(pi))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(e))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(log((-1)))  ->  ausente: o motor nao produziu resultado matematico
+numv(log(pi))  ->  [aproximado] <machine-approximation> ~1.144730
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.9e-16
+numv(log(e))  ->  [aproximado] <machine-approximation> ~1.000000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.8e-16
+numv(sqrt((-1)))  ->  [aproximado] <machine-approximation> ~0.000000+~1.000000I
+condicoes:
+metodo:potencia_fracionaria_principal
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.2e-16
+numv(sqrt(pi))  ->  [aproximado] <machine-approximation> ~1.772454
+condicoes:
+metodo:potencia_fracionaria
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=4.3e-16
+numv(sqrt(e))  ->  [aproximado] <machine-approximation> ~1.648721
+condicoes:
+metodo:potencia_fracionaria
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=4.1e-16
+numv(sinh(pi))  ->  [aproximado] <machine-approximation> ~11.548739
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=4.0e-15
+numv(sinh(e))  ->  [aproximado] <machine-approximation> ~7.544137
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.8e-15
+numv(cosh(pi))  ->  [aproximado] <machine-approximation> ~11.591953
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=4.0e-15
+numv(cosh(e))  ->  [aproximado] <machine-approximation> ~7.610125
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.8e-15
+numv(coth(pi))  ->  [aproximado] <machine-approximation> ~1.003742
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-15
+numv(coth(e))  ->  [aproximado] <machine-approximation> ~1.008747
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-15
+numv(erf(pi))  ->  [aproximado] <machine-approximation> ~0.999991
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.6e-16
+numv(erf(e))  ->  [aproximado] <machine-approximation> ~0.999879
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.9e-16
+numv(abs((7/10)))  ->  [aproximado] <machine-approximation> ~0.700000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=6.2e-16
+numv(abs(2))  ->  [aproximado] <machine-approximation> ~2.000000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=4.4e-16
+numv(abs(3))  ->  [aproximado] <machine-approximation> ~3.000000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=6.7e-16
+numv(abs((-1)))  ->  [aproximado] <machine-approximation> ~1.000000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.2e-16
+numv(abs((1/2)))  ->  [aproximado] <machine-approximation> ~0.500000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=4.4e-16
+numv(abs(pi))  ->  [aproximado] <machine-approximation> ~3.141593
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=8.2e-16
+numv(abs(e))  ->  [aproximado] <machine-approximation> ~2.718282
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=7.5e-16
+numv((-(7/10)))  ->  [aproximado] <machine-approximation> ~-0.700000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((-2))  ->  [aproximado] <machine-approximation> ~-2.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((-3))  ->  [aproximado] <machine-approximation> ~-3.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((-(-1)))  ->  [aproximado] <machine-approximation> ~1.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((-(1/2)))  ->  [aproximado] <machine-approximation> ~-0.500000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((-pi))  ->  [aproximado] <machine-approximation> ~-3.141593
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=8.2e-16
+numv((-e))  ->  [aproximado] <machine-approximation> ~-2.718282
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=7.5e-16
+numv(((7/10)+(7/10)))  ->  [aproximado] <machine-approximation> ~1.400000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)+2))  ->  [aproximado] <machine-approximation> ~2.700000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)+3))  ->  [aproximado] <machine-approximation> ~3.700000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)+(-1)))  ->  [aproximado] <machine-approximation> ~-0.300000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)+(1/2)))  ->  [aproximado] <machine-approximation> ~1.200000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)+pi))  ->  [aproximado] <machine-approximation> ~3.841593
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-15
+numv(((7/10)+e))  ->  [aproximado] <machine-approximation> ~3.418282
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-15
+numv((2+(7/10)))  ->  [aproximado] <machine-approximation> ~2.700000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((3+(7/10)))  ->  [aproximado] <machine-approximation> ~3.700000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((-1)+(7/10)))  ->  [aproximado] <machine-approximation> ~-0.300000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((1/2)+(7/10)))  ->  [aproximado] <machine-approximation> ~1.200000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((pi+(7/10)))  ->  [aproximado] <machine-approximation> ~3.841593
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-15
+numv((e+(7/10)))  ->  [aproximado] <machine-approximation> ~3.418282
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.4e-15
+numv(((7/10)-(7/10)))  ->  [aproximado] <machine-approximation> ~0.000000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)-2))  ->  [aproximado] <machine-approximation> ~-1.300000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)-3))  ->  [aproximado] <machine-approximation> ~-2.300000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)-(-1)))  ->  [aproximado] <machine-approximation> ~1.700000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)-(1/2)))  ->  [aproximado] <machine-approximation> ~0.200000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)-pi))  ->  [aproximado] <machine-approximation> ~-2.441593
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.8e-15
+numv(((7/10)-e))  ->  [aproximado] <machine-approximation> ~-2.018282
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.7e-15
+numv((2-(7/10)))  ->  [aproximado] <machine-approximation> ~1.300000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((3-(7/10)))  ->  [aproximado] <machine-approximation> ~2.300000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((-1)-(7/10)))  ->  [aproximado] <machine-approximation> ~-1.700000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((1/2)-(7/10)))  ->  [aproximado] <machine-approximation> ~-0.200000
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((pi-(7/10)))  ->  [aproximado] <machine-approximation> ~2.441593
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.3e-15
+numv((e-(7/10)))  ->  [aproximado] <machine-approximation> ~2.018282
+condicoes:
+metodo:soma_cotas
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.2e-15
+numv(((7/10)*(7/10)))  ->  [aproximado] <machine-approximation> ~0.490000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)*2))  ->  [aproximado] <machine-approximation> ~1.400000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)*3))  ->  [aproximado] <machine-approximation> ~2.100000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)*(-1)))  ->  [aproximado] <machine-approximation> ~-0.700000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)*(1/2)))  ->  [aproximado] <machine-approximation> ~0.350000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)*pi))  ->  [aproximado] <machine-approximation> ~2.199115
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.0e-15
+numv(((7/10)*e))  ->  [aproximado] <machine-approximation> ~1.902797
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.8e-15
+numv((2*(7/10)))  ->  [aproximado] <machine-approximation> ~1.400000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((3*(7/10)))  ->  [aproximado] <machine-approximation> ~2.100000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((-1)*(7/10)))  ->  [aproximado] <machine-approximation> ~-0.700000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((1/2)*(7/10)))  ->  [aproximado] <machine-approximation> ~0.350000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((pi*(7/10)))  ->  [aproximado] <machine-approximation> ~2.199115
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.0e-15
+numv((e*(7/10)))  ->  [aproximado] <machine-approximation> ~1.902797
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=1.8e-15
+numv(((7/10)/(7/10)))  ->  [aproximado] <machine-approximation> ~1.000000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)/2))  ->  [aproximado] <machine-approximation> ~0.350000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)/3))  ->  [aproximado] <machine-approximation> ~0.233333
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)/(-1)))  ->  [aproximado] <machine-approximation> ~-0.700000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)/(1/2)))  ->  [aproximado] <machine-approximation> ~1.400000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)/pi))  ->  [aproximado] <machine-approximation> ~0.222817
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.1e-16
+numv(((7/10)/e))  ->  [aproximado] <machine-approximation> ~0.257516
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=3.6e-16
+numv((2/(7/10)))  ->  [aproximado] <machine-approximation> ~2.857143
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((3/(7/10)))  ->  [aproximado] <machine-approximation> ~4.285714
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((-1)/(7/10)))  ->  [aproximado] <machine-approximation> ~-1.428571
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((1/2)/(7/10)))  ->  [aproximado] <machine-approximation> ~0.714286
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((pi/(7/10)))  ->  [aproximado] <machine-approximation> ~4.487990
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=6.2e-15
+numv((e/(7/10)))  ->  [aproximado] <machine-approximation> ~3.883260
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=5.4e-15
+numv(((7/10)^2))  ->  [aproximado] <machine-approximation> ~0.490000
+condicoes:
+metodo:potencia_inteira_iterada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)^3))  ->  [aproximado] <machine-approximation> ~0.343000
+condicoes:
+metodo:potencia_inteira_iterada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)^(-1)))  ->  [aproximado] <machine-approximation> ~1.428571
+condicoes:
+metodo:potencia_inteira_iterada
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv(((7/10)^pi))  ->  recusado: operacao nao suportada pelo motor <non_integer_exponent>
+numv(((7/10)^e))  ->  recusado: operacao nao suportada pelo motor <non_integer_exponent>
+numv(((-1)^(7/10)))  ->  [aproximado] <machine-approximation> ~-0.587785+~0.809017I
+condicoes:
+metodo:potencia_fracionaria_principal
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=2.2e-16
+numv((pi^(7/10)))  ->  [aproximado] <machine-approximation> ~2.228460
+condicoes:
+metodo:potencia_fracionaria
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=5.6e-16
+numv((e^(7/10)))  ->  [aproximado] <machine-approximation> ~2.013753
+condicoes:
+metodo:potencia_fracionaria
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=5.2e-16
+numv(sin(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 17: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(cos(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 17: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(sin((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(cos((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 22: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(log((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(sqrt((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(sinh((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(cosh((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(coth((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(erf((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p(abs((7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(e(7/10)p((-(7/10))))  ->  erro[nome-desconhecido] coluna 13: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(log(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 17: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(log(log((7/10))))  ->  ausente: o motor nao produziu resultado matematico
+numv(log((-(7/10))))  ->  ausente: o motor nao produziu resultado matematico
+numv(sqrt(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 18: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(sqrt(log((7/10))))  ->  [aproximado] <machine-approximation> ~0.000000+~0.597223I
+condicoes:
+metodo:potencia_fracionaria_principal
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=7.6e-16
+numv(sqrt((-(7/10))))  ->  [aproximado] <machine-approximation> ~0.000000+~0.836660I
+condicoes:
+metodo:potencia_fracionaria_principal
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=5.6e-16
+numv(sinh(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 18: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(cosh(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 18: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(coth(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 18: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(erf(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 17: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(abs(e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 17: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(abs(abs((7/10))))  ->  [aproximado] <machine-approximation> ~0.700000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=7.8e-16
+numv(abs((-(7/10))))  ->  [aproximado] <machine-approximation> ~0.700000
+condicoes:
+metodo:fn_digitizada
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=7.8e-16
+numv((-e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 15: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((-abs((7/10))))  ->  [aproximado] <machine-approximation> ~-0.700000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=14
+arredondamento:ieee754-round-nearest
+erro_acotado:max=7.8e-16
+numv((-(-(7/10))))  ->  [aproximado] <machine-approximation> ~0.700000
+condicoes:
+metodo:produto_valores_parciais
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+numv((sin((7/10))+e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((cos((7/10))+e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))+sin((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))+cos((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))+e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))+log((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))+sqrt((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))+sinh((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((log((7/10))+e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sqrt((7/10))+e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sinh((7/10))+e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sin((7/10))-e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((cos((7/10))-e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))-sin((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))-cos((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))-e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))-log((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))-sqrt((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))-sinh((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((log((7/10))-e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sqrt((7/10))-e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sinh((7/10))-e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sin((7/10))*e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((cos((7/10))*e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))*sin((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))*cos((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))*e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))*log((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))*sqrt((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))*sinh((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((log((7/10))*e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sqrt((7/10))*e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sinh((7/10))*e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sin((7/10))/e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((cos((7/10))/e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))/sin((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))/cos((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))/e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))/log((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))/sqrt((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))/sinh((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((log((7/10))/e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sqrt((7/10))/e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sinh((7/10))/e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sin((7/10))^e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((cos((7/10))^e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))^sin((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))^cos((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))^e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))^log((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))^sqrt((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((e(7/10)p((7/10))^sinh((7/10))))  ->  erro[nome-desconhecido] coluna 14: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((log((7/10))^sin((7/10))))  ->  recusado: operacao nao suportada pelo motor <non_integer_exponent>
+numv((log((7/10))^cos((7/10))))  ->  recusado: operacao nao suportada pelo motor <non_integer_exponent>
+numv((log((7/10))^e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 26: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((log((7/10))^log((7/10))))  ->  recusado: operacao nao suportada pelo motor <non_integer_exponent>
+numv((log((7/10))^sqrt((7/10))))  ->  recusado: operacao nao suportada pelo motor <non_integer_exponent>
+numv((log((7/10))^sinh((7/10))))  ->  recusado: operacao nao suportada pelo motor <non_integer_exponent>
+numv((sqrt((7/10))^e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv((sinh((7/10))^e(7/10)p((7/10))))  ->  erro[nome-desconhecido] coluna 27: unknown function name: only the confirmed catalog is supported; use explicit '*' for products
+numv(2)  ->  [aproximado] <machine-approximation> ~2.000000
+condicoes:
+metodo:folha_exata
+precisao:solicitada=16;efetiva=15
+arredondamento:ieee754-round-nearest
+erro_acotado:max=0.0e+00
+diff(x, x)  ->  recusado: operacao nao suportada pelo motor <function_status_undeclared>
+diff(abs(x), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs((-1)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs((1/2)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(pi), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(e), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sin(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(cos(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(exp(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sqrt(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(sinh(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(cosh(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(coth(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(erf(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(sin(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(cos(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(exp(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(log(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(sqrt(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(sinh(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(cosh(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(coth(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(erf(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs(abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff(abs((-x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff((-abs(x)), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+diff((log(x)/abs(coth((1/2)))), x)  ->  recusado: operacao nao suportada pelo motor <differentiate_absent>
+lim((x^x), x, 0)  ->  ausente: o motor nao produziu resultado matematico <unknown>
+lim((sqrt(x)), x, 0)  ->  [exato] <exists> 0
+lim((1/(1+x)), x, -1)  ->  [exato] <exists> complex-infinity
+lim((1/x), x, 0)  ->  [exato] <exists> complex-infinity
+lim((x/exp(x)), x, oo)  ->  ausente: o motor nao produziu resultado matematico <unknown>
+lim((x^2), x, oo)  ->  [exato] <exists> +infinity
+lim((x^2), x, -oo)  ->  [exato] <exists> +infinity
+lim(sin(((-(-1))/(e+x))), x, 0)  ->  ausente: o motor nao produziu resultado matematico <bounded>
+lim(((-(1/2))^(((-1)/e)^erf(x))), x, -1)  ->  [exato] <exists> (-1/2)^(-e^(-1))^erf(-1)
+dsolve(D(y,x,2)+(0)*D(y,x)+(-3)*y==(cos(2*x)),y)  ->  [exato] <constcoef> add(add(mul(exp(mul(pow(3,1/2),x)),C2),mul(exp(mul(mul(-1,pow(3,1/2)),x)),C1)),add(add(add(mul(-1,mul(exp(mul(mul(-1,pow(3,1/2)),x)),mul(-57/196,mul(-1,sin(mul(2,x)),pow(3,-1/2),exp(mul(pow(3,1/2),x)))))),mul(57/392,exp(mul(mul(-1,pow(3,1/2)),x)),exp(mul(pow(3,1/2),x)),cos(mul(2,x)))),add(mul(-1,mul(exp(mul(mul(-1,pow(3,1/2)),x)),mul(-3/98,mul(4,sin(mul(2,x)),pow(3,-1/2),exp(mul(pow(3,1/2),x)))))),mul(-27/196,exp(mul(mul(-1,pow(3,1/2)),x)),exp(mul(pow(3,1/2),x)),cos(mul(2,x))),mul(-1,mul(exp(mul(mul(-1,pow(3,1/2)),x)),mul(-3/98,mul(-2,sin(mul(2,x)),exp(mul(pow(3,1/2),x)),pow(3,1/2))))),mul(-1,mul(exp(mul(mul(-1,pow(3,1/2)),x)),mul(-3/98,mul(-1,exp(mul(pow(3,1/2),x)),pow(3,1/2),sin(mul(2,x))))))),add(mul(-1,mul(exp(mul(mul(-1,pow(3,1/2)),x)),mul(-1/196,mul(-16,sin(mul(2,x)),pow(3,-1/2),exp(mul(pow(3,1/2),x)))))),mul(-31/392,exp(mul(mul(-1,pow(3,1/2)),x)),exp(mul(pow(3,1/2),x)),cos(mul(2,x))),mul(-1,mul(exp(mul(mul(-1,pow(3,1/2)),x)),mul(-1/196,mul(12,sin(mul(2,x)),exp(mul(pow(3,1/2),x)),pow(3,1/2))))),mul(-1,mul(exp(mul(mul(-1,pow(3,1/2)),x)),mul(-1/196,mul(13,exp(mul(pow(3,1/2),x)),pow(3,1/2),sin(mul(2,x)))))))),add(add(mul(exp(mul(pow(3,1/2),x)),mul(-57/196,mul(-1,sin(mul(2,x)),pow(3,-1/2),exp(mul(-1,pow(3,1/2),x))))),mul(57/392,exp(mul(pow(3,1/2),x)),exp(mul(-1,pow(3,1/2),x)),cos(mul(2,x)))),add(mul(exp(mul(pow(3,1/2),x)),mul(-3/98,mul(4,sin(mul(2,x)),pow(3,-1/2),exp(mul(-1,pow(3,1/2),x))))),mul(-27/196,exp(mul(pow(3,1/2),x)),exp(mul(-1,pow(3,1/2),x)),cos(mul(2,x))),mul(exp(mul(pow(3,1/2),x)),mul(-3/98,mul(-2,sin(mul(2,x)),exp(mul(-1,pow(3,1/2),x)),pow(3,1/2)))),mul(exp(mul(pow(3,1/2),x)),mul(-3/98,mul(-1,exp(mul(-1,pow(3,1/2),x)),pow(3,1/2),sin(mul(2,x)))))),add(mul(exp(mul(pow(3,1/2),x)),mul(-1/196,mul(-16,sin(mul(2,x)),pow(3,-1/2),exp(mul(-1,pow(3,1/2),x))))),mul(-31/392,exp(mul(pow(3,1/2),x)),exp(mul(-1,pow(3,1/2),x)),cos(mul(2,x))),mul(exp(mul(pow(3,1/2),x)),mul(-1/196,mul(12,sin(mul(2,x)),exp(mul(-1,pow(3,1/2),x)),pow(3,1/2)))),mul(exp(mul(pow(3,1/2),x)),mul(-1/196,mul(13,exp(mul(-1,pow(3,1/2),x)),pow(3,1/2),sin(mul(2,x)))))))))
