@@ -1,0 +1,13 @@
+nsolve(x^2-2==0, x, 1)[aproximado] <converged> 1.41
+condicoes:
+metodo:newton
+nsolve(x^2-2, x, 1)[aproximado] <converged> 1.41
+condicoes:
+metodo:newton
+nsolve([x^2-2==0, y^2-3==0], [x, y], [1, 1])[aproximado] <converged> resultados:
+1) x=1.41
+2) y=1.73
+condicoes:
+metodo:newton
+nsolve(x^2+1==0, x, 1)recusado: operacao nao suportada pelo motor <not-supported>
+nsolve(x^2-2==0, x, 1+1*i)recusado: entrada invalida para esta operacao <find_root_start_not_rational>

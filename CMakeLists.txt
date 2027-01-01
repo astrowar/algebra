@@ -15,11 +15,25 @@ project(symmath
 if(NOT CMAKE_CXX_COMPILER_LAUNCHER)
   find_program(_symmath_cache_launcher NAMES ccache sccache)
   if(_symmath_cache_launcher)
-    set(CMAKE_CXX_COMPILER_LAUNCHER "${_symmath_cache_launcher}" CACHE STRING
-        "Launcher de compilação (cache)" FORCE)
+    if(_symmath_cache_launcher MATCHES "/ccache$")
+      # ccache recusa PCH sem sloppiness time_macros (todos os TUs usam o
+      # PCH de expression.hpp): sem isso, 100% das compilações são
+      # uncacheable. Wrapper gerado na configuração — vale para ninja
+      # direto, não só para cmake --build.
+      set(_ccache_wrapper "${PROJECT_BINARY_DIR}/ccache-sloppy.sh")
+      file(WRITE "${_ccache_wrapper}"
+        "#!/bin/sh\nexport CCACHE_SLOPPINESS=time_macros\nexec ${_symmath_cache_launcher} \"$@\"\n")
+      file(CHMOD "${_ccache_wrapper}" FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
+      set(CMAKE_CXX_COMPILER_LAUNCHER "${_ccache_wrapper}" CACHE STRING
+          "Launcher de compilação (cache)" FORCE)
+    else()
+      set(CMAKE_CXX_COMPILER_LAUNCHER "${_symmath_cache_launcher}" CACHE STRING
+          "Launcher de compilação (cache)" FORCE)
+    endif()
     message(STATUS "symmath: usando cache de compilação ${_symmath_cache_launcher}")
   endif()
   unset(_symmath_cache_launcher)
+  unset(_ccache_wrapper)
 endif()
 
 if(NOT DEFINED CMAKE_CXX_EXTENSIONS)
@@ -140,7 +154,6 @@ target_sources(symmath PRIVATE
   src/core/identifier.cpp
   src/core/identifier_generator.cpp
   src/core/integer.cpp
-  src/core/numeric_value.cpp
   src/core/numeric_core.cpp
   src/core/machine_precision.cpp
   src/core/rational_value.cpp
@@ -265,8 +278,27 @@ target_sources(symmath PRIVATE
   src/calculus/differentiate.cpp
   src/calculus/diff_detail.cpp
   src/calculus/vector_ops.cpp
-  src/calculus/vector_ops_theorems.cpp  # slices L-COV (Lagrange/Gauss/Stokes/Newton)
-  src/calculus/integrate.cpp
+  src/calculus/vector_ops_theorems_common.cpp  # helpers compartilhados (vt_detail)
+  src/calculus/vector_ops_cov.cpp  # L-COV: change_of_variables_2d/line_integral/Green
+  src/calculus/vector_ops_stokesdisk_gausscube.cpp  # L-COV: Stokes disco/Gauss cubo
+  src/calculus/vector_ops_lagrange_affine.cpp  # L-COV: Lagrange afim/n-variaveis
+  src/calculus/vector_ops_lagrange_quad.cpp  # L-COV: Lagrange quadratico
+  src/calculus/vector_ops_lagrange_cubic.cpp  # L-COV: Lagrange cubico
+  src/calculus/vector_ops_lagrange_multi.cpp  # L-COV: Lagrange multiplas/KKT
+  src/calculus/vector_ops_gauss.cpp  # L-COV: Gauss esfera/elipsoide/paraboloides
+  src/calculus/vector_ops_stokes.cpp  # L-COV: Stokes triangulo/hemisferio/grafico/paraboloides
+  src/calculus/vector_ops_lagrange_newton.cpp  # L-COV: Lagrange por Newton
+  src/calculus/vector_ops_cov_integral.cpp  # L-COV: integrate_iterated_with_change_of_variables
+  src/calculus/integrate.cpp  # despacho integrate_node + faces publicas
+  src/calculus/integrate_rows_base.cpp  # linhas base (constante/soma/escala/potencia)
+  src/calculus/integrate_rows_atan.cpp  # DEC-29/QUAD-PARAM: atan, erf, lambert
+  src/calculus/integrate_rows_composite.cpp  # L4: u-sub composta, racional
+  src/calculus/integrate_rows_parts.cpp  # L7: partes LIATE, parametrico, gauss
+  src/calculus/integrate_rows_gr.cpp  # G&R 2.81-2.85x: arcsin/arctan/arcsinh
+  src/calculus/integrate_rows_sugar.cpp  # desugar de torres, combine_exp
+  src/calculus/integrate_rows_reduction.cpp  # UNIDADE 5: reducao por recorrencia
+  src/calculus/integrate_rows_sqrt.cpp  # UNIDADE 6: formas sqrt-quadraticas
+  src/calculus/integrate_definite.cpp  # faces definidas/iteradas (extraidas de integrate.cpp)
   src/calculus/integrate_pv.cpp  # fatia PV transcendente (extraida de integrate.cpp)
   src/calculus/integrate_faces.cpp  # integrate_over_rectangle + laplace_transform (extraidos de integrate.cpp)
   src/calculus/integ_non_elementary.cpp  # ne_* + decide_integral_elementarity (extraido de integrate.cpp)
@@ -345,6 +377,8 @@ symmath_set_warnings(symmath)
 # Desligar: -DSYMMATH_USE_PCH=OFF. Sem efeito no binario gerado.
 option(SYMMATH_USE_PCH "Precompila symmath/core/expression.hpp (host, GCC/Clang)" ON)
 set(_SYMMATH_PCH_HEADER "${PROJECT_SOURCE_DIR}/include/symmath/core/expression.hpp")
+# Nao adicionar integrate_rows_detail.hpp ao PCH: ele puxa solve_detail.hpp
+# (argumento default), que quebra com re-inclusao apos PCH.
 if(SYMMATH_USE_PCH AND NOT CMAKE_CROSSCOMPILING AND NOT MSVC)
   target_precompile_headers(symmath PRIVATE "${_SYMMATH_PCH_HEADER}")
 endif()
@@ -481,6 +515,7 @@ symmath_add_test_family(contract_core
     engine_map_apply_test.cpp
     memory_budget_test.cpp
     transcendent_test.cpp
+    numeric_values_regression_test.cpp
     output_serialization_c36_test.cpp
     numeric_injection_test.cpp
     interval_arithmetic_test.cpp
@@ -888,7 +923,12 @@ endif()
 # Alvos check
 # ==========================================================================
 # Alvos `check*`: compilam os testes e os executam.
-set(SYMMATH_CHECK_JOBS 10 CACHE STRING "Testes simultâneos nos alvos check*")
+include(ProcessorCount)
+ProcessorCount(_symmath_processors)
+if(NOT _symmath_processors GREATER 0)
+  set(_symmath_processors 4)
+endif()
+set(SYMMATH_CHECK_JOBS ${_symmath_processors} CACHE STRING "Testes simultâneos nos alvos check*")
 get_property(_binaries GLOBAL PROPERTY SYMMATH_TEST_BINARIES)
 
 function(symmath_add_check_target name)

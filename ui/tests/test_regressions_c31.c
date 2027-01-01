@@ -157,7 +157,10 @@ static void c31_fronteira_disjuncao_dumps_recusados(void) {
    * PARSER (token '<' existe; falta operando antes dele), não mais pelo léxico. Medido: col 1,
    * cat SYNTAX, mensagem "unexpected token". Recusa-NOMEADA preservada; só o sítio mudou. */
   expect_err("<(x,1)", SYM_ERR_SYNTAX, 1, "unexpected token");
-  expect_err("~3.14", SYM_ERR_SYNTAX, 1, "unexpected character");  /* marcador-'~'-unlexable */
+  /* [APPROX-INPUT] '~3.14' agora e' literal aproximado lexavel (tolerancia
+   * implicita de uma unidade na ultima casa); a fronteira mudou de recusa
+   * lexica para valor aproximado — comportamento novo, pinado como tal. */
+  expect_ok("~3.14", "~3.14");
 #if SMU_C31_DISJUNCTION_LANDADO
   /* Propriedade-COMUM-aos-vencedores: ou os dumps voltam a ser PARSEÁVEIS-com-mesmo-sentido,
    * ou a disjunção vira contrato-DECLARADO com recusa-tipada-posicional (ambos mudam a leitura).*/

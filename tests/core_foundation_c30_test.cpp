@@ -129,7 +129,7 @@ void test_cases_c30_comparacao() {
             compare_values(rational(1, 3), rational(1, 2)) == OrderResult::Less,
         "[cases-c30/B-cross-compare] racionais gigantes (10^12/3·10^12 ≡ 1/3) comparam SEM "
         "overflow — match Fraction Python no ciclo");
-  check(compare_values(rational(1, 3), approximate(Numeric{0.5})) == OrderResult::NotComparable &&
+  check(compare_values(rational(1, 3), approximate(0.5)) == OrderResult::NotComparable &&
             compare_values(complex_number(number(3), number(0)), number(3)) ==
                 OrderResult::NotComparable,
         "[cases-c30/C-cross-form-order] só RACIONAIS são ordenáveis: aprox/complex ⇒ "
@@ -166,8 +166,8 @@ void test_cases_c30_nan_e_mixed_paths() {
   double na = 0.0, nb = 0.0;
   std::memcpy(&na, &bits_a, sizeof(double));
   std::memcpy(&nb, &bits_b, sizeof(double));
-  const Expression anx = approximate(Numeric{na});
-  const Expression bnx = approximate(Numeric{nb});
+  const Expression anx = approximate(na);
+  const Expression bnx = approximate(nb);
   check(!expr_equal(anx, bnx) && structural_order(anx, bnx) != 0,
         "[cases-c30/C-nan-order] dois-NaN-bits-distintos: expr_equal=FALSO ordem≠0 — total-"
         "order POR-BITS consistente com o declarado (reflexivo-mesmo-bits já pineado core_expression F1)");

@@ -55,6 +55,7 @@
 #include <vector>
 
 #include "internal/ast_args.hpp"
+#include "internal/gauss_double.hpp"
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
@@ -940,48 +941,14 @@ std::optional<Bdf1Residual> bdf1_residual(const CoupledShape& shape, const Ratio
 }
 
 /**
- * @details Resolve J·x = rhs por eliminação gaussiana com pivoteo parcial, em double.
+ * @details Resolve J·x = rhs por eliminação gaussiana com pivoteamento parcial, em double.
  * @return Solução finita, ou std::nullopt para pivô singular ou entrada não finita.
+ * @note Implementação única em internal/gauss_double.hpp; piso kBdf1PivotFloor preservado.
  */
 std::optional<std::vector<double>> solve_dense_system(std::vector<std::vector<double>> matrix,
                                                       std::vector<double> rhs) {
-  const std::size_t dimension = rhs.size();
-  if (dimension == 0 || matrix.size() != dimension) return std::nullopt;
-  for (const std::vector<double>& row : matrix)
-    if (row.size() != dimension) return std::nullopt;
-  std::vector<double> solution;
-  for (std::size_t column = 0; column < dimension; ++column) {
-    std::size_t pivot_row = column;
-    double best = std::fabs(matrix[column][column]);
-    for (std::size_t row = column + 1; row < dimension; ++row)
-      if (std::fabs(matrix[row][column]) > best) {
-        best = std::fabs(matrix[row][column]);
-        pivot_row = row;
-      }
-    if (!std::isfinite(best) || best <= kBdf1PivotFloor) return std::nullopt;
-    if (pivot_row != column) {
-      std::swap(matrix[pivot_row], matrix[column]);
-      std::swap(rhs[pivot_row], rhs[column]);
-    }
-    for (std::size_t row = column + 1; row < dimension; ++row) {
-      const double factor = matrix[row][column] / matrix[column][column];
-      if (factor == 0.0) continue;
-      for (std::size_t entry = column; entry < dimension; ++entry)
-        matrix[row][entry] -= factor * matrix[column][entry];
-      rhs[row] -= factor * rhs[column];
-    }
-  }
-  solution.assign(dimension, 0.0);
-  for (std::size_t index = dimension; index-- > 0;) {
-    double accumulator = rhs[index];
-    for (std::size_t entry = index + 1; entry < dimension; ++entry)
-      accumulator -= matrix[index][entry] * solution[entry];
-    solution[index] = accumulator / matrix[index][index];
-    if (!std::isfinite(solution[index])) return std::nullopt;
-  }
-  return solution;
+  return internal::solve_dense_system_double(std::move(matrix), std::move(rhs), kBdf1PivotFloor);
 }
-
 /**
  * @details Avança um passo de BDF1 por Newton, partindo do preditor de Euler.
  * @return OneStepResult com estado convergido e reta do nó direito, ou std::nullopt em

@@ -1,0 +1,7 @@
+sin(1) == 0.8414709848078965[exato] sin(1)==1682941969615793/2000000000000000
+tolerance 1e-12tolerance: 1e-12 (decisao aproximada dentro desta tolerancia; provas exatas prevalecem)
+sin(1) == 0.8414709848078965[exato] <decidido> verdadeiro
+log(2) == 0.6931471805599453[exato] <decidido> verdadeiro
+eq(pi, 3.141592653589793)[exato] <decidido> falso
+tolerance offtolerance: off (banda da maquina: 1e-12 em binary64)
+sin(1) == 0.8414709848078965[exato] sin(1)==1682941969615793/2000000000000000

@@ -32,8 +32,10 @@
     }
   ],
   "buildPresets": [
-    { "name": "normal", "configurePreset": "normal", "jobs": 10 },
-    { "name": "esp32s3", "configurePreset": "esp32s3", "jobs": 10 }
+    // Sem "jobs": o Ninja usa o numero de CPUs logicas da maquina
+    // (um teto fixo de 10 deixava metade de uma maquina de 28 ociosas).
+    { "name": "normal", "configurePreset": "normal" },
+    { "name": "esp32s3", "configurePreset": "esp32s3" }
   ],
   "testPresets": [
     {

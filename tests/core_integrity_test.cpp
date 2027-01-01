@@ -127,7 +127,7 @@ void test_equivalencia_dominio() {
         "sqrt(x²) vs x sob nonzero apenas: |x|≠x ainda — não provado (anti-alavanca)");
   check(equivalent(sqrt(pow(X(), 2)), X(), assumptions({positive(X())})),
         "sqrt(x²) ≡ x sob positive(x) — hipótese habilita regra segura ((b^m)^q→b^(mq))");
-  check(!equivalent(approximate(Numeric{0.5}), rational(1, 2)),
+  check(!equivalent(approximate(0.5), rational(1, 2)),
         "NS-05: ilha aproximada (Numeric 0.5) NEVER entra em raciocínio exato (Rational 1/2)");
   const Expression big_coeff = number(Integer::from_decimal("1000000000000000000"));
   check(!equivalent(mul({pow(X(), 2), big_coeff, big_coeff}), N(0)),
@@ -224,7 +224,7 @@ void test_ordem_total_node_types() {
       lambda({Identifier{std::string_view("t")}}, X()), apply_function(X(), std::vector<Expression>{}),
       hold(HoldKind::All, {X()}), list(std::vector<Expression>{}), derivative_term(X(), {1}),
       positive_infinity(), piecewise(std::vector<Expression>{X(), N(1)}), inactive(X()),
-      root_of(X(), 1), complex_number(number(1), number(2)), approximate(Numeric{1.0})};
+      root_of(X(), 1), complex_number(number(1), number(2)), approximate(1.0)};
   const auto order = [&](std::size_t i, std::size_t j) {
     return structural_order(representatives[i], representatives[j]);
   };
@@ -260,7 +260,7 @@ void test_invariantes_especie() {
       {inactive(X()), true, "Inactive embrulha exatamente uma expressão"},
       {rebuild(identity_of(EvaluationNodeType::Inactive), {X(), Y()}), false, "Inactive com dois operandos viola arity 1"},
       {positive_infinity(), true, "Extended sem operandos"},
-      {approximate(Numeric{1.5}), true, "Numeric sem operandos"},
+      {approximate(1.5), true, "Numeric sem operandos"},
       {derivative_term(X(), {1}), true, "Derivative: função + lista de ordens"},
       {rebuild(identity_of(CalculusNodeType::Derivative), {X(), number(1)}), false, "Derivative exige lista de ordens"},
       {complex_number(number(1), number(2)), true, "Complex é par real+imaginario"},

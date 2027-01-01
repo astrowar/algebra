@@ -1,0 +1,6 @@
+approx(3.14159, 1e-5)
+eq(approx(3.14159, 1e-5), pi)
+eq(approx(3.14, 1e-5), pi)
+eq(approx(1.41421, 1e-5), 2^(1/2))
+eq(approx(1, 0.1), approx(2, 0.1))
+eq(approx(1, 0.1), approx(1.05, 0.1))

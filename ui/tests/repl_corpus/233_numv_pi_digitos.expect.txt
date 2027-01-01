@@ -1,4 +1,4 @@
-numv(pi,25)[aproximado] <machine-approximation> ~3.141593
+numv(pi,25)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
 precisao:solicitada=25;fonte:explicita;efetiva=15

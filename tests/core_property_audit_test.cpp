@@ -36,7 +36,7 @@ Expression generate(Generator& gen, int depth) {
       case 0: return number(gen.small_int());
       case 1: return rational(gen.small_int() + 5, gen.small_int() + 7);  // den != 0
       case 2: return symbol(gen.pick(2) ? "x" : "y");
-      case 3: return approximate(Numeric{static_cast<double>(gen.small_int()) * 0.5});
+      case 3: return approximate(static_cast<double>(gen.small_int()) * 0.5);
       default: return constant(gen.pick(2) ? "pi" : "e");
     }
   }

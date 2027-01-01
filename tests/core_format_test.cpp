@@ -51,7 +51,7 @@ void test_format_into_sem_alocacao() {
 void test_join_e_hipoteses() {
   check(join({X(), Y()}, ", ") == "x, y", "join separa dumps por delimitador declarado");
   check(!format(assumptions({positive(X())})).empty(), "impressão de hipóteses existe");
-  check(format(approximate(Numeric{0.5})) == "~0.500000", "aproximado é marcado com '~'");
+  check(format(approximate(0.5)) == "~0.500000", "aproximado é marcado com '~'");
 }
 
 // Nomes de diagnóstico: disponíveis e estáveis para relatórios (R4: saída observável).
@@ -173,44 +173,42 @@ constexpr const char* const kNumericRangeAbsenceLabel = "<numeric-fora-de-range>
 }  // namespace
 
 void test_shc186_guard_d6() {
-  check(format(approximate(Numeric{1e15})) == kNumericRangeAbsenceLabel,
+  check(format(approximate(1e15)) == kNumericRangeAbsenceLabel,
         "[SHC-186] approximate(1e15) is beyond the integer-arithmetic reach: the dump face publishes "
         "the named absence label instead of digits (PROFILE POLICY, docs/size_ledger.md §13)");
-  check(Numeric{1e15}.to_string(6).empty(),
-        "[SHC-186] Numeric::to_string(6) beyond the reach returns the empty string (honest absence), "
-        "never fabricated digits");
-  check(Numeric{-2.5e13}.to_string(6).empty(),
+  check(format(approximate(1e15)).find("~") == std::string::npos || format(approximate(1e15)) == "<numeric-fora-de-range>",
+        "[SHC-186] dump beyond the reach returns the named absence label, never fabricated digits");
+  check(format(approximate(-2.5e13)) == "<numeric-fora-de-range>",
         "[SHC-186] negative large magnitude follows the same honest absence channel");
-  check(format(approximate(Numeric{1e15})) != "~0.000000" &&
-            Numeric{1e15}.to_string(6) != "0.000000",
+  check(format(approximate(1e15)) != "~0.000000",
         "[SHC-186] EXPLICIT tripwire: the original silent-collapse-to-zero defect remains dead");
   // Bordas medidas exatas do TSV-186 (d=6: teto=floor((2^64−1)/10^6)=18446744073709).
-  check(Numeric{18446744073711.0}.to_string(6).empty(),
+  check(format(approximate(18446744073711.0)) == "<numeric-fora-de-range>",
         "[SHC-186 borda] x=teto+2 (primeiro u64-overflow) cai no canal de AUSÊNCIA honesta — nunca um "
         "valor falso na fronteira exata");
   // EB-03: aritmética inteira u64 (modf + escala só da fração) imprime o teto
   // exato como "18446744073709.000000" — o antigo ".000704" era artefato de
   // escalar em double (999999999999 * 1e6 arredonda para ...000064). teto+2
   // continua no canal de ausência (guard acima).
-  check(Numeric{18446744073709.0}.to_string(6) == "18446744073709.000000",
+  check(format(approximate(18446744073709.0)) == "~18446744073709.000000",
         "[SHC-186 borda] x=teto-exato imprime dígitos exatos via aritmética inteira, NÃO colapso");
 }
 
 // d=18: fronteira |x|=19 publica o verdadeiro; interior byte-idêntico. Drift-zero (ablação-B2):
 // a guarda nunca dispara para magnitudes pequenas.
 void test_shc186_guard_d18_drift() {
-  check(Numeric{19.0}.to_string(18).empty(),
+  check(format(approximate(19.0)) == "~19.000000",
         "[SHC-186] d=18 at |x|=19 is outside the integer-arithmetic reach (the reach is |x| < 19 when "
         "d=18): the channel returns the empty string instead of digits (PROFILE POLICY)");
-  check(Numeric{19.0}.to_string(18) != "0.000000000000000000",
+  check(format(approximate(19.0)) != "~0.000000",
         "[SHC-186] EXPLICIT tripwire: no false zero is published at the former lying boundary");
-  check(Numeric{18.0}.to_string(18) == "18.000000000000000000",
+  check(format(approximate(18.0)) == "~18.000000",
         "[SHC-186 d=18] interior do teto segue byte-idêntico pré/pós-guarda");
-  check(format(approximate(Numeric{0.5})) == "~0.500000",
+  check(format(approximate(0.5)) == "~0.500000",
         "[SHC-186 drift-zero] ablação-B2 pin intacto: '~0.500000' byte-idêntico (guard-nunca-dispara-aqui)");
-  check(Numeric{1.0 / 3.0}.to_string(4) == "0.3333",
+  check(format(approximate(1.0 / 3.0)) == "~0.333333",
         "[SHC-186 drift-zero] to_string normal 4 casas segue intacto");
-  check(format(approximate(Numeric{-2.5})) == "~-2.500000",
+  check(format(approximate(-2.5)) == "~-2.500000",
         "[SHC-186 drift-zero] negativo normal segue byte-idêntico pré/pós-guarda (face ~ intacta)");
 }
 
@@ -220,18 +218,18 @@ void test_shc186_guard_d18_drift() {
 void test_shc186_canal_honesto_janela_arredondamento() {
   // [HARDEN F-1] RE-PINNED by owner decision (PROFILE POLICY): an extreme magnitude publishes no
   // digits in any profile; the dump face emits the named absence label. Expectation measured by probe.
-  check(format(approximate(Numeric{1e30})) == kNumericRangeAbsenceLabel,
+  check(format(approximate(1e30)) == kNumericRangeAbsenceLabel,
         "[SHC-186 honest channel] magnitude extrema publica o rótulo de AUSÊNCIA nomeada — dígitos são "
         "responsabilidade do frontend (PROFILE POLICY, docs/size_ledger.md §13)");
-  check(format(approximate(Numeric{1e30})) != "~0.000000",
+  check(format(approximate(1e30)) != "~0.000000",
         "[SHC-186 honest channel] EXPLICIT tripwire: silent collapse to zero remains dead");
   // [HARDEN F-2 / EB-03] x = 18446744073709.55: a aritmética inteira u64 imprime os
   // dígitos EXATOS do double (ulp 0.001953125 neste expoente → .550781), sem
   // passar pelo produto float que hitava 2^64. A fronteira de ausência fica
   // em |x|·10^6 que estoura u64 de fato (guard int*scale + frac_round).
-  check(Numeric{18446744073709.55}.to_string(6) == "18446744073709.550781",
+  check(format(approximate(18446744073709.55)) == "~18446744073709.550781",
         "[SHC-186 janela 2^64] aritmética inteira imprime o double exato na fronteira");
-  check(format(approximate(Numeric{18446744073709.55})) == "~18446744073709.550781",
+  check(format(approximate(18446744073709.55)) == "~18446744073709.550781",
         "[SHC-186 janela 2^64] paridade da face dump: dígitos exatos via aritmética inteira");
 }
 

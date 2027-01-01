@@ -152,8 +152,8 @@ static int symmath_suite_noint_multidim() {
     check(approx_near(r, 1.0), "[n-int 2D] independente: Converged ≈ 1 (GT 1.0)");
     // Caixa-preta recebe o PONTO COMPLETO (todas as coordenadas), como a assinatura promete.
     const NIntegrationResult bb = n_integrate_black_box(
-        [](const std::vector<Numeric>& point) -> Numeric {
-          return Numeric(point[0].value() * point[1].value());
+        [](const std::vector<double>& point) -> double {
+          return point[0] * point[1];
         },
         {IteratedRange{X(), NN(0), NN(1)}, IteratedRange{Y(), NN(0), X()}});
     check(approx_near(bb, 0.125), "[n-int 2D] caixa-preta multidim: Converged ≈ 1/8");
@@ -321,17 +321,17 @@ static int symmath_suite_noint_multidim() {
   // a -1 pela certificação geométrica; raiz profunda 1/√x é ausência declarada
   // (cauda ~√eps acima do gatilho em MAX_SCAN_LEVEL — gap nomeado no código).
   scenario("nint_escada_borda_log_e_raiz", [] {
-    const auto log_fn = [](const std::vector<Numeric>& point) -> Numeric {
-      const double t = point[0].value();
-      return Numeric{t > 0.0 ? std::log(t) : -std::numeric_limits<double>::infinity()};
+    const auto log_fn = [](const std::vector<double>& point) -> double {
+      const double t = point[0];
+      return t > 0.0 ? std::log(t) : -std::numeric_limits<double>::infinity();
     };
     const NIntegrationResult log_result =
         n_integrate_black_box(log_fn, {IteratedRange{X(), NN(0), NN(1)}});
     check(approx_near(log_result, -1.0),
           "[INT-10] caixa-preta ∫₀¹ log(x) dx == -1 via escada de borda");
-    const auto inv_sqrt = [](const std::vector<Numeric>& point) -> Numeric {
-      const double t = point[0].value();
-      return Numeric{t > 0.0 ? 1.0 / std::sqrt(t) : std::numeric_limits<double>::infinity()};
+    const auto inv_sqrt = [](const std::vector<double>& point) -> double {
+      const double t = point[0];
+      return t > 0.0 ? 1.0 / std::sqrt(t) : std::numeric_limits<double>::infinity();
     };
     const NIntegrationResult root_result =
         n_integrate_black_box(inv_sqrt, {IteratedRange{X(), NN(0), NN(1)}});

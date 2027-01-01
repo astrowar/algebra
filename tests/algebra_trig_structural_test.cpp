@@ -720,7 +720,7 @@ void test_avaliacao_aproximada_1e10() {
 // Exato⊗aproximado promove para approx explícito (nó DISTINCT, nunca Rational); √2 verificado POR
 // PROPRIEDADE (o quadrado devolve 2); parte complexa dobra por dentro.
 void test_avaliacao_promocao_sqrt() {
-  const Expression mixed = n_evaluate(add({N(1), approximate(Numeric{0.5})}));
+  const Expression mixed = n_evaluate(add({N(1), approximate(0.5)}));
   check(is_approximate(mixed) && near_approx(mixed, 1.5),
         "1 + approx(0.5) = approx(1.5) ± tol_decimal (nó DISTINCT, nunca Rational)");
   const Expression root = n_evaluate(sqrt(number(2)));
@@ -752,7 +752,7 @@ void test_avaliacao_formas_intactas() {
         "0⁰ decisão adiada (gap): intacto, nada de 1 silencioso");
   check(n_evaluate(pow(complex_number(N(0), N(0)), N(0))) == pow(complex_number(N(0), N(0)), N(0)),
         "(0+0i)^0 também intacto — base complexa zero não dobra para 1");
-  check(n_evaluate(pow(approximate(Numeric{0.0}), N(0))) == pow(approximate(Numeric{0.0}), N(0)),
+  check(n_evaluate(pow(approximate(0.0), N(0))) == pow(approximate(0.0), N(0)),
         "(~0.0)^0 também intacto — base aproximada zero não dobra para 1");
 }
 

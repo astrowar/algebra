@@ -86,6 +86,8 @@ static const cmd_entry commands[] = {
   /* [SPEC-A4/LN-ALIAS] alias LONGO append-only de numv (repl_evolution_spec sec.5-alt-1): a forma
    * canônica permanece numv; 'numeric' chama a MESMA porta com o MESMO contrato de aridade. */
   CMD("numeric", SYM_OP_NUMERIC, 1, 2),
+  CMD("approx", SYM_OP_APPROX, 2, 2),
+  CMD("nsolve", SYM_OP_NSOLVE, 3, 3),
   CMD("eq", SYM_OP_EQUIVALENT, 2, 2),
   CMD("solve", SYM_OP_SOLVE, 2, 4),
   /* [DSOLVE] classe + dados estruturados; o adaptador valida argc por classe e recusa nomeado. */

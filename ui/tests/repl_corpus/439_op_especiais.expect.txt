@@ -1909,25 +1909,25 @@ r = 1.1[exato] 1.1
 x = r*sin(7)[exato] 11/10 * sin(7)
 y = pi[exato] pi
 z = x*y[exato] 11/10 * sin(7) * pi
-numv(erf(exp(-z/2)))[aproximado] <machine-approximation> ~0.350511
+numv(erf(exp(-z/2)))[aproximado] <machine-approximation> 0.350511 ± 0.000001
 condicoes:
 metodo:fn_digitizada
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=9.9e-16
-numv(sin(7) * pi)[aproximado] <machine-approximation> ~2.063984
+numv(sin(7) * pi)[aproximado] <machine-approximation> 2.063984 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=1.0e-15
-numv(exp(-1/2 * sin(7) * pi))[aproximado] <machine-approximation> ~0.356296
+numv(exp(-1/2 * sin(7) * pi))[aproximado] <machine-approximation> 0.356296 ± 0.000001
 condicoes:
 metodo:fn_digitizada
 precisao:solicitada=16;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=5.8e-16
-numv(ei(1))[aproximado] ~1.895118
+numv(ei(1))[aproximado] 1.895118 ± 0.000001
 numv(log(-1))[aproximado] <machine-approximation> ~0.000000+~3.141593I
 condicoes:
 metodo:fn_complexa_ramo_principal

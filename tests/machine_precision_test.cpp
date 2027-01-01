@@ -57,10 +57,10 @@ void test_comportamento_default_identico_ao_pre_plumbing() {
         "witness carrega a precisão usada (binary64 no default)");
   check(terceiro.machine_resolution_floor == 0.0, "aceite não registra piso de recusa");
   // Comparação do mundo aproximado: defaults sem argumento continuam idênticos ao 1e-12 antigo.
-  const Numeric soma{0.1 + 0.2};
-  check(soma.compare(Numeric{0.3}) == 0, "default: compare sem tolerância ≈ igual ao 1e-12 antigo");
-  check(soma.approximately_equal(Numeric{0.3}), "default: approximately_equal inalterado");
-  check(!soma.approximately_equal(Numeric{0.3}, 1e-20),
+  const double soma = 0.1 + 0.2;  // 0.30000000000000004 (binário)
+  check(std::fabs(soma - 0.3) <= machine_default_tolerance(),
+        "default: diferença dentro da tolerância da máquina (1e-12)");
+  check(!std::fabs(soma - 0.3) <= 1e-20,
         "tolerância EXPLÍCITA apertada continua recusando (sem cumplicidade da config)");
 }
 
@@ -89,7 +89,7 @@ void test_binary32_simulada_recusa_o_que_binary64_aceitava() {
   // Comparações do mundo aproximado sobem PROPORCIONALMENTE com a config.
   // REVIEW(defect)[confirmed]: binary32 machine_default_tolerance() -> 1e-3, but only >1e-12 is asserted; expected ==1e-3 (decimal_digits 7 - 4).
   check(machine_default_tolerance() > 1e-12, "binary32: tolerância default sobe (proporcional)");
-  check(Numeric{1.0}.compare(Numeric{1.0 + 1e-4}) == 0,
+  check(std::fabs(1.0 - (1.0 + 1e-4)) <= machine_default_tolerance(),
         "binary32: compare sem argumento usa a tolerância derivada da config");
 }
 

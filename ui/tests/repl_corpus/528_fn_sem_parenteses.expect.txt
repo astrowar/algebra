@@ -1,0 +1,7 @@
+sin xerro[aridade] coluna 1: function needs parentheses around its argument
+sin 2erro[aridade] coluna 1: function needs parentheses around its argument
+sin [1,2]erro[aridade] coluna 1: function needs parentheses around its argument
+cos 1erro[aridade] coluna 1: function needs parentheses around its argument
+sin[exato] sin
+sin(x)[exato] sin(x)
+map(sin,[1,4,9])[exato] list(sin(1),sin(4),sin(9))

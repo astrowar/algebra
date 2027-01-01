@@ -290,7 +290,7 @@ void test_dominio_recusas_simbolicas() {
         "sqrt(-1)=I no ramo principal (complex.cpp:276; a expectativa de ausência era obsoleta)");
   check(!equivalent(add({sin(X()), number(1)}), add({cos(X()), number(1)})),
         "ADVERSARIAL: somas distintas permanecem distintas");
-  check(!equivalent(approximate(Numeric(0.5)), rational(1, 2)),
+  check(!equivalent(approximate(0.5), rational(1, 2)),
         "aproximado não entra na prova exata (D29)");
 }
 

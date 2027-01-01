@@ -20,7 +20,7 @@ namespace {
 Expression number_from_rational(const Rational& value);
 
 Expression X() { return symbol("x"); }
-Expression approx(double value) { return approximate(Numeric{value}); }
+Expression approx(double value) { return approximate(value); }
 
 std::string dump_solution(const SolutionSet& set) {
   if (set.solutions.empty()) return "<sem-solucao>";

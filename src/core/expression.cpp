@@ -752,6 +752,11 @@ std::optional<double> Expression::try_numeric_payload() const {
   return node_->numeric_value_ref().to_double();
 }
 
+double Expression::numeric_error() const {
+  if (node_ == nullptr || node_->type != identity_of(NumericNodeType::Approximate)) return 0.0;
+  return node_->numeric_value_ref().error();
+}
+
 std::vector<Expression> Expression::args() const {
   // GUARDA DE NULO (ver type()): vetor vazio em nulo mascarava propagação de ausência.
   if (node_ == nullptr) reject("Expression: args() sobre Expression nula (propagacao proibida)");
@@ -885,22 +890,27 @@ Expression constant(std::string_view name) {
   return Expression(adopt(std::move(node)));
 }
 
-Expression approximate(Numeric value) {
+Expression approximate(double value) {
   auto node = new_node(identity_of(NumericNodeType::Approximate));
-  // O double viaja como Rational de bits? Não: guardamos o valor em campo próprio para que a
-  // fronteira permaneça visível no tipo do nó (é "numeric", nunca "rational").
-  node->numeric_value_ref() = NumericValue(value.value());   // ctor implícito double → MachineReal
+  node->numeric_value_ref() = NumericValue::machine(value);
   return Expression(adopt(std::move(node)));
+}
+
+Expression approximate(double value, double error) {
+  auto node = new_node(identity_of(NumericNodeType::Approximate));
+  node->numeric_value_ref() = NumericValue::machine_with_error(value, error);
+  return Expression(adopt(std::move(node)));
+}
+
+double approximate_value(const Expression& value) {
+  return is_approximate(value) ? value.numeric_payload() : 0.0;
 }
 
 bool is_approximate(const Expression& value) {
   return !value.is_null() && value.type() == identity_of(NumericNodeType::Approximate);
 }
 
-Numeric numeric_value_of(const Expression& value) {
-  if (!is_approximate(value)) return Numeric{};
-  return Numeric{value.numeric_payload()};
-}
+
 
 Expression complex_number(const Expression& real_part, const Expression& imaginary_part) {
   const Expression parts[] = {real_part, imaginary_part};

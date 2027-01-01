@@ -1,11 +1,11 @@
 m=2[exato] 2
 k=8[exato] 8
 w=sqrt(k/m)[exato] 2
-numv(w)[aproximado] ~2.000000
+numv(w)[aproximado] 2.000000 ± 0.000001
 w=2[exato] 2
 dsolve(D(y,t,2)+w^2*y==0,y,t)[exato] <constcoef> cos(2 * t) * C1 + sin(2 * t) * C2
 simplify(diff(cos(2*t),t,2)+4*cos(2*t))[exato] 0
-numv(2*pi/2)[aproximado] <machine-approximation> ~3.141593
+numv(2*pi/2)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
 precisao:solicitada=16;efetiva=15

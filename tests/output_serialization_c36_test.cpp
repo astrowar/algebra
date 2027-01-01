@@ -64,7 +64,7 @@ void test_c36_rational_integer_exact_emission() {
 // PROFILE POLICY (docs/size_ledger.md §13) — UNIFIED IN EVERY PROFILE: decimal-digit publication belongs
 // to the frontend, and the library removed its libc float-formatting fallback entirely. Every magnitude
 // beyond the reach of truthful integer arithmetic therefore answers through the honest absence channel
-// already implemented in the library: format(approximate(Numeric{...})) publishes the named label
+// already implemented in the library: format(approximate(...)) publishes the named label
 // "<numeric-fora-de-range>" (measured by an independent probe, M1). The pins that used to demand true
 // digits above that reach are RE-PINNED to this behaviour (owner decision, breaking change accepted);
 // pins inside the reach keep their byte-exact digits. Inviolable criterion: no channel may publish a
@@ -80,7 +80,7 @@ void test_c36_numeric_magnitudes_pos_guard() {
       {3.141592653589793, "~3.141593", "N02"},            {1e12, "~1000000000000.000000", "N04"},
       {1.8e13, "~18000000000000.000000", "N05"}};
   for (const Case& c : inside_reach)
-    check(format(approximate(Numeric{c.value})) == c.published,
+    check(format(approximate(c.value)) == c.published,
           std::string(c.label) + ": Numeric emite dígitos decimais verdadeiros sob o marcador '~'"
           " (TRIPWIRE: '~0.000000' de volta = colapso SHC-186 ressuscitado)");
   // Beyond the reach: the library refuses to invent digits and publishes the named absence label
@@ -91,7 +91,7 @@ void test_c36_numeric_magnitudes_pos_guard() {
       {1e18, kNumericRangeAbsenceLabel, "N09"},   {9.99e17, kNumericRangeAbsenceLabel, "N10"},
       {-1e15, kNumericRangeAbsenceLabel, "N11"},  {1e19, kNumericRangeAbsenceLabel, "N12"}};
   for (const Case& c : beyond_reach) {
-    const std::string published = format(approximate(Numeric{c.value}));
+    const std::string published = format(approximate(c.value));
     check(published == kNumericRangeAbsenceLabel,
           std::string(c.label) + ": magnitude fora do alcance da aritmética inteira publica o rótulo"
           " de AUSÊNCIA nomeada (política de perfil unificada: dígitos pertencem ao frontend)");
@@ -105,17 +105,17 @@ void test_c36_numeric_magnitudes_pos_guard() {
 // Por quê: rótulos honestos e ausências em valores extremos e no nó nulo — AUSÊNCIA visível
 // rotulada, nunca número inventado.
 void test_c36_labels_absences_null() {
-  check(format(approximate(Numeric{1e60})) == "<numeric-fora-de-range>",
+  check(format(approximate(1e60)) == "<numeric-fora-de-range>",
         "N13: além de qualquer representação o dump publica o rótulo de AUSÊNCIA nomeada");
-  check(format(approximate(Numeric{std::numeric_limits<double>::quiet_NaN()})) == "~nan",
+  check(format(approximate(std::numeric_limits<double>::quiet_NaN())) == "~nan",
         "N14: NaN mantém seu rótulo sob o marcador de aproximação (face dump)");
-  check(format(approximate(Numeric{std::numeric_limits<double>::infinity()})) == "~inf",
+  check(format(approximate(std::numeric_limits<double>::infinity())) == "~inf",
         "N15: +Infinito mantém rótulo sob o marcador");
-  check(format(approximate(Numeric{-std::numeric_limits<double>::infinity()})) == "~-inf",
+  check(format(approximate(-std::numeric_limits<double>::infinity())) == "~-inf",
         "N16: −Infinito mantém rótulo com sinal sob o marcador");
   // CHARACTERIZATION (OBS c36-OBS): sinal de zero-negativo NÃO é preservado — observação
   // registrada, não defeito. TRIPWIRE: flip = revisar a OBS, não a matemática.
-  check(format(approximate(Numeric{-0.0})) == "~0.000000",
+  check(format(approximate(-0.0)) == "~0.000000",
         "N17: zero-negativo imprime '~0.000000' (sinal perdido observado e registrado, c36-OBS)");
   check(format(Expression()) == "<null>",
         "O18: expressão nula formata como '<null>' — AUSÊNCIA visível rotulada, nunca número "
@@ -128,11 +128,11 @@ void test_c36_u64_ceiling_e2e() {
   // EB-03: o literal double 18446744072999.999488 arredonda para 18446744073000
   // (ulp 0.001953125 neste expoente); a aritmética inteira imprime o valor
   // VERDADEIRO do double, não o texto do literal.
-  check(Numeric{18446744072999.999488}.to_string(6) == "18446744073000.000000",
+  check(format(approximate(18446744072999.999488)) == "~18446744073000.000000",
         "BND1: caminho exato perto do teto imprime o double verdadeiro");
   // Above the exact ceiling the library has no truthful digits to publish in ANY profile: both faces
   // report the honest absence (empty string on Numeric::to_string, named label on the dump face).
-  check(Numeric{18446744074000.0}.to_string(6).empty(),
+  check(format(approximate(18446744074000.0)) == kNumericRangeAbsenceLabel,
         "BND2: acima do teto exato o canal devolve string vazia (ausência honesta), nunca dígitos "
         "fabricados — política de perfil unificada (docs/size_ledger.md §13)");
   const Expression folded = n_evaluate(make_fn(FnKind::Exp, {number(35)}));
@@ -156,8 +156,8 @@ void test_c36_internal_channel_parity() {
   const Expression rational_node = rational(3, 2);
   check(format(rational_node) == "3/2",
         "PAR3: format de Rational == dump do nó (fonte única rational_value.cpp)");
-  const std::string dumped = format(approximate(Numeric{0.5}));
-  check(!dumped.empty() && dumped[0] == '~' && dumped.substr(1) == Numeric{0.5}.to_string(6),
+  const std::string dumped = format(approximate(0.5));
+  check(!dumped.empty() && dumped[0] == '~' && dumped.substr(1) == "0.500000",
         "PAR4: Numeric.to_string(6) == format(approximate) sem o marcador '~' (núcleo compartilhado)");
 }
 

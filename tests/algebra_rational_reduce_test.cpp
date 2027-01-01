@@ -163,7 +163,7 @@ static int symmath_suite_algebra_rational_reduce() {
   struct BadCase { const char* nome; Expression entrada; };
   const std::vector<BadCase> maus = {
       {"expoente fracionario", make_pow(X(), rational(1, 2))},   // fora da dobra de expoente inteiro
-      {"aproximado NS-05", approximate(Numeric{0.5})},            // Numeric aproximado fora do canon
+      {"aproximado NS-05", approximate(0.5)},            // Numeric aproximado fora do canon
       {"expoente 65", make_pow(X(), number(65))},                 // cota |k| <= 64 da onda 1
       {"bases acima de 8", make_add({make_pow(make_add({X(), number(1)}), number(-1)),
                                      make_pow(make_add({X(), number(2)}), number(-1)),

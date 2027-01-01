@@ -83,6 +83,18 @@ SYMMATH_API long long machine_working_digits();
  */
 SYMMATH_API double machine_default_tolerance();
 /**
+ * @details Tolerancia global EXPLICITA de decisao (override do embedder/sessao).
+ * @return Tolerancia explicita, ou 0.0 quando nao definida (o consumidor usa
+ *         machine_default_tolerance()). Configuracao em runtime, single-thread,
+ *         mesmo contrato de set_machine_precision().
+ */
+SYMMATH_API double decision_tolerance();
+/**
+ * @details Define/limpa a tolerancia global de decisao (0.0 ou negativo limpa).
+ * @param tolerance Epsilon absoluto de decisao na camada aproximada.
+ */
+SYMMATH_API void set_decision_tolerance(double tolerance);
+/**
  * @details Retorna potência de dez exata por tabela de literais.
  * @param exponent Expoente.
  * @return Potência de dez; expoentes fora de [-30, +18] saturam.

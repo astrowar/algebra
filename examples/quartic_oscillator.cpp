@@ -187,9 +187,10 @@ void step_reference_values() {
   say("== etapa 7: valores de referencia (NAO calculados aqui)\n");
   // O livro cita epsilon_0 ~= 1.06036209. Escrever isso como literal C++ seria presented-lo como
   // resultado do projeto; aqui entra como dado externo, rotulado.
-  const Numeric reference{1.06036209};
+  char ref_buf[32];
+  std::snprintf(ref_buf, sizeof(ref_buf), "%.8f", 1.06036209);
   say(std::string("  epsilon_0 (literal do livro, externo a este programa): ~") +
-      reference.to_string(8) + "\n");
+      ref_buf + "\n");
   say("  solve sobre a equacao espectral devolve:\n");
   const SolutionSet spectral = solve({cond_equal(pow(symbol_z(), 4), number(1))}, {symbol_z()},
                                      assumptions({positive(symbol_z())}));

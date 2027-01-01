@@ -249,7 +249,21 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
       }
     }
   }
+  g_propagation_error = 0.0;
   e = fold_numeric_subtrees(e); /* [REPL-EVAL/FOLD] '1+1' -> 2 (só subárvores numéricas fechadas) */
+  if (g_propagation_error > 0.0) {
+    char err_cond[64];
+    std::snprintf(err_cond, sizeof(err_cond), "%s erro_propagado:<=%.1e",
+                  out->conditions[0] == '\0' ? "" : "\n", g_propagation_error);
+    /* out pode vir sem zero (chamador da sessao): usa-se apenas o tamanho
+     * real das condicoes ja publicadas, medido por strlen. */
+    size_t cur = 0;
+    while (cur < sizeof(out->conditions) - 1u && out->conditions[cur] != '\0') cur++;
+    if (cur < sizeof(out->conditions) - 1u) {
+      std::strncpy(out->conditions + cur, err_cond, sizeof(out->conditions) - 1u - cur);
+      out->conditions[sizeof(out->conditions) - 1u] = '\0';
+    }
+  }
   out->n_entries = 1;
   /* [FASE-ALGEBRAICA] rótulo fiel: valor APROXIMADO (direto ou dentro de contêiner) que atravessa
    * a rota EXPRESSÃO nunca pode ser exibido como [exato] — regra da trindade. */

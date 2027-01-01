@@ -1,4 +1,4 @@
-numv(e,50)[aproximado] <machine-approximation> ~2.718282
+numv(e,50)[aproximado] <machine-approximation> 2.718282 ± 0.000001
 condicoes:
 metodo:series_fatorial
 precisao:solicitada=50;fonte:explicita;efetiva=15

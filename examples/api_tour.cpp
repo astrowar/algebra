@@ -146,8 +146,8 @@ void sec_complexos() {
   say("  conjugado/mod  => " + simp(complex_conjugate(um_mais_i).value()) + " | " + simp(complex_abs(um_mais_i).value()));
   // NAO colapsa para -1: a checagem de identidade pi-transcendente ainda nao existe (gap declarado).
   say("  e^(i*pi)       => " + format(exp(pi() * imaginary_unit())) + " (NAO colapsa: ver gap acima)");
-  say("  ilha numerica  => " + format(approximate(Numeric{2.5})) + " approx?=" +
-      yes_no(is_approximate(approximate(Numeric{2.0}))) + " payload=" + numeric_value_of(approximate(Numeric{2.5})).to_string());
+  say("  ilha numerica  => " + format(approximate(2.5)) + " approx?=" +
+      yes_no(is_approximate(approximate(2.0))) + " payload=" + std::to_string(approximate_value(approximate(2.5))));
   say("  constantes     => " + format(pi()) + ", " + format(euler()) + " pi_nomeada?=" + yes_no(is_constant_named(pi(), "pi")));
 }
 // saída real:
@@ -764,7 +764,7 @@ void sec_numeric_sumas() {
       " val Numer=/Denom= " + parcial.value.value.numerator().to_decimal().substr(0, 12) + "... (fração exata de 97 dígitos)");
   const NSumResult produto = n_product(rational(1, 2), symbol("k"), number(1), number(10));
   say("  n_product (1/2)^k => " + rat(produto.value.value) + " (=1/1024 exato) st=" + std::string(numeric_status_name(produto.status)));
-  const NIntegrationResult caixa_preto = n_integrate_black_box([](const std::vector<Numeric>& amostra) { return amostra[0] * amostra[0]; },
+  const NIntegrationResult caixa_preto = n_integrate_black_box([](const std::vector<double>& amostra) { return amostra[0] * amostra[0]; },
                                                              {IteratedRange{x, number(0), number(1)}});
   say("  black_box x^2    => " + rat(caixa_preto.value.value) + " (≈1/3) st=" + std::string(numeric_status_name(caixa_preto.status)));
 }

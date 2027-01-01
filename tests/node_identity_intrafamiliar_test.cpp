@@ -147,7 +147,7 @@ void test_logica_e_sinal() {
   // REVIEW(contract)[LIKELY]: the Or reduction is only checked for resolved()/pieces.size()==2; expected the two interval pieces (x<0 and x>2) pinned, otherwise wrong intervals pass.
   check(or_result.resolved() && or_result.pieces.size() == 2,
         "reduce_inequality_system consome peça Or (união de intervalos)");
-  check(sign_of(approximate(Numeric{2.0})) == Sign::Positive, "sign_of(Approximate 2.0) é Positive");
+  check(sign_of(approximate(2.0)) == Sign::Positive, "sign_of(Approximate 2.0) é Positive");
   check(sign_of(pow(X(), rational(1, 3))) == Sign::Unknown,
         "sign_of(x^(1/3)) sem hipótese é Unknown (q ímpar ⇒ sinal da base)");
   check(sign_of(pow(X(), rational(2, 3))) == Sign::NonNegative,
@@ -163,7 +163,7 @@ void test_groebner_e_integral_aproximada() {
   check(x_zero.ok() && x_zero.basis.size() == 1u && expr_equal(x_zero.basis[0], N(1)),
         "groebner(x^0) fecha com base [1]");
   const numeric::BoundedValue integral =
-      numeric::definite_integral(pow(X(), N(2)), X(), approximate(Numeric{0.0}), approximate(Numeric{1.0}));
+      numeric::definite_integral(pow(X(), N(2)), X(), approximate(0.0), approximate(1.0));
   check(integral.converged, "definite_integral aceita bordas Approximate");
   const auto mid = integral.midpoint.try_rational();
   check(mid.has_value() && mid->numerator() * Integer{10} > Integer{3} * mid->denominator() &&
@@ -313,7 +313,7 @@ void test_rat_of_complex_e_hold_trig_e_product() {
                                   Assumptions{}, budget),
         "canon_rational_form(Complex(1/2,3/4)) ≡ 1/2 + (3/4)·I (NI-23)");
   CanonBudget budget2;
-  check(!canon_rational_form(complex_number(approximate(Numeric{1.0}), N(1)), Assumptions{}, budget2).has_value(),
+  check(!canon_rational_form(complex_number(approximate(1.0), N(1)), Assumptions{}, budget2).has_value(),
         "canon_rational_form(Complex com parte Approximate) recusa honesta (NI-23)");
   // NI-15: trig_reduce desce só nas posições avaliadas de HoldFirst/HoldRest.
   const Expression sq = pow(sin(X()), N(2));
@@ -386,9 +386,9 @@ void test_hold_preservado_em_simplify() {
 void test_identidades_intrafamiliares_sem_representante() {
   const Expression x = X(), y = Y();
   // numeric.approximate: linha de constante — d/dx 2.0 = 0; payload preservado.
-  check(expr_equal(differentiate(approximate(Numeric{2.0}), x), N(0)),
+  check(expr_equal(differentiate(approximate(2.0), x), N(0)),
         "approximate: d/dx 2.0 = 0 (linha de constante)");
-  check(numeric_value_of(approximate(Numeric{2.5})).value() == 2.5,
+  check(approximate_value(approximate(2.5)) == 2.5,
         "approximate: payload 2.5 preservado");
   // algebraic.mul: distributividade por expansão e regra do produto.
   check(equivalent(expand(make_mul({N(2), make_add({x, N(1)})})),
@@ -481,7 +481,7 @@ std::vector<SupportProbe> support_probes() {
       {"linear_algebra.matrix", matrix_node({{x, y}, {N(1), N(2)}}), false, S::Unevaluated, false},
       // [Q-04] As 8 famílias construíveis antes sem representante — identidades
       // verificadas em `test_identidades_intrafamiliares_sem_representante`.
-      {"numeric.approximate", approximate(Numeric{2.0}), true, S::Closed, false},
+      {"numeric.approximate", approximate(2.0), true, S::Closed, false},
       {"algebraic.mul", make_mul({x, y}), true, S::Closed, false},
       {"algebraic.rootof", root_of(make_add({pow(x, N(2)), make_mul({N(-1), N(2)})}), 0), true, S::Closed, false},  // RootOf atômico: derivada 0, integral fechada (x·rootof)
       {"functional.apply", apply_function(lambda({Identifier{"x"}}, x), {x}), false, S::Unevaluated, false},

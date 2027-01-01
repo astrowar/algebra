@@ -778,6 +778,37 @@ bool run_session_cmd(sm_session* s, const char* line) {
     s->io.puts(s->io.user, " (numv sem digitos explicitos passa a usar este valor, rotulado fonte:session)\n");
     return true;
   }
+  if (cmd_prefix(line, "tolerance", &hit)) {
+    tcol = (unsigned)(hit.tail - line);
+    const char* rest = skip_ws(hit.tail);
+    sm_result res;
+    {
+      char* zero_at = (char*)&res;
+      size_t z;
+      for (z = 0; z < sizeof(res); z++) {
+        zero_at[z] = '\0';
+      }
+    }
+    if (sm_streq(rest, "off")) {
+      const char* off_argv[1] = {"off"};
+      s->engine->invoke(s->engine->user, SYM_OP_SET_TOLERANCE, off_argv, 1, &res);
+      s->io.puts(s->io.user, "tolerance: off (banda da maquina: 1e-12 em binary64)\n");
+      return true;
+    }
+    if (rest[0] == '\0') {
+      s->io.puts(s->io.user, "tolerance: off (use 'tolerance <eps>' ou 'tolerance off')\n");
+      return true;
+    }
+    const char* arg_argv[1] = {rest};
+    if (s->engine->invoke(s->engine->user, SYM_OP_SET_TOLERANCE, arg_argv, 1, &res) != SYM_OP_OK) {
+      emit_err(s, SYM_ERR_SYNTAX, tcol, "tolerance expects a positive decimal or 'off'");
+      return true;
+    }
+    s->io.puts(s->io.user, "tolerance: ");
+    s->io.puts(s->io.user, rest);
+    s->io.puts(s->io.user, " (decisao aproximada dentro desta tolerancia; provas exatas prevalecem)\n");
+    return true;
+  }
   if (cmd_prefix(line, "width", &hit)) {
     tcol = (unsigned)(hit.tail - line);
     if (!parse_uint_arg(hit.tail, (long)SYM_UI_GRID_MAX_W, &v)) {

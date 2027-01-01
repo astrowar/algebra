@@ -5,9 +5,9 @@ vy=v0*2^(1/2)/2[exato] 10 * 2^(1/2)
 R=2*vx*vy/g[exato] 2000/49
 T=2*vy/g[exato] 20 * 2^(1/2) * 5/49
 H=vy^2/(2*g)[exato] 500/49
-numv(R)[aproximado] ~40.816327
-numv(T)[aproximado] ~2.886150
-numv(H)[aproximado] ~10.204082
-numv(sqrt(vx^2+vy^2))[aproximado] ~20.000000
+numv(R)[aproximado] 40.816327 ± 0.000001
+numv(T)[aproximado] 2.886150 ± 0.000001
+numv(H)[aproximado] 10.204082 ± 0.000001
+numv(sqrt(vx^2+vy^2))[aproximado] 20.000000 ± 0.000001
 clear
 simplify(vy^2/(2*g)-g*(2*vy/g)^2/8)[exato] 0

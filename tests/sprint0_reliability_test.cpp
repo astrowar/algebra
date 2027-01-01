@@ -104,8 +104,8 @@ void scenario_def1_borda_transcendental() {
 
   // Caixa-preta herda a mesma borda digitalizada (mesma trajetória documentada).
   const NIntegrationResult bb = n_integrate_black_box(
-      [](const std::vector<Numeric>& entrada) {
-        return Numeric{entrada.front().value()};   // identidade: ∫₀^π x dx
+      [](const std::vector<double>& entrada) {
+        return entrada.front();   // identidade: ∫₀^π x dx
       },
       std::vector<IteratedRange>{IteratedRange{x, number(0), constant("pi")}});
   check(bb.status == NumericStatus::Converged &&

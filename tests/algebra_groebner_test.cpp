@@ -292,7 +292,7 @@ void test_limits_and_invalid() {
         "x^(-1) => InvalidInput");
   check(groebner({sin(X())}, {X()}).status == GroebnerStatus::InvalidInput,
         "sin(x) => InvalidInput");
-  check(groebner({approximate(Numeric{0.5}) * X()}, {X()}).status == GroebnerStatus::InvalidInput,
+  check(groebner({approximate(0.5) * X()}, {X()}).status == GroebnerStatus::InvalidInput,
         "coeficiente aproximado => InvalidInput");
   check(groebner({X() + Z()}, {X(), Y()}).status == GroebnerStatus::InvalidInput,
         "variavel nao declarada => InvalidInput");

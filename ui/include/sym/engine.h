@@ -87,6 +87,10 @@ typedef enum {
   * rotule a procedência (fonte:session) em vez de agir em silêncio (§5-alt-2 do autor da spec).
   * Motores sem este op seguem NOT_SUPPORTED por contrato. Append-only antes do marcafim. */
   SYM_OP_SET_PRECISION,
+  /* [TOLERANCE] Tolerancia global de decisao ('tolerance <eps>' / 'tolerance off'):
+   * a sessao notifica o motor; verify_relation da lib decide valores dentro da
+   * tolerancia como IGUAIS na camada aproximada (exact=false). Sem op: NOT_SUPPORTED. */
+  SYM_OP_SET_TOLERANCE,
   /* [PATTERNS-REPL] Réplica do tutorial Wolfram "Patterns" na superfície do
    * REPL (docs/patterns_wolfram_replica.md): o argv de padrão viaja como TEXTO
    * CRU (sem passar pelo parser C99 — cabeças arbitrárias f(x_), `..`, `|` não
@@ -124,6 +128,13 @@ typedef enum {
    * fix(family, x, x0, y0[, y'(x0)]), a contraparte de dsolve(eq,y) + fix(_,...).
    * Append-only antes do marcafim: nenhum código existente foi renumerado. */
   SYM_OP_FIX,           /* fix(family[, x], x0, y0[, y'(x0)])  fixação de constantes */
+  /* [APPROX-UNC] Numero com incerteza explicita: approx(valor, eps) -> '~valor +- eps';
+   * em eq/== decide por contencao no intervalo [valor-eps, valor+eps] (provas
+   * exatas prevalecem). Append-only antes do marcafim. */
+  SYM_OP_APPROX,        /* approx(valor, eps) — numero com incerteza */
+  /* [NSOLVE] Resolucao numerica por Newton (lib find_root): nsolve(eq, x, inicio)
+   * ou nsolve([eqs], [vars], [inicios]) — sistema diagonal. Append-only. */
+  SYM_OP_NSOLVE,        /* nsolve(eq, x, inicio) — Newton numerico */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

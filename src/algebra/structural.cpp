@@ -721,7 +721,7 @@ FoldResult fold_linear(bool is_add, const std::vector<Expression>& children) {
       return {FoldResult::Kind::NotApplicable, Expression()};
   if (!approx_mode) return {FoldResult::Kind::Value, canon_rat_expr(exact_acc)};
   if (!std::isfinite(approx_acc)) return {FoldResult::Kind::Absent, Expression()};   // overflow IEEE
-  return {FoldResult::Kind::Value, approximate(Numeric{approx_acc})};
+  return {FoldResult::Kind::Value, approximate(approx_acc)};
 }
 
 /**
@@ -804,7 +804,7 @@ FoldResult fold_pow(const Expression& base, const Expression& expo) {
   if (b.value == 0.0 && x.value == 0.0) return {FoldResult::Kind::NotApplicable, Expression()};   // 0^0 segue a política exata
   const double result = std::pow(b.value, x.value);
   if (!std::isfinite(result)) return {FoldResult::Kind::Absent, Expression()};   // NaN/Inf -> ausência honesta
-  return {FoldResult::Kind::Value, approximate(Numeric{result})};
+  return {FoldResult::Kind::Value, approximate(result)};
 }
 
 /**
@@ -920,7 +920,7 @@ FoldResult fold_fn_trans(FnKind kind, const Expression& arg) {
   const num_detail::FnDigitization digitized = num_detail::digitize_fn(kind, v.value);
   switch (digitized.status) {
     case num_detail::FnDigitization::Status::Value:
-      return {FoldResult::Kind::Value, approximate(Numeric{digitized.value})};
+      return {FoldResult::Kind::Value, approximate(digitized.value)};
     case num_detail::FnDigitization::Status::DomainError:
       return {FoldResult::Kind::Absent, Expression()};
     case num_detail::FnDigitization::Status::Unsupported:

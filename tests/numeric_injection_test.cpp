@@ -25,9 +25,9 @@ using namespace symmath::testing;
 
 namespace {
 
-Expression approx_sqrt2() { return approximate(Numeric{std::sqrt(2.0)}); }
-Expression approx_pi()    { return approximate(Numeric{3.1415926535897931}); }
-Expression approx_phi()   { return approximate(Numeric{(1.0 + std::sqrt(5.0)) / 2.0}); }
+Expression approx_sqrt2() { return approximate(std::sqrt(2.0)); }
+Expression approx_pi()    { return approximate(3.1415926535897931); }
+Expression approx_phi()   { return approximate((1.0 + std::sqrt(5.0)) / 2.0); }
 
 Expression X() { return symbol("x"); }
 

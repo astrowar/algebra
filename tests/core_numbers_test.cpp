@@ -70,16 +70,19 @@ void test_racional_normalizacao() {
   check(igcd(Integer{12}, Integer{18}) == Integer{6}, "igcd disponível na borda de racionais");
 }
 
-// Numeric: honestidade binária mantida (0.1+0.2 ≠ 0.3); comparação exige tolerância EXPLÍCITA.
+// NumericValue: honestidade binária mantida (0.1+0.2 ≠ 0.3); comparação exige tolerância EXPLÍCITA.
 void test_numeric_aproximado() {
-  const Numeric sum = Numeric{0.1} + Numeric{0.2};
-  check(sum.value() != Numeric{0.3}.value(), "soma binária NÃO iguala 0.3 — honestidade mantida");
-  check(sum.approximately_equal(Numeric{0.3}), "comparação exige tolerância explícita e funciona");
-  check(!sum.approximately_equal(Numeric{0.3}, tol_recusada_apertada),
+  const auto sum = numeric_add(NumericValue::machine(0.1), NumericValue::machine(0.2));
+  check(sum.has_value() && sum->to_double().value() != 0.3,
+        "soma binária NÃO iguala 0.3 — honestidade mantida");
+  check(sum.has_value() && std::fabs(sum->to_double().value() - 0.3) <= machine_default_tolerance(),
+        "comparação dentro da tolerância da máquina funciona");
+  check(!sum.has_value() ||
+        std::fabs(sum->to_double().value() - 0.3) > tol_recusada_apertada,
         "tolerância apertada recusa comparação frouxa");
-  check(Numeric{}.is_zero() && !Numeric{std::numeric_limits<double>::infinity()}.is_finite(),
-        "zero padrão e finitude são consultas do próprio tipo");
-  check(Numeric{1.0 / 3.0}.to_string(4) == "0.3333", "to_string com precisão declarada");
+  check(NumericValue{}.is_exact() && NumericValue::machine(std::numeric_limits<double>::infinity()).is_machine(),
+        "zero exato por padrão; infinito é MachineReal");
+  check(format(approximate(1.0 / 3.0)) == "~0.333333", "formatação com precisão declarada via dump");
 }
 
 // Ponte número→AST: literais exatos entram como Rational; payload recuperável por acessor.
@@ -218,7 +221,7 @@ void test_numeric_core_ast_borders() {
   check(third.refusal == NumericRefusal::Accepted && third.value.has_value() &&
             third.value->kind() == NumericKind::Rational,
         "[F1/rollout] rational(1,3) entra na facade como Rational");
-  const auto machine_in = numeric_from_expression(approximate(Numeric{0.5}));
+  const auto machine_in = numeric_from_expression(approximate(0.5));
   check(machine_in.refusal == NumericRefusal::Accepted &&
             machine_in.value.has_value() && machine_in.value->is_machine(),
         "[F1/rollout] nó Numeric da ilha D29 entra direto no mundo aproximado");

@@ -302,8 +302,8 @@ void test_relation_witness_refusal_typed() {
   RelationWitness ligacao = verify_relation(cond_greater(K(), N(0)), invalida);
   check(ligacao.refusal == RelationWitnessRefusal::BindingIncomplete,
         "§1B: ligação incompleta => refusal BindingIncomplete");
-  RelationWitness tol = verify_relation(cond_greater(approximate(Numeric{1.0}),
-                                                    approximate(Numeric{1.0000000000001})), {});
+  RelationWitness tol = verify_relation(cond_greater(approximate(1.0),
+                                                    approximate(1.0000000000001)), {});
   check(tol.verdict == RelationVerdict::Undecided &&
             tol.refusal == RelationWitnessRefusal::WithinMachineTolerance &&
             tol.reason == FailureDetail::ComparisonWithinMachineTolerance,

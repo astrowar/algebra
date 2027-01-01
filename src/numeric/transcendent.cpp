@@ -518,10 +518,12 @@ NumvEvaluated numv_finish_complex(long long requested_digits, const NumvTrack& t
   const long long working = static_cast<long long>(machine_working_digits());
   const double magnitude = std::hypot(track.approx_re, track.approx_im);
   if (track.complex_error == 0.0 && magnitude != 0.0) {
-    // REVIEW(contract)[LIKELY]: raising only absolute_error_bound to 1 ulp leaves complex_error_bound = 0.0 (the field already set from track.complex_error); expected both error fields to carry the same 1-ulp floor, since complex_error_bound is documented as the modulus bound.
     // Cota zero herdada de folhas exatas (ex.: (1+I)^100 por 100 multiplicações em
-    // double): arredondamento de máquina não é zero — piso de 1 ulp de |z|.
-    out.absolute_error_bound = std::nextafter(magnitude, HUGE_VAL) - magnitude;
+    // double): arredondamento de máquina não é zero — piso de 1 ulp de |z|,
+    // aplicado aos DOIS campos (complex_error_bound é a cota de módulo).
+    const double ulp_floor = std::nextafter(magnitude, HUGE_VAL) - magnitude;
+    out.absolute_error_bound = ulp_floor;
+    out.complex_error_bound = ulp_floor;
   }
   long long correct = working;
   if (out.absolute_error_bound > 0.0 && magnitude != 0.0) {
@@ -574,17 +576,17 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
     switch (op) {
       case '+':
         re = a_re + b_re; im = a_im + b_im;
-        err = a_err + b_err;
+        err = a_err + b_err + machine_eps() * std::hypot(re, im);
         break;
       case '-':
         re = a_re - b_re; im = a_im - b_im;
-        err = a_err + b_err;
+        err = a_err + b_err + machine_eps() * std::hypot(re, im);
         break;
       case '*':
         re = a_re * b_re - a_im * b_im;
         im = a_re * b_im + a_im * b_re;
-        // REVIEW(defect)[LIKELY]: complex-product error omits the eps*|result| rounding term present in the real numv_product_bound; expected the same rounding term here and in the complex sum/division bounds.
-        err = std::hypot(b_re, b_im) * a_err + std::hypot(a_re, a_im) * b_err + a_err * b_err;
+        err = std::hypot(b_re, b_im) * a_err + std::hypot(a_re, a_im) * b_err + a_err * b_err +
+              machine_eps() * std::hypot(re, im);  /* arredondamento do produto em double */
         break;
       
       default: {
@@ -595,7 +597,8 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
         re = (a_re * b_re + a_im * b_im) / scale;
         im = (a_im * b_re - a_re * b_im) / scale;
         err = (std::hypot(a_re, a_im) * b_err + std::hypot(b_re, b_im) * a_err + a_err * b_err) /
-              scale;
+                  scale +
+              machine_eps() * std::hypot(re, im);
         break;
       }
     
@@ -764,8 +767,10 @@ NumvStep numv_principal_complex_power(const NumvTrack& base, const Rational& exp
   const double out_im = magnitude * std::sin(phi);
   if (!std::isfinite(out_re) || !std::isfinite(out_im))
     return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
-  // REVIEW(defect)[LIKELY]: principal-power error bound uses the centre radius r, but sup|d(z^a)/dz| = |a|*rho^(a-1) over the error disk is attained at r+delta (a>1) or r-delta (a<1); expected the endpoint radius as in numv_fractional_power.
-  const double error = std::fabs(a) * magnitude / r * delta + machine_eps() * magnitude;
+  /* sup|d(z^a)/dz| = |a|*rho^(a-1) no disco de erro: extremidade r+delta (a>1)
+   * ou r-delta (a<1), nunca o centro r. */
+  const double rho = (a > 1.0) ? r + delta : (a < 1.0 ? std::max(r - delta, 0.0) : r);
+  const double error = std::fabs(a) * std::pow(rho, a - 1.0) * delta + machine_eps() * magnitude;
   return numv_step_ok(numv_complex_track(out_re, out_im, 0.0, error,
                                          "potencia_fracionaria_principal"));
 }
@@ -803,12 +808,14 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
         case NumericNodeType::Approximate: {
           const std::optional<double> payload = node.try_numeric_payload();
           if (!payload.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
-          /* Ilha opt-in de D29: origem desconhecida ⇒ cota por CONVENÇÃO ulp (eps·|v| + eps): tudo que
-           * esta casa sabe sobre o payload é que é um double honestamente rotulado ~. */
+          /* Erro ARMazenado no nó (approx(v,eps)) tem prioridade; sem ele, a
+           * origem é desconhecida ⇒ cota por CONVENÇÃO ulp (eps·|v| + eps). */
           track.exact_ok = false;                       // ilha é APROXIMADA por tipo — sem volta mágica
           track.approx_ok = std::isfinite(*payload);
           track.approx_value = *payload;
-          track.approx_error = machine_eps() * std::fabs(*payload) + machine_eps();
+          track.approx_error = node.numeric_error() > 0.0
+                                   ? node.numeric_error()
+                                   : machine_eps() * std::fabs(*payload) + machine_eps();
           track.method = "folha_ilha";
           return track.approx_ok ? numv_step_ok(track)
                                  : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
@@ -937,8 +944,9 @@ NumvStep numv_integer_exponent(const Expression& exponent) {
     return numv_step_fail(NumvRefusal::NonIntegerExponent);
   if (!rat->numerator().fits_long_long()) return numv_step_fail(NumvRefusal::ExponentBeyondCap);
   const long long value = rat->numerator().to_long_long();
-  // REVIEW(defect)[LIKELY]: exponent == LLONG_MIN -> -value overflows (UB) and the > cap test then passes, instead of returning ExponentBeyondCap; expected a magnitude check that handles LLONG_MIN.
-  const long long magnitude = value < 0 ? -value : value;
+  const unsigned long long magnitude =
+      value < 0 ? 0ULL - static_cast<unsigned long long>(value)
+                : static_cast<unsigned long long>(value);
   if (magnitude > kNumvPowerIterationCap)
     return numv_step_fail(NumvRefusal::ExponentBeyondCap);
   return numv_step_exponent(value);

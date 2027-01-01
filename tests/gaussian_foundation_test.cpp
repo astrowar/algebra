@@ -176,7 +176,7 @@ int symmath_suite_gaussian_foundation() {
     check(!ok(n_value_complex(make_pow(number(-1), rational(1, 2)), 6)),
           "((-1)^(1/2)): SEM publicação (branch semantics fora deste lote)");
     check(!ok(n_value_complex(pi(), 6)), "N[pi]: ausência honesta (transcendente fora da trajetória exata)");
-    check(!ok(n_value_complex(approximate(Numeric{0.5}), 6)), "N[ilha double]: ausência honesta (D29: approx não entra na prova)");
+    check(!ok(n_value_complex(approximate(0.5), 6)), "N[ilha double]: ausência honesta (D29: approx não entra na prova)");
 
     // n_value REAL segue intocado: digits<=0 recusa; trajetória racional Rigorous erro 0.
     const Approximation classic = value_of(n_value(number(3), 6));

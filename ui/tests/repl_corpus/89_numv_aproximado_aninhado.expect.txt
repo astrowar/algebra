@@ -1,2 +1,2 @@
-0+numv(2^(1/2))[aproximado] add(0,~1.414214)
-1+numv(pi)[aproximado] add(1,~3.141593)
+0+numv(2^(1/2))[aproximado] 1.414214 ± 8.5e-16
+1+numv(pi)[aproximado] 4.141593 ± 1.8e-15

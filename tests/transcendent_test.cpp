@@ -262,7 +262,7 @@ void test_nv05_simbolo_livre_recusa_binding_usa_valor() {
             *v == Rational{10},
         "[NUMV-DISTRIB] x*y com bindings {x→2,y→5} fecha 10 EXATO");
   /* Binding APROXIMADO contamina composição-wise: promoção silenciosa segue proibida. */
-  const std::vector<Replacement> approx_binding{{symbol("z"), approximate(Numeric{2.5})}};
+  const std::vector<Replacement> approx_binding{{symbol("z"), approximate(2.5)}};
   const NumvEvaluated mixed =
       numv_eval(make_mul({symbol("z"), symbol("z")}), 16, &approx_binding);
   check(mixed.available && mixed.origin == NumericOrigin::MachineApproximation &&
@@ -278,7 +278,7 @@ void test_nv05_simbolo_livre_recusa_binding_usa_valor() {
 void test_nv06_denominador_aproximadamente_zero() {
   /* Guarda honesta do dono: denominador ≈ 0 ⇒ recusa nomeada, jamais inf/NaN disfarçado. */
   const Expression near_zero =
-      make_add({approximate(Numeric{kPiRef}), make_mul({number(-1), pi()})});
+      make_add({approximate(kPiRef), make_mul({number(-1), pi()})});
   const NumvEvaluated inv = numv_eval(make_pow(near_zero, number(-1)), 16);
   check(!inv.available &&
             std::strcmp(inv.refusal_name_or_empty(), "denominator_near_zero") == 0,

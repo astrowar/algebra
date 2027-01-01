@@ -19,6 +19,36 @@ namespace densepoly {
 void trim_high(Dense& poly) { while (!poly.empty() && poly.back().is_zero()) poly.pop_back(); }
 
 /**
+ * @details Soma densa (a + b) com coeficientes ascendentes, aparada.
+ * @param a Operando com coeficientes ascendentes.
+ * @param b Operando com coeficientes ascendentes.
+ * @return a + b, aparado (trim_high).
+ */
+Dense poly_add(const Dense& a, const Dense& b) {
+  Dense out(std::max(a.size(), b.size()), Rational(0));
+  for (std::size_t i = 0; i < a.size(); ++i) out[i] = canon_rat_add(out[i], a[i]);
+  for (std::size_t i = 0; i < b.size(); ++i) out[i] = canon_rat_add(out[i], b[i]);
+  trim_high(out);
+  return out;
+}
+
+/**
+ * @details Produto denso (a * b) com coeficientes ascendentes, aparado.
+ * @param a Operando com coeficientes ascendentes.
+ * @param b Operando com coeficientes ascendentes.
+ * @return a * b, aparado (trim_high); polinômio vazio se algum operando é zero.
+ */
+Dense poly_mul(const Dense& a, const Dense& b) {
+  if (a.empty() || b.empty()) return {};
+  Dense out(a.size() + b.size() - 1, Rational(0));
+  for (std::size_t i = 0; i < a.size(); ++i)
+    for (std::size_t j = 0; j < b.size(); ++j)
+      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(a[i], b[j]));
+  trim_high(out);
+  return out;
+}
+
+/**
  * @details Calcula a cota de Cauchy para as raízes de um polinômio denso.
  * @param coeffs Coeficientes ascendentes c0..cn.
  * @return 1 + max|c_i/c_n|, ou std::nullopt se o polinômio for vazio ou o líder for zero.

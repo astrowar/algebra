@@ -65,7 +65,7 @@ SYMMATH_API NIntegrationResult n_integrate(const Expression& integrand,
  * @note Com ranges.size() >= 2, usa quadratura adaptativa aninhada com orçamento global max_evaluations e máximo de 8 dimensões; entrada inválida ou forma fora da classe retorna ausência estruturada.
  */
 SYMMATH_API NIntegrationResult n_integrate_black_box(
-    const std::function<Numeric(const std::vector<Numeric>&)>& sample,
+    const std::function<double(const std::vector<double>&)>& sample,
     const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options = {});
 
 /**

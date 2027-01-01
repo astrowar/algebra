@@ -1,0 +1,3 @@
+factor(exp(2*s) + 2*exp(s) + 1)[exato] (exp(s) + 1)^2
+factor(exp(3*s) + 2*exp(2*s) + exp(s))[exato] exp(s) * (exp(s) + 1)^2
+factor(exp(2*x) + 2*exp(x) + 1)[exato] (exp(x) + 1)^2

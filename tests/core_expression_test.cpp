@@ -143,15 +143,15 @@ void test_gr_f1_estendidos_e_payloads() {
   check(negative_infinity() != positive_infinity(), "gr-F1: -inf != +inf");
   check(complex_infinity() != positive_infinity(), "gr-F1: complex-inf != +inf");
   check(positive_infinity() == positive_infinity(), "gr-F1: +inf é igual a si mesmo");
-  const Expression half = approximate(Numeric{0.5});
-  const Expression quarter = approximate(Numeric{0.25});
+  const Expression half = approximate(0.5);
+  const Expression quarter = approximate(0.25);
   check(half != quarter, "gr-F1: approx(0.5) != approx(0.25)");
-  check(half == approximate(Numeric{0.5}), "gr-F1: payload idêntico permanece igual (roundtrip)");
+  check(half == approximate(0.5), "gr-F1: payload idêntico permanece igual (roundtrip)");
   check(add({half}) != add({quarter}), "gr-F1: payload discrimina dentro de nó composto");
   const double nan_value = std::nan("");
-  check(approximate(Numeric{nan_value}) == approximate(Numeric{nan_value}),
+  check(approximate(nan_value) == approximate(nan_value),
         "gr-F1: NaN com bits idênticos é igual (reflexividade contratual, equivalence.hpp)");
-  check(approximate(Numeric{nan_value}) != approximate(Numeric{0.0}), "gr-F1: NaN != zero");
+  check(approximate(nan_value) != approximate(0.0), "gr-F1: NaN != zero");
 }
 
 // F1 (continuação): fn_identity é discriminante e a igualdade segue structural_order nos casos
@@ -161,8 +161,8 @@ void test_gr_f1_fn_identity() {
   check(custom_function(f, {X()}) != custom_function(g, {X()}), "gr-F1: f[x] != g[x]");
   check(custom_function(f, {X()}) == custom_function(f, {X()}), "gr-F1: f[x] == f[x] (roundtrip)");
   check(custom_function(f, {X()}) != custom_function(f, {Y()}), "gr-F1: argumentos seguem comparados");
-  const Expression half = approximate(Numeric{0.5});
-  const Expression quarter = approximate(Numeric{0.25});
+  const Expression half = approximate(0.5);
+  const Expression quarter = approximate(0.25);
   check(structural_order(positive_infinity(), indeterminate()) != 0,
         "structural_order sempre distinguiu extendeds");
   check((structural_order(half, quarter) == 0) == (half == quarter),
@@ -194,7 +194,7 @@ void test_gr_f1_contrato_try_fn_kind() {
 // ausente, `numeric_payload()` continua devolvendo 0.0 (contrato legado intocado, pinado aqui).
 // M1: os valores esperados vêm do host (literais/double da stdlib), nunca da saída sob teste.
 void test_b2_contrato_try_numeric_payload() {
-  const Expression half = approximate(Numeric{0.5});
+  const Expression half = approximate(0.5);
   // Comparação EXATA de bit, não cálculo numérico: o contrato [B2] é IDENTIDADE bit-a-bit com
   // `numeric_payload()` (mesmo campo da struct), então qualquer epsilon aqui seria tolerância falsa
   // (exceção declarada de tests/CONVENTIONS.md M2 — caminho estrutural/exato, não decimal).
@@ -203,7 +203,7 @@ void test_b2_contrato_try_numeric_payload() {
   check(*half.try_numeric_payload() == half.numeric_payload(),
         "[B2] paridade: has_value() => valor idêntico ao da face legada numeric_payload()");
 
-  const Expression zero = approximate(Numeric{0.0});
+  const Expression zero = approximate(0.0);
   check(zero.try_numeric_payload().has_value() && *zero.try_numeric_payload() == 0.0,
         "[B2] payload ZERO legitimo (Numeric{0}) é PRESENTE — distingue-se de ausência");
 
@@ -371,8 +371,8 @@ void test_lflat_simplify_flat_candidate() {
   check(simplify(make_add({number(0), list({X(), N(1)})})) ==
             make_add({number(0), list({X(), N(1)})}),
         "[L-FLAT simplify] 0+List intacto (raiz não numérica recusada)");
-  check(simplify(make_add({number(0), approximate(Numeric{0.5})})) ==
-            make_add({number(0), approximate(Numeric{0.5})}),
+  check(simplify(make_add({number(0), approximate(0.5)})) ==
+            make_add({number(0), approximate(0.5)}),
         "[L-FLAT simplify] 0+aproximado intacto (Approximate recusado)");
 }
 

@@ -18,7 +18,7 @@ namespace {
 // Expressões construídas expõem a identidade (família + subtipo) do nó.
 void test_identidade_de_expressao() {
   check((N(2)).type() == identity_of(NumericNodeType::Rational), "number -> numeric.rational");
-  check((approximate(Numeric{2.5})).type() == identity_of(NumericNodeType::Approximate),
+  check((approximate(2.5)).type() == identity_of(NumericNodeType::Approximate),
         "approximate -> numeric.approximate");
   check((X()).type() == identity_of(AtomicNodeType::Symbol), "symbol -> atomic.symbol");
   check((constant("pi")).type() == identity_of(AtomicNodeType::Constant),

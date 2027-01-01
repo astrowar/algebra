@@ -200,7 +200,7 @@ void test_collect_formas_e_sinais() {
   check(equivalent(negated, -(pow(X(), 2) + number(1))), "R30: collect preserva o sinal de -(x^2+1)");
   check_pointwise(negated, -(pow(X(), 2) + number(1)), {point_xy(3, 0), point_xy(-2, 0)},
                   "R30 numérico exato em x=3 e x=-2: o sinal sobrevive");
-  const Expression fraction = approximate(Numeric{0.5}) * (pow(X(), 2) + number(1));
+  const Expression fraction = approximate(0.5) * (pow(X(), 2) + number(1));
   check(collect(fraction, X()) == fraction,
         "Classe R: collect recusa forma não-polinomial (~0.5*(x^2+1)) e devolve a entrada");
   const Expression half_fraction = (pow(X(), 2) + number(1)) / number(2);
@@ -370,7 +370,7 @@ void test_divisao_parametrica_adversarial_alg05() {
         "ALG-05 adversarial: variável 'y' ausente do divisor -> null (domínio declarado não bate)");
   check(polynomial_quotient(sqrt(X()), X(), X()).is_null(),
         "ALG-05: sqrt(x) expoente fraco -> null (fora do domínio)");
-  check(polynomial_remainder(approximate(Numeric{0.5}) * pow(X(), 2), X(), X()).is_null(),
+  check(polynomial_remainder(approximate(0.5) * pow(X(), 2), X(), X()).is_null(),
         "ALG-05: coeficiente ~0.5 aproximado (NS-05) -> null (ausência, não arredondamento)");
   check(polynomial_quotient(pow(X(), 2) - pow(pa, 2), pa - pa, X()).is_null(),
         "ALG-05 regressão: divisor canonicamente zero (a-a) -> null");
@@ -783,7 +783,7 @@ void test_rat_equiv_dominio_d01_d04() {
 }
 
 void test_rat_equiv_ausencias_dec01() {
-  check(!rational_equivalent(approximate(Numeric{0.5}), rational(1, 2)),
+  check(!rational_equivalent(approximate(0.5), rational(1, 2)),
         "NS-05 ausente: Numeric aproximado está fora do domínio racionalizável");
   check(!rational_equivalent(Expression{}, number(1)) &&
             !rational_equivalent(number(1), Expression{}),
@@ -941,7 +941,7 @@ void frontier_collect_des12f() {
   const FrontierReport ok = collect_report(poly, X());
   check(!ok.failed() && ok.reason == FailureDetail::None && ok.expression == collect(poly, X()),
         "[DES12-F] collect_report sucesso: forma identica a API pura");
-  const Expression approx_frac = approximate(Numeric{0.5}) * (pow(X(), 2) + number(1));
+  const Expression approx_frac = approximate(0.5) * (pow(X(), 2) + number(1));
   const FrontierReport domain = collect_report(approx_frac, X());
   check(domain.failed() && domain.failure == FailureKind::InvalidArgument &&
             domain.reason == FailureDetail::OutsidePolynomialDomain &&
@@ -1028,7 +1028,7 @@ void frontier_apart_gap_resolvido_des12f() {
 }
 
 void frontier_recusas_dominio_des12f() {
-  const Expression approx_frac = approximate(Numeric{0.5}) * (pow(X(), 2) + number(1));
+  const Expression approx_frac = approximate(0.5) * (pow(X(), 2) + number(1));
   const FrontierReport domain_refusal = together_report(approx_frac);
   check(domain_refusal.failed() && domain_refusal.failure == FailureKind::InvalidArgument &&
             domain_refusal.reason == FailureDetail::NotRationalizable &&
@@ -1060,7 +1060,7 @@ void frontier_recusas_apart_sitos_des12f() {
             absent_var_refusal.reason == FailureDetail::VariableAbsentFromDenominator,
         "[DES12-F] apart_report variavel ausente do denominador: nomeado");
   const FrontierReport cancel_refusal =
-      cancel_report(approximate(Numeric{0.5}) * (pow(X(), 2) + number(1)));
+      cancel_report(approximate(0.5) * (pow(X(), 2) + number(1)));
   check(cancel_refusal.failed() && cancel_refusal.reason == FailureDetail::NotRationalizable,
         "[DES12-F] cancel_report fora-do-dominio: 'not_rationalizable'");
 }

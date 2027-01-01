@@ -1,0 +1,5 @@
+eval(approx(1.2345, 0.0001) + 1)
+eval((approx(1.2345, 0.0001))^2)
+eval(approx(1.2345, 0.0001) * 2)
+eval(approx(3.14159, 1e-5) + approx(2.71828, 1e-5))
+eval(approx(1, 0.001) - approx(0.5, 0.001))

@@ -1,4 +1,4 @@
-numv(exp(pi))[aproximado] <machine-approximation> ~23.140693
+numv(exp(pi))[aproximado] <machine-approximation> 23.140693 ± 0.000001
 condicoes:
 metodo:fn_digitizada
 precisao:solicitada=16;efetiva=15

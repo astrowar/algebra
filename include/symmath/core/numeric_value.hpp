@@ -1,4 +1,5 @@
-// Valor APROXIMADO — a única porta de entrada de ponto flutuante no projeto.
+// Constantes de EXIBIÇÃO do mundo aproximado (a classe Numeric legada foi
+// removida: o payload vive em NumericValue, core/numeric_facade.hpp).
 // [PAYLOAD] formato do mundo aproximado NA AST (ilha D29). Dono de número operável:
 // core/numeric_core.hpp [FACADE] — ver docs/api_map.md.
 //
@@ -26,92 +27,6 @@
 #include <string_view>
 
 namespace symmath {
-
-class Numeric {
- public:
-  /**
-   * @details Cria o valor aproximado zero.
-   */
-  SYMMATH_API Numeric() = default;                                    // zero
-  /**
-   * @details Cria um valor aproximado a partir de um double.
-   * @param value Valor inicial.
-   */
-  SYMMATH_API explicit Numeric(double value) : value_(value) {}       // sem conversão implícita a partir de double
-
-  /**
-   * @details Retorna o valor double interno.
-   * @return Valor aproximado.
-   */
-  SYMMATH_API double value() const { return value_; }
-  /**
-   * @details Testa se o valor é zero.
-   * @return true quando value_ é 0.0.
-   */
-  SYMMATH_API bool is_zero() const { return value_ == 0.0; }
-  /**
-   * @details Testa se o valor é finito.
-   * @return true quando não é infinito nem NaN.
-   */
-  SYMMATH_API bool is_finite() const { return std::isfinite(value_); }
-
-  /**
-   * @details Testa igualdade aproximada com tolerância nomeada.
-   * @param other Valor comparado.
-   * @param tolerance Tolerância máxima.
-   * @return true quando a diferença é no máximo a tolerância.
-   */
-  SYMMATH_API bool approximately_equal(Numeric other,
-                                       double tolerance = machine_default_tolerance()) const {
-    return std::fabs(value_ - other.value_) <= tolerance;
-  }
-  /**
-   * @details Compara dois valores aproximados com tolerância.
-   * @param other Valor comparado.
-   * @param tolerance Tolerância de igualdade.
-   * @return 0 dentro da tolerância; -1 ou +1 fora dela.
-   */
-  SYMMATH_API int compare(Numeric other, double tolerance = machine_default_tolerance()) const {
-    const double difference = value_ - other.value_;
-    if (std::fabs(difference) <= tolerance) return 0;
-    return difference < 0 ? -1 : 1;
-  }
-
-  /**
-   * @details Soma dois valores aproximados propagando NaN e infinito.
-   * @param other Somando.
-   * @return Soma aproximada.
-   */
-  SYMMATH_API Numeric operator+(Numeric other) const { return Numeric{value_ + other.value_}; }
-  /**
-   * @details Subtrai um valor aproximado propagando NaN e infinito.
-   * @param other Subtraendo.
-   * @return Diferença aproximada.
-   */
-  SYMMATH_API Numeric operator-(Numeric other) const { return Numeric{value_ - other.value_}; }
-  /**
-   * @details Multiplica dois valores aproximados propagando NaN e infinito.
-   * @param other Fator.
-   * @return Produto aproximado.
-   */
-  SYMMATH_API Numeric operator*(Numeric other) const { return Numeric{value_ * other.value_}; }
-  /**
-   * @details Divide por um valor aproximado propagando NaN e infinito.
-   * @param other Divisor.
-   * @return Razão aproximada.
-   */
-  SYMMATH_API Numeric operator/(Numeric other) const { return Numeric{value_ / other.value_}; }
-
-  /**
-   * @details Formata o valor decimal com casas decimais controladas.
-   * @param decimals Casas decimais.
-   * @return Texto decimal; vazio quando a formatação falha.
-   */
-  SYMMATH_API std::string to_string(unsigned decimals = 6) const;
-
- private:
-  double value_ = 0.0;
-};
 
 // Constantes legíveis em vez de números mágicos espalhados.
 // kDefaultTolerance permanece como o valor do MUNDO DE REFERÊNCIA (binary64) para compatibilidade;

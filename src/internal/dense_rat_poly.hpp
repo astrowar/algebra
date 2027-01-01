@@ -32,6 +32,12 @@ inline constexpr long long kMaxDivisorMagnitude = 1'000'000LL;
  */
 void trim_high(Dense& poly);
 
+/// @details Soma densa (a + b) com coeficientes ascendentes, aparada (trim_high).
+Dense poly_add(const Dense& a, const Dense& b);
+
+/// @details Produto denso (a * b) com coeficientes ascendentes, aparado (trim_high).
+Dense poly_mul(const Dense& a, const Dense& b);
+
 /// Subtração canônica (a − b): soma com o simétrico — mesma aritmética única da casa.
 
 /**

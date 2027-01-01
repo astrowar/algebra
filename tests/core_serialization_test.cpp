@@ -32,8 +32,8 @@ void test_round_trips() {
   check_round_trip(rational(Integer::from_decimal("1208925819614629174706176"),
                             Integer::from_decimal("7")),
                    "Rational bignum");
-  check_round_trip(approximate(Numeric{2.5}), "Approximate");
-  check_round_trip(approximate(Numeric{-0.0}), "Approximate -0.0 (bits)");
+  check_round_trip(approximate(2.5), "Approximate");
+  check_round_trip(approximate(-0.0), "Approximate -0.0 (bits)");
   check_round_trip(X(), "Symbol");
   check_round_trip(constant("pi"), "Constant");
   check_round_trip(add({X(), mul({number(2), Y()})}), "Add/Mul");
@@ -296,7 +296,7 @@ inline constexpr std::uint64_t kFuzzSeeds[] = {
     7ull, 0x123456789ABCDEF0ull, 20261227ull, 0xFFFFFFFFFFFFFFF0ull};
 
 std::vector<Expression> fuzz_bases() {
-  return {number(42), rational(-7, 3), approximate(Numeric{2.5}), X(), constant("pi"),
+  return {number(42), rational(-7, 3), approximate(2.5), X(), constant("pi"),
           add({X(), mul({number(2), Y()})}), pow(X(), N(2)), sin(X()),
           complex_number(N(1), N(2)), list({X(), N(1)}), hold(HoldKind::All, {X()}),
           piecewise({cond_greater(X(), N(0)), X()}), matrix_node({{X(), Y()}, {N(1), N(2)}}),
@@ -309,8 +309,8 @@ Expression fuzz_leaf(FuzzRng& rng) {
     case 0: return number(rng.range(-5, 5));
     case 1: return rational(rng.range(-5, 5), rng.range(1, 5));  // denominador != 0 por construção
     case 2:
-      return rng.pick(4) == 0 ? approximate(Numeric{-0.0})
-                              : approximate(Numeric{static_cast<double>(rng.range(-3, 3)) * 0.5});
+      return rng.pick(4) == 0 ? approximate(-0.0)
+                              : approximate(static_cast<double>(rng.range(-3, 3)) * 0.5);
     case 3:
       return rng.pick(4) == 0 ? X() : rng.pick(3) == 0 ? Y() : rng.pick(2) ? symbol("z") : symbol("t");
     case 4: return constant(rng.pick(2) ? "pi" : "e");

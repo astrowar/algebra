@@ -47,7 +47,7 @@ void test_invariantes_novos_nos() {
 
 void test_hash_consistente_com_igualdade() {
   const std::vector<Expression> samples{
-      number(42), rational(3, 2), approximate(Numeric{0.5}), X(), constant("pi"),
+      number(42), rational(3, 2), approximate(0.5), X(), constant("pi"),
       add({X(), Y()}), mul({number(2), X()}), pow(X(), N(2)), sin(X()),
       complex_number(N(1), N(2)), positive_infinity(), indeterminate(),
       derivative_term(X(), {1}), list({X(), Y()}), hold(HoldKind::All, {X()}),
@@ -71,7 +71,7 @@ void test_hash_consistente_com_igualdade() {
         "Relation distinta discriminada (hash ou ordem)");
   check(expression_hash(boolean_literal(true)) != expression_hash(boolean_literal(false)),
         "Boolean true/false com hashes distintos");
-  check(expression_hash(approximate(Numeric{-0.0})) != expression_hash(approximate(Numeric{0.0})),
+  check(expression_hash(approximate(-0.0)) != expression_hash(approximate(0.0)),
         "hash de Approximate usa bits (-0.0 != 0.0, como expr_equal)");
   check(expression_hash(Expression()) != expression_hash(number(0)),
         "expressão nula tem hash próprio");

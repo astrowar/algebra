@@ -149,7 +149,7 @@ std::optional<Rational> eval_exact(const Expression& expression) {
         step = canon_rat_div(Rational(1), *base);
         if (!step) return std::nullopt;
       }
-      // REVIEW(defect)[confirmed]: eval_exact(pow(0,0)) -> 1 (k==0 loop returns 1 even for base 0); expected nullopt (0^0 undefined, DEC-13) — verify_relation(0^0==1) returns True_ exact.
+      if (k == 0 && base->is_zero()) return std::nullopt;  // 0^0 indefinido (DEC-13): ausencia, nunca 1
       Rational acc(1);
       for (long long i = 0; i < (k < 0 ? -k : k); ++i)
         acc = canon_rat_mul(acc, *step);
@@ -516,7 +516,7 @@ SignVerdict classify_verdict(const Expression& expression, const Assumptions& hy
     }
     if (expression.type() == identity_of(NumericNodeType::Approximate)) {
       const double value = expression.numeric_payload();
-      // REVIEW(defect)[confirmed]: sign_of(approximate(NaN)) -> Positive (NaN fails both ==0 and <0 tests); expected Unknown.
+      if (!std::isfinite(value)) return unknown_verdict(SignGate::Structural, FailureKind::NotProven);
       if (value == 0.0) return verdict_of(Sign::Zero, SignGate::Structural);
       return verdict_of(value < 0.0 ? Sign::Negative : Sign::Positive, SignGate::Structural);
     }
@@ -973,9 +973,28 @@ RelationWitness verify_relation(const Expression& relation,
   const std::optional<double> left = eval_double(lhs);
   const std::optional<double> right = eval_double(rhs);
   if (left && right) {
+    /* Tolerancia GLOBAL explicita (decision_tolerance, comando 'tolerance' do
+     * REPL): quando definida, valores dentro dela decidem como IGUAIS na camada
+     * aproximada (exact=false, rotulo honesto). Sem ela, a banda da maquina
+     * (machine_default_tolerance) continua sendo recusa WithinMachineTolerance. */
+    const double explicit_tolerance = decision_tolerance();
     const double tolerance =
-        machine_default_tolerance() *
+        (explicit_tolerance > 0.0 ? explicit_tolerance : machine_default_tolerance()) *
         std::max(1.0, std::max(std::fabs(*left), std::fabs(*right)));
+    if (std::fabs(*left - *right) <= tolerance && explicit_tolerance > 0.0) {
+      witness.lhs = *left;
+      witness.rhs = *right;
+      witness.exact = false;
+      switch (*parsed) {
+        case Relation::Equal: witness.verdict = RelationVerdict::True_; break;
+        case Relation::NotEqual: witness.verdict = RelationVerdict::False_; break;
+        case Relation::Less: witness.verdict = RelationVerdict::False_; break;
+        case Relation::LessEqual: witness.verdict = RelationVerdict::True_; break;
+        case Relation::Greater: witness.verdict = RelationVerdict::False_; break;
+        case Relation::GreaterEqual: witness.verdict = RelationVerdict::True_; break;
+      }
+      return witness;
+    }
     if (std::fabs(*left - *right) > tolerance) {
       witness.lhs = *left;
       witness.rhs = *right;

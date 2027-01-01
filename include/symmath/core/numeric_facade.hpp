@@ -30,6 +30,10 @@ enum class NumericKind {
  * do destino. [F6] Este header NÃO depende da AST: o Node guarda NumericValue na sua união. */
 class NumericValue {
  public:
+  struct MachineWithError {
+    double value;
+    double error;
+  };
   /**
    * @details Cria o zero exato como identidade canônica.
    */
@@ -54,6 +58,7 @@ class NumericValue {
    * @param value Valor aproximado.
    */
   SYMMATH_API NumericValue(double value);                     // mundo aproximado (MachineReal)
+  SYMMATH_API NumericValue(MachineWithError value);
 
   /**
    * @details Fábrica explícita de valor exato inteiro.
@@ -83,7 +88,17 @@ class NumericValue {
    * @details Testa se o valor é aproximado.
    * @return true quando o armazenamento é double.
    */
-  SYMMATH_API bool is_machine() const { return std::holds_alternative<double>(storage_); }
+  SYMMATH_API bool is_machine() const {
+    return std::holds_alternative<double>(storage_) ||
+           std::holds_alternative<MachineWithError>(storage_);
+  }
+  /**
+   * @details Fábrica de MachineReal com cota de erro explícita (incerteza).
+   * @param value Valor central.
+   * @param error Cota absoluta (deve ser > 0; 0 cai para machine()).
+   * @return MachineWithError.
+   */
+  SYMMATH_API static NumericValue machine_with_error(double value, double error);
   /**
    * @details Testa se o valor é exato.
    * @return true quando não é aproximado.
@@ -101,8 +116,14 @@ class NumericValue {
    */
   SYMMATH_API std::optional<double> to_double() const;
 
+  /**
+   * @details Cota de erro absoluta registrada (0.0 = nenhuma; só MachineReal
+   * com erro explícito carrega valor).
+   */
+  SYMMATH_API double error() const;
+
  private:
-  std::variant<Rational, double> storage_ = Rational{};   // Rational{0} == zero exato
+  std::variant<Rational, double, MachineWithError> storage_ = Rational{};  // Rational{0} == zero exato
 };
 
 /**

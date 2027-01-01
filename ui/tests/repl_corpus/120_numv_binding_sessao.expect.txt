@@ -1,5 +1,5 @@
 a = 2[exato] 2
-numv(a+pi)[aproximado] <machine-approximation> ~5.141593
+numv(a+pi)[aproximado] <machine-approximation> 5.141593 ± 0.000001
 condicoes:
 metodo:soma_cotas
 precisao:solicitada=16;efetiva=15

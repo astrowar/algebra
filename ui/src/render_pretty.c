@@ -162,7 +162,13 @@ static bool digit_c(char c) {
 static const char* scan_atom(const char* base, const char* p, unsigned short* off,
                              unsigned short* len) {
   const char* start = p;
-  if (*p == '-') {
+  if (*p == '~') {
+    /* [APPROX-IMPLICIT] '~' de Approximate: prefixo do literal (expandido na emissao). */
+    p++;
+    if (*p == '-') {
+      p++;
+    }
+  } else if (*p == '-') {
     p++;
   }
   if (digit_c(*p)) {
@@ -173,6 +179,16 @@ static const char* scan_atom(const char* base, const char* p, unsigned short* of
       p += 2;
       while (digit_c(*p)) {
         p++;
+      }
+    }
+    if (start[0] == '~' && p[0] == '+' && p[1] == '-') {
+      /* [APPROX-UNC] sufixo '+-<cota>' do dump com erro armazenado: mesmo span. */
+      p += 2;
+      while (digit_c(*p) || *p == '.') p++;
+      if (*p == 'e' || *p == 'E') {
+        p++;
+        if (*p == '+' || *p == '-') p++;
+        while (digit_c(*p)) p++;
       }
     }
   } else if (ident_start(*p)) {
@@ -1171,6 +1187,57 @@ static void emit_node(const pk_arena* a, unsigned idx, unsigned req, sm_buf* out
       break;
     }
     default: { /* NUM | SYM: span bruto da origem */
+      /* [APPROX-IMPLICIT] '~' de Approximate (dump canônico): o marcador implica
+       * incerteza implícita de uma unidade na última casa exibida —
+       * '~1.2345' vira '1.2345 +- 0.0001' (sinal +- UTF-8), sem '~'. Só
+       * apresentação: o dump canônico e o valor interno não mudam. */
+      if (nd->kind == PK_NUM && nd->len >= 2u && a->src[(size_t)nd->off] == '~') {
+        const char* d = a->src + (size_t)nd->off + 1u;
+        size_t dl = nd->len - 1u;
+        size_t i = 0;
+        bool ok = dl > 0u;
+        if (i < dl && d[i] == '-') i++;
+        size_t int_digits = 0;
+        while (i < dl && d[i] >= '0' && d[i] <= '9') { i++; int_digits++; }
+        unsigned places = 0;
+        if (i < dl && d[i] == '.') {
+          i++;
+          while (i < dl && d[i] >= '0' && d[i] <= '9') { i++; places++; }
+        }
+        /* Sufixo explicito '+-<cota>' (dump com erro armazenado): usa a cota
+         * real em vez da convencao de uma unidade na ultima casa. */
+        const char* explicit_err = NULL;
+        size_t explicit_err_len = 0;
+        if (i + 1u < dl && d[i] == '+' && d[i + 1u] == '-') {
+          explicit_err = d + i + 2u;
+          explicit_err_len = dl - (i + 2u);
+          if (explicit_err_len == 0u || explicit_err_len > 24u) explicit_err = NULL;
+        }
+        if (!ok || int_digits == 0u || (i != dl && explicit_err == NULL)) ok = false;
+        if (ok) {
+          /* Em operando de qualquer operador, parentese: 'x^2' nao pode
+           * grudar no erro ('1.234500 +- 0.000001^2' leria errado). */
+          const bool paren = (req != PP_REL);
+          if (paren) sm_buf_ch(out, '(');
+          for (size_t z = 0; z < i; z++) sm_buf_ch(out, d[z]);
+          sm_buf_ch(out, ' ');
+          sm_buf_ch(out, (char)0xC2);
+          sm_buf_ch(out, (char)0xB1);
+          sm_buf_ch(out, ' ');
+          if (explicit_err != NULL) {
+            for (size_t z = 0; z < explicit_err_len; z++) sm_buf_ch(out, explicit_err[z]);
+          } else if (places == 0u) {
+            sm_buf_ch(out, '1');
+          } else {
+            sm_buf_ch(out, '0');
+            sm_buf_ch(out, '.');
+            for (unsigned z = 1u; z < places; z++) sm_buf_ch(out, '0');
+            sm_buf_ch(out, '1');
+          }
+          if (paren) sm_buf_ch(out, ')');
+          break;
+        }
+      }
       emit_span(a, idx, out);
       break;
     }

@@ -128,7 +128,8 @@ extern ConvOutcome g_conv_outcome;
 extern const char* g_conv_qualifier;
 extern bool g_derivative_computed_mode;
 extern bool g_bare_function_call_mode;
-extern thread_local const Assumptions* g_active_assumptions;  /* [ASSUMING] contexto de assuming(H, expr) */
+extern thread_local const Assumptions* g_active_assumptions;
+extern thread_local double g_propagation_error; /* [APPROX-PROP] cota de erro propagada pela ultima dobra numerica (0 = nenhuma) */  /* [ASSUMING] contexto de assuming(H, expr) */
 extern const char* g_declared_functions[64];
 extern const char* g_declared_vars[64];
 extern unsigned g_n_declared_functions;

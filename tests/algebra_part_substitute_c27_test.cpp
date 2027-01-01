@@ -53,8 +53,8 @@ void cases_c27_payloads() {
   const Expression qf = symmath::custom_function(symmath::Identifier{"q"}, {X()});
   check(!symmath::expr_equal(qf, symmath::make_fn(symmath::FnKind::Sin, {X()})),
         "[cases-c27/V1_P7a] custom-function q(x) ≠ builtin sin(x): fn_identity discrimina");
-  check(!symmath::expr_equal(symmath::approximate(symmath::Numeric{0.5}),
-                             symmath::approximate(symmath::Numeric{0.25})),
+  check(!symmath::expr_equal(symmath::approximate(0.5),
+                             symmath::approximate(0.25)),
         "[cases-c27/V1_P7b] approx compara por BITS bit-a-bit (payload discriminator completo)");
   check(format(substitute(make_add({qf, symmath::make_fn(symmath::FnKind::Sin, {X()})}),
                           X(), symmath::symbol("z"))) == "add(q(z),sin(z))",

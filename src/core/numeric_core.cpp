@@ -36,14 +36,17 @@ NumericValue NumericValue::rational(Rational value) { return NumericValue(std::m
 
 NumericValue NumericValue::machine(double value) { return NumericValue(value); }
 
+NumericValue::NumericValue(MachineWithError value) : storage_(value) {}
+
 namespace {
 /**
  * @details Deriva a espécie a partir do armazenamento variant.
  * @param storage Armazenamento examinado.
  * @return MachineReal para double; Integer para denominador 1; Rational caso contrário.
  */
-NumericKind derived_kind(const std::variant<Rational, double>& storage) {
-  if (std::holds_alternative<double>(storage)) return NumericKind::MachineReal;
+NumericKind derived_kind(const std::variant<Rational, double, NumericValue::MachineWithError>& storage) {
+  if (std::holds_alternative<double>(storage) || std::holds_alternative<NumericValue::MachineWithError>(storage))
+    return NumericKind::MachineReal;
   const Rational& exact = std::get<Rational>(storage);
   return exact.denominator() == Integer{1} ? NumericKind::Integer : NumericKind::Rational;
 }
@@ -63,7 +66,24 @@ std::optional<Rational> NumericValue::to_rational() const {
 // mais fraco). Sem truncamento silencioso: não-finito vira nullopt, nunca palpite.
 std::optional<double> NumericValue::to_double() const {
   if (const double* machine_value = std::get_if<double>(&storage_)) return *machine_value;
+  if (const MachineWithError* with_error = std::get_if<MachineWithError>(&storage_))
+    return with_error->value;
   return num_detail::rational_to_double(std::get<Rational>(storage_));
+}
+
+double NumericValue::error() const {
+  if (const MachineWithError* with_error = std::get_if<MachineWithError>(&storage_))
+    return with_error->error;
+  return 0.0;
+}
+
+NumericValue NumericValue::machine_with_error(double value, double error) {
+  if (!(error > 0.0)) return NumericValue::machine(value);
+  /* PISO DO TIPO: a cota nunca fica abaixo de uma ulp do double no valor
+   * (nextafter) — uma cota menor que a resolucao da maquina seria falsa. */
+  const double floor = std::nextafter(std::fabs(value), HUGE_VAL) - std::fabs(value);
+  if (error < floor) error = floor;
+  return NumericValue(MachineWithError{value, error});
 }
 
 namespace {
@@ -76,11 +96,32 @@ namespace {
  * @return Resultado MachineReal; nullopt quando algum operando não tem double.
  */
 std::optional<NumericValue> promote_mixed(const NumericValue& left, const NumericValue& right,
-                                          double (*op)(double, double)) {
+                                          double (*op)(double, double), int kind) {
+  /* kind: 0 soma, 1 subtracao, 2 produto, 3 divisao — erro de primeira ordem
+   * (somente quando ao menos um lado carrega cota; 0 propaga 0). */
   const auto left_double = left.to_double();
   const auto right_double = right.to_double();
   if (!left_double || !right_double) return std::nullopt;
-  return NumericValue::machine(op(*left_double, *right_double));
+  const double le = left.error();
+  const double re = right.error();
+  if (le <= 0.0 && re <= 0.0) return NumericValue::machine(op(*left_double, *right_double));
+  /* [ERRO-EXTREMOS] Propagacao pelos EXTREMOS (x+-err, y+-err): avalia f nos
+   * 4 cantos e toma min/max — intervalo EXATO para + - * / (monotone por
+   * fator). Equivale a derivada em 1a ordem para +/-, e e' mais preciso que
+   * linearizar em * e / (inclui o termo err^2 de x^2). */
+  double lo = op(*left_double - le, *right_double - re);
+  double hi = lo;
+  for (double a : {*left_double - le, *left_double + le}) {
+    for (double b : {*right_double - re, *right_double + re}) {
+      if (kind == 3 && b == 0.0) return std::nullopt;
+      const double v = op(a, b);
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  if (kind == 3 && *right_double == 0.0) return std::nullopt;
+  if (!std::isfinite(lo) || !std::isfinite(hi)) return std::nullopt;
+  return NumericValue::machine_with_error((lo + hi) / 2.0, (hi - lo) / 2.0);
 }
 
 }  // namespace
@@ -90,7 +131,7 @@ std::optional<NumericValue> promote_mixed(const NumericValue& left, const Numeri
  * de promoção §10; o construtor implícito carrega o rótulo honesto do destino. */
 std::optional<NumericValue> numeric_add(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
-    return promote_mixed(left, right, [](double a, double b) { return a + b; });
+    return promote_mixed(left, right, [](double a, double b) { return a + b; }, 0);
   const auto left_exact = left.to_rational();
   const auto right_exact = right.to_rational();
   if (!left_exact || !right_exact) return std::nullopt;  // defensivo: is_exact() garante presença
@@ -99,7 +140,7 @@ std::optional<NumericValue> numeric_add(const NumericValue& left, const NumericV
 
 std::optional<NumericValue> numeric_sub(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
-    return promote_mixed(left, right, [](double a, double b) { return a - b; });
+    return promote_mixed(left, right, [](double a, double b) { return a - b; }, 1);
   const auto left_exact = left.to_rational();
   const auto right_exact = right.to_rational();
   if (!left_exact || !right_exact) return std::nullopt;
@@ -108,7 +149,7 @@ std::optional<NumericValue> numeric_sub(const NumericValue& left, const NumericV
 
 std::optional<NumericValue> numeric_mul(const NumericValue& left, const NumericValue& right) {
   if (left.is_machine() || right.is_machine())
-    return promote_mixed(left, right, [](double a, double b) { return a * b; });
+    return promote_mixed(left, right, [](double a, double b) { return a * b; }, 2);
   const auto left_exact = left.to_rational();
   const auto right_exact = right.to_rational();
   if (!left_exact || !right_exact) return std::nullopt;
@@ -126,7 +167,7 @@ std::optional<NumericValue> numeric_div(const NumericValue& left, const NumericV
     } else if (right.to_rational() == Rational{}) {
       return std::nullopt;  // denominador exato zero, com numerador aproximado
     }
-    return promote_mixed(left, right, [](double a, double b) { return a / b; });
+    return promote_mixed(left, right, [](double a, double b) { return a / b; }, 3);
   }
   const auto left_exact = left.to_rational();
   const auto right_exact = right.to_rational();
@@ -267,7 +308,7 @@ NumericFromExpression numeric_from_expression(const Expression& expression) {
 std::optional<Expression> expression_from_numeric(const NumericValue& value) {
   if (value.is_machine()) {
     const auto approx = value.to_double();          // API pública; nunca nullptr aqui
-    return approx ? std::optional<Expression>(approximate(Numeric{*approx})) : std::nullopt;
+    return approx ? std::optional<Expression>(approximate(*approx)) : std::nullopt;
   }
   const auto rational_value = value.to_rational();
   if (!rational_value) return std::nullopt;

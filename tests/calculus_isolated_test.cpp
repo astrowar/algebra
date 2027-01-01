@@ -480,7 +480,7 @@ int symmath_suite_calculus_isolated() {
                      FailureKind::InvalidArgument, "finite_sum upper=sqrt(2)");
     check_fs_refused(finite_sum(K(), K(), number(1), constant("pi")),
                      FailureKind::InvalidArgument, "finite_sum upper=pi");
-    check_fs_refused(finite_sum(K(), K(), number(1), approximate(Numeric{2.5})),
+    check_fs_refused(finite_sum(K(), K(), number(1), approximate(2.5)),
                      FailureKind::InvalidArgument, "finite_sum upper=approximate(2.5)");
     check_fs_refused(finite_sum(K(), K(), number(1), make_pow(number(2), N())),
                      FailureKind::InvalidArgument, "finite_sum upper=2^n (não polinomial)");

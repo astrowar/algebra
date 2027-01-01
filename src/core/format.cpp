@@ -323,7 +323,8 @@ std::string dump(const Expression& expression) {
           break;
         case NumericNodeType::Approximate: {
           // Marca explicitamente que é aproximado: "~" evita confusão com exato.
-          const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimalPlaces);
+          std::string digits;
+          if (!text::format_fixed(expression.numeric_payload(), kDisplayDecimalPlaces, digits)) digits.clear();
           if (digits.empty()) {
             // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
             // §13): label the absence instead of printing a bare "~", which would look like zero.
@@ -332,6 +333,21 @@ std::string dump(const Expression& expression) {
           }
           out.character('~');
           out.view(digits);
+          /* [APPROX-UNC] Cota de erro ARMazenada: o dump carrega '+-' + cota
+           * (o pretty expande para 'valor +- cota'; sem cota, vale a
+           * convencao de uma unidade na ultima casa exibida). */
+          if (expression.numeric_error() > 0.0) {
+            out.view("+-");
+            const double err = expression.numeric_error();
+            if (err >= 1e-6) {
+              std::string err_text;
+              if (text::format_fixed(err, 6, err_text)) out.view(err_text);
+            } else {
+              char buf[32];
+              std::snprintf(buf, sizeof(buf), "%.1e", err);
+              out.view(buf);
+            }
+          }
           break;
         }
         case NumericNodeType::Extended:

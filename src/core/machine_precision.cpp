@@ -47,6 +47,7 @@ std::size_t derive_decimal_digits(unsigned mantissa_bits) {
 }
 
 MachinePrecision g_machine_precision = machine_precision_measure_binary64();
+double g_decision_tolerance = 0.0;
 
 }  // namespace
 
@@ -91,6 +92,12 @@ long long machine_working_digits() {
   const double digits =
       static_cast<double>(g_machine_precision.mantissa_bits - 1) * 0.30102999566398114;  // log10(2)
   return static_cast<long long>(std::floor(digits));
+}
+
+double decision_tolerance() { return g_decision_tolerance; }
+
+void set_decision_tolerance(double tolerance) {
+  g_decision_tolerance = tolerance > 0.0 ? tolerance : 0.0;
 }
 
 double machine_default_tolerance() {

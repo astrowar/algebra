@@ -1,0 +1,16 @@
+approx(3.14159, 1e-5)[aproximado] 3.14159 ± 1e-05
+condicoes:
+incerteza:<=1e-05
+eq(approx(3.14159, 1e-5), pi)[aproximado] <decidido> verdadeiro
+condicoes:
+incerteza:<=1e-05 (decisao aproximada)
+eq(approx(3.14, 1e-5), pi)[aproximado] <decidido> falso
+condicoes:
+incerteza:<=1e-05 (decisao aproximada)
+eq(approx(1.41421, 1e-5), 2^(1/2))[aproximado] <decidido> verdadeiro
+condicoes:
+incerteza:<=1e-05 (decisao aproximada)
+eq(approx(1, 0.1), approx(2, 0.1))[aproximado] <decidido> falso
+condicoes:
+incerteza: intervalos disjuntos (eps=0.1, 0.1)
+eq(approx(1, 0.1), approx(1.05, 0.1))[estado-desconhecido] unknown

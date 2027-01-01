@@ -1,4 +1,4 @@
-numv(1/3)[aproximado] <machine-approximation> ~0.333333
+numv(1/3)[aproximado] <machine-approximation> 0.333333 ± 0.000001
 condicoes:
 metodo:produto_valores_parciais
 precisao:solicitada=16;efetiva=15

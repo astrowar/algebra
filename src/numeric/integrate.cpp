@@ -622,7 +622,7 @@ std::optional<DigitizedBounds> constant_bounds(const IteratedRange& range, long 
 // linkage interno; chamada a partir das duas portas públicas).
 namespace {
 NIntegrationResult n_integrate_ndim(const Expression& integrand,
-                                    const std::function<Numeric(const std::vector<Numeric>&)>* black_box,
+                                    const std::function<double(const std::vector<double>&)>* black_box,
                                     const std::vector<IteratedRange>& ranges,
                                     const NIntegrateOptions& options);
 }  // namespace
@@ -661,7 +661,7 @@ NIntegrationResult n_integrate(const Expression& integrand, const std::vector<It
 
 namespace {
 struct BbProbe {
-  const std::function<Numeric(const std::vector<Numeric>&)>* fn;
+  const std::function<double(const std::vector<double>&)>* fn;
 };
 /**
  * @details Amostra a função caixa-preta no ponto racional dado via contexto.
@@ -671,19 +671,19 @@ std::optional<double> bb_probe(const void* ctx, const Rational& x) {
   const auto* p = static_cast<const BbProbe*>(ctx);
   const auto point = num_detail::rational_to_double(x);
   if (!point) return std::nullopt;
-  return (*p->fn)({Numeric{*point}}).value();
+  return (*p->fn)({*point});
 }
 
 // Forward declarations da fatia [SPRINT-2/L2] (definições no bloco multidimensional abaixo):
 // expressional passa o integrando; caixa-preta passa o callback do chamador (null um dos dois).
 NIntegrationResult n_integrate_ndim(const Expression& integrand,
-                                    const std::function<Numeric(const std::vector<Numeric>&)>* black_box,
+                                    const std::function<double(const std::vector<double>&)>* black_box,
                                     const std::vector<IteratedRange>& ranges,
                                     const NIntegrateOptions& options);
 }  // namespace
 
 NIntegrationResult n_integrate_black_box(
-    const std::function<Numeric(const std::vector<Numeric>&)>& sample_fn,
+    const std::function<double(const std::vector<double>&)>& sample_fn,
     const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options) {
   if (ranges.size() == 1 && options.breakpoints.empty()) {
     const auto bounds = constant_bounds(ranges.front(), num_detail::effective_digits(options));
@@ -949,14 +949,14 @@ std::optional<double> sample_point(const MultiState& state) {
     return num_detail::sample_double_with(*state.integrand, state.ranges->back().variable, x,
                                           bindings);
   }
-  std::vector<Numeric> point;
+  std::vector<double> point;
   point.reserve(state.coords.size());
   for (const Rational& coord : state.coords) {
     const auto as_double = num_detail::rational_to_double(coord);
     if (!as_double) return std::nullopt;
-    point.push_back(Numeric{*as_double});
+    point.push_back(*as_double);
   }
-  return (*state.black_box->fn)(point).value();
+  return (*state.black_box->fn)(point);
 }
 
 struct LevelArg {
@@ -1043,7 +1043,7 @@ std::optional<double> run_dimension(MultiState& state, std::size_t depth) {
  * @note Orçamento max_evaluations é global entre dimensões; máximo de 8 dimensões.
  */
 NIntegrationResult n_integrate_ndim(const Expression& integrand,
-                                    const std::function<Numeric(const std::vector<Numeric>&)>* black_box,
+                                    const std::function<double(const std::vector<double>&)>* black_box,
                                     const std::vector<IteratedRange>& ranges,
                                     const NIntegrateOptions& options) {
   NIntegrationResult none;   // ausência padrão da família: NotConverged + NotSupported

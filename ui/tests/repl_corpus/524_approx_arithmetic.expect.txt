@@ -1,0 +1,15 @@
+eval(approx(1.2345, 0.0001) + 1)[aproximado] 2.234500 ± 0.000100
+condicoes:
+erro_propagado:<=1.0e-04
+eval((approx(1.2345, 0.0001))^2)[aproximado] 1.523990 ± 0.000247
+condicoes:
+erro_propagado:<=2.5e-04
+eval(approx(1.2345, 0.0001) * 2)[aproximado] 2.469000 ± 0.000200
+condicoes:
+erro_propagado:<=2.0e-04
+eval(approx(3.14159, 1e-5) + approx(2.71828, 1e-5))[aproximado] 5.859870 ± 0.000020
+condicoes:
+erro_propagado:<=2.0e-05
+eval(approx(1, 0.001) - approx(0.5, 0.001))[aproximado] 0.500000 ± 0.002000
+condicoes:
+erro_propagado:<=2.0e-03

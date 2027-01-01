@@ -328,6 +328,12 @@ class Expression {
    * @return Payload presente; nullopt para outros tipos, incluindo nulo e Extended.
    */
   SYMMATH_API std::optional<double> try_numeric_payload() const;
+  /**
+   * @details Cota de erro absoluta registrada no nó Approximate (0.0 = nenhuma
+   * registrada ou nó de outro tipo). Fonte única: o campo do payload.
+   * @return Cota de erro (0.0 defensivo para outros tipos/nulo).
+   */
+  SYMMATH_API double numeric_error() const;
 
   /**
    * @details Retorna os operandos diretos do nó.
@@ -397,7 +403,8 @@ SYMMATH_API Expression complex_number(const Expression& real_part, const Express
  * @param value Valor aproximado.
  * @note Porta opt-in: exatos nunca aceitam double implicitamente.
  */
-SYMMATH_API Expression approximate(Numeric value);
+SYMMATH_API Expression approximate(double value);
+SYMMATH_API Expression approximate(double value, double error);
 /**
  * @details Testa se a expressão é um nó Numeric.
  * @param value Expressão examinada.
@@ -405,11 +412,11 @@ SYMMATH_API Expression approximate(Numeric value);
  */
 SYMMATH_API bool is_approximate(const Expression& value);
 /**
- * @details Retorna o valor Numeric de uma expressão aproximada.
+ * @details Retorna o payload double de uma expressão aproximada (0.0 p/ outros).
  * @param value Expressão examinada.
- * @return Numeric do payload; Numeric() quando não é aproximada.
+ * @return Payload double; 0.0 defensivo quando não é aproximada.
  */
-SYMMATH_API Numeric numeric_value_of(const Expression& value);
+SYMMATH_API double approximate_value(const Expression& value);
 
 /**
  * @details Retorna a parte real de um Complex.

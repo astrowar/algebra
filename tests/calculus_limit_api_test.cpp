@@ -34,7 +34,7 @@ void scenario_guardas_de_entrada() {
   check(limit(X(), limit_point(number(2), number(1))).failure == FailureKind::InvalidArgument,
         "[GUARDA] limit com variável não-Symbol => InvalidArgument");
   // Aproximado (~) como entrada: contrato "nunca aproxima" é validado.
-  check(limit(approximate(Numeric{1.5}), limit_point(X(), number(1))).failure ==
+  check(limit(approximate(1.5), limit_point(X(), number(1))).failure ==
             FailureKind::InvalidArgument,
         "[GUARDA] limit de valor aproximado => InvalidArgument");
   // Direções Complex/Angle sem algoritmo: Unknown honesto (ausência, não palpite).

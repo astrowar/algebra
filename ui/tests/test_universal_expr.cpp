@@ -66,6 +66,8 @@ const Exception kExceptions[] = {
     {"replace", "[BORDA-COMANDO PATTERNS-REPL] idem matchq: padrao+template em texto cru"},
     {"map", "[BORDA-COMANDO] cabecalho e NOME-de-funcao (meta-combinador), nao valor; lista ja tem literal [..]"},
     {"apply", "[BORDA-COMANDO] idem map: troca-de-cabeca sobre nomes do catalogo"},
+    {"approx", "[APPROX-UNC] numero com incerteza: semantica vive na intercecao por texto cru em eq/== (op_equivalent); aninhado fora de igualdade nao avalia (nunca descartar a incerteza silenciosamente)"},
+    {"nsolve", "[NSOLVE] Newton com pontos iniciais: porta de comando (como find_root), sem forma-expressao aninhavel — a resolucao numerica e' efeito de sessao, nao valor de expressao"},
     {"plot",
      "[BORDA-COMANDO SPRINT-1/F3] janela 'a..b' nao eh gramatica de expressao e a saida é "
      "grade ASCII orchestrada pela sessao (SYM_OP_PLOT); a amostragem usa SYM_OP_SAMPLE, "
@@ -321,7 +323,10 @@ void pin_algebra_family() {
   const char* argv[1] = {"1+numv(pi)"};
   HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &nv) == SYM_OP_OK);
   printf("1+numv(pi) = [%s]\n", nv.text);
-  HT_CHECK(std::strcmp(nv.text, "add(1,~3.141593)") == 0);
+  /* [APPROX-PROPAGACAO] 1+numv(pi) agora DOBRA para ~4.141593 (antes: add(1,~3.141593)
+   * cru). A ilha aproximada permanece (~), o valor propaga. */
+  /* [APPROX-UNC] agora carrega a cota propagada: ~4.141593+-1.8e-15. */
+  HT_CHECK(std::strncmp(nv.text, "~4.141593+-", 11) == 0);
   /* símbolo livre: AUSÊNCIA legítima com nome próprio append-only (não é palpite nem mensagem muda) */
   sm_result nb{};
   std::memset(&nb, 0, sizeof(nb));

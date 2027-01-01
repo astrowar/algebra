@@ -4,4 +4,4 @@ T1=125[exato] 125
 T2=-75[exato] -75
 3/5*T1+T2[exato] 0
 4/5*T1[exato] 100
-numv(sqrt(T1^2+T2^2))[aproximado] ~145.773797
+numv(sqrt(T1^2+T2^2))[aproximado] 145.773797 ± 0.000001

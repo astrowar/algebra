@@ -1,10 +1,10 @@
-numv(pi,50)[aproximado] <machine-approximation> ~3.141593
+numv(pi,50)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
 precisao:solicitada=50;fonte:explicita;efetiva=15
 arredondamento:ieee754-round-nearest
 erro_acotado:max=1.2e-16
-numeric(pi,50)[aproximado] <machine-approximation> ~3.141593
+numeric(pi,50)[aproximado] <machine-approximation> 3.141593 ± 0.000001
 condicoes:
 metodo:machin_leibniz
 precisao:solicitada=50;fonte:explicita;efetiva=15

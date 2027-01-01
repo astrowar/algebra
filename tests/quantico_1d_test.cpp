@@ -87,7 +87,7 @@ void suite_quantico_parametric_k_squared() {
     OdeSpec approx_spec;
     approx_spec.kind = OdeClass::ParametricCoefficients;
     approx_spec.order = 2;
-    approx_spec.coeffs = {approximate(Numeric{std::sqrt(2.0)}), number(0), number(1)};
+    approx_spec.coeffs = {approximate(std::sqrt(2.0)), number(0), number(1)};
     check(ode_solve_exact(approx_spec).failure == FailureKind::NotSupported,
           "[CONTRACT] coeff do mundo APROXIMADO fica fora da rota paramétrica (não há promoção)");
 
