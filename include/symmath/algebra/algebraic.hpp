@@ -1,6 +1,9 @@
-// algebraic.hpp — Phases A and B of docs/symmath_v2_extensoes_algebricas_exatas.md:
-// exact arithmetic in Q[t]/m for certified-irreducible m, and real root isolation
-// with embedded algebraic numbers (irreducible factor + isolating interval).
+// algebraic.hpp — Phases A, B and D of docs/symmath_v2_extensoes_algebricas_exatas.md:
+// exact arithmetic in Q[t]/m for certified-irreducible m, real root isolation
+// with embedded algebraic numbers (irreducible factor + isolating interval),
+// polynomials over a field K (divrem/gcd/xgcd/factor, partial factorisation
+// reported honestly), and cyclotomic polynomials. Phase C (complex isolation,
+// compositum) and Phase E (finite fields) remain explicit Unsupported stubs.
 //
 // DESIGN (adapted to the inventory, not the spec pseudocode):
 //   * No Context/arena/handle system exists in the codebase, so Field and Element
@@ -16,8 +19,11 @@
 //     (plain / translated) and by a complete modular factorization proof
 //     (factor mod p, Hensel lift, Mignotte bound) — never by assumption.
 //   * QPoly = std::vector<Rational> in ASCENDING order, trimmed; empty == 0.
-//   * Phase C/D/E entry points are present ONLY as stubs returning
+//   * Phase C/E entry points are present ONLY as stubs returning
 //     Unsupported (see the bottom of this header). Nothing simulates them.
+//     Phase D entry points below are implemented (factor reports Partial
+//     whenever completeness is not proven; root_of_unity stays Unsupported
+//     because it needs Phase C complex isolation).
 //   * Errors are typed (ErrorCode); Result<T> carries a value or an Error.
 //     No exceptions are used (the library is -fno-exceptions).
 #pragma once
@@ -337,20 +343,45 @@ Result<std::optional<Rational>> as_rational(const Element& a);
  *        `[0, 1]` (o valor É a raiz isolada); resultados de operações são
  *        recanonicalizados. Números complexos exigem Fase C.
  */
+// Certified complex box: rational intervals for Re and Im, both open in
+// the isolation sense (no root lies on a boundary of a certified box).
+/**
+ * @details Caixa complexa certificada: intervalos racionais para Re e
+ *        Im. Nas caixas certificadas, nenhuma raiz está sobre a fronteira.
+ */
+struct ComplexBox {
+  RationalInterval re;
+  RationalInterval im;
+};
+
 class Number {
  public:
   Number() = default;
   const QPoly& minpoly() const { return minpoly_; }
+  // Real case: the isolating interval. Complex case (has_complex_box()):
+  // the Re projection only; use complex_box() for the certified box.
   const RationalInterval& interval() const { return interval_; }
   bool point_exact() const { return point_exact_; }
   const QPoly& coefficients() const { return coeffs_; }
   bool valid() const { return !minpoly_.empty() && !coeffs_.empty(); }
+  // Phase C: certified complex box, when produced by root_in_box /
+  // roots_complex. Multiplicity is in the ORIGINAL polynomial (1 for
+  // Phase B numbers).
+  bool has_complex_box() const { return has_box_; }
+  const RationalInterval& re_interval() const { return re_interval_; }
+  const RationalInterval& im_interval() const { return im_interval_; }
+  ComplexBox complex_box() const { return ComplexBox{re_interval_, im_interval_}; }
+  std::uint32_t multiplicity() const { return multiplicity_; }
 
   // Construction state; set only by factories (invariants maintained there).
   QPoly minpoly_;
   RationalInterval interval_;
   bool point_exact_ = false;
   QPoly coeffs_;
+  RationalInterval re_interval_;
+  RationalInterval im_interval_;
+  bool has_box_ = false;
+  std::uint32_t multiplicity_ = 1;
 };
 
 // rootof(p, k): k-th DISTINCT real root of p, ascending (k zero-based).
@@ -503,7 +534,112 @@ Result<Number> div(const Number& a, const Number& b);
  */
 Result<Number> pow(const Number& a, std::int64_t exponent);
 
-// ------------------------------------------------- Phases C/D/E: stubs ----
+// ------------------------------------------------------------ Phase D ----
+// Polynomials over a field K: dense polynomials whose coefficients are
+// `Element`s of ONE field (all coefficients of an operand must share the
+// same monic modulus; the zero polynomial is the empty vector). All
+// arithmetic reuses the Phase A Element operations — no second field
+// implementation. `gcd`/`xgcd` return the MONIC gcd; `xgcd` carries a
+// Bezout certificate s*a + t*b == gcd. `factor` performs square-free
+// decomposition plus recovery of linear factors (roots in K); it reports
+// `FactorStatus::Complete` ONLY when every square-free component split
+// entirely into linear factors and the reconstruction was verified
+// exactly — otherwise `Partial`, with unproved residuals returned as
+// factors with `proven_irreducible == false`. A partial result is never
+// labelled Complete (Trager's full algorithm is out of scope).
+/**
+ * @details Polinômio denso sobre um corpo `K`: coeficientes são
+ *        `Element`s de um único corpo (módulo mônico idêntico); zeros
+ *        finais são removidos e o polinômio zero é o vetor vazio.
+ */
+using KPoly = std::vector<Element>;
+/**
+ * @details Divisão euclidiana em `K[x]`: `a == quotient*b + remainder`
+ *        com `degree(remainder) < degree(b)` ou resto zero.
+ */
+struct DivRem {
+  KPoly quotient;
+  KPoly remainder;
+};
+/**
+ * @details MDC estendido em `K[x]`: `gcd` mônico e certificado de
+ *        Bézout `s*a + t*b == gcd` (verificação exata, sem tolerância).
+ */
+struct Xgcd {
+  KPoly gcd;
+  KPoly s;
+  KPoly t;
+};
+/**
+ * @details Status honesto de uma fatoração em `K[x]`: `Complete` só
+ *        quando cada componente square-free se decompôs inteiramente em
+ *        fatores lineares e a reconstrução foi verificada; `Partial`
+ *        quando resta um resíduo de grau >= 2 sem prova de irredutibilidade.
+ */
+enum class FactorStatus : std::uint8_t { Complete, Partial };
+/**
+ * @details Fator mônico de `K[x]` com multiplicidade. `proven_irreducible`
+ *        é `true` apenas para fatores de grau 1 (irredutíveis por
+ *        definição sobre um corpo); resíduos de grau >= 2 devolvidos
+ *        em fatorações `Partial` têm `proven_irreducible == false`.
+ */
+struct Factor {
+  KPoly poly;  // monic
+  std::uint32_t multiplicity = 1;
+  bool proven_irreducible = false;
+};
+/**
+ * @details Fatoração em `K[x]`: `unit * prod(poly^multiplicity)` reconstrói
+ *        a entrada exatamente (verificado antes de devolver). `unit` é o
+ *        coeficiente líder da entrada.
+ */
+struct Factorization {
+  Element unit;
+  std::vector<Factor> factors;
+  FactorStatus status = FactorStatus::Partial;
+};
+/**
+ * @details Divisão euclidiana `a = quotient*b + remainder` sobre `K[x]`
+ *        (coeficientes `Element` do mesmo corpo). `DivisionByZero` se `b`
+ *        for zero; `DomainMismatch` se os coeficientes misturarem corpos.
+ */
+Result<DivRem> divrem(const KPoly& a, const KPoly& b, const Limits& limits = {});
+/**
+ * @details MDC mônico de `a` e `b` sobre `K[x]` por Euclides. `gcd(0,0)`
+ *        é `InvalidPolynomial`; `gcd(0,b)` é o monico de `b`.
+ */
+Result<KPoly> gcd(const KPoly& a, const KPoly& b, const Limits& limits = {});
+/**
+ * @details MDC estendido: devolve o `gcd` mônico com certificado de
+ *        Bézout `s*a + t*b == gcd` (testável por multiplicação exata).
+ */
+Result<Xgcd> xgcd(const KPoly& a, const KPoly& b, const Limits& limits = {});
+/**
+ * @details Fatoração parcial sobre `K[x]`: decomposição square-free
+ *        (Yun) seguida da recuperação de fatores lineares (raízes em `K`)
+ *        em cada componente. `Complete` só se tudo se decompôs em
+ *        lineares e a reconstrução verificou; senão `Partial` com
+ *        resíduos honestos. Polinômio zero é `InvalidPolynomial`.
+ */
+Result<Factorization> factor(const KPoly& a, const Limits& limits = {});
+/**
+ * @details Polinômio ciclotômico mônico `Phi_n(t)` sobre `Z` (devolvido
+ *        como `QPoly` de coeficientes inteiros), construído por
+ *        `t^n - 1 = prod_{d|n} Phi_d(t)` com divisão inteira exata.
+ *        `n == 0` é `InvalidPolynomial`; grau `phi(n)` acima de
+ *        `limits.max_degree` é `BudgetExceeded`.
+ */
+Result<QPoly> cyclotomic(std::uint32_t n);
+Result<QPoly> cyclotomic(std::uint32_t n, const Limits& limits);
+/**
+ * @details Stub de Fase D: raízes da unidade ainda não implementadas.
+ *        Precisam de isolamento complexo certificado (Fase C,
+ *        `root_in_box`/`roots_complex`), ainda não implementado; sempre
+ *        devolve `Unsupported` — nada é simulado.
+ */
+Result<Number> root_of_unity(std::uint32_t n, std::int64_t k);
+
+// ------------------------------------------------- Phases C/E: stubs ----
 // Explicitly NOT implemented in this delivery. Each returns Unsupported;
 // none simulates support.
 /**
@@ -514,27 +650,27 @@ struct Compositum {
   Field target;  // always empty in this delivery
 };
 /**
- * @details Stub de Fase C: isolamento complexo certificado ainda não
- *        implementado. Sempre devolve `Unsupported`.
+ * @details Raiz única na caixa aberta `(re) x (im)`, certificada pelo
+ *        princípio do argumento com aritmética intervalar racional
+ *        exata (ver `src/algebra/algebraic_complex.cpp`).
+ *        `InvalidCertificate` quando há 0 ou >= 2 raízes distintas, ou
+ *        uma raiz sobre a fronteira. O `Number` retornado carrega a
+ *        caixa certificada (`complex_box()`) e a multiplicidade na
+ *        entrada original.
  */
 Result<Number> root_in_box(const QPoly& p, const RationalInterval& re,
                           const RationalInterval& im,
                           const Limits& limits = {});
 /**
- * @details Stub de Fase C: raízes complexas certificadas ainda não
- *        implementadas. Sempre devolve `Unsupported`.
+ * @details Todas as raízes distintas de `p` (reais e complexas), em
+ *        ordem certificada por Re e depois Im (comparações apenas por
+ *        disjunção de intervalos racionais — nunca por float), com
+ *        multiplicidades na entrada original. Completude certificada:
+ *        o número de raízes distintas iguala o grau da parte
+ *        square-free, obtido por subdivisão recursiva de caixas com
+ *        contagem pelo princípio do argumento.
  */
 Result<std::vector<Number>> roots_complex(const QPoly& p, const Limits& limits = {});
-/**
- * @details Stub de Fase D: polinômios ciclotômicos ainda não
- *        implementados. Sempre devolve `Unsupported`.
- */
-Result<QPoly> cyclotomic(std::uint32_t n);
-/**
- * @details Stub de Fase D: raízes da unidade ainda não implementadas.
- *        Sempre devolve `Unsupported`.
- */
-Result<Number> root_of_unity(std::uint32_t n, std::int64_t k);
 /**
  * @details Stub de Fase C: composição de corpos ainda não implementada.
  *        Sempre devolve `Unsupported`.

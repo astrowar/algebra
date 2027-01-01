@@ -196,7 +196,10 @@ target_sources(symmath PRIVATE
   src/algebra/arith_fold.cpp
   src/algebra/parity.cpp
   src/algebra/algebraic_field.cpp
-  src/algebra/algebraic_root.cpp)
+  src/algebra/algebraic_root.cpp
+  src/algebra/algebraic_complex.cpp
+  src/algebra/algebraic_kpoly.cpp
+  src/algebra/algebraic_cyclotomic.cpp)
 
 target_sources(symmath PRIVATE
   src/inequalities/inequality.cpp
@@ -541,6 +544,13 @@ symmath_add_test_family(algebraic_embedded
   SOURCES
     runner_contract_tests.cpp
     algebraic_embedded_test.cpp)
+
+# Phase D: polynomial kernel over K[x] and cyclotomic polynomials.
+# (algebraic_kpoly_test.cpp has its own main, so no runner_contract_tests.)
+symmath_add_test_family(algebraic_kpoly
+  SUITE algebraic
+  SOURCES
+    algebraic_kpoly_test.cpp)
 
 # Differential harness (host-only SymPy oracle via tools/gen_algebraic_cases.py).
 add_executable(symmath_algebraic_harness tests/algebraic_harness.cpp)

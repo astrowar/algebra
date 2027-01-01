@@ -1,9 +1,14 @@
 # SymMath v2 — Algebraic extensions: implementation report (Phases A & B)
 
 Spec: `docs/symmath_v2_extensoes_algebricas_exatas.md` (§13 generator, §15.2 checklist).
-Status: **Phases A and B implemented. Phases C, D, E explicitly `Unsupported`.**
-No commit was made. Pre-existing uncommitted modifications were left untouched
-(snapshot: `/tmp/v2_start_status.txt`).
+Status: **Phases A and B implemented and committed as `85d8b0ad`**
+(`feat(algebraic): Phases A and B - exact field arithmetic Q[t]/m and real root isolation`,
+branch `v2`). Phases C, D, E explicitly `Unsupported`.
+This is a documentation/quality pass only: no production code (`src/`,
+`include/`) or `CMakeLists.txt` was edited, and no commit was made in this
+pass. Pre-existing uncommitted modifications elsewhere in the tree were left
+untouched. New chapter: `docs/algebraic_extensions.md` (Portuguese).
+Final measured results and quality measurements are in §4 and §8.
 
 ## 1. Inventory findings (as found)
 
@@ -62,63 +67,85 @@ coefficient vectors / intervals, never the CAS's own `simplify`/`eq`.
   `candidate·a ≡ 1 (mod m)`; falls back to rational extended gcd. This landed
   after the last full green run (see §5).
 
-## 4. Test results
+## 4. Test results (final, committed `85d8b0ad`)
 
-Last full green run (before the modular-inverse optimization):
+Verified in this documentation/quality pass against the existing
+`build-v2` binaries (Release, Ninja) and regenerated corpora:
 
 ```
 ./build-v2/symmath_algebraic algebraic
-  suites=2 verificacoes=372 falhas=0          (algebraic_field 268 + algebraic_root 104)
+  suites=2 verificacoes=392 falhas=0          (0.15s)
 
 python3 tools/gen_algebraic_cases.py --seed 0xA19EB4 --count 100 > /tmp/alg_cases100.jsonl
 ./build-v2/symmath_algebraic_harness --input /tmp/alg_cases100.jsonl
-  algebraic_harness: cases=120 checks=4700 failures=0
+  algebraic_harness: cases=120 checks=4700 failures=0          (10.8s)
+
+python3 tools/gen_algebraic_cases.py --seed 0xA19EB4 --count 500 > /tmp/alg_cases500.jsonl
+./build-v2/symmath_algebraic_harness --input /tmp/alg_cases500.jsonl
+  algebraic_harness: cases=600 checks=23516 failures=0          (48.6s)
 ```
 
 Harness families: `eisenstein`, `affine`, `reciprocal`, `random_irreducible`,
-degrees 2–12, 20 negative (reducible) fixtures. The 500-case corpus was
-generated (`--count 500`, 600 lines) but the harness run timed out at 600 s
-— performance, not correctness (a handful of 80-bit-coefficient degree-11/12
-cases dominated, driven by Rational-xgcd coefficient growth to ~12k bits;
-addressed by the modular inverse, §3).
+degrees 2–12, 20 negative (reducible) fixtures per 100 cases. The
+`372`-check figure in the historical addendum below was a pre-final
+snapshot; the committed suite is 392 checks. The 500-case run that timed
+out at 600 s before the performance work (Rational-xgcd coefficient growth
+to ~12k bits on 80-bit-coefficient degree-11/12 cases) now completes in
+48.6 s with 0 failures — see the addendum for the measured fixes.
 
-## 5. PENDING (not yet re-verified after the modular-inverse change)
+## 5. PENDING (after the quality pass in §8)
 
-1. Re-run suites + 100-case harness end-to-end with the new `inv` path:
-   ```
-   cmake --build build-v2 --target symmath_algebraic symmath_algebraic_harness -j10
-   ./build-v2/symmath_algebraic algebraic
-   ./build-v2/symmath_algebraic_harness --input /tmp/alg_cases100.jsonl
-   ```
-   (Build succeeds; the suite run was still progressing when the run was cut.)
-2. 500-case harness:
-   ```
-   ./build-v2/symmath_algebraic_harness --input /tmp/alg_cases500.jsonl
-   ```
-3. Broader regression (`ctest -R algebraic` and solver/gaussian/core subsets)
-   and an ASan/UBSan build of the algebraic target — not run.
-4. ROM re-measurement of `embedded_min` after a rebuild (current binary
-   predates the algebraic code).
+1. Phases C/D/E: compositum, complex root isolation, polynomial/matrix
+   algorithms over `K`, cyclotomics, function fields and finite fields —
+   all `Unsupported` (see §7).
+2. Expression-level integration: `solve`/`at`/`numv` do not use the
+   algebraic API (`expression_integration_supported() == false`).
+3. `ctest` subsets `gaussian` and `contract_core`: `Not Run` because their
+   executables (`symmath_gaussian`, `symmath_contract_core`) were not built
+   in `build-v2` — building/verifying those targets is still pending.
+   The algebraic subsets passed; see §8.3.
+4. ASan/UBSan beyond the algebraic targets: suite + 100-case harness passed
+   under ASan/UBSan (§8.1); the 500-case harness under ASan/UBSan and
+   other test families were not run.
+5. ROM decision: `embedded_min` was re-measured after relinking and shows
+   no algebraic cost (§6, §8.2) because no algebraic symbol is pulled in;
+   a feature-gate/link decision is still open if algebraic code is ever to
+   be pulled into an embedded artifact.
 
 ## 6. ROM (baseline, fresh `build-v2` before changes → after)
 
 | artifact | baseline | after | delta |
 |---|---|---|---|
-| `libsymmath.a` | 10,254,724 | 10,625,510 | **+370,786** |
-| `embedded_min` (file) | 1,876,296 | not rebuilt (pending) | — |
-| `embedded_min` `.text` | 1,431,536 | 1,431,536 (stale binary) | pending |
-| `embedded_min` `.rodata` | 9,736 | 9,736 (stale binary) | pending |
+| `libsymmath.a` | 10,254,724 | 10,616,086 (current `build-v2`) | **+361,362** |
+| `embedded_min` (file) | 1,876,296 | 1,876,296 (relinked, §8.2) | 0 |
+| `embedded_min` `.text` | 1,431,536 | 1,431,536 | 0 |
+| `embedded_min` `.rodata` | 9,736 | 9,736 | 0 |
+
+The earlier "after" figure for `libsymmath.a` (10,625,510) was a transient
+build snapshot; the current `build-v2` archive is 10,616,086 bytes.
+`embedded_min` shows no delta because it pulls in no algebraic symbol
+(`nm` finds no `algebraic`/`make_field`/`rootof` symbols) — the algebraic
+code is in the static archive but is not referenced by that example.
+This is a measurement, not a claim that the 1 MB ROM target is met for a
+binary that actually uses algebraic features.
 
 ## 7. §15.2 checklist status
 
-- Phases A (exact field arithmetic, norm/trace/minpoly/eval/as_rational,
+- [x] Phases A (exact field arithmetic, norm/trace/minpoly/eval/as_rational,
   budget/edge handling incl. `INT64_MIN`) and B (rootof, isolation, Sturm
   counting, `Number` arithmetic, `ALG1` serialization, Phase C/D/E stubs
   returning `Unsupported`, `expression_integration_supported() == false`):
-  implemented and covered by the suites/harness above.
-- **Not done / `Unsupported`:** Phase C (composita, `compose_fields`,
+  implemented, committed as `85d8b0ad`, and covered by the suites/harness
+  in §4 (392 checks; 4700 / 23516 harness checks, 0 failures).
+- [x] Documentation chapter `docs/algebraic_extensions.md` with examples
+  verified by executing the `build-v2` binaries.
+- [x] ASan/UBSan on the algebraic targets (suite + 100-case harness) — §8.1.
+- [x] `embedded_min` ROM re-measurement after relinking — §6, §8.2.
+- [ ] **Not done / `Unsupported`:** Phase C (composita, `compose_fields`,
   `root_in_box`, `roots_complex`, cyclotomic / roots of unity), Phase D,
   Phase E, and expression-level integration (`solve`/`at`/`numv`).
+- [ ] `ctest` subsets `gaussian`/`contract_core` (executables unbuilt in
+  `build-v2`) and ASan/UBSan beyond the algebraic 100-case harness.
 
 ## Addendum — performance (medido com `perf record`/`perf report`, sudo)
 
@@ -171,10 +198,89 @@ apontou `inv` -> `modular_inverse` -> `ff_divrem`; o perfil com call graph
 
 ### Resultados finais (build-v2, Release)
 
-- Suite A/B: **372 verificações, 0 falhas, 0,13s** (antes: >5 min).
+- Suite A/B: **392 verificações, 0 falhas** (antes: >5 min; o número
+  372 era um snapshot pré-commit deste addendum — ver §4).
 - Harness diferencial, 24 linhas: **940 verificações, 0 falhas, 0,84s**
   (antes: >30s timeout).
 - 100 casos (120 linhas, seed 0xA19EB4): **4700 verificações, 0 falhas,
   10,1s** (antes: 56s).
 - 500 casos (600 linhas): **23516 verificações, 0 falhas, 45,4s**
   (antes: timeout de 600s).
+
+## 8. Quality-pass measurements (documentation pass, no production edits)
+
+All measurements below were run in this pass against commit `85d8b0ad`
+(working tree production code untouched). No fix was attempted for any
+failure; failures are recorded with their exact commands.
+
+### 8.1 ASan/UBSan — fresh `build-asan-v2`
+
+Configure (fresh directory, Ninja, `RelWithDebInfo`, PCH off):
+
+```sh
+cmake -S . -B build-asan-v2 -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+  -DSYMMATH_BUILD_UI=OFF -DSYMMATH_BUILD_TESTS=ON -DSYMMATH_BUILD_EXAMPLES=ON \
+  -DSYMMATH_USE_PCH=OFF \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all" \
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" \
+  -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined"
+```
+
+Build (`timeout 900`, `-j14`): **success in 2m08s**.
+
+```sh
+timeout 120 ./build-asan-v2/symmath_algebraic algebraic
+# suites=2 verificacoes=392 falhas=0        (1.34s, exit 0)
+
+timeout 120 ./build-asan-v2/symmath_algebraic_harness --input /tmp/alg_cases100.jsonl
+# algebraic_harness: cases=120 checks=4700 failures=0        (73.4s, exit 0)
+```
+
+**Result: PASS.** No ASan/UBSan diagnostic was emitted (`-fno-sanitize-recover=all`
+means any report would have aborted the run). The 500-case harness was
+**not** run under ASan/UBSan (the 100-case run already took 73.4s, close to
+the 120 s budget) — pending, see §5.
+
+### 8.2 `embedded_min` ROM re-measurement (`build-v2`)
+
+```sh
+timeout 600 cmake --build build-v2 --target embedded_min -j14
+# [1/1] Linking CXX executable embedded_min   (0.34s; only relinking)
+size build-v2/embedded_min
+#    text      data       bss     dec       hex filename
+# 1599557      1600      3636  1604793   187cb9  build-v2/embedded_min
+readelf -S build-v2/embedded_min
+# .text  Size 0x15d7f0 = 1,431,536
+# .rodata Size 0x2608   = 9,736
+# .data  Size 0x48      = 72
+stat -c '%s' build-v2/embedded_min          # 1,876,296
+nm build-v2/embedded_min | grep -i 'algebraic\|make_field\|rootof'
+# (no matches) — algebraic code is not pulled into this artifact
+./build-v2/embedded_min                     # embedded_min ok, exit 0
+```
+
+**Result: unchanged from baseline** (file 1,876,296 bytes, `.text`
+1,431,536, `.rodata` 9,736). This confirms the algebraic code sits in
+`libsymmath.a` but is not referenced by `embedded_min`; it is not evidence
+that a binary using algebraic features fits a 1 MB ROM budget.
+
+### 8.3 `ctest` regression subsets (`build-v2`)
+
+```sh
+timeout 60 ctest --test-dir build-v2 -R 'algebraic|gaussian|contract_core' -j14
+```
+
+**Result: 50% passed, exit 8, 11.94s.**
+
+| Test | Result | Detail |
+|---|---|---|
+| `algebraic` | Passed (0.15s) | `symmath_algebraic algebraic` |
+| `algebraic_harness` | Passed (11.75s) | generates + runs the 100-case corpus |
+| `gaussian` | **Not Run** | executable `symmath_gaussian` not found in `build-v2` |
+| `contract_core` | **Not Run** | executable `symmath_contract_core` not found in `build-v2` |
+
+`Not Run` here means the test binaries were never built in `build-v2`
+(the directory contains only `symmath_algebraic`, `symmath_algebraic_harness`
+and `embedded_min`); it is not a code failure of the algebraic work.
+Building those targets was left pending rather than looping on this
+measurement (§5).

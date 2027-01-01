@@ -137,6 +137,30 @@ std::optional<std::vector<ZPoly>> factor_squarefree_int(const ZPoly& primitive,
 // Squarefree decomposition over Q: list of (squarefree poly, multiplicity).
 std::vector<std::pair<QPoly, std::uint32_t>> squarefree_decomp(const QPoly& p);
 
+// Shared helpers defined in algebraic_root.cpp (real isolation), reused
+// by the Phase C complex isolation in algebraic_complex.cpp.
+std::optional<std::vector<QPoly>> build_sturm(const QPoly& squarefree);
+// Distinct roots of chain[0] (squarefree) in the open interval (lo, hi),
+// by sign variations; nullopt when the evaluation budget is exceeded.
+std::optional<int> count_open(const std::vector<QPoly>& chain, const Rational& lo,
+                              const Rational& hi, const Limits& limits);
+std::optional<int> count_open(const std::vector<QPoly>& chain, const Rational& lo,
+                              const Rational& hi, const Limits& limits);
+std::optional<std::vector<QPoly>> factor_squarefree_q(const QPoly& sf,
+                                                      const Limits& limits);
+
+// Phase C implementation (algebraic_complex.cpp): certified complex root
+// isolation by the argument principle over rational rectangles. The
+// public wrappers in algebraic_root.cpp forward to these.
+Result<Number> root_in_box_impl(const QPoly& p, const RationalInterval& re,
+                                const RationalInterval& im, const Limits& limits);
+Result<std::vector<Number>> roots_complex_impl(const QPoly& p, const Limits& limits);
+// Phase C `is_real` for complex-box numbers: bisects only the Im side of
+// the certified box (reusing count_roots_in_box) until the Im interval is
+// a point at 0 (real) or excludes 0 (non-real). nullopt on budget failure.
+std::optional<bool> is_real_box(const QPoly& minpoly, const RationalInterval& re,
+                                const RationalInterval& im, const Limits& limits);
+
 // Eisenstein certificate (plain, integer shifts when use_translation).
 bool eisenstein_proves_irreducible(const ZPoly& primitive, const Limits& limits);
 

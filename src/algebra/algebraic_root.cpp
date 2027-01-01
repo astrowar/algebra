@@ -452,7 +452,11 @@ Result<QPoly> minpoly(const Number& a) {
 }
 Result<bool> is_real(const Number& a) {
   if (!a.valid()) return Result<bool>::make_err(ErrorCode::InvalidPolynomial, "invalid number");
-  return Result<bool>::make_ok(true);  // Phase B numbers are real-isolated by construction.
+  if (!a.has_complex_box()) return Result<bool>::make_ok(true);  // Phase B: real-isolated.
+  // Phase C: decide from the certified complex box, refining only Im.
+  const auto decided = detail::is_real_box(a.minpoly(), a.re_interval(), a.im_interval(), Limits{});
+  if (!decided) return Result<bool>::make_err(ErrorCode::BudgetExceeded, "is_real: box refinement budget");
+  return Result<bool>::make_ok(*decided);
 }
 
 // ------------------------------------------------------- canonicalization --
@@ -1012,19 +1016,15 @@ template <typename T>
 Result<T> unsupported_result(const char* message) {
   return Result<T>::make_err(ErrorCode::Unsupported, message);
 }
-Result<Number> root_in_box(const QPoly&, const RationalInterval&, const RationalInterval&,
-                          const Limits&) {
-  return unsupported_result<Number>("complex root isolation (Phase C)");
+Result<Number> root_in_box(const QPoly& p, const RationalInterval& re,
+                          const RationalInterval& im, const Limits& limits) {
+  return detail::root_in_box_impl(p, re, im, limits);
 }
-Result<std::vector<Number>> roots_complex(const QPoly&, const Limits&) {
-  return unsupported_result<std::vector<Number>>("complex root isolation (Phase C)");
+Result<std::vector<Number>> roots_complex(const QPoly& p, const Limits& limits) {
+  return detail::roots_complex_impl(p, limits);
 }
-Result<QPoly> cyclotomic(std::uint32_t) {
-  return unsupported_result<QPoly>("cyclotomic polynomials (Phase D)");
-}
-Result<Number> root_of_unity(std::uint32_t, std::int64_t) {
-  return unsupported_result<Number>("roots of unity (Phase D)");
-}
+// cyclotomic / root_of_unity are implemented in algebraic_cyclotomic.cpp
+// (Phase D); only the Phase C/E stubs below remain here.
 Result<Compositum> compose_fields(const Field&, const Field&) {
   return unsupported_result<Compositum>("compositum (Phase C)");
 }

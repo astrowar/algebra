@@ -461,9 +461,19 @@ int suite_algebraic_root() {
           "boundary is_real(5/3)");
   }
   { // Stubs (Phases C/D/E) must refuse explicitly.
-    check(!root_in_box(poly_i({1, 0, 1}), RationalInterval{}, RationalInterval{}).ok,
-          "C root_in_box Unsupported");
-    check(!cyclotomic(12).ok, "D cyclotomic Unsupported");
+    {  // C53: root_in_box(t^2+1, Re in (-1/4,1/4), Im in (3/4,5/4)) == i.
+      const auto re = *RationalInterval::build(R(-1, 4), R(1, 4));
+      const auto im = *RationalInterval::build(R(3, 4), R(5, 4));
+      const auto ri = root_in_box(poly_i({1, 0, 1}), re, im);
+      check(ri.ok && !unwrap(is_real(ri.value), "C53 is_real"), "C53 root_in_box(t^2+1) == i (not real)");
+      const auto rc = roots_complex(poly_i({1, 0, 1}));
+      check(rc.ok && rc.value.size() == 2, "C55 roots_complex(t^2+1) has 2 roots");
+      const auto r2 = roots_complex(poly_i({-2, 0, 1}));
+      check(r2.ok && r2.value.size() == 2 && unwrap(is_real(r2.value[0]), "C54 is_real sqrt2"),
+            "C54 roots_complex(t^2-2) roots are real");
+    }
+    check(cyclotomic(12).ok && cyclotomic(12).value == poly_i({1, 0, -1, 0, 1}),
+          "D cyclotomic(12) = t^4 - t^2 + 1");
     check(!compose_fields(field_ok(poly_i({-2, 0, 1}), "stub f1"),
                            field_ok(poly_i({-3, 0, 1}), "stub f2"))
               .ok,
