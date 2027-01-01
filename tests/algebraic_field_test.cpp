@@ -492,10 +492,19 @@ int suite_algebraic_root() {
     check(!cyclotomic(100000).ok && cyclotomic(100000).error.code == ErrorCode::BudgetExceeded,
           "D cyclotomic(100000) rejected by phi budget, not allocated");
     check(!cyclotomic(0).ok, "D cyclotomic(0) rejected");
-    check(!compose_fields(field_ok(poly_i({-2, 0, 1}), "stub f1"),
-                           field_ok(poly_i({-3, 0, 1}), "stub f2"))
-              .ok,
-          "C compose_fields Unsupported");
+    {  // compose_fields implemented (algebraic_compositum.cpp, replacing
+      // the removed Phase C stub): Q(sqrt(2), sqrt(3)) has degree 4.
+      const auto comp = compose_fields(field_ok(poly_i({-2, 0, 1}), "compositum f1"),
+                                       field_ok(poly_i({-3, 0, 1}), "compositum f2"));
+      check(comp.ok, "compose_fields(Q(sqrt2), Q(sqrt3)) succeeds");
+      if (comp.ok) {
+        check(comp.value.target.degree() == 4,
+              "compose_fields(Q(sqrt2), Q(sqrt3)) degree 4");
+        const auto mp = compositum_minpoly(comp.value);
+        check(mp.ok && mp.value == comp.value.target.modulus(),
+              "compositum_minpoly == target modulus");
+      }
+    }
   }
   return 0;
 }

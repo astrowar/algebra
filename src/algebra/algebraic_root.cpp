@@ -1065,10 +1065,8 @@ Result<std::vector<Number>> roots_complex(const QPoly& p, const Limits& limits) 
   return detail::roots_complex_impl(p, limits);
 }
 // cyclotomic / root_of_unity are implemented in algebraic_cyclotomic.cpp
-// (Phase D); only the Phase C/E stubs below remain here.
-Result<Compositum> compose_fields(const Field&, const Field&) {
-  return unsupported_result<Compositum>("compositum (Phase C)");
-}
+// (Phase D); compose_fields is implemented in algebraic_compositum.cpp;
+// only the Phase E stub below remains here.
 Result<Field> make_prime_field(std::uint64_t) {
   return unsupported_result<Field>("finite fields (Phase E)");
 }

@@ -36,6 +36,16 @@ option(SYMMATH_NO_IO          "Remove operator<< dos headers"      OFF)
 option(SYMMATH_TRACE          "Coleta passos de derivação"         OFF)
 option(SYMMATH_OPTIMIZE_SIZE  "Prioriza o tamanho do binário"      OFF)
 set(SYMMATH_HEAP_BUDGET_KB 0 CACHE STRING "Orçamento de heap de nós em KiB (0 = sem teto)")
+# Perfil de compilacao do nucleo algebraico (ROM): Minimal = algebraic_field
+# + algebraic_root apenas; Standard = + complex, kpoly, cyclotomic,
+# compositum; Full = tudo (trager, expression, assumptions, function_field).
+set(SYMMATH_ALGEBRAIC_PROFILE "Standard" CACHE STRING
+    "Perfil do nucleo algebraico: Minimal, Standard ou Full")
+set_property(CACHE SYMMATH_ALGEBRAIC_PROFILE PROPERTY STRINGS Minimal Standard Full)
+if(NOT SYMMATH_ALGEBRAIC_PROFILE MATCHES "^(Minimal|Standard|Full)$")
+  message(FATAL_ERROR
+    "SYMMATH_ALGEBRAIC_PROFILE deve ser Minimal, Standard ou Full (obtido: ${SYMMATH_ALGEBRAIC_PROFILE})")
+endif()
 
 include(GNUInstallDirs)
 
@@ -196,10 +206,42 @@ target_sources(symmath PRIVATE
   src/algebra/arith_fold.cpp
   src/algebra/parity.cpp
   src/algebra/algebraic_field.cpp
-  src/algebra/algebraic_root.cpp
-  src/algebra/algebraic_complex.cpp
-  src/algebra/algebraic_kpoly.cpp
-  src/algebra/algebraic_cyclotomic.cpp)
+  src/algebra/algebraic_root.cpp)
+
+# --- Perfil SYMMATH_ALGEBRAIC_PROFILE (ROM) ---
+# Minimal: field + root apenas. Standard: + complex, kpoly, cyclotomic,
+# compositum. Full: + trager, expression, assumptions, function_field.
+# Separacao por TU (sem #ifdef em algoritmos): as TUs excluidas sao
+# substituidas por src/algebra/algebraic_profile_stubs.cpp, que devolve
+# Unsupported para os pontos de entrada declarados em algebraic.hpp --
+# sem isso, perfis menores nao linkariam, pois algebraic_root.cpp
+# (compilado em todos os perfis) delega a detail::root_in_box_impl /
+# detail::roots_complex_impl de algebraic_complex.cpp e compose_fields
+# vive em algebraic_compositum.cpp (removido do algebraic_root.cpp).
+# As familias de teste das TUs excluidas sao gated abaixo.
+if(SYMMATH_ALGEBRAIC_PROFILE STREQUAL "Minimal")
+  target_sources(symmath PRIVATE src/algebra/algebraic_profile_stubs.cpp)
+  # PUBLIC (nao PRIVATE): o macro marca o perfil no PCH compartilhado;
+  # PRIVATE invalidaria o PCH nos alvos consumidores (warning -Winvalid-pch).
+  target_compile_definitions(symmath PUBLIC SYMMATH_ALGEBRAIC_PROFILE_MINIMAL)
+elseif(SYMMATH_ALGEBRAIC_PROFILE STREQUAL "Standard")
+  target_sources(symmath PRIVATE
+    src/algebra/algebraic_complex.cpp
+    src/algebra/algebraic_kpoly.cpp
+    src/algebra/algebraic_cyclotomic.cpp
+    src/algebra/algebraic_compositum.cpp
+    src/algebra/algebraic_profile_stubs.cpp)
+else() # Full
+  target_sources(symmath PRIVATE
+    src/algebra/algebraic_complex.cpp
+    src/algebra/algebraic_kpoly.cpp
+    src/algebra/algebraic_cyclotomic.cpp
+    src/algebra/algebraic_compositum.cpp
+    src/algebra/algebraic_trager.cpp
+    src/algebra/algebraic_expression.cpp
+    src/algebra/algebraic_assumptions.cpp
+    src/algebra/algebraic_function_field.cpp)
+endif()
 
 target_sources(symmath PRIVATE
   src/inequalities/inequality.cpp
@@ -532,11 +574,16 @@ symmath_add_test_family(gaussian
     runner_contract_tests.cpp
     gaussian_foundation_test.cpp)
 
+# algebraic_field_test usa root_in_box/roots_complex (algebraic_complex)
+# e cyclotomic: somente Standard/Full (em Minimal os stubs devolveriam
+# Unsupported e os checks C53-C56/D falhariam).
+if(NOT SYMMATH_ALGEBRAIC_PROFILE STREQUAL "Minimal")
 symmath_add_test_family(algebraic
   SUITE algebraic
   SOURCES
     runner_contract_tests.cpp
     algebraic_field_test.cpp)
+endif()
 
 # Embedded (hand-written, no filesystem/Python at test time) field cases.
 symmath_add_test_family(algebraic_embedded
@@ -547,10 +594,45 @@ symmath_add_test_family(algebraic_embedded
 
 # Phase D: polynomial kernel over K[x] and cyclotomic polynomials.
 # (algebraic_kpoly_test.cpp has its own main, so no runner_contract_tests.)
+# Somente Standard/Full: o kernel K[x] vive em algebraic_kpoly.cpp.
+if(NOT SYMMATH_ALGEBRAIC_PROFILE STREQUAL "Minimal")
 symmath_add_test_family(algebraic_kpoly
   SUITE algebraic
   SOURCES
     algebraic_kpoly_test.cpp)
+endif()
+
+# --- Novas familias (main standalone, como algebraic_kpoly: sem
+# runner_contract_tests.cpp). Gate por perfil: cada uma exige a TU
+# correspondente em libsymmath (trager chama compose_fields, que em
+# Full/Standard ja esta em libsymmath via algebraic_compositum.cpp,
+# sem link manual de TU extra). ---
+# Compositum: Standard/Full (algebraic_compositum.cpp).
+if(NOT SYMMATH_ALGEBRAIC_PROFILE STREQUAL "Minimal")
+symmath_add_test_family(algebraic_compositum
+  SUITE algebraic
+  SOURCES
+    algebraic_compositum_test.cpp)
+endif()
+# Trager / expression / assumptions / function fields: Full apenas.
+if(SYMMATH_ALGEBRAIC_PROFILE STREQUAL "Full")
+symmath_add_test_family(algebraic_trager
+  SUITE algebraic
+  SOURCES
+    algebraic_trager_test.cpp)
+symmath_add_test_family(algebraic_expression
+  SUITE algebraic
+  SOURCES
+    algebraic_expression_test.cpp)
+symmath_add_test_family(algebraic_assumptions
+  SUITE algebraic
+  SOURCES
+    algebraic_assumptions_test.cpp)
+symmath_add_test_family(algebraic_function_field
+  SUITE algebraic
+  SOURCES
+    algebraic_function_field_test.cpp)
+endif()
 
 # Deterministic property tests: Eisenstein-generated fields + independent
 # C++ reference oracle + generator-change metamorphism. No Python/files.
