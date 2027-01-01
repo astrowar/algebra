@@ -152,8 +152,8 @@ int suite_algebraic_expression() {
     check(is_algebraic(symbol("x")).ok && is_algebraic(symbol("x")).value == Truth::Unknown,
           "is_algebraic(x) == Unknown");
     check(is_algebraic(::symmath::sin(pi())).ok &&
-              is_algebraic(::symmath::sin(pi())).value == Truth::Unknown,
-          "is_algebraic(sin(pi)) == Unknown (argument not algebraic)");
+              is_algebraic(::symmath::sin(pi())).value == Truth::True,
+          "is_algebraic(sin(pi)) == True (rational multiple of pi, sin(pi) == 0)");
   }
   {
     const auto r = algebraic_equal(::symmath::sin(number(1)), number(1));
