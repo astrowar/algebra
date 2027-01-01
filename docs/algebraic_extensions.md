@@ -302,13 +302,16 @@ idem 500 → 600 linhas. Detalhes e tempos: relatório, §4 e §8.)
   resultado (§3.2); o vetor de coeficientes não é comparável
   diretamente com o da representação de entrada.
 
-## 7. O que não é suportado (Fases C/D/E)
+## 7. O que não é suportado (restante)
 
-| Fase | Escopo (especificação) | Estado nesta entrega |
-|---|---|---|
-| C | Raízes complexas certificadas, composição de corpos, mapas de embedding, igualdade entre corpos, ramos de radicais/potências racionais | `root_in_box`, `roots_complex`, `compose_fields` devolvem `Unsupported`; demais operações C não existem na API (não foram inventadas). |
-| D | Polinômios e matrizes sobre corpos algébricos, fatoração geral, ciclotômicos e trigonometria exata | `cyclotomic`, `root_of_unity` devolvem `Unsupported`; polinômios/matrizes sobre `K` não existem na API. |
-| E | Extensões de `Q(x)` e diferenciação algébrica, corpos finitos | `make_prime_field` devolve `Unsupported`; diferenciação de funções algébricas não existe na API. |
+| Item | Estado |
+|---|---|
+| Composição de corpos (`compose_fields`), elemento primitivo, coerção entre extensões | Stub explícito `Unsupported`; não existe na API além da declaração. |
+| Fatoração completa sobre `K[x]` (Trager) | `factor` existe, mas retorna `Partial` com resíduos não-lineais não provados — nunca afirma irredutibilidade sem prova. |
+| `root_of_unity` | Stub explícito `Unsupported` (precisa de caixa complexa certificada + compositum). |
+| Integração com a expression engine (`to_algebraic`, `from_algebraic`, `algebraic_reduce`, `is_algebraic`, `algebraic_equal`) | Não existe. `solve`/`at`/`numv` não usam a API algébrica. |
+| Integração com assumptions | Não existe. |
+| Corpos de funções algébricas `F[t]/(m)` (`F = Q(x)` etc.), diferenciação algébrica | Não existe. `make_prime_field` devolve `Unsupported` (Fase E). |
 
 A suíte fixa pinam esses stubs como recusas explícitas (ver
 `tests/algebraic_field_test.cpp`, seção "Stubs"). Prometer qualquer item
@@ -328,6 +331,72 @@ python3 tools/gen_algebraic_cases.py --seed 0xA19EB4 --count 100 \
 Medições de qualidade (ASan/UBSan, ROM de `embedded_min`, subconjuntos
 `ctest`) estão no relatório, §6 e §8 — não são repetidas aqui para não
 divergir de fonte única.
+
+## 9. Próximos passos (integração com o restante do CAS)
+
+O núcleo algébrico (Fases A–D) está validado; o foco muda de operações
+individuais para integração. Ordem de prioridade:
+
+### P1 — Composição de corpos e elemento primitivo
+
+Operar em `Q(√2, √3)`, `Q(√2, ³√2)`, `Q(√2, i)`, `Q(√2, √3, √5)`
+automaticamente, sem assumir que o grau da composta seja o produto dos
+graus (`[Q(√2, √8) : Q] = 2`, não 4). Estratégia prevista: álgebra
+tensor `Q[x,y]/(m₁(x), m₂(y))`, mínimo de `α + cβ` por primeira
+dependência linear sobre `Q`, e verificação de que `α` e `β` são
+polinômios em `θ` (sistema linear) antes de aceitar `θ` como elemento
+primitivo. API alvo: `compose_fields`, `primitive_element`, `embed`,
+`field_embedding`, `coerce`, `common_field`, `belongs_to_field`,
+`reduce_field`.
+
+### P2 — Conversão entre expressões e números algébricos
+
+`to_algebraic`, `from_algebraic`, `algebraic_reduce`, `is_algebraic`,
+`algebraic_equal`: detectar radicais/pennas racionais na expression
+engine, construir o corpo comum sob demanda (evitar explosão de grau),
+reduzir exata e devolver `RootOf`/expressão. `is_algebraic` deve
+distinguir provado-negativo de indeterminação.
+
+### P3 — Integração com assumptions
+
+Relatos do tipo `assume(a² == 2)` devem permitir `simplify(a⁴) → 4`,
+`simplify(1/a) → a/2`, e `a² == 2, a > 0` deve determinar `a = √2`
+(sem o sinal, `a == √2` não é conclusão válida). Casos: `a²=b, b²=2 →
+a⁴=2`; `a²=2, b²=3 → (a+b)² = 5+2ab`.
+
+### P4 — Fatoração completa sobre extensões (Trager)
+
+Usar normas/resultantes para transferir a fatoração para `Q[x]` e
+recuperar fatores sobre `K`. Ex.: `x²−2` em `Q(√2)`, `x⁴−2` em
+`Q(⁴√2)`, `x⁴+1` em `Q(i)`, `x³−2` em `Q(∛2)` e no corpo de
+decomposição. Até lá, `factor` permanece `Partial` honesto.
+
+### P5 — Corpos de funções algébricas
+
+Generalizar `Q[t]/(m)` para `F[t]/(m)` com `F = Q(x)` etc.:
+`y² = x³+x+1`, redução exata (`y⁴ = (x³+x+1)²`) e diferenciação
+(`dy/dx = (3x²+1)/(2y)`). Horizonte: diferenciação de funções
+implícitas, Risch, expansões de Puiseux, curvas algébricas.
+
+### Testes de stress de integração (S01–S20)
+
+Compor corpos com subcorpos comuns (S01), ordem de composição (S02),
+igualdade de raízes de polinômios distintos (S03), conjugados (S04),
+round-trip de serialização (S05), conversão expressão↔número (S06),
+invariância por mudança de gerador (S07), raízes próximas (S08),
+fronteiras complexas (S09), refinamento repetido (S10), solver (S11),
+reconstrução de fatoração (S12), GCD entre corpos distintos (S13),
+autovalores algébricos (S14), simplificação com radicais/variáveis
+(S15), budget excedido (S16), serialização inválida (S17), assumptions
+contraditórias (S18), transcendentes+algébricas (S19), estabilidade
+por representação (S20).
+
+### Perfis de ROM
+
+Separar recursos por perfil de compilação para não inflar binários
+embarcados: **Minimal** (aritmética + isolamento real), **Standard**
+(+ complexo, composição, ciclotômicos), **Full** (+ Trager, corpos de
+funções, integração algébrica).
 
 ## Referências
 

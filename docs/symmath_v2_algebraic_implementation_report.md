@@ -95,11 +95,14 @@ to ~12k bits on 80-bit-coefficient degree-11/12 cases) now completes in
 
 ## 5. PENDING (after the quality pass in §8)
 
-1. Phases C/D/E: compositum, complex root isolation, polynomial/matrix
-   algorithms over `K`, cyclotomics, function fields and finite fields —
-   all `Unsupported` (see §7).
+1. Phases C/D delivered in `0ad711b6` (complex isolation, `K[x]` kernel,
+   cyclotomics). Still `Unsupported`: compositum / primitive element,
+   `root_of_unity`, Trager-complete `factor`, function fields, finite
+   fields (see §9 roadmap).
 2. Expression-level integration: `solve`/`at`/`numv` do not use the
-   algebraic API (`expression_integration_supported() == false`).
+   algebraic API (`expression_integration_supported() == false`);
+   no `to_algebraic`/`algebraic_reduce`/`is_algebraic` exists yet (§9, P2).
+   Assumptions integration likewise does not exist (§9, P3).
 3. `ctest` subsets `gaussian` and `contract_core`: `Not Run` because their
    executables (`symmath_gaussian`, `symmath_contract_core`) were not built
    in `build-v2` — building/verifying those targets is still pending.
@@ -284,3 +287,74 @@ timeout 60 ctest --test-dir build-v2 -R 'algebraic|gaussian|contract_core' -j14
 and `embedded_min`); it is not a code failure of the algebraic work.
 Building those targets was left pending rather than looping on this
 measurement (§5).
+
+## 9. Roadmap — next steps (integration with the rest of the CAS)
+
+The algebraic core (Phases A–D) is validated; the focus shifts from
+individual operations to integration. Priority order:
+
+### P1 — Compositum and primitive element (next implementation cycle)
+
+Operate in `Q(√2, √3)`, `Q(√2, ³√2)`, `Q(√2, i)`, `Q(√2, √3, √5)`
+automatically, without assuming the compositum degree is the product
+of the operand degrees (`[Q(√2, √8):Q] = 2`, not 4). Planned
+approach: tensor algebra `Q[x,y]/(m₁(x), m₂(y))`, minimal polynomial
+of `α + cβ` by first linear dependence over `Q`, and acceptance of a
+primitive element `θ` only after verifying `α` and `β` are polynomials
+in `θ` (linear system in the tensor representation). Target API:
+`compose_fields`, `primitive element`, `embed`, `field_embedding`,
+`coerce`, `common_field`, `belongs_to_field`, `reduce_field`.
+
+### P2 — Expression ↔ algebraic number conversion
+
+`to_algebraic`, `from_algebraic`, `algebraic_reduce`, `is_algebraic`,
+`algebraic_equal`: detect radicals/rational powers in the expression
+engine, build the common field on demand (avoid degree blow-up),
+reduce exactly, return `RootOf`/expression. `is_algebraic` must
+distinguish proved-negative from undetermined.
+
+### P3 — Assumptions integration
+
+`assume(a² == 2)` must support `simplify(a⁴) → 4`, `simplify(1/a) →
+a/2`; `a² == 2, a > 0` determines `a = √2` (without the sign,
+`a == √2` is not a valid conclusion). Cases: `a²=b, b²=2 → a⁴=2`;
+`a²=2, b²=3 → (a+b)² = 5+2ab`.
+
+### P4 — Complete factorization over algebraic extensions (Trager)
+
+Use norms/resultants to move factorization to `Q[x]` and recover
+factors over `K`. Examples: `x²−2` over `Q(√2)`, `x⁴−2` over
+`Q(⁴√2)`, `x⁴+1` over `Q(i)`, `x³−2` over `Q(∛2)` and the splitting
+field. Until then `factor` stays honestly `Partial`.
+
+### P5 — Function fields
+
+Generalize `Q[t]/(m)` to `F[t]/(m)` with `F = Q(x)`: `y² = x³+x+1`,
+exact reduction (`y⁴ = (x³+x+1)²`), differentiation
+(`dy/dx = (3x²+1)/(2y)`). Horizon: implicit differentiation, Risch,
+Puiseux expansions, algebraic curves.
+
+### Integration stress tests (S01–S20)
+
+Compositum with shared subfields (S01), order independence (S02),
+equality of roots of distinct polynomials (S03), conjugates (S04),
+serialization round-trip (S05), expression↔number conversion (S06),
+generator-change invariance (S07), near roots (S08), complex
+boundaries (S09), repeated refinement (S10), solver (S11), factor
+reconstruction (S12), GCD across distinct fields (S13), algebraic
+eigenvalues (S14), radical/variable simplification (S15), budget
+exhaustion (S16), invalid serializations (S17), contradictory
+assumptions (S18), transcendental+algebraic mixing (S19),
+representation stability (S20).
+
+### ROM profiles
+
+Split features by compilation profile to avoid inflating embedded
+binaries: **Minimal** (algebraic arithmetic + real isolation),
+**Standard** (+ complex isolation, compositum, cyclotomics), **Full**
+(+ Trager, function fields, algebraic integration).
+
+Without P1, the algebraic core is competent but limited as part of a
+general-purpose CAS; with compositum + primitive element + automatic
+coercion it can start replacing large amounts of ad-hoc simplifier
+rules.
