@@ -358,3 +358,77 @@ Without P1, the algebraic core is competent but limited as part of a
 general-purpose CAS; with compositum + primitive element + automatic
 coercion it can start replacing large amounts of ad-hoc simplifier
 rules.
+
+## 10. Correction round (P1–P5 + mathematical audit, `014ade84`, `d41770fb`, `e93d741e`)
+
+Next-steps priorities (roadmap §9) implemented in three waves of
+<=3 agents, then audited against the correction specification
+(embeddings, branch policies, Trager F01–F12, assumptions A01–A30,
+expression R01–R30):
+
+- **P1 Compositum** (`algebraic_compositum.cpp`): tensor algebra +
+  first linear dependence + primitive-element verification. Degrees
+  not assumed `d1*d2` (Q(sqrt2, sqrt8) = 2). Audit found the
+  `Field`-only API cannot select conjugate embeddings; fixed with
+  `compose_embedded` (EmbeddedField = Field + Number root selector),
+  certified interval/box factor selection (E01–E30, 407 checks).
+- **P4 Trager** (`algebraic_trager.cpp`): norm via Bareiss Sylvester
+  resultant; Complete only with proven irreducibles + exact
+  reconstruction. Audit (2052 checks) confirmed the theta-shift does
+  not guarantee a squarefree norm — the algorithm survives by taking
+  the square-free part of the norm first (documentation corrected).
+- **P2 Expression** (`algebraic_expression.cpp`): tensor ring of
+  prime radicands + radical tower; audit fixed nested radicals,
+  compound RootOf, and the `is_algebraic` tri-state.
+- **P3 Assumptions** (`algebraic_assumptions.cpp`): quotient-ring
+  reduction (reducible relations OK), extended-gcd inverses,
+  consistency checking, real-domain flags.
+- **P5 Function fields** (`algebraic_function_field.cpp`): generalized
+  from quadratic to arbitrary degree `m(x,y)`, generic implicit
+  differentiation `dy/dx = -m_x/m_y`, `D(m) == 0`.
+- **Generic `nth_root`/`pow`** (`algebraic_nthroot.cpp`): annihilator
+  `m_a(t^n)`, certified `b^n == a` and sector membership via
+  cyclotomic-ray determinant signs (no `atan2(double)`); branch
+  policies RealRoot / PrincipalComplex / ExplicitRoot.
+
+### 10.1 ASan/UBSan — full run (profile Full, RelWithDebInfo)
+
+Fresh `build-asan-v2` (`-fsanitize=address,undefined
+-fno-sanitize-recover=all`, `-j14`):
+
+| Target | Result |
+|---|---|
+| `algebraic` | 405 checks, 0 failures |
+| `algebraic_embedded` | 1216 checks, 0 failures |
+| `algebraic_kpoly` | 985 checks, 0 failures |
+| `algebraic_compositum` | 223 checks, 0 failures |
+| `algebraic_trager` | 627 checks, 0 failures |
+| `algebraic_expression` | 106 checks, 0 failures |
+| `algebraic_assumptions` | 119 checks, 0 failures |
+| `algebraic_function_field` | 222 checks, 0 failures |
+| `algebraic_embedding_compositum` | 407 checks, 0 failures (2m20s) |
+| `algebraic_nthroot` | 133 checks, 0 failures |
+| `algebraic_trager_spec` | 176 checks, 0 failures |
+| `algebraic_assumptions_spec` | 144 checks, 0 failures |
+| `algebraic_expression_spec` | 77 checks, 0 failures |
+| `algebraic_compositum_audit` | 967 checks, 0 failures |
+| `algebraic_trager_audit` | 2052 checks, 0 failures |
+| `algebraic_expression_audit` | 63 checks, 0 failures |
+| `algebraic_assumptions_audit` | 162 checks, 0 failures |
+| `algebraic_function_field_audit` | 254 checks, 0 failures |
+| `algebraic_property` | 30,991 checks, 0 failures |
+| `algebraic_harness` (100 cases) | 4,700 checks, 0 failures |
+
+No sanitizer diagnostics anywhere. Total: 41,847 checks, 0 failures.
+
+### 10.2 Remaining honest limitations
+
+- `nth_root((1+i)^(1/2))` is slow (>60 s, pre-existing sector-
+  certification weakness, excluded from tests).
+- `from_algebraic` for complex degree >= 3 returns `Unsupported`
+  (RootOf index is a real-root ordering).
+- Bivariate assumptions consistency beyond bounded rules returns
+  `Unknown` (no Groebner/resultant machinery).
+- Algebraic integration (Hermite reduction, Risch) not implemented;
+  `root_of_unity` remains `Unsupported`; finite fields (Phase E)
+  not started.

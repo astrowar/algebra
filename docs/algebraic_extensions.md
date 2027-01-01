@@ -306,12 +306,13 @@ idem 500 → 600 linhas. Detalhes e tempos: relatório, §4 e §8.)
 
 | Item | Estado |
 |---|---|
-| Composição de corpos (`compose_fields`), elemento primitivo, coerção entre extensões | Stub explícito `Unsupported`; não existe na API além da declaração. |
-| Fatoração completa sobre `K[x]` (Trager) | `factor` existe, mas retorna `Partial` com resíduos não-lineais não provados — nunca afirma irredutibilidade sem prova. |
-| `root_of_unity` | Stub explícito `Unsupported` (precisa de caixa complexa certificada + compositum). |
-| Integração com a expression engine (`to_algebraic`, `from_algebraic`, `algebraic_reduce`, `is_algebraic`, `algebraic_equal`) | Não existe. `solve`/`at`/`numv` não usam a API algébrica. |
-| Integração com assumptions | Não existe. |
-| Corpos de funções algébricas `F[t]/(m)` (`F = Q(x)` etc.), diferenciação algébrica | Não existe. `make_prime_field` devolve `Unsupported` (Fase E). |
+| Composição de corpos (`compose_fields`, `compose_embedded`, elemento primitivo, embeddings) | Implementado (`algebraic_compositum.cpp`); `compose_fields` abstrato e `compose_embedded` com seleção de embedding certificada. |
+| Fatoração completa sobre `K[x]` (Trager) | Implementado (`factor_trager`); `Complete` só com irredutibilidade provada e reconstrução exata, senão `Partial` honesto. |
+| `nth_root`/`pow` genéricos com políticas de ramo (RealRoot, PrincipalComplex, ExplicitRoot) | Implementado (`algebraic_nthroot.cpp`). |
+| Integração com a expression engine (`to_algebraic`, `from_algebraic`, `algebraic_reduce`, `is_algebraic`, `algebraic_equal`) | Implementado (`algebraic_expression.cpp`); `from_algebraic` de complexos grau >= 3 segue `Unsupported`. |
+| Integração com assumptions | Implementado em nível `QPoly` (`algebraic_assumptions.cpp`): redução em anel quociente, consistência, seleção por sinal; wrapper de `Expression`/`Assumptions` pendente. |
+| Corpos de funções algébricas `F[t]/(m)` (`F = Q(x)` etc.), diferenciação algébrica | Implementado para grau arbitrário em `y` (`algebraic_function_field.cpp`), com diferenciação implícita genérica. `make_prime_field` (Fase E) devolve `Unsupported`. |
+| `root_of_unity`, integração algébrica (Hermite/Risch), campos finitos | `Unsupported`/não iniciados. |
 
 A suíte fixa pinam esses stubs como recusas explícitas (ver
 `tests/algebraic_field_test.cpp`, seção "Stubs"). Prometer qualquer item
@@ -334,10 +335,14 @@ divergir de fonte única.
 
 ## 9. Próximos passos (integração com o restante do CAS)
 
-O núcleo algébrico (Fases A–D) está validado; o foco muda de operações
-individuais para integração. Ordem de prioridade:
+O núcleo algébrico (Fases A–D) está validado e as prioridades P1–P5
+abaixo foram implementadas (commits `014ade84`–`e93d741e`) e
+auditadas contra a especificação de correção matemática
+(`compose_embedded` com embeddings, `nth_root`/`pow` com políticas de
+ramo, Trager F01–F12, assumptions A01–A30). O que segue é o que
+restou pendente:
 
-### P1 — Composição de corpos e elemento primitivo
+### P1 — Composição de corpos e elemento primitivo — implementado
 
 Operar em `Q(√2, √3)`, `Q(√2, ³√2)`, `Q(√2, i)`, `Q(√2, √3, √5)`
 automaticamente, sem assumir que o grau da composta seja o produto dos
@@ -349,7 +354,7 @@ primitivo. API alvo: `compose_fields`, `primitive_element`, `embed`,
 `field_embedding`, `coerce`, `common_field`, `belongs_to_field`,
 `reduce_field`.
 
-### P2 — Conversão entre expressões e números algébricos
+### P2 — Conversão entre expressões e números algébricos — implementado (exceto `from_algebraic` de complexos grau >= 3)
 
 `to_algebraic`, `from_algebraic`, `algebraic_reduce`, `is_algebraic`,
 `algebraic_equal`: detectar radicais/pennas racionais na expression
@@ -357,21 +362,21 @@ engine, construir o corpo comum sob demanda (evitar explosão de grau),
 reduzir exata e devolver `RootOf`/expressão. `is_algebraic` deve
 distinguir provado-negativo de indeterminação.
 
-### P3 — Integração com assumptions
+### P3 — Integração com assumptions — implementado em nível `QPoly` (wrapper de `Expression`/`Assumptions` pendente)
 
 Relatos do tipo `assume(a² == 2)` devem permitir `simplify(a⁴) → 4`,
 `simplify(1/a) → a/2`, e `a² == 2, a > 0` deve determinar `a = √2`
 (sem o sinal, `a == √2` não é conclusão válida). Casos: `a²=b, b²=2 →
 a⁴=2`; `a²=2, b²=3 → (a+b)² = 5+2ab`.
 
-### P4 — Fatoração completa sobre extensões (Trager)
+### P4 — Fatoração completa sobre extensões (Trager) — implementado
 
 Usar normas/resultantes para transferir a fatoração para `Q[x]` e
 recuperar fatores sobre `K`. Ex.: `x²−2` em `Q(√2)`, `x⁴−2` em
 `Q(⁴√2)`, `x⁴+1` em `Q(i)`, `x³−2` em `Q(∛2)` e no corpo de
 decomposição. Até lá, `factor` permanece `Partial` honesto.
 
-### P5 — Corpos de funções algébricas
+### P5 — Corpos de funções algébricas — implementado (grau arbitrário em `y`)
 
 Generalizar `Q[t]/(m)` para `F[t]/(m)` com `F = Q(x)` etc.:
 `y² = x³+x+1`, redução exata (`y⁴ = (x³+x+1)²`) e diferenciação
