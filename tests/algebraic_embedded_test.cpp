@@ -389,6 +389,42 @@ int suite_algebraic_embedded() {
     }
   }
 
+  // Denominadores de precisao arbitaria: a = (1 + alpha)/2^64 em
+  // Q(sqrt(2)). a^2 = (3 + 2*alpha)/2^128, inv(a) = 2^64*(alpha - 1),
+  // trace(a) = 1/2^63, norm(a) = -1/2^128, minpoly(a) =
+  // t^2 - (1/2^63)*t - 1/2^128.
+  {
+    const auto f_opt = field_ok(poly_i({-2, 0, 1}), "emb big denominators");
+    if (f_opt) {
+      const Field& f = *f_opt;
+      const Integer two64 = Integer{2}.pow(64);
+      const Integer two128 = Integer{2}.pow(128);
+      const Integer two63 = Integer{2}.pow(63);
+      const QPoly a_coeffs{Rbig(Integer{1}, two64), Rbig(Integer{1}, two64)};
+      const auto a = elem(f, a_coeffs);
+      if (a) {
+        Element v;
+        if (take(pow(*a, 2), v, "emb bigden a^2")) {
+          const QPoly expected{Rbig(Integer{3}, two128), Rbig(Integer{2}, two128)};
+          expect_elem(f, v, expected, "emb bigden a^2 = (3+2a)/2^128");
+        }
+        if (take(inv(*a), v, "emb bigden inv(a)")) {
+          const QPoly expected{Rbig(-two64, Integer{1}), Rbig(two64, Integer{1})};
+          expect_elem(f, v, expected, "emb bigden inv(a) = 2^64(a-1)");
+        }
+        if (take(mul(*rat_ll(f, 1), *a), v, "emb bigden identity")) {
+          // a * 1 == a (sanity on the same element)
+          expect_elem(f, v, a_coeffs, "emb bigden a*1 == a");
+        }
+        expect_rat(trace(*a), Rbig(Integer{1}, two63), "emb bigden trace(a) = 1/2^63");
+        expect_rat(norm(*a), Rbig(Integer{-1}, two128), "emb bigden norm(a) = -1/2^128");
+        expect_poly(minpoly(*a),
+                    QPoly{Rbig(Integer{-1}, two128), Rbig(Integer{-1}, two63), Rbig(Integer{1}, Integer{1})},
+                    "emb bigden minpoly(a)");
+      }
+    }
+  }
+
   // Entrada redundante: a + m*q com a = 3 + 2*alpha, q = 1 + alpha,
   // m = t^2 - 2 reduz para a.
   {

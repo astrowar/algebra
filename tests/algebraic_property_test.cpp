@@ -395,6 +395,17 @@ int suite_algebraic_property() {
       if (!take(from_rational(f, q), qe, tag + " from q")) continue;
       const std::string t = tag + " e" + std::to_string(ei);
 
+      // Unreduced input: from_coefficients must reduce degree >= field
+      // degree (this exercises the p_rem path in element_from_coeffs,
+      // which random_coeffs alone never reaches).
+      {
+        QPoly qraw;
+        for (std::uint32_t i = 0; i <= static_cast<std::uint32_t>(degree) + static_cast<std::uint32_t>(rng.range(0, static_cast<std::int64_t>(degree))); ++i)
+          qraw.push_back(R(rng.range(-3, 3), rng.range(1, 3)));
+        Element raw;
+        if (take(from_coefficients(f, qraw), raw, t + " from_coefficients unreduced"))
+          expect_elem_eq(f, raw, reference::rem(qraw, m), t + " from_coefficients reduces");
+      }
       Element v, w;
       // --- arithmetic identities (P01-P15) + oracle comparison ---
       expect_elem_ok(f, add(a, c), reference::add(qa, qc), t + " P01/P07 oracle add");
