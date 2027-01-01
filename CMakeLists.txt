@@ -552,6 +552,14 @@ symmath_add_test_family(algebraic_kpoly
   SOURCES
     algebraic_kpoly_test.cpp)
 
+# Deterministic property tests: Eisenstein-generated fields + independent
+# C++ reference oracle + generator-change metamorphism. No Python/files.
+symmath_add_test_family(algebraic_property
+  SUITE algebraic
+  SOURCES
+    runner_contract_tests.cpp
+    algebraic_property_test.cpp)
+
 # Differential harness (host-only SymPy oracle via tools/gen_algebraic_cases.py).
 add_executable(symmath_algebraic_harness tests/algebraic_harness.cpp)
 target_link_libraries(symmath_algebraic_harness PRIVATE symmath::symmath)

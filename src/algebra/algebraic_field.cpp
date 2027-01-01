@@ -1317,7 +1317,25 @@ Result<bool> equal_same_field(const Element& a, const Element& b) {
 Result<Element> eval(const QPoly& p, const Element& a) {
   if (!a.field().valid())
     return Result<Element>::make_err(ErrorCode::InvalidPolynomial, "invalid field");
-  return element_from_coeffs(a.field(), detail::p_rem(p, a.field().modulus()));
+  // Horner over the field: result = ((p[n-1] * a + p[n-2]) * a + ...).
+  // (The previous version reduced p modulo the field modulus and ignored
+  // `a`, which is only correct when `a` is the generator.)
+  const auto zero_r = zero(a.field());
+  if (!zero_r.ok) return zero_r;
+  Element result = zero_r.value;
+  for (std::size_t i = p.size(); i-- > 0;) {
+    const auto scaled = mul(result, a);
+    if (!scaled.ok) return scaled;
+    result = scaled.value;
+    if (!p[i].is_zero()) {
+      const auto term = from_rational(a.field(), p[i]);
+      if (!term.ok) return term;
+      const auto summed = add(result, term.value);
+      if (!summed.ok) return summed;
+      result = summed.value;
+    }
+  }
+  return Result<Element>::make_ok(std::move(result));
 }
 Result<std::optional<Rational>> as_rational(const Element& a) {
   if (a.coefficients().empty()) return Result<std::optional<Rational>>::make_ok(std::optional<Rational>{Rational{}});
