@@ -535,6 +535,13 @@ symmath_add_test_family(algebraic
     runner_contract_tests.cpp
     algebraic_field_test.cpp)
 
+# Embedded (hand-written, no filesystem/Python at test time) field cases.
+symmath_add_test_family(algebraic_embedded
+  SUITE algebraic
+  SOURCES
+    runner_contract_tests.cpp
+    algebraic_embedded_test.cpp)
+
 # Differential harness (host-only SymPy oracle via tools/gen_algebraic_cases.py).
 add_executable(symmath_algebraic_harness tests/algebraic_harness.cpp)
 target_link_libraries(symmath_algebraic_harness PRIVATE symmath::symmath)
