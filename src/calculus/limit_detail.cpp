@@ -2065,30 +2065,122 @@ std::optional<ScaledFn> split_scaled_fn(const Expression& expression, FnKind kin
   return have_fn ? std::optional<ScaledFn>{std::move(result)} : std::nullopt;
 }
 
+// Núcleo compartilhado das caudas de função especial afim (Lot 3). As quatro regras
+// diferem em eixos que NÃO podem ser colapsados numa tabela bare {fn, ±valor}:
+//   * SlopeMethod: erf exige calc_detail::affine_shape (só inclinação racional, via
+//     canon_polynomial); arctan/Ei/Si usam affine_slope_sign (sinal, inclinações
+//     irracionais aceitas). Trocar erf para affine_slope_sign aceitaria erf(2x/√3),
+//     erf(√2·x) e erf(x+y) hoje recusadas.
+//   * Decomposition: arctan/erf aceitam escala racional + `rest` de constantes
+//     positivas conhecidas (split_scaled_fn); Ei/Si são BareOnly — um átomo Fn nudo,
+//     sem escala/rest nem checagem de identidade. Escalar Ei/Si mudaria o nível do
+//     handler (ex.: 2·Si(x), 0·Ei(x)) e a decisão passaria a composite_tail.
+//   * require_empty_identity: só arctan (rejeita átomos com identidade customizada).
+//   * Materialization: HalfPi (±c·π/2, sempre dobrado via π), Unit (±c, com fast-path
+//     sem rest) e ZeroOrPosInf (Ei: 0 em -∞/argumento->-∞, +∞ no outro; nunca -∞).
+// Ordem do núcleo é parte do comportamento: decomposição, depois inclinação, depois
+// scale==0 (só para regras escaladas finitas — nunca Ei, cujo 0·Ei é indeterminado),
+// depois materialização. log_tail/exponential_tail/constant_base_power_tail e as
+// caudas combinatórias ficam fora: pré-condições distintas (ver análise, Lot 3).
+enum class TailSlopeMethod { SlopeSign, AffineShape };
+enum class TailDecomposition { BareOnly, ScaledPositiveRest };
+enum class TailMaterialization { HalfPi, Unit, ZeroOrPosInf };
+
+struct TailRule {
+  FnKind fn;
+  TailSlopeMethod slope_method;
+  TailDecomposition decomposition;
+  bool require_empty_identity;
+  TailMaterialization materialization;
+};
+
+constexpr TailRule tail_rules[] = {
+    {FnKind::ArcTan, TailSlopeMethod::SlopeSign, TailDecomposition::ScaledPositiveRest, true,
+     TailMaterialization::HalfPi},
+    {FnKind::Erf, TailSlopeMethod::AffineShape, TailDecomposition::ScaledPositiveRest, false,
+     TailMaterialization::Unit},
+    {FnKind::Ei, TailSlopeMethod::SlopeSign, TailDecomposition::BareOnly, false,
+     TailMaterialization::ZeroOrPosInf},
+    {FnKind::Si, TailSlopeMethod::SlopeSign, TailDecomposition::BareOnly, false,
+     TailMaterialization::HalfPi},
+};
+
+const TailRule* find_tail_rule(FnKind fn) {
+  for (const TailRule& rule : tail_rules) {
+    if (rule.fn == fn) return &rule;
+  }
+  return nullptr;
+}
+
+std::optional<Expression> affine_fn_tail(const Expression& expression, const Expression& variable,
+                                         ExtendedKind kind, const TailRule& rule) {
+  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  Rational scale{1};
+  std::vector<Expression> rest;
+  Expression fn;
+  if (rule.decomposition == TailDecomposition::BareOnly) {
+    if (expression.type() != identity_of(FunctionalNodeType::Fn) ||
+        expression.fn_kind() != rule.fn || ast_arg_count(expression) != 1)
+      return std::nullopt;
+    fn = expression;
+  } else {
+    const auto decomp = split_scaled_fn(expression, rule.fn, rule.require_empty_identity);
+    if (!decomp) return std::nullopt;
+    scale = decomp->scale;
+    rest = decomp->rest;
+    fn = decomp->fn;
+  }
+  int slope_sign = 0;
+  if (rule.slope_method == TailSlopeMethod::SlopeSign) {
+    const auto slope = affine_slope_sign(ast_arg_at(fn, 0), variable);
+    if (!slope || *slope == 0) return std::nullopt;   // opaco/invariante: ausência
+    slope_sign = *slope;
+  } else {
+    const auto shape = calc_detail::affine_shape(ast_arg_at(fn, 0), variable);
+    if (!shape || shape->slope.is_zero()) return std::nullopt;
+    slope_sign = shape->slope.sign();
+    if (slope_sign == 0) return std::nullopt;   // redundante (affine_shape recusa 0): guarda honesta
+  }
+  const int signed_side = slope_sign * side;
+  if (rule.decomposition == TailDecomposition::ScaledPositiveRest &&
+      rule.materialization != TailMaterialization::ZeroOrPosInf && scale.is_zero())
+    return number(0);
+  switch (rule.materialization) {
+    case TailMaterialization::HalfPi: {
+      const auto coeff =
+          canon_rat_div(canon_rat_mul(scale, Rational{signed_side}), Rational{2});
+      if (!coeff) return std::nullopt;   // inalcançável (denominador=2): guarda honesta
+      std::vector<Expression> terms{canon_rat_expr(*coeff), constant("pi")};
+      for (const Expression& extra : rest) terms.push_back(extra);
+      return calc_detail::fold_exact(make_mul(terms));
+    }
+    case TailMaterialization::Unit: {
+      const Rational signed_scale = canon_rat_mul(scale, Rational{signed_side});
+      if (rest.empty()) return canon_rat_expr(signed_scale);
+      std::vector<Expression> terms{canon_rat_expr(signed_scale)};
+      for (const Expression& extra : rest) terms.push_back(extra);
+      return calc_detail::fold_exact(make_mul(terms));
+    }
+    case TailMaterialization::ZeroOrPosInf:
+      return signed_side < 0 ? number(0) : positive_infinity();
+  }
+  return std::nullopt;
+}
+
 /**
  * @details Avalia a cauda de c·arctan(a·x+b) em ±∞ como ±c·π/2 quando o sinal da inclinação é decidível.
  * @param expression expressão.
  * @param variable variável.
  * @param kind +∞ ou −∞.
  * @return Valor limite, ou nullopt quando não há único arctan de inclinação decidível.
+ * @note Wrapper sobre affine_fn_tail: inclinação de SINAL decidível (racional ou irracional,
+ * ex.: 2/√3 da quadrática completada) — affine_shape só lê inclinações racionais. Gate de
+ * identidade vazia (require_empty_identity) é exclusivo desta regra na tabela.
  */
 std::optional<Expression> arctan_tail(const Expression& expression, const Expression& variable,
                                       ExtendedKind kind) {
-  const auto decomp = split_scaled_fn(expression, FnKind::ArcTan, true);
-  if (!decomp) return std::nullopt;
-  // Inclinação de SINAL decidível (racional ou irracional, ex.: 2/√3 da quadrática
-  // completada de 1/(x²+x+1)) — affine_shape só lê inclinações racionais e deixava a cauda
-  // arctan fora mesmo com a direção provável.
-  const auto slope_sign = affine_slope_sign(ast_arg_at(decomp->fn, 0), variable);
-  if (!slope_sign || *slope_sign == 0) return std::nullopt;   // opaco/invariante: ausência
-  if (decomp->scale.is_zero()) return number(0);
-  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
-  const auto signed_coeff =
-      canon_rat_div(canon_rat_mul(decomp->scale, Rational(*slope_sign * side)), Rational(2));
-  if (!signed_coeff) return std::nullopt;   // inalcançável (denominador=2): guarda honesta
-  std::vector<Expression> terms{canon_rat_expr(*signed_coeff), constant("pi")};
-  for (const Expression& extra : decomp->rest) terms.push_back(extra);
-  return calc_detail::fold_exact(make_mul(terms));
+  const TailRule* rule = find_tail_rule(FnKind::ArcTan);
+  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
 }
 
 /**
@@ -2203,18 +2295,8 @@ bool known_positive_pow_constant(const Expression& expression) {
  */
 std::optional<Expression> erf_tail(const Expression& expression, const Expression& variable,
                                    ExtendedKind kind) {
-  const auto decomp = split_scaled_fn(expression, FnKind::Erf, false);
-  if (!decomp) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(ast_arg_at(decomp->fn, 0), variable);
-  if (!shape || shape->slope.is_zero()) return std::nullopt;
-  if (decomp->scale.is_zero()) return number(0);
-  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
-  const Rational signed_scale = canon_rat_mul(decomp->scale, Rational(shape->slope.sign() * side));
-  std::vector<Expression> terms;
-  terms.push_back(canon_rat_expr(signed_scale));
-  for (const Expression& extra : decomp->rest) terms.push_back(extra);
-  if (terms.size() == 1u) return canon_rat_expr(signed_scale);
-  return calc_detail::fold_exact(make_mul(terms));
+  const TailRule* rule = find_tail_rule(FnKind::Erf);
+  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
 }
 
 // Cauda composta (soma/produto/potência racional): recursão em infinite_limit sobre as partes
@@ -2223,42 +2305,29 @@ std::optional<Expression> erf_tail(const Expression& expression, const Expressio
 std::optional<Expression> composite_tail(const Expression& expression, const Expression& variable,
                                          ExtendedKind kind, CanonBudget& budget);
 
-// Sinal da inclinação vezes o lado (±∞) de um átomo Fn de um argumento afim (Ei/Si).
-// nullopt = forma estranha, sinal de inclinação indecidível ou inclinação zero.
-std::optional<int> bare_affine_slope_side(const Expression& expression, const Expression& variable,
-                                          ExtendedKind kind, FnKind expected) {
-  if (expression.type() != identity_of(FunctionalNodeType::Fn) || expression.fn_kind() != expected ||
-      ast_arg_count(expression) != 1)
-    return std::nullopt;
-  const auto slope_sign = affine_slope_sign(ast_arg_at(expression, 0), variable);
-  if (!slope_sign || *slope_sign == 0) return std::nullopt;
-  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
-  return *slope_sign * side;
-}
-
 /**
  * @details Ei(affine): Ei(z) -> 0 quando z -> -inf e -> +inf quando z -> +inf (Ei(z) ~ e^z/z).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Wrapper BareOnly sobre affine_fn_tail: sem escala/rest e sem -∞ — 0·Ei(x) não é
+ * decidido aqui (indeterminado; composite_tail recusa ∞·0), e formas escaladas caem
+ * para composite_tail, como antes.
  */
 std::optional<Expression> ei_fn_tail(const Expression& expression, const Expression& variable,
                                   ExtendedKind kind) {
-  const auto signed_side = bare_affine_slope_side(expression, variable, kind, FnKind::Ei);
-  if (!signed_side) return std::nullopt;
-  return *signed_side < 0 ? number(0) : positive_infinity();
+  const TailRule* rule = find_tail_rule(FnKind::Ei);
+  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
 }
 
 /**
  * @details Si(affine) -> ±π/2: Si é ímpar, monótona e limitada; o sinal é o da inclinação vezes o lado (±∞).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Fecha ∫₀^∞ sin(x)/x = π/2 (Dirichlet) via primitiva Si(x) da row_si.
+ * Wrapper BareOnly sobre affine_fn_tail (escala/rest ausentes, como antes).
  */
 std::optional<Expression> si_fn_tail(const Expression& expression, const Expression& variable,
                                   ExtendedKind kind) {
-  const auto signed_side = bare_affine_slope_side(expression, variable, kind, FnKind::Si);
-  if (!signed_side) return std::nullopt;
-  const auto coeff = canon_rat_div(Rational{*signed_side}, Rational{2});
-  if (!coeff) return std::nullopt;
-  return calc_detail::fold_exact(make_mul({canon_rat_expr(*coeff), constant("pi")}));
+  const TailRule* rule = find_tail_rule(FnKind::Si);
+  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
 }
 
 // Combinacao de logs c_i·log(p_i) (p_i polinomios em x): o grau ponderado D = Σ c_i·deg(p_i)

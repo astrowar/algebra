@@ -650,10 +650,22 @@ comportamento e com build + testes entre lotes:
       `ei_fn_tail`/`si_fn_tail`. `log_tail` ficou de fora de propósito:
       só aceita escala racional (sem `rest`), trata `log(|afim|)` e só
       decide em `+∞` — um helper genérico exigiria mais flags que ganho.
-- [ ] **Lote 3 — tabela de regras de infinito:** unificar apenas as
-      funções cujas pré-condições forem realmente idênticas; manter
-      separadas as que têm restrições próprias (`log_tail`,
-      `exponential_tail`, `constant_base_power_tail`, combinatórias).
+- [x] **Lote 3 — tabela de regras de infinito:** unificadas
+      `arctan_tail`/`erf_tail`/`ei_fn_tail`/`si_fn_tail` atrás do núcleo
+      `affine_fn_tail` + tabela `tail_rules` (`TailRule{fn, SlopeMethod,
+      Decomposition, require_empty_identity, Materialization}`) em
+      `src/calculus/limit_detail.cpp`, preservando ordem/mensagens de
+      `tail_strategies`, `affine_shape` (erf) vs `affine_slope_sign`
+      (demais), identidade só no arctan, `scale==0` só em regras
+      escaladas finitas, `rest` de constantes positivas conhecidas e a
+      materialização exata (`±c·π/2`, `±c`, `0/+∞`); `bare_affine_slope_side`
+      removida. Mantidas separadas: `log_tail` (+∞ apenas, `log(|afim|)`,
+      só escala racional), `exponential_tail` (dominância/polinômio ≥ 2),
+      `constant_base_power_tail` (classificação de base/torres),
+      `log_power_ratio_tail` e `log_combination_add_tail` (vários fatores)
+      e `gamma_limit_fn_tail` (`PointResult`). Resultado: `limit_detail.cpp`
+      3380 → 3449 linhas (núcleo parametrizado + comentários de domínio);
+      build + 76/76 testes verdes.
 - [ ] **Lote 4 — limpeza:** auxiliares triviais e comentários repetitivos
       (somente depois dos lotes anteriores estarem estáveis).
 - [ ] **Lote 5 — binário:** medir com `nm`/`size` antes de qualquer
