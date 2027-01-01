@@ -16,6 +16,7 @@
 #include "symmath/algebra/algebraic.hpp"
 
 #include <algorithm>
+#include <map>
 
 namespace symmath::algebraic {
 namespace {
@@ -68,6 +69,12 @@ std::uint32_t euler_phi(std::uint32_t n) {
 Result<QPoly> cyclotomic(std::uint32_t n, const Limits& limits) {
   if (n == 0)
     return Result<QPoly>::make_err(ErrorCode::InvalidPolynomial, "cyclotomic: n must be >= 1");
+  // Reject on phi(n) before doing any work: phis are stored in a map
+  // keyed by divisor (never a vector of size n+1, which would allocate
+  // O(n) for a huge n even when phi(n) exceeds the degree budget).
+  if (euler_phi(n) > limits.max_degree)
+    return Result<QPoly>::make_err(ErrorCode::BudgetExceeded,
+                                   "cyclotomic: phi(n) exceeds max_degree");
   // Only divisors of n are needed (Phi_d for d|n, d<n, are the only
   // divisors ever divided out); computing every d <= n would wrongly
   // refuse Phi_105 because phi(103) = 102 exceeds the degree limit.
@@ -79,7 +86,7 @@ Result<QPoly> cyclotomic(std::uint32_t n, const Limits& limits) {
     }
   }
   std::sort(divisors.begin(), divisors.end());
-  std::vector<ZPoly> phis(n + 1);
+  std::map<std::uint32_t, ZPoly> phis;  // only divisors of n are stored
   for (const std::uint32_t d : divisors) {
     const std::uint32_t expected_degree = euler_phi(d);
     if (expected_degree > limits.max_degree)
@@ -92,7 +99,7 @@ Result<QPoly> cyclotomic(std::uint32_t n, const Limits& limits) {
     for (std::uint32_t e = 1; e < d; ++e) {
       if (d % e != 0) continue;
       ZPoly quotient;
-      if (!div_exact_monic(result, phis[static_cast<std::size_t>(e)], quotient))
+      if (!div_exact_monic(result, phis.at(e), quotient))
         return Result<QPoly>::make_err(ErrorCode::InternalInvariant,
                                        "cyclotomic: t^d-1 not divisible by Phi_d (proper divisor)");
       result = std::move(quotient);
@@ -105,11 +112,11 @@ Result<QPoly> cyclotomic(std::uint32_t n, const Limits& limits) {
       if (static_cast<std::uint32_t>(c.bit_length()) > limits.max_coeff_bits)
         return Result<QPoly>::make_err(ErrorCode::BudgetExceeded,
                                        "cyclotomic: coefficient bits exceed limit");
-    phis[d] = std::move(result);
+    phis.emplace(d, std::move(result));
   }
   QPoly out;
-  out.reserve(phis[static_cast<std::size_t>(n)].size());
-  for (const Integer& c : phis[static_cast<std::size_t>(n)]) out.push_back(Rational{c});
+  out.reserve(phis.at(n).size());
+  for (const Integer& c : phis.at(n)) out.push_back(Rational{c});
   return Result<QPoly>::make_ok(std::move(out));
 }
 

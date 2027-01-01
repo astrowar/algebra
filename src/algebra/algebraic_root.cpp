@@ -534,6 +534,22 @@ Result<Number> canonicalize(const Field& field, const Element& e,
 
 enum class SameRoot { Same, Different, Unknown };
 SameRoot decide_same_root(const Number& a, const Number& b, const Limits& limits) {
+  if (a.has_complex_box() || b.has_complex_box()) {
+    // Complex-box numbers: interval() is only the Re projection, so two
+    // distinct conjugates (e.g. i and -i) share it. Decide from the
+    // certified complex boxes only: disjoint in Re or Im => different;
+    // identical boxes (each certified count 1) => same; else unknown.
+    const auto ca = a.complex_box(), cb = b.complex_box();
+    // Roots lie strictly inside their certified boxes (boundary roots
+    // are rejected), so touching endpoints still separate the roots.
+    if (ca.re.upper() <= cb.re.lower() || cb.re.upper() <= ca.re.lower() ||
+        ca.im.upper() <= cb.im.lower() || cb.im.upper() <= ca.im.lower())
+      return SameRoot::Different;
+    if (ca.re.lower() == cb.re.lower() && ca.re.upper() == cb.re.upper() &&
+        ca.im.lower() == cb.im.lower() && ca.im.upper() == cb.im.upper())
+      return SameRoot::Same;
+    return SameRoot::Unknown;
+  }
   if (a.interval().disjoint(b.interval())) return SameRoot::Different;
   if (a.interval().lower() == b.interval().lower() && a.interval().upper() == b.interval().upper()) return SameRoot::Same;
   const auto inter = a.interval().intersection(b.interval());
@@ -563,6 +579,12 @@ std::optional<RationalInterval> halve_interval_once(const QPoly& minpoly,
   if (iv.is_point()) return std::nullopt;
   const auto chain_opt = detail::build_sturm(minpoly);
   if (!chain_opt) return std::nullopt;
+  // Halving is only sound when the interval isolates exactly one root:
+  // otherwise "take the right half when the left count is not 1" could
+  // discard the root (e.g. the Re projection of a complex root, whose
+  // Sturm count is 0). Refuse instead of guessing.
+  const auto total = detail::count_open(*chain_opt, iv.lower(), iv.upper(), limits);
+  if (!total || *total != 1) return std::nullopt;
   const Rational mid = detail::r_div(detail::r_add(iv.lower(), iv.upper()),
                                      Rational{2}).value_or(Rational{});
   if (detail::p_eval(minpoly, mid).is_zero())
@@ -683,6 +705,17 @@ Result<Truth> equal(const Number& a, const Number& b) {
 Result<Ordering> compare_real(const Number& a, const Number& b, const Limits& limits) {
   if (!a.valid() || !b.valid())
     return Result<Ordering>::make_err(ErrorCode::InvalidPolynomial, "invalid number");
+  if (a.has_complex_box() || b.has_complex_box()) {
+    // Ordering is only defined for real numbers; decide reality first
+    // (the Re projection alone cannot order conjugates).
+    for (const Number* n : {&a, &b}) {
+      if (!n->has_complex_box()) continue;
+      const auto real = is_real(*n);
+      if (!real.ok) return Result<Ordering>::make_ok(Ordering::Unknown);
+      if (!real.value)
+        return Result<Ordering>::make_err(ErrorCode::NotReal, "compare_real of a non-real number");
+    }
+  }
   if (a.minpoly() == b.minpoly()) {
     switch (decide_same_root(a, b, limits)) {
       case SameRoot::Same: return Result<Ordering>::make_ok(Ordering::Equal);
@@ -716,6 +749,14 @@ Result<Ordering> compare_real(const Number& a, const Number& b, const Limits& li
 }
 Result<int> sign(const Number& a) {
   if (!a.valid()) return Result<int>::make_err(ErrorCode::InvalidPolynomial, "invalid number");
+  if (a.has_complex_box()) {
+    // Sign is only defined for real numbers; the Re projection alone
+    // would give the sign of Re, not of the number.
+    const auto real = is_real(a);
+    if (!real.ok) return err_as<int>(real);
+    if (!real.value)
+      return Result<int>::make_err(ErrorCode::NotReal, "sign of a non-real number");
+  }
   if (a.point_exact()) return Result<int>::make_ok(a.interval().lower().sign());
   RationalInterval iv = a.interval();
   for (std::uint32_t i = 0; i < 10000; ++i) {  // sign refinement budget

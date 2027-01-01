@@ -471,9 +471,27 @@ int suite_algebraic_root() {
       const auto r2 = roots_complex(poly_i({-2, 0, 1}));
       check(r2.ok && r2.value.size() == 2 && unwrap(is_real(r2.value[0]), "C54 is_real sqrt2"),
             "C54 roots_complex(t^2-2) roots are real");
+      // Regression: i and -i share minpoly and Re projection; equality
+      // must use the complex boxes, and sign must refuse non-real.
+      const auto im_dn = *RationalInterval::build(R(-5, 4), R(-3, 4));
+      const auto nmi = root_in_box(poly_i({1, 0, 1}), re, im_dn);
+      check(nmi.ok, "C56 root_in_box(-i)");
+      if (nmi.ok && ri.ok) {
+        const auto eq = equal(ri.value, nmi.value);
+        check(eq.ok && eq.value == Truth::False, "C56 equal(i, -i) == False");
+        const auto eq_self = equal(ri.value, ri.value);
+        check(eq_self.ok && eq_self.value == Truth::True, "C56 equal(i, i) == True");
+        const auto cmp = compare_real(ri.value, nmi.value);
+        check(!cmp.ok && cmp.error.code == ErrorCode::NotReal, "C56 compare_real(i, -i) == NotReal");
+      }
+      const auto sgn = sign(ri.value);
+      check(!sgn.ok && sgn.error.code == ErrorCode::NotReal, "C56 sign(i) == NotReal");
     }
     check(cyclotomic(12).ok && cyclotomic(12).value == poly_i({1, 0, -1, 0, 1}),
           "D cyclotomic(12) = t^4 - t^2 + 1");
+    check(!cyclotomic(100000).ok && cyclotomic(100000).error.code == ErrorCode::BudgetExceeded,
+          "D cyclotomic(100000) rejected by phi budget, not allocated");
+    check(!cyclotomic(0).ok, "D cyclotomic(0) rejected");
     check(!compose_fields(field_ok(poly_i({-2, 0, 1}), "stub f1"),
                            field_ok(poly_i({-3, 0, 1}), "stub f2"))
               .ok,
