@@ -96,10 +96,15 @@ add_library(sym_ui_core STATIC
   src/plot.c)             # [SPRINT-1/F3 PLOT-FACE] grade ASCII do plot (C puro, sem lib)
 target_include_directories(sym_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(SYMMATH_OPTIMIZE_SIZE AND NOT MSVC)
-  target_compile_options(sym_ui_core PRIVATE -Oz)
+  # -Os (não -Oz: só Clang aceita -Oz; a raiz guarda -Oz com teste de flag).
+  target_compile_options(sym_ui_core PRIVATE -Os)
   if(NOT MINGW)
-    # ld Xtensa: call8 fora de alcance (±256 KB) sem longcalls.
-    target_compile_options(sym_ui_core PRIVATE -mlongcalls -flto)
+    # -mlongcalls e Xtensa-only (ld Xtensa: call8 fora de alcance ±256 KB);
+    # no host o GCC rejeita a flag — gate em cross, como a raiz faz com o teste.
+    if(CMAKE_CROSSCOMPILING)
+      target_compile_options(sym_ui_core PRIVATE -mlongcalls)
+    endif()
+    target_compile_options(sym_ui_core PRIVATE -flto)
     target_link_options(sym_ui_core PRIVATE -flto)
   endif()
 endif()
@@ -234,7 +239,7 @@ if(SMU_BUILD_ADAPTER)
   endif()
   add_executable(smu_adapter
     adapter/adapter_main.c)
-  if(SYMMATH_OPTIMIZE_SIZE AND NOT MINGW)
+  if(SYMMATH_OPTIMIZE_SIZE AND CMAKE_CROSSCOMPILING AND NOT MINGW)
     # ESP32-S3 bare-metal: crt0 próprio + linker script (flash 0x42000000,
     # DRAM 0x3C000000). Sem isso o ELF linka em 0x40000000 e o boot ROM
     # rejeita com 'invalid header'.
@@ -272,7 +277,7 @@ if(SMU_BUILD_ADAPTER)
       target_link_options(smu_adapter PRIVATE -flto)
     endif()
     target_link_options(smu_adapter PRIVATE "-Wl,--gc-sections")
-    if(NOT MINGW)
+    if(CMAKE_CROSSCOMPILING)
       # ld Xtensa: relaxação (call8 -> callx0 fora do alcance de ±256 KB).
       target_link_options(smu_adapter PRIVATE "-Wl,--relax")
       # -mlongcalls: força callx0 (a relaxação não converteu todos os call8).
