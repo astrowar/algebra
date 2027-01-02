@@ -2039,7 +2039,7 @@ std::optional<int> affine_slope_sign(const Expression& argument, const Expressio
   return slope_sign;
 }
 
-bool known_positive_pow_constant(const Expression& expression);   // definido abaixo (erf_tail)
+bool known_positive_pow_constant(const Expression& expression);   // definido abaixo
 
 // Decomposição compartilhada das caudas c·fn(a·x+b) (arctan/erf): escala racional
 // acumulada, constantes positivas conhecidas preservadas simbolicamente em `rest` e
@@ -2116,7 +2116,8 @@ const TailRule* find_tail_rule(FnKind fn) {
 }
 
 std::optional<Expression> affine_fn_tail(const Expression& expression, const Expression& variable,
-                                         ExtendedKind kind, const TailRule& rule) {
+                                         ExtendedKind kind, const TailRule& rule,
+                                         const ScaledFn* precomputed = nullptr) {
   const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
   Rational scale{1};
   std::vector<Expression> rest;
@@ -2127,7 +2128,9 @@ std::optional<Expression> affine_fn_tail(const Expression& expression, const Exp
       return std::nullopt;
     fn = expression;
   } else {
-    const auto decomp = split_scaled_fn(expression, rule.fn, rule.require_empty_identity);
+    const auto owned = precomputed ? std::nullopt
+                                    : split_scaled_fn(expression, rule.fn, rule.require_empty_identity);
+    const ScaledFn* decomp = precomputed ? precomputed : owned ? &*owned : nullptr;
     if (!decomp) return std::nullopt;
     scale = decomp->scale;
     rest = decomp->rest;
@@ -2180,15 +2183,79 @@ std::optional<Expression> affine_fn_tail(const Expression& expression, const Exp
  * ex.: 2/√3 da quadrática completada) — affine_shape só lê inclinações racionais. Gate de
  * identidade vazia (require_empty_identity) é exclusivo desta regra na tabela.
  */
-std::optional<Expression> affine_fn_tail_for(const Expression& expression, const Expression& variable,
-                                             ExtendedKind kind, FnKind fn) {
-  const TailRule* rule = find_tail_rule(fn);
-  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
+struct AffineHit {
+  Expression value;
+  const char* trace;
+  const char* description;
+};
+
+// Selecao unica da regra afim: identifica o FnKind uma vez (bare Fn ou
+// unico fator Fn de um produto, com decomposicao escalada feita no
+// maximo uma vez) e consulta find_tail_rule. BareOnly exige a funcao
+// isolada — produto (mesmo com escala 1) recusa e cai nas estrategias
+// restantes. Hit devolve o trace/descricao da regra que decidiu.
+const char* trace_for(const TailRule& rule) {
+  switch (rule.fn) {
+    case FnKind::ArcTan: return "limit/arctan_tail";
+    case FnKind::Erf: return "limit/erf_tail";
+    case FnKind::Ei: return "limit/ei_fn_tail";
+    case FnKind::Si: return "limit/si_fn_tail";
+    default: return "limit/affine_tail";
+  }
 }
 
-std::optional<Expression> arctan_tail(const Expression& expression, const Expression& variable,
-                                      ExtendedKind kind) {
-  return affine_fn_tail_for(expression, variable, kind, FnKind::ArcTan);
+const char* description_for(const TailRule& rule) {
+  switch (rule.fn) {
+    case FnKind::ArcTan:
+      return "cauda arctan: c·arctan(a.x+b) em +-inf vale c·(+/-pi/2) (ramo principal Real)";
+    case FnKind::Erf:
+      return "cauda erf: c·erf(a.x+b) em ±inf vale ±c (erf ímpar/monótona/limitada; escala com constantes positivas conhecidas permitida)";
+    case FnKind::Ei: return "Ei(affine) -> 0 se argumento -> -inf; -> +inf se -> +inf (Ei(z) ~ e^z/z)";
+    case FnKind::Si: return "Si(affine) -> +/-pi/2 pelo sinal da inclinação (Si ímpar, limitada)";
+    default: return "cauda afim";
+  }
+}
+
+std::optional<AffineHit> affine_tail_once(const Expression& expression, const Expression& variable,
+                                          ExtendedKind kind) {
+  const TailRule* rule = nullptr;
+  std::optional<ScaledFn> decomp;
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expression) == 1) {
+    rule = find_tail_rule(expression.fn_kind());
+    if (!rule) return std::nullopt;
+    if (rule->decomposition == TailDecomposition::BareOnly) {
+      if (const auto hit = affine_fn_tail(expression, variable, kind, *rule))
+        return AffineHit{*hit, trace_for(*rule), description_for(*rule)};
+      return std::nullopt;
+    }
+    decomp = ScaledFn{Rational{1}, {}, expression};
+    if (rule->require_empty_identity && !expression.node()->fn_payload_ref().identity.empty())
+      return std::nullopt;
+  } else if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+    ScaledFn scanned;
+    bool have_fn = false;
+    for (const Expression& factor : factors) {
+      if (const auto literal = factor.try_rational()) { scanned.scale = canon_rat_mul(scanned.scale, *literal); continue; }
+      if (known_positive_pow_constant(factor)) { scanned.rest.push_back(factor); continue; }
+      if (have_fn || factor.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(factor) != 1)
+        return std::nullopt;
+      have_fn = true;
+      scanned.fn = factor;
+    }
+    if (!have_fn) return std::nullopt;
+    rule = find_tail_rule(scanned.fn.fn_kind());
+    if (!rule || rule->decomposition == TailDecomposition::BareOnly) return std::nullopt;
+    if (rule->require_empty_identity && !scanned.fn.node()->fn_payload_ref().identity.empty())
+      return std::nullopt;
+    decomp = std::move(scanned);
+  } else {
+    return std::nullopt;
+  }
+  if (const auto hit = affine_fn_tail(expression, variable, kind, *rule, &*decomp))
+    return AffineHit{*hit, trace_for(*rule), description_for(*rule)};
+  return std::nullopt;
 }
 
 /**
@@ -2280,8 +2347,7 @@ std::optional<Expression> log_power_ratio_tail(const Expression& expression,
 // [ERF/caudas] DONA ÚNICA do fato matemático "constante positiva conhecida": pi>0 e e>0 são
 // DEFINIDOS positivos — dado, não palpite. Escopo fechado: racionais positivos, os átomos e
 // POTÊNCIAS de base positiva com expoente racional (base positiva elevada a expoente racional
-// permanece positiva no real). Qualquer outra forma cai fora (fail-closed). Consumido por
-// erf_tail e arctan_tail — nenhuma regra pré-existente de cauda é tocada além de arctan_tail.
+// permanece positiva no real). Qualquer outra forma cai fora (fail-closed). Consumido por split_scaled_fn e affine_tail_once.
 /**
  * @details Indica se uma expressão é uma constante positiva conhecida: racional positivo, π, e, ou potência racional de base positiva.
  * @param expression expressão examinada.
@@ -2303,10 +2369,7 @@ bool known_positive_pow_constant(const Expression& expression) {
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note A escala pode conter constantes positivas conhecidas (√π/2 da gaussiana) — o sinal vem só dos racionais e da inclinação do argumento; resto reconstruído simbolicamente e dobrado na camada compartilhada.
  */
-std::optional<Expression> erf_tail(const Expression& expression, const Expression& variable,
-                                   ExtendedKind kind) {
-  return affine_fn_tail_for(expression, variable, kind, FnKind::Erf);
-}
+
 
 // Cauda composta (soma/produto/potência racional): recursão em infinite_limit sobre as partes
 // (estritamente menores — termina). Sem dominância: soma com infinitos de sinais opostos e
@@ -2321,16 +2384,6 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
  * decidido aqui (indeterminado; composite_tail recusa ∞·0), e formas escaladas caem
  * para composite_tail, como antes.
  */
-// Despacho único das caudas afins (arctan/erf/Ei/Si): affine_fn_tail_for resolve a TailRule.
-std::optional<Expression> ei_fn_tail(const Expression& expression, const Expression& variable,
-                                     ExtendedKind kind) {
-  return affine_fn_tail_for(expression, variable, kind, FnKind::Ei);
-}
-
-std::optional<Expression> si_fn_tail(const Expression& expression, const Expression& variable,
-                                     ExtendedKind kind) {
-  return affine_fn_tail_for(expression, variable, kind, FnKind::Si);
-}
 
 // Combinacao de logs c_i·log(p_i) (p_i polinomios em x): o grau ponderado D = Σ c_i·deg(p_i)
 // decide a cauda em +∞ — D > 0 ⇒ +∞, D < 0 ⇒ −∞, D = 0 com todos os coeficientes lideres 1 ⇒ 0
@@ -3082,23 +3135,16 @@ struct TailStrategy {
   TailFn evaluate;
   const char* trace;
   const char* description;
+  bool affine = false;  // entrada única: affine_tail_once (ArcTan/Erf/Ei/Si)
 };
 constexpr TailStrategy tail_strategies[] = {
     {exponential_tail, "limit/exp_tail",
      "cauda exponencial: e^{a.x+b} em +-inf vale 0 (expoente->-inf) ou +inf (expoente->+inf)"},
     {constant_base_power_tail, "limit/pow_tail",
      "cauda de potência de base constante: b^{a.x+c} em +-inf por comparação de b com 0/1"},
-    {arctan_tail, "limit/arctan_tail",
-     "cauda arctan: c·arctan(a.x+b) em +-inf vale c·(+/-pi/2) (ramo principal Real)"},
+    {nullptr, "", "", true},  // affine_tail_once: ArcTan/Erf/Ei/Si (antes do log)
     {log_tail, "limit/log_tail",
      "cauda log: c·log(a.x+b) com argumento afim crescente em +inf diverge para +inf"},
-    {erf_tail, "limit/erf_tail",
-     "cauda erf: c·erf(a.x+b) em ±inf vale ±c (erf ímpar/monótona/limitada; escala com "
-     "constantes positivas conhecidas permitida)"},
-    {ei_fn_tail, "limit/ei_fn_tail",
-     "Ei(affine) -> 0 se argumento -> -inf; -> +inf se -> +inf (Ei(z) ~ e^z/z)"},
-    {si_fn_tail, "limit/si_fn_tail",
-     "Si(affine) -> +/-pi/2 pelo sinal da inclinação (Si ímpar, limitada)"},
     {log_combination_add_tail, "limit/log_combination",
      "combinacao de logs: grau ponderado decide +inf/-inf/0 (cancelamento de log(1+x) vs log(x^2))"},
     {log_power_ratio_tail, "limit/log_power_ratio",
@@ -3192,6 +3238,15 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
   // constante, arctan [DEC-34-R1], log, erf, Ei, Si, combinação de logs e razão
   // log/potência. As regras detalhadas (domínios, gates de ausência) vivem nos *_tail.
   for (const TailStrategy& strategy : tail_strategies) {
+    if (strategy.affine) {
+      if (const auto hit = affine_tail_once(expression, variable, kind)) {
+        result.status = LimitStatus::Exists;
+        result.value = hit->value;
+        TRACE_STEP(hit->trace, expression, hit->value, hit->description);
+        return result;
+      }
+      continue;
+    }
     if (const auto value = strategy.evaluate(expression, variable, kind)) {
       result.status = LimitStatus::Exists;
       result.value = *value;
