@@ -43,6 +43,7 @@ struct LimitPoint {
   Direction direction;
 };
 
+
 /**
  * @details Monta um ponto de limite a partir de variável, alvo e direção, usando direção bilateral por padrão.
  * @param variable variável tendendo ao alvo
@@ -111,6 +112,18 @@ struct LimitOptions {
   ResourceLimits limits;
 };
 
+// Pedido unificado de limite escalar: o UNICO ponto de entrada para quem
+// despacha por forma (ex.: adaptador/REPL). A montagem do LimitPoint mora
+// aqui na biblioteca, em vez de reimplementada em cada chamador.
+struct LimitCall {
+  Expression expression;
+  Expression variable;
+  Expression target;
+  Direction direction = {};
+  Assumptions assumptions = {};
+  LimitOptions options = {};
+};
+
 /**
  * @details [KNOWN LIMITATION — DEC-10=C / origem CAL-002; temporária até DEC-04/A] `limit` nao checa dominio lateral: o ramo de continuidade exata (src/calculus/limit_detail.cpp:409, com eval_pow:63) avalia direto ignorando a direcao, entao limit(sqrt(x), x→0) publica Exists 0 tambem em TwoSided/FromBelow — sobre ℝ puro o dominio e so a direita.
  * @return LimitResult produzido pela operação.
@@ -121,6 +134,9 @@ struct LimitOptions {
  */
 SYMMATH_API LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions& assumptions = {}, const LimitOptions& options = {});
+
+// Despacha LimitCall montando o LimitPoint (mesma face limit()).
+SYMMATH_API LimitResult limit_call(const LimitCall& call);
 
 /**
  * @details Limites aninhados: a ORDEM do vetor importa e deve ser respeitada literalmente.

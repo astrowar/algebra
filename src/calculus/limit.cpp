@@ -225,6 +225,12 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
   return apply_point(expression, effective, options.conditions, budget);
 }
 
+// Despacho unico: monta o LimitPoint e delega a limit().
+LimitResult limit_call(const LimitCall& call) {
+  return limit(call.expression, limit_point(call.variable, call.target, call.direction),
+               call.assumptions, call.options);
+}
+
 LimitResult limit_nested(const Expression& expression, const std::vector<LimitPoint>& points,
                          const Assumptions&, const LimitOptions& options) {
   // Ordem aplicada LITERALMENTE: points[0] primeiro, cada passo sobre o resultado anterior.

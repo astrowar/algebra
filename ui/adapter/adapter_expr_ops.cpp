@@ -618,8 +618,8 @@ static bool op_lim(const std::string& name, const sm_parse_ctx& pc,
     /* [LIM/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a header
      * f pela sessão (sem isto, lim(f(x),x,0) publicava f, tratando f(x) como
      * constante em x). Excluída a variável do limite. */
-    LimitResult r = limit(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
-                          limit_point(args[1], args[2], direction));
+    LimitResult r = limit_call(LimitCall{restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
+                                         args[1], args[2], direction});
     /* Paridade com op_limit: o status tipado (does-not-exist/bounded/unknown) é o nome
      * da ausência — 'limit_unresolved' genérico escondia que lim(1/x,x,0) é provado
      * inexistente, não apenas não-resolvido. */

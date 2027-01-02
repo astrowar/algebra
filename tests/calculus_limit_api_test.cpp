@@ -318,6 +318,25 @@ void scenario_coef_simbolicos_finitos() {
         "[COEF-FIN] pin numerico: lim(1/x, x->0+) = +oo");
 }
 
+void scenario_limit_call_despacha() {
+  // Paridade: limit_call monta o LimitPoint e delega a limit() — bilateral e
+  // lateral (FromAbove/FromBelow) devem coincidir status e valor.
+  const Expression f = make_fn(FnKind::Sin, {X()}) / X();
+  const LimitResult via_call = limit_call(LimitCall{f, X(), number(0)});
+  const LimitResult direct = limit(f, limit_point(X(), number(0)));
+  check(via_call.status == direct.status && via_call.resolved() == direct.resolved() &&
+            expr_equal(via_call.value, direct.value),
+        "[LIMIT-CALL] bilateral: limit_call == limit() (sin(x)/x -> 1)");
+  Direction above;
+  above.kind = DirectionKind::FromAbove;
+  const LimitResult via_call_above = limit_call(LimitCall{f, X(), number(0), above});
+  const LimitResult direct_above = limit(f, limit_point(X(), number(0), above));
+  check(via_call_above.status == direct_above.status &&
+            expr_equal(via_call_above.value, direct_above.value),
+        "[LIMIT-CALL] lateral FromAbove: limit_call == limit()");
+}
+
+
 }  // namespace
 
 static int symmath_suite_calculus_limit_api() {
@@ -330,6 +349,7 @@ static int symmath_suite_calculus_limit_api() {
   scenario("limit_nested_vazio", scenario_limit_nested_vazio);
   scenario("gamma_stirling_accum_bounds", scenario_gamma_stirling_accum_bounds);
   scenario("limit_vector_e_nested", scenario_limit_vector_e_nested);
+  scenario("limit_call_despacha", scenario_limit_call_despacha);
   scenario("coef_simbolicos_infinitos", scenario_coef_simbolicos_infinitos);
   scenario("coef_simbolicos_finitos", scenario_coef_simbolicos_finitos);
   return report("calculus_limit_api valida a porta limit");

@@ -741,7 +741,7 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
      * aplicações declaradas antes de limit (sem isto, lim(f(x),x,0) publicava
      * f, tratando f(x) como constante). Excluída a variável do limite. */
     f = restore_declared_for_solve(f, std::vector<Expression>{x});
-    r = limit(f, limit_point(x, at, direction));
+    r = limit_call(LimitCall{f, x, at, direction});
   out->n_entries = 1;
   copy_capped(std::string(limit_status_name(r.status)), out->qualifier,
               sizeof(out->qualifier), NULL_BOOL());
