@@ -640,6 +640,21 @@ void test_factor_complex_fatores() {
           "factor_complex invariante expand #" + std::to_string(i));
 }
 
+void test_factor_call_despacha_dominio() {
+  // Paridade: factor_call despacha por domínio (Q => factor, Q(i) => factor_complex).
+  const Expression quad = add({pow(X(), 2), N(1)});
+  check_form(factor_call(quad, FactorDomain::Rational), quad,
+             "factor_call Q: x^2+1 intacto (irredutível sobre Q)");
+  check_form(factor_call(quad, FactorDomain::Complex),
+             mul({add({X(), mul({N(-1), constant("I")})}), add({X(), constant("I")})}),
+             "factor_call Q(i): x^2+1 == (x-i)(x+i)");
+  const Expression trinomio = add({pow(X(), 2), mul({N(3), X()}), N(2)});
+  check(expr_equal(factor_call(trinomio, FactorDomain::Rational), factor(trinomio)),
+        "factor_call Q == factor()");
+  check(expr_equal(factor_call(trinomio, FactorDomain::Complex), factor_complex(trinomio)),
+        "factor_call Q(i) == factor_complex()");
+}
+
 // --- Bases transcendentes compostas: factor sobre Q em átomos Fn ------------------------------
 // cos(u+1), sin(u+1), exp(u+1), log(u+1) são ÁTOMOS opacos para o canon (poly_canon):
 // factor trata-os como variáveis polinomiais. Logo o mesmo motor univariado de x (raízes
@@ -1496,6 +1511,7 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("factor_details_parcial", test_factor_details_parcial);
   scenario("factor_simbolos_nao_definidos", test_factor_simbolos_nao_definidos);
   scenario("factor_complex_fatores", test_factor_complex_fatores);
+  scenario("factor_call_despacha_dominio", test_factor_call_despacha_dominio);
   scenario("factor_terms_a04", test_factor_terms_a04);
   scenario("factor_list_report_d06", test_factor_list_report_d06);
   scenario("factor_list_report_typed_failure_t20", test_factor_list_report_typed_failure_t20);

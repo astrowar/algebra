@@ -931,7 +931,8 @@ static bool op_factor_complex(const std::string& name, const sm_parse_ctx& pc,
                               Expression* out) {
     (void)name; (void)pc; (void)nd;
     if (args.size() != 1u) return conv_refuse("factor_complex_arity");
-    Expression r = factor_complex(restore_declared_for_solve(args[0], std::vector<Expression>{}));
+    Expression r = factor_call(restore_declared_for_solve(args[0], std::vector<Expression>{}),
+                               FactorDomain::Complex);
     if (r.is_null()) return conv_refuse("factor_complex_absent");
     *out = r;
     return true;

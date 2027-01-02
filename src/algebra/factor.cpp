@@ -948,6 +948,13 @@ Expression factor_complex(const Expression& expression, const Assumptions& assum
   return factor_complex_impl(expression, assumptions);
 }
 
+// Despacho unico por dominio: Q => factor(), Q(i) => factor_complex().
+Expression factor_call(const Expression& expression, FactorDomain domain,
+                       const Assumptions& assumptions) {
+  return domain == FactorDomain::Complex ? factor_complex(expression, assumptions)
+                                         : factor(expression, assumptions);
+}
+
 /**
  * @details Fatora sobre Q(i) com hipóteses vazias.
  * @param expression Expressão fatorada.

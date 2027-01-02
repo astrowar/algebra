@@ -31,6 +31,15 @@ SYMMATH_API Expression factor(const Expression& expression);
  */
 SYMMATH_API Expression factor(const Expression& expression, const Assumptions& assumptions);
 
+// Domínio de fatoração: Q (factor) ou Q(i) (factor_complex, que abre
+// quadráticos/biquadrados de discriminante negativo). factor_call é o
+// UNICO ponto de entrada para quem despacha por domínio (ex.: adaptador).
+enum class FactorDomain { Rational, Complex };
+
+/// Despacha para factor() ou factor_complex() conforme o domínio.
+SYMMATH_API Expression factor_call(const Expression& expression, FactorDomain domain,
+                                   const Assumptions& assumptions = {});
+
 
 // Um fator com sua multiplicidade: (x - 2)^1, (x + 3)^2, ...
 
