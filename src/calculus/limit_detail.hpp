@@ -16,6 +16,13 @@
 //      comum EXATO no alvo; guard M'(t)=s1·a2+s2·a1==0 em Q cancela o dominante e publica o
 //      cociente dos líderes de Taylor (coeficientes via as PRÓPRIAS derivadas do motor — sem
 //      lookup de formas famosas). Classes disjuntas das regras 4/5 pelo tipo do nó-raiz.
+//   7) L'Hôpital (alvos finito racional e simbólico): 0/0 via num'/den' do próprio motor,
+//      com teto de profundidade; 1^∞ por log-exp (base -> 1 provado).
+//   8) Alvos finitos simbólicos (√2, π, e, ...): continuidade simbólica (substituição +
+//      fold_exact com guarda de domínio) e divisão sintética por (var − target) em
+//      numerador/denominador de coeficientes-expressão.
+//   9) Alvo infinito: caudas afins de funções especiais (arctan/erf/Ei/Si sobre TailRule),
+//      exponenciais, log, log-vs-potência e coeficientes simbólicos por grau (symbolic_coeff_*).
 // Tudo que nao cai nesses dominios devolve Unknown sem valor — ausencia, nunca palpite.
 #pragma once
 

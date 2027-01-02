@@ -7,11 +7,10 @@
 
 #include <algorithm>
 
-#include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
 #include "calc_detail.hpp"          // affine_shape: leitura ÚNICA da forma a·x+b
 #include "internal/trace.hpp"
+#include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
 #include "solver/solve_detail.hpp"   // univariate_coeffs: expoente polinomial de grau >= 2
-#include "symmath/core/constants.hpp"   // is_constant_named: pi/e positivas por definição
 #include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
 #include "symmath/calculus/differentiate.hpp"   // [CPL-10] coeficientes assintóticos via o próprio motor
 
