@@ -375,6 +375,12 @@ the expression is a power of `x`, not a `tan` of a constant. When
 a limit looks too trivial to be true, ask `taylor` (§6.7) whether
 it agrees, or rewrite the expression before asking.
 
+**Under the hood (C++ API).** The REPL forms above build a
+single library request, `limit_call(LimitCall)`, which assembles
+the `LimitPoint` (variable, target, direction) and delegates to
+`limit()`. The direction convention `1`/`-1`/`0` is presentation;
+the library side only ever sees a typed `Direction`.
+
 ## 6.3 One-sided limits and infinities at a finite point
 
 The direction argument exists for exactly one reason: at a pole,

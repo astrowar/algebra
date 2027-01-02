@@ -594,6 +594,11 @@ would have a minimal polynomial of degree at most
 two over `Q`. The invariant is the same as for
 `factor`: `expand(factor_complex(P)) == expand(P)`.
 
+**Under the hood (C++ API).** `factor` (over Q) and
+`factor_complex` (over Q(i)) are dispatched by one library entry,
+`factor_call(expression, FactorDomain::Rational | FactorDomain::Complex)`,
+so a caller choosing a domain never re-implements the branch.
+
 **No refusal for non-polynomial input.** `factor` does not
 raise `<outside_polynomial_domain>` (or any other `<...>`
 tag) for non-polynomial input. It returns the normalised

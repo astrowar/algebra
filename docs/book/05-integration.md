@@ -1636,6 +1636,14 @@ status, leaving the bare value:
 > eval(intg(x * y, [x, 0, 1], [y, 0, x]))[exato] 1/8
 ```
 
+**Under the hood (C++ API).** All three shapes — indefinite,
+single definite, and iterated — are dispatched by one library
+entry point, `integrate_call(IntegrateCall)`: an empty `ranges`
+list means indefinite, one range means definite, and more than
+one means iterated. The REPL forms above only build the
+`IntegrateCall`; the indefinite/definite/iterated decision lives
+in the library, not in the front end.
+
 ## 5.11 The Fundamental Theorem in this REPL
 
 The two halves of integration and differentiation meet in
