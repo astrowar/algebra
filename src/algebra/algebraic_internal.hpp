@@ -98,6 +98,61 @@ inline std::uint64_t exponent_magnitude(std::int64_t exponent) {
                       : static_cast<std::uint64_t>(exponent);
 }
 
+// Solve A x = b over Q by Gauss-Jordan elimination (exact Rational
+// arithmetic). Free variables are set to 0. nullopt when inconsistent.
+// Shared by algebraic_compositum.cpp and algebraic_expression.cpp.
+inline std::optional<std::vector<Rational>> solve_linear_system_rational(
+    std::vector<std::vector<Rational>> a, std::vector<Rational> b) {
+  const std::size_t rows = a.size();
+  if (rows == 0) return std::nullopt;
+  const std::size_t cols = a[0].size();
+  std::vector<std::size_t> pivots(cols, static_cast<std::size_t>(-1));
+  std::size_t r = 0;
+  for (std::size_t c = 0; c < cols && r < rows; ++c) {
+    std::size_t piv = rows;
+    for (std::size_t i = r; i < rows; ++i) {
+      if (!a[i][c].is_zero()) {
+        piv = i;
+        break;
+      }
+    }
+    if (piv == rows) continue;
+    std::swap(a[piv], a[r]);
+    std::swap(b[piv], b[r]);
+    const auto inv = detail::r_div(Rational{1}, a[r][c]);
+    if (!inv) return std::nullopt;
+    for (std::size_t j = c; j < cols; ++j) a[r][j] = detail::r_mul(a[r][j], *inv);
+    b[r] = detail::r_mul(b[r], *inv);
+    for (std::size_t i = 0; i < rows; ++i) {
+      if (i == r || a[i][c].is_zero()) continue;
+      const Rational factor = a[i][c];
+      for (std::size_t j = c; j < cols; ++j)
+        a[i][j] = detail::r_sub(a[i][j], detail::r_mul(factor, a[r][j]));
+      b[i] = detail::r_sub(b[i], detail::r_mul(factor, b[r]));
+    }
+    pivots[c] = r;
+    ++r;
+  }
+  for (std::size_t i = 0; i < rows; ++i) {
+    bool all_zero = true;
+    for (std::size_t j = 0; j < cols; ++j)
+      if (!a[i][j].is_zero()) all_zero = false;
+    if (all_zero && !b[i].is_zero()) return std::nullopt;
+  }
+  std::vector<Rational> x(cols, Rational{});
+  for (std::size_t c = 0; c < cols; ++c)
+    if (pivots[c] != static_cast<std::size_t>(-1)) x[c] = b[pivots[c]];
+  return x;
+}
+
+// Uniform early-return guard for field APIs: invalid field handle /
+// domain mismatch. `message` differs per field kind ("invalid field"
+// vs. "invalid function field", ...); callers wrap with their message.
+template <typename T>
+Result<T> field_error_result(ErrorCode code, const char* message) {
+  return Result<T>::make_err(code, message);
+}
+
 // Budget bookkeeping: false when a check fails.
 struct WorkGuard {
   Limits limits;

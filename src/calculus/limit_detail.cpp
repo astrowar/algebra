@@ -750,8 +750,8 @@ bool has_unbounded_pow_factor(const Expression& expression, const Expression& va
  * @param expression nó examinado.
  * @return True somente para FnKind::Sin com um argumento.
  */
-bool is_fn_sin_atom(const Expression& expression) {
-  return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Sin &&
+bool is_fn_atom(const Expression& expression, FnKind kind) {
+  return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == kind &&
          ast_arg_count(expression) == 1 && expression.node()->fn_payload_ref().identity.empty();
 }
 
@@ -853,7 +853,7 @@ std::optional<std::pair<Expression, std::vector<Expression>>> find_single_sin(
   std::vector<Expression> rest;
   bool saw_atom = false;
   for (const Expression& factor : factors) {
-    if (!is_fn_sin_atom(factor)) { rest.push_back(factor); continue; }
+    if (!is_fn_atom(factor, FnKind::Sin)) { rest.push_back(factor); continue; }
     if (saw_atom) return std::nullopt;   // dois atomos Sen: fora da classe documentada
     saw_atom = true;
     atom = factor;
@@ -905,11 +905,6 @@ std::optional<Expression> squeeze_sin_mul_linear(const Expression& expression, c
  * esta regra exige um átomo Exp no numerador; sen(x)/x continua disparando em squeeze_sin_mul_linear
  * (hook anterior, golden CPL-08 intacto). Nenhum golden do CPL-08 regrediu (suíte verde).
  */
-bool is_fn_exp_atom(const Expression& expression) {
-  return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Exp &&
-         ast_arg_count(expression) == 1 && expression.node()->fn_payload_ref().identity.empty();
-}
-
 struct ExpTerm {
   Rational scale{1};                    // multiplicador RACIONAL externo do átomo (3 de 3·e^{3x})
   std::vector<Expression> inner_args;   // argumentos do átomo Exp(u)
@@ -920,13 +915,11 @@ struct ExpTerm {
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<ExpTerm> as_exp_mul_term(const Expression& term) {
-  std::vector<Expression> factors;
-  if (term.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
-  else factors.push_back(term);
+  const std::vector<Expression> factors = flatten_mul(term);
   ExpTerm extracted;
   bool atom_seen = false;
   for (const Expression& factor : factors) {
-    if (is_fn_exp_atom(factor)) {
+    if (is_fn_atom(factor, FnKind::Exp)) {
       if (atom_seen) return std::nullopt;
       extracted.inner_args = factor.args();
       atom_seen = true;
@@ -1080,9 +1073,7 @@ struct ReciprocalData {
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<std::pair<Rational, Expression>> split_scaled_pole(const Expression& term) {
-  std::vector<Expression> factors;
-  if (term.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
-  else factors.push_back(term);
+  const std::vector<Expression> factors = flatten_mul(term);
   Rational scale{1};
   std::optional<Expression> denominator;
   for (const Expression& factor : factors) {
@@ -1875,7 +1866,6 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
   }
   std::vector<Expression> factors;
   canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
-  if (factors.empty()) factors.push_back(expression);
   Rational scale(1);
   const Expression* tail = nullptr;
   for (const Expression& factor : factors) {
@@ -1961,28 +1951,48 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
  * pow de base positiva com expoente racional (positivo), ou produto recursivo. Ausência
  * (nullopt) = sinal não decidível estruturalmente — nunca palpite.
  */
-std::optional<int> constant_sign(const Expression& expr) {
+enum class SignMode { ConstantOnly, SymbolicCoeff };
+
+std::optional<int> sign_of_expr(const Expression& expr, SignMode mode) {
+  if (mode == SignMode::SymbolicCoeff && expr.is_null()) return std::nullopt;
   if (const auto literal = expr.try_rational()) return literal->sign();
   if (expr.type() == identity_of(AtomicNodeType::Constant))
     return is_constant_named(expr, "pi") || is_constant_named(expr, "e")
                ? std::optional<int>{1}
                : std::nullopt;
+  if (mode == SignMode::SymbolicCoeff && expr.type() == identity_of(FunctionalNodeType::Fn) &&
+      expr.fn_kind() == FnKind::Exp && ast_arg_count(expr) == 1)
+    return std::optional<int>{1};
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
-    if (!ast_arg_at(expr, 1).try_rational()) return std::nullopt;
-    const auto base_sign = constant_sign(ast_arg_at(expr, 0));
-    if (!base_sign || *base_sign < 0) return std::nullopt;
-    return 1;
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
+    if (!exponent) return std::nullopt;
+    if (mode == SignMode::ConstantOnly) {
+      const auto base_sign = sign_of_expr(ast_arg_at(expr, 0), mode);
+      if (!base_sign || *base_sign < 0) return std::nullopt;
+      return 1;
+    }
+    if (!exponent->is_integer()) return std::nullopt;
+    const auto base_sign = sign_of_expr(ast_arg_at(expr, 0), mode);
+    if (!base_sign) return std::nullopt;
+    if (*base_sign == 0) return exponent->sign() > 0 ? std::optional<int>{0} : std::nullopt;
+    if (!exponent->numerator().fits_long_long()) return std::nullopt;
+    return exponent->numerator().to_long_long() % 2 == 0 ? std::optional<int>{1} : *base_sign;
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     int sign = 1;
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      const auto factor_sign = constant_sign(ast_arg_at(expr, i));
-      if (!factor_sign || *factor_sign == 0) return std::nullopt;
+      const auto factor_sign = sign_of_expr(ast_arg_at(expr, i), mode);
+      if (!factor_sign) return std::nullopt;
+      if (*factor_sign == 0) return mode == SignMode::SymbolicCoeff ? std::optional<int>{0} : std::nullopt;
       sign *= *factor_sign;
     }
     return sign;
   }
   return std::nullopt;
+}
+
+std::optional<int> constant_sign(const Expression& expr) {
+  return sign_of_expr(expr, SignMode::ConstantOnly);
 }
 
 // Sinal da inclinação de u = a·x + b: UM termo linear (x nua ou Mul com exatamente um fator x)
@@ -2001,12 +2011,7 @@ std::optional<int> affine_slope_sign(const Expression& argument, const Expressio
   for (const Expression& part : parts) {
     if (!mentions(part, variable)) continue;
     if (slope_sign.has_value()) return std::nullopt;   // dois termos lineares: soma não decidida
-    std::vector<Expression> factors;
-    if (part.type() == identity_of(AlgebraicNodeType::Mul)) {
-      canon_flatten(part, identity_of(AlgebraicNodeType::Mul), factors);
-    } else {
-      factors.push_back(part);
-    }
+    const std::vector<Expression> factors = flatten_mul(part);
     int sign = 1;
     bool saw_variable = false;
     for (const Expression& factor : factors) {
@@ -2050,7 +2055,6 @@ std::optional<ScaledFn> split_scaled_fn(const Expression& expression, FnKind kin
                                          bool require_empty_identity) {
   std::vector<Expression> factors;
   canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
-  if (factors.empty()) factors.push_back(expression);
   ScaledFn result;
   bool have_fn = false;
   for (const Expression& factor : factors) {
@@ -2177,10 +2181,15 @@ std::optional<Expression> affine_fn_tail(const Expression& expression, const Exp
  * ex.: 2/√3 da quadrática completada) — affine_shape só lê inclinações racionais. Gate de
  * identidade vazia (require_empty_identity) é exclusivo desta regra na tabela.
  */
+std::optional<Expression> affine_fn_tail_for(const Expression& expression, const Expression& variable,
+                                             ExtendedKind kind, FnKind fn) {
+  const TailRule* rule = find_tail_rule(fn);
+  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
+}
+
 std::optional<Expression> arctan_tail(const Expression& expression, const Expression& variable,
                                       ExtendedKind kind) {
-  const TailRule* rule = find_tail_rule(FnKind::ArcTan);
-  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
+  return affine_fn_tail_for(expression, variable, kind, FnKind::ArcTan);
 }
 
 /**
@@ -2193,7 +2202,6 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
   if (kind != ExtendedKind::PosInfinity) return std::nullopt;   // fatia mínima registrada
   std::vector<Expression> factors;
   canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
-  if (factors.empty()) factors.push_back(expression);
   Rational scale(1);
   const Expression* tail = nullptr;
   for (const Expression& factor : factors) {
@@ -2217,6 +2225,18 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
   return std::nullopt;                                          // argumento → −∞: domínio real
 }
 
+bool affine_tends_to_infinity(const Expression& argument, const Expression& variable) {
+  const auto slope_sign = affine_slope_sign(argument, variable);
+  return slope_sign.has_value() && *slope_sign != 0;
+}
+
+bool affine_tends_to_positive_infinity(const Expression& argument, const Expression& variable,
+                                       ExtendedKind kind) {
+  const auto slope_sign = affine_slope_sign(argument, variable);
+  const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  return slope_sign.has_value() && *slope_sign * direction > 0;
+}
+
 /**
  * @details Dominância log-vs-potência (l'Hôpital, fato elementar): log(a·x+b)^k / (c·x+d)^m → 0 quando os argumentos divergem para +∞ e m > 0 — o log cresce mais devagar que qualquer potência positiva.
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
@@ -2224,15 +2244,6 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
  */
 std::optional<Expression> log_power_ratio_tail(const Expression& expression,
                                                const Expression& variable, ExtendedKind kind) {
-  const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
-  auto tends_to_positive_infinity = [&](const Expression& argument) {
-    const auto slope_sign = affine_slope_sign(argument, variable);
-    return slope_sign.has_value() && *slope_sign * direction > 0;
-  };
-  auto tends_to_infinity = [&](const Expression& argument) {
-    const auto slope_sign = affine_slope_sign(argument, variable);
-    return slope_sign.has_value() && *slope_sign != 0;
-  };
   std::vector<Expression> factors;
   canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.size() < 2u) return std::nullopt;
@@ -2241,7 +2252,7 @@ std::optional<Expression> log_power_ratio_tail(const Expression& expression,
   for (const Expression& factor : factors) {
     if (factor.try_rational()) continue;
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Log && ast_arg_count(factor) == 1) {
-      if (!tends_to_positive_infinity(ast_arg_at(factor, 0))) return std::nullopt;
+      if (!affine_tends_to_positive_infinity(ast_arg_at(factor, 0), variable, kind)) return std::nullopt;
       saw_log = true;
       continue;
     }
@@ -2251,11 +2262,11 @@ std::optional<Expression> log_power_ratio_tail(const Expression& expression,
       const Expression base = ast_arg_at(factor, 0);
       if (base.type() == identity_of(FunctionalNodeType::Fn) && base.fn_kind() == FnKind::Log && ast_arg_count(base) == 1) {
         if (exponent->sign() <= 0) return std::nullopt;   // log^k com k > 0
-        if (!tends_to_positive_infinity(ast_arg_at(base, 0))) return std::nullopt;
+        if (!affine_tends_to_positive_infinity(ast_arg_at(base, 0), variable, kind)) return std::nullopt;
         saw_log = true;
         continue;
       }
-      if (exponent->sign() < 0 && tends_to_infinity(base)) {
+      if (exponent->sign() < 0 && affine_tends_to_infinity(base, variable)) {
         saw_negative_power = true;
         continue;
       }
@@ -2295,8 +2306,7 @@ bool known_positive_pow_constant(const Expression& expression) {
  */
 std::optional<Expression> erf_tail(const Expression& expression, const Expression& variable,
                                    ExtendedKind kind) {
-  const TailRule* rule = find_tail_rule(FnKind::Erf);
-  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
+  return affine_fn_tail_for(expression, variable, kind, FnKind::Erf);
 }
 
 // Cauda composta (soma/produto/potência racional): recursão em infinite_limit sobre as partes
@@ -2312,22 +2322,15 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
  * decidido aqui (indeterminado; composite_tail recusa ∞·0), e formas escaladas caem
  * para composite_tail, como antes.
  */
+// Despacho único das caudas afins (arctan/erf/Ei/Si): affine_fn_tail_for resolve a TailRule.
 std::optional<Expression> ei_fn_tail(const Expression& expression, const Expression& variable,
-                                  ExtendedKind kind) {
-  const TailRule* rule = find_tail_rule(FnKind::Ei);
-  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
+                                     ExtendedKind kind) {
+  return affine_fn_tail_for(expression, variable, kind, FnKind::Ei);
 }
 
-/**
- * @details Si(affine) -> ±π/2: Si é ímpar, monótona e limitada; o sinal é o da inclinação vezes o lado (±∞).
- * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
- * @note Fecha ∫₀^∞ sin(x)/x = π/2 (Dirichlet) via primitiva Si(x) da row_si.
- * Wrapper BareOnly sobre affine_fn_tail (escala/rest ausentes, como antes).
- */
 std::optional<Expression> si_fn_tail(const Expression& expression, const Expression& variable,
-                                  ExtendedKind kind) {
-  const TailRule* rule = find_tail_rule(FnKind::Si);
-  return rule ? affine_fn_tail(expression, variable, kind, *rule) : std::nullopt;
+                                     ExtendedKind kind) {
+  return affine_fn_tail_for(expression, variable, kind, FnKind::Si);
 }
 
 // Combinacao de logs c_i·log(p_i) (p_i polinomios em x): o grau ponderado D = Σ c_i·deg(p_i)
@@ -2536,35 +2539,7 @@ bool symbolic_coeff_has_symbolic(const std::vector<Expression>& coeffs) {
  * @return Sinal (-1, 0 ou 1), ou nullopt quando indecidível.
  */
 std::optional<int> symbolic_coeff_sign(const Expression& expr) {
-  if (expr.is_null()) return std::nullopt;
-  if (const auto rat = expr.try_rational()) return rat->sign();
-  if (expr.type() == identity_of(AtomicNodeType::Constant))
-    return is_constant_named(expr, "pi") || is_constant_named(expr, "e")
-               ? std::optional<int>{1}
-               : std::nullopt;
-  if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Exp &&
-      ast_arg_count(expr) == 1)
-    return std::optional<int>{1};
-  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
-    const auto exponent = ast_arg_at(expr, 1).try_rational();
-    if (!exponent || !exponent->is_integer()) return std::nullopt;
-    const auto base_sign = symbolic_coeff_sign(ast_arg_at(expr, 0));
-    if (!base_sign) return std::nullopt;
-    if (*base_sign == 0) return exponent->sign() > 0 ? std::optional<int>{0} : std::nullopt;
-    if (!exponent->numerator().fits_long_long()) return std::nullopt;
-    return exponent->numerator().to_long_long() % 2 == 0 ? std::optional<int>{1} : *base_sign;
-  }
-  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
-    int sign = 1;
-    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      const auto factor_sign = symbolic_coeff_sign(ast_arg_at(expr, i));
-      if (!factor_sign) return std::nullopt;
-      if (*factor_sign == 0) return std::optional<int>{0};
-      sign *= *factor_sign;
-    }
-    return std::optional<int>{sign};
-  }
-  return std::nullopt;
+  return sign_of_expr(expr, SignMode::SymbolicCoeff);
 }
 
 /**
@@ -2901,32 +2876,37 @@ std::optional<Expression> lhopital_transform(const Expression& expression, const
  * @param depth profundidade atual.
  * @return Resultado do limite, ou nullopt quando a regra não fecha.
  */
-std::optional<PointResult> lhopital_rational(const Expression& expression,
-                                             const Expression& variable, const Rational& target,
-                                             DirectionKind direction, CanonBudget& budget,
-                                             int depth) {
-  if (const auto ratio = lhopital_transform(expression, variable, canon_rat_expr(target), depth))
-    return finite_limit(*ratio, variable, target, direction, budget, depth + 1);
+template <typename Target, typename NextLimit>
+std::optional<PointResult> lhopital_dispatch(const Expression& expression, const Expression& variable,
+                                             const Target& target, DirectionKind direction,
+                                             CanonBudget& budget, int depth, NextLimit next_limit) {
+  Expression target_expr;
+  if constexpr (std::is_same_v<Target, Rational>) target_expr = canon_rat_expr(target);
+  else target_expr = target;
+  if (const auto ratio = lhopital_transform(expression, variable, target_expr, depth))
+    return next_limit(*ratio, variable, target, direction, budget, depth + 1);
   return std::nullopt;
 }
 
 /**
+ * @details Aplica L'Hôpital em alvo finito racional, recursando pelo limite finito do quociente das derivadas.
+ */
+std::optional<PointResult> lhopital_rational(const Expression& expression,
+                                             const Expression& variable, const Rational& target,
+                                             DirectionKind direction, CanonBudget& budget,
+                                             int depth) {
+  return lhopital_dispatch(expression, variable, target, direction, budget, depth, &finite_limit);
+}
+
+/**
  * @details Aplica L'Hôpital em alvo finito simbólico, recursando pelo limite simbólico do quociente das derivadas.
- * @param expression expressão.
- * @param variable variável.
- * @param target alvo simbólico.
- * @param direction lateral.
- * @param budget orçamento de canonização.
- * @param depth profundidade atual.
- * @return Resultado do limite, ou nullopt quando a regra não fecha.
  */
 std::optional<PointResult> lhopital_symbolic(const Expression& expression,
                                              const Expression& variable, const Expression& target,
                                              DirectionKind direction, CanonBudget& budget,
                                              int depth) {
-  if (const auto ratio = lhopital_transform(expression, variable, target, depth))
-    return symbolic_finite_limit(*ratio, variable, target, direction, budget, depth + 1);
-  return std::nullopt;
+  return lhopital_dispatch(expression, variable, target, direction, budget, depth,
+                           &symbolic_finite_limit);
 }
 
 /**

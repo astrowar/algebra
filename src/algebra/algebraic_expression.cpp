@@ -110,45 +110,6 @@ std::optional<int64_t> rat_as_int64(const Rational& r) {
 }
 
 // Solve A x = b over Q by Gauss-Jordan (exact). nullopt if inconsistent.
-std::optional<std::vector<Rational>> solve_linear_system(
-    std::vector<std::vector<Rational>> a, std::vector<Rational> b) {
-  const std::size_t rows = a.size();
-  if (rows == 0) return std::nullopt;
-  const std::size_t cols = a[0].size();
-  std::vector<std::size_t> pivots(cols, static_cast<std::size_t>(-1));
-  std::size_t r = 0;
-  for (std::size_t c = 0; c < cols && r < rows; ++c) {
-    std::size_t piv = rows;
-    for (std::size_t i = r; i < rows; ++i)
-      if (!a[i][c].is_zero()) { piv = i; break; }
-    if (piv == rows) continue;
-    std::swap(a[piv], a[r]);
-    std::swap(b[piv], b[r]);
-    const auto inv = detail::r_div(Rational{1}, a[r][c]);
-    if (!inv) return std::nullopt;
-    for (std::size_t j = c; j < cols; ++j) a[r][j] = detail::r_mul(a[r][j], *inv);
-    b[r] = detail::r_mul(b[r], *inv);
-    for (std::size_t i = 0; i < rows; ++i) {
-      if (i == r || a[i][c].is_zero()) continue;
-      const Rational factor = a[i][c];
-      for (std::size_t j = c; j < cols; ++j)
-        a[i][j] = detail::r_sub(a[i][j], detail::r_mul(factor, a[r][j]));
-      b[i] = detail::r_sub(b[i], detail::r_mul(factor, b[r]));
-    }
-    pivots[c] = r;
-    ++r;
-  }
-  for (std::size_t i = 0; i < rows; ++i) {
-    bool all_zero = true;
-    for (std::size_t j = 0; j < cols; ++j)
-      if (!a[i][j].is_zero()) all_zero = false;
-    if (all_zero && !b[i].is_zero()) return std::nullopt;
-  }
-  std::vector<Rational> x(cols, Rational{});
-  for (std::size_t c = 0; c < cols; ++c)
-    if (pivots[c] != static_cast<std::size_t>(-1)) x[c] = b[pivots[c]];
-  return x;
-}
 
 // Rational power of a rational by an integer exponent (binary, exact).
 std::optional<Rational> rational_pow_int(const Rational& base, int64_t exp) {
@@ -403,7 +364,7 @@ std::optional<Tensor> tensor_inverse(const TensorCtx& ctx, const Tensor& b) {
   }
   std::vector<Rational> rhs(d, Rational{});
   rhs[0] = Rational{1};
-  const auto sol = solve_linear_system(mat, rhs);
+  const auto sol = detail::solve_linear_system_rational(mat, rhs);
   if (!sol) return std::nullopt;
   // Exact verification before trusting the solve.
   if (tensor_mul(ctx, b, *sol) != tensor_one(ctx)) return std::nullopt;
@@ -1128,7 +1089,7 @@ Result<QPoly> minpoly_of_tensor(const TensorCtx& ctx, const Tensor& z) {
       for (std::size_t j = 0; j < deg; ++j) mat[i][j] = powers[j][i];
       rhs[i] = detail::r_neg(powers[deg][i]);
     }
-    if (const auto sol = solve_linear_system(mat, rhs)) {
+    if (const auto sol = detail::solve_linear_system_rational(mat, rhs)) {
       QPoly mp = *sol;
       mp.push_back(Rational{1});
       detail::trim(mp);
@@ -1352,7 +1313,7 @@ Result<QPoly> two_field_minpoly(const TwoFieldCtx& ctx, const TwoVec& theta) {
       for (std::size_t j = 0; j < deg; ++j) mat[row][j] = powers[j][row];
       rhs[row] = detail::r_neg(powers[deg][row]);
     }
-    if (const auto sol = solve_linear_system(mat, rhs)) {
+    if (const auto sol = detail::solve_linear_system_rational(mat, rhs)) {
       QPoly mp = *sol;
       mp.push_back(Rational{1});
       detail::trim(mp);

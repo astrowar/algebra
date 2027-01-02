@@ -1426,36 +1426,40 @@ Result<Expression> hyperexpand(const Expression& expression) {
   return Result<Expression>(combined);
 }
 
-// [C-F20 hyperexpand 3F2] Sem nó FnKind::Hypergeometric3F2 (append-only),
-// a entrada é por parâmetros: 3F2(a1,a2,a3; b1,b2; z) terminante vira o
-// polinômio Σ (a1)_k (a2)_k (a3)_k / ((b1)_k (b2)_k · k!) · z^k pelo
-// mesmo desenho do caminho terminante de 2F1 acima — recorrência exata
-// em ℚ coeff_{k} = coeff_{k-1} · (a1+k-1)(a2+k-1)(a3+k-1)
-// / ((b1+k-1)(b2+k-1)·k), terminação quando algum a_i é inteiro <= 0
-// (grau = min(-a_i), teto 64), refusas nos canais nomeados do 2F1.
-Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& a2_expr,
-                                   const Expression& a3_expr, const Expression& b1_expr,
-                                   const Expression& b2_expr, const Expression& z_expr) {
-  if (a1_expr.is_null() || a2_expr.is_null() || a3_expr.is_null() || b1_expr.is_null() ||
-      b2_expr.is_null() || z_expr.is_null())
+// Núcleo comum de 3F2/4F3/5F4: série de Pochhammer terminante em ℚ
+// (recorrência coeff_k = coeff_{k-1} * prod(a_i+k-1) / (prod(b_i+k-1) * k),
+// grau = min(-a_i) sobre a_i inteiro <= 0, teto kSpecialPolyNMax).
+Result<Expression> hyperexpand_ab(const std::vector<Expression>& a_exprs,
+                                  const std::vector<Expression>& b_exprs,
+                                  const Expression& z_expr) {
+  for (const Expression& e : a_exprs)
+    if (e.is_null()) return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
+  for (const Expression& e : b_exprs)
+    if (e.is_null()) return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
+  if (z_expr.is_null())
     return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
-  const auto a1 = a1_expr.try_rational();
-  const auto a2 = a2_expr.try_rational();
-  const auto a3 = a3_expr.try_rational();
-  const auto b1 = b1_expr.try_rational();
-  const auto b2 = b2_expr.try_rational();
-  if (!a1 || !a2 || !a3 || !b1 || !b2)
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
-  if ((b1->is_integer() && b1->sign() <= 0) || (b2->is_integer() && b2->sign() <= 0))
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
+  std::vector<Rational> a, b;
+  for (const Expression& e : a_exprs) {
+    const auto r = e.try_rational();
+    if (!r) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
+    a.push_back(*r);
+  }
+  for (const Expression& e : b_exprs) {
+    const auto r = e.try_rational();
+    if (!r) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
+    b.push_back(*r);
+  }
+  for (const Rational& lower : b)
+    if (lower.is_integer() && lower.sign() <= 0)
+      return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
   auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
     if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
       return std::nullopt;
     return -value.numerator().to_long_long();
   };
   std::optional<long long> degree;
-  for (const Rational* upper : {&*a1, &*a2, &*a3}) {
-    if (const auto candidate = nonpositive_degree(*upper))
+  for (const Rational& upper : a) {
+    if (const auto candidate = nonpositive_degree(upper))
       degree = degree ? std::min(*degree, *candidate) : *candidate;
   }
   if (!degree)
@@ -1468,14 +1472,13 @@ Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& 
   std::vector<Expression> terms;
   for (long long k = 0; k <= *degree; ++k) {
     if (k > 0) {
-      const Rational numerator =
-          canon_rat_mul(canon_rat_mul(canon_rat_add(*a1, Rational(k - 1)),
-                                       canon_rat_add(*a2, Rational(k - 1))),
-                         canon_rat_add(*a3, Rational(k - 1)));
-      const Rational denominator =
-          canon_rat_mul(canon_rat_mul(canon_rat_add(*b1, Rational(k - 1)),
-                                       canon_rat_add(*b2, Rational(k - 1))),
-                         Rational(k));
+      Rational numerator(1);
+      for (const Rational& upper : a)
+        numerator = canon_rat_mul(numerator, canon_rat_add(upper, Rational(k - 1)));
+      Rational denominator(1);
+      for (const Rational& lower : b)
+        denominator = canon_rat_mul(denominator, canon_rat_add(lower, Rational(k - 1)));
+      denominator = canon_rat_mul(denominator, Rational(k));
       if (denominator.is_zero())
         return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
       const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
@@ -1502,6 +1505,19 @@ Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& 
   return Result<Expression>(expanded.is_null() ? joined : expanded);
 }
 
+// [C-F20 hyperexpand 3F2] Sem nó FnKind::Hypergeometric3F2 (append-only),
+// a entrada é por parâmetros: 3F2(a1,a2,a3; b1,b2; z) terminante vira o
+// polinômio Σ (a1)_k (a2)_k (a3)_k / ((b1)_k (b2)_k · k!) · z^k pelo
+// mesmo desenho do caminho terminante de 2F1 acima — recorrência exata
+// em ℚ coeff_{k} = coeff_{k-1} · (a1+k-1)(a2+k-1)(a3+k-1)
+// / ((b1+k-1)(b2+k-1)·k), terminação quando algum a_i é inteiro <= 0
+// (grau = min(-a_i), teto 64), refusas nos canais nomeados do 2F1.
+Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& a2_expr,
+                                   const Expression& a3_expr, const Expression& b1_expr,
+                                   const Expression& b2_expr, const Expression& z_expr) {
+  return hyperexpand_ab({a1_expr, a2_expr, a3_expr}, {b1_expr, b2_expr}, z_expr);
+}
+
 // [C-F20 hyperexpand 4F3] Espelho de `hyperexpand_3f2` acima: sem nó
 // FnKind para 4F3 (append-only), a entrada é por parâmetros:
 // 4F3(a1,a2,a3,a4; b1,b2,b3; z) terminante vira o polinômio
@@ -1514,72 +1530,7 @@ Result<Expression> hyperexpand_4f3(const Expression& a1_expr, const Expression& 
                                    const Expression& a3_expr, const Expression& a4_expr,
                                    const Expression& b1_expr, const Expression& b2_expr,
                                    const Expression& b3_expr, const Expression& z_expr) {
-  if (a1_expr.is_null() || a2_expr.is_null() || a3_expr.is_null() || a4_expr.is_null() ||
-      b1_expr.is_null() || b2_expr.is_null() || b3_expr.is_null() || z_expr.is_null())
-    return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
-  const auto a1 = a1_expr.try_rational();
-  const auto a2 = a2_expr.try_rational();
-  const auto a3 = a3_expr.try_rational();
-  const auto a4 = a4_expr.try_rational();
-  const auto b1 = b1_expr.try_rational();
-  const auto b2 = b2_expr.try_rational();
-  const auto b3 = b3_expr.try_rational();
-  if (!a1 || !a2 || !a3 || !a4 || !b1 || !b2 || !b3)
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
-  if ((b1->is_integer() && b1->sign() <= 0) || (b2->is_integer() && b2->sign() <= 0) ||
-      (b3->is_integer() && b3->sign() <= 0))
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
-  auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
-    if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
-      return std::nullopt;
-    return -value.numerator().to_long_long();
-  };
-  std::optional<long long> degree;
-  for (const Rational* upper : {&*a1, &*a2, &*a3, &*a4}) {
-    if (const auto candidate = nonpositive_degree(*upper))
-      degree = degree ? std::min(*degree, *candidate) : *candidate;
-  }
-  if (!degree)
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandSeriesNotTerminating};
-  if (*degree > kSpecialPolyNMax)
-    return Error{FailureKind::ResourceLimit, FailureDetail::HyperexpandDegreeOverBudget};
-  const auto z_rational = z_expr.try_rational();
-  Rational coefficient(1);
-  Rational z_power(1);
-  std::vector<Expression> terms;
-  for (long long k = 0; k <= *degree; ++k) {
-    if (k > 0) {
-      Rational numerator(1);
-      for (const Rational* upper : {&*a1, &*a2, &*a3, &*a4})
-        numerator = canon_rat_mul(numerator, canon_rat_add(*upper, Rational(k - 1)));
-      Rational denominator(1);
-      for (const Rational* lower : {&*b1, &*b2, &*b3})
-        denominator = canon_rat_mul(denominator, canon_rat_add(*lower, Rational(k - 1)));
-      denominator = canon_rat_mul(denominator, Rational(k));
-      if (denominator.is_zero())
-        return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
-      const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
-      if (!next) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
-      coefficient = *next;
-      if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
-    }
-    if (coefficient.is_zero()) continue;
-    Expression term;
-    if (z_rational) {
-      term = canon_rat_expr(canon_rat_mul(coefficient, z_power));
-    } else if (k == 0) {
-      term = canon_rat_expr(coefficient);
-    } else {
-      term = fold_exact(make_mul({canon_rat_expr(coefficient), make_pow(z_expr, number(k))}));
-    }
-    if (!term.is_null() && !(term.type() == identity_of(NumericNodeType::Rational) &&
-                             term.try_rational().value_or(Rational(0)).is_zero()))
-      terms.push_back(term);
-  }
-  if (terms.empty()) return Result<Expression>(number(0));
-  const Expression joined = terms.size() == 1 ? terms.front() : make_add(terms);
-  const Expression expanded = expand(joined);
-  return Result<Expression>(expanded.is_null() ? joined : expanded);
+  return hyperexpand_ab({a1_expr, a2_expr, a3_expr, a4_expr}, {b1_expr, b2_expr, b3_expr}, z_expr);
 }
 
 // [C-F20 hyperexpand 5F4] Espelho de `hyperexpand_4f3` acima: sem nó
@@ -1596,75 +1547,8 @@ Result<Expression> hyperexpand_5f4(const Expression& a1_expr, const Expression& 
                                    const Expression& a5_expr, const Expression& b1_expr,
                                    const Expression& b2_expr, const Expression& b3_expr,
                                    const Expression& b4_expr, const Expression& z_expr) {
-  if (a1_expr.is_null() || a2_expr.is_null() || a3_expr.is_null() || a4_expr.is_null() ||
-      a5_expr.is_null() || b1_expr.is_null() || b2_expr.is_null() || b3_expr.is_null() ||
-      b4_expr.is_null() || z_expr.is_null())
-    return Error{FailureKind::InvalidArgument, FailureDetail::HyperexpandInvalidExpression};
-  const auto a1 = a1_expr.try_rational();
-  const auto a2 = a2_expr.try_rational();
-  const auto a3 = a3_expr.try_rational();
-  const auto a4 = a4_expr.try_rational();
-  const auto a5 = a5_expr.try_rational();
-  const auto b1 = b1_expr.try_rational();
-  const auto b2 = b2_expr.try_rational();
-  const auto b3 = b3_expr.try_rational();
-  const auto b4 = b4_expr.try_rational();
-  if (!a1 || !a2 || !a3 || !a4 || !a5 || !b1 || !b2 || !b3 || !b4)
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandParametersNotRational};
-  if ((b1->is_integer() && b1->sign() <= 0) || (b2->is_integer() && b2->sign() <= 0) ||
-      (b3->is_integer() && b3->sign() <= 0) || (b4->is_integer() && b4->sign() <= 0))
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
-  auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
-    if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
-      return std::nullopt;
-    return -value.numerator().to_long_long();
-  };
-  std::optional<long long> degree;
-  for (const Rational* upper : {&*a1, &*a2, &*a3, &*a4, &*a5}) {
-    if (const auto candidate = nonpositive_degree(*upper))
-      degree = degree ? std::min(*degree, *candidate) : *candidate;
-  }
-  if (!degree)
-    return Error{FailureKind::NotSupported, FailureDetail::HyperexpandSeriesNotTerminating};
-  if (*degree > kSpecialPolyNMax)
-    return Error{FailureKind::ResourceLimit, FailureDetail::HyperexpandDegreeOverBudget};
-  const auto z_rational = z_expr.try_rational();
-  Rational coefficient(1);
-  Rational z_power(1);
-  std::vector<Expression> terms;
-  for (long long k = 0; k <= *degree; ++k) {
-    if (k > 0) {
-      Rational numerator(1);
-      for (const Rational* upper : {&*a1, &*a2, &*a3, &*a4, &*a5})
-        numerator = canon_rat_mul(numerator, canon_rat_add(*upper, Rational(k - 1)));
-      Rational denominator(1);
-      for (const Rational* lower : {&*b1, &*b2, &*b3, &*b4})
-        denominator = canon_rat_mul(denominator, canon_rat_add(*lower, Rational(k - 1)));
-      denominator = canon_rat_mul(denominator, Rational(k));
-      if (denominator.is_zero())
-        return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
-      const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
-      if (!next) return Error{FailureKind::NotSupported, FailureDetail::HyperexpandCPole};
-      coefficient = *next;
-      if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
-    }
-    if (coefficient.is_zero()) continue;
-    Expression term;
-    if (z_rational) {
-      term = canon_rat_expr(canon_rat_mul(coefficient, z_power));
-    } else if (k == 0) {
-      term = canon_rat_expr(coefficient);
-    } else {
-      term = fold_exact(make_mul({canon_rat_expr(coefficient), make_pow(z_expr, number(k))}));
-    }
-    if (!term.is_null() && !(term.type() == identity_of(NumericNodeType::Rational) &&
-                             term.try_rational().value_or(Rational(0)).is_zero()))
-      terms.push_back(term);
-  }
-  if (terms.empty()) return Result<Expression>(number(0));
-  const Expression joined = terms.size() == 1 ? terms.front() : make_add(terms);
-  const Expression expanded = expand(joined);
-  return Result<Expression>(expanded.is_null() ? joined : expanded);
+  return hyperexpand_ab({a1_expr, a2_expr, a3_expr, a4_expr, a5_expr},
+                        {b1_expr, b2_expr, b3_expr, b4_expr}, z_expr);
 }
 
 namespace {

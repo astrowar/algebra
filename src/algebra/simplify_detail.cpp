@@ -605,8 +605,7 @@ std::vector<Expression> walk_denominators(const Expression& expr) {
  * @return Nenhum valor; bases de Pow com expoente inteiro negativo são acrescentadas sem duplicatas.
  */
 void collect_denominators(const Expression& expr, std::vector<Expression>& out) {
-  for (const Expression& base : walk_denominators(expr))
-    if (std::find(out.begin(), out.end(), base) == out.end()) out.push_back(base);
+  append_unique(out, walk_denominators(expr));
 }
 
 /**

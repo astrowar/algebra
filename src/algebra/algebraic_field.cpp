@@ -1142,11 +1142,11 @@ Result<Element> element_from_coeffs(const Field& f, QPoly coeffs) {
 // verbatim in every function): invalid field handle / domain mismatch.
 template <typename T>
 Result<T> invalid_field_result() {
-  return Result<T>::make_err(ErrorCode::InvalidPolynomial, "invalid field");
+  return detail::field_error_result<T>(ErrorCode::InvalidPolynomial, "invalid field");
 }
 template <typename T>
 Result<T> domain_mismatch_result() {
-  return Result<T>::make_err(ErrorCode::DomainMismatch, "different moduli");
+  return detail::field_error_result<T>(ErrorCode::DomainMismatch, "different moduli");
 }
 // Extended gcd tracking ONLY the coefficient s of a (the inverse needs
 // s*a == 1 mod b; tracking t as well doubled the final Rational cost -

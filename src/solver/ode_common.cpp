@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 #include "internal/ast_args.hpp"
+#include "internal/poly_canon.hpp"  // append_unique
 #include "internal/free_symbols.hpp"  // free_symbols_of: binder-aware (dono único)
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/rational.hpp"  // cancel: dobrar h·h⁻¹ e razões racionais
@@ -93,8 +94,7 @@ bool residual_zero_basic(const Expression& candidate) {
 void collect_ids(const Expression& expression, std::vector<Identifier>& out) {
   // Binder-aware (NI-23/24): só símbolos LIVRES contam — parâmetros de Lambda,
   // ligantes de cálculo e a dummy de RootOf não são nomes ocupados.
-  for (const Identifier& id : internal::free_symbols_of(expression))
-    if (std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+  append_unique(out, internal::free_symbols_of(expression));
 }
 
 EulerCoeffNormalization try_normalize_euler_coeffs(

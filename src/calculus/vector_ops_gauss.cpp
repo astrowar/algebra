@@ -165,33 +165,60 @@ GaussTheoremSphereResult gauss_theorem_sphere(const Expression& field, const Exp
 
 // --- L-COV residual: Gauss num elipsoide ------------------------------------
 
-GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field, const Expression& x,
-                                                    const Expression& y, const Expression& z,
-                                                    const Expression& a, const Expression& b,
-                                                    const Expression& c, const Expression& r_var,
-                                                    const Expression& phi_var,
-                                                    const Expression& theta_var) {
-  GaussTheoremEllipsoidResult result;
+struct EllipsoidOutcome {
+  Expression divergence_value;
+  Expression volume_integral;
+  Expression flux;
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  FailureDetail reason = FailureDetail::None;
+};
+
+// Core comum de Gauss num elipsoide (centrado: offset=false, centro
+// ignorado; deslocado: offset=true, centro racional). A translacao nao
+// altera o Jacobiano nem as derivadas parciais; entra na avaliacao de
+// F/divergencia na superficie e no volume.
+EllipsoidOutcome gauss_theorem_ellipsoid_core(const Expression& field, const Expression& x,
+                                              const Expression& y, const Expression& z,
+                                              const Expression& cx, const Expression& cy,
+                                              const Expression& cz, const Expression& a,
+                                              const Expression& b, const Expression& c,
+                                              const Expression& r_var, const Expression& phi_var,
+                                              const Expression& theta_var, bool offset) {
+  EllipsoidOutcome result;
   if (x.is_null() || y.is_null() || z.is_null() || r_var.is_null() || phi_var.is_null() ||
-      theta_var.is_null() || expr_equal(x, y) || expr_equal(x, z) || expr_equal(y, z) ||
+      theta_var.is_null() || (offset && (cx.is_null() || cy.is_null() || cz.is_null())) ||
+      expr_equal(x, y) || expr_equal(x, z) || expr_equal(y, z) ||
       expr_equal(x, r_var) || expr_equal(x, phi_var) || expr_equal(x, theta_var) ||
       expr_equal(y, r_var) || expr_equal(y, phi_var) || expr_equal(y, theta_var) ||
       expr_equal(z, r_var) || expr_equal(z, phi_var) || expr_equal(z, theta_var) ||
       expr_equal(r_var, phi_var) || expr_equal(r_var, theta_var) || expr_equal(phi_var, theta_var)) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = FailureDetail::GaussTheoremEllipsoidVariableNull;
+    result.reason = offset ? FailureDetail::GaussTheoremEllipsoidOffsetVariableNull
+                           : FailureDetail::GaussTheoremEllipsoidVariableNull;
     return result;
   }
   if (!is_list(field) || ast_arg_count(field) != 3) {
     result.failure = FailureKind::InvalidArgument;
-    result.reason = FailureDetail::GaussTheoremEllipsoidNeedsThreeComponents;
+    result.reason = offset ? FailureDetail::GaussTheoremEllipsoidOffsetNeedsThreeComponents
+                           : FailureDetail::GaussTheoremEllipsoidNeedsThreeComponents;
     return result;
+  }
+  if (offset) {
+    for (const Expression& center : {cx, cy, cz}) {
+      if (!center.try_rational()) {
+        result.failure = FailureKind::InvalidArgument;
+        result.reason = FailureDetail::GaussTheoremEllipsoidOffsetCenterNotRational;
+        return result;
+      }
+    }
   }
   for (const Expression& semi_axis : {a, b, c}) {
     const auto value = semi_axis.try_rational();
     if (!value || value->sign() <= 0) {
       result.failure = FailureKind::InvalidArgument;
-      result.reason = FailureDetail::GaussTheoremEllipsoidRadiusNotPositive;
+      result.reason = offset ? FailureDetail::GaussTheoremEllipsoidOffsetRadiusNotPositive
+                             : FailureDetail::GaussTheoremEllipsoidRadiusNotPositive;
       return result;
     }
   }
@@ -208,9 +235,16 @@ GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field, con
   const Expression sin_theta = make_fn(FnKind::Sin, {theta_var});
   // Mudanca de variaveis da esfera unitaria: (r,phi,theta) ->
   // (a*r*sin(phi)*cos(theta), b*r*sin(phi)*sin(theta), c*r*cos(phi)).
+  auto component = [&](const Expression& center, const Expression& scale, const Expression& phi_factor,
+                        const Expression& theta_factor) {
+    const Expression scaled =
+        theta_factor.is_null() ? make_mul({scale, r_var, phi_factor})
+                               : make_mul({scale, r_var, phi_factor, theta_factor});
+    return offset ? make_add({center, scaled}) : scaled;
+  };
   const std::vector<Expression> ellipsoid{
-      make_mul({a, r_var, sin_phi, cos_theta}), make_mul({b, r_var, sin_phi, sin_theta}),
-      make_mul({c, r_var, cos_phi})};
+      component(cx, a, sin_phi, cos_theta), component(cy, b, sin_phi, sin_theta),
+      component(cz, c, cos_phi, Expression{})};;
   const JacobianResult jac =
       jacobian(list(ellipsoid), {diff_var(r_var), diff_var(phi_var), diff_var(theta_var)});
   if (!jac.complete()) {
@@ -295,6 +329,28 @@ GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field, con
   result.verified = equivalent(expand(result.volume_integral), expand(result.flux));
   return result;
 }
+
+GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field, const Expression& x,
+                                                    const Expression& y, const Expression& z,
+                                                    const Expression& a, const Expression& b,
+                                                    const Expression& c, const Expression& r_var,
+                                                    const Expression& phi_var,
+                                                    const Expression& theta_var) {
+  const EllipsoidOutcome core = gauss_theorem_ellipsoid_core(
+      field, x, y, z, Expression{}, Expression{}, Expression{}, a, b, c, r_var, phi_var, theta_var,
+      false);
+  GaussTheoremEllipsoidResult result;
+  result.divergence_value = core.divergence_value;
+  result.volume_integral = core.volume_integral;
+  result.flux = core.flux;
+  result.verified = core.verified;
+  result.failure = core.failure;
+  result.reason = core.reason;
+  return result;
+}
+
+
+
 
 // --- L-COV residual: Gauss num elipsoide deslocado --------------------
 

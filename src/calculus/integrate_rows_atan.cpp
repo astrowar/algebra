@@ -126,15 +126,22 @@ std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
   return std::nullopt;
 }
 
-std::optional<Expression> row_atan_symbolic(const Expression& e, const Expression& x,
-                                            const IntegRun& options) {
-  if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
+enum class AtanSquareGate { NonzeroAndReal, PositiveDeclared };
+
+std::optional<Expression> row_atan_square(const Expression& e, const Expression& x,
+                                          const IntegRun& options, AtanSquareGate gate) {
+  if (gate == AtanSquareGate::NonzeroAndReal && options.opts.domain != AntiderivativeDomain::Real)
+    return std::nullopt;
   const auto reciprocal = split_reciprocal(e);
   if (!reciprocal) return std::nullopt;
   const auto den = read_symbolic_square_den(reciprocal->denominator, x);
   if (!den) return std::nullopt;
-  if (!options.assumptions.has_nonzero(den->square)) return std::nullopt;
-  Expression numerator = number(1);                       // constante livre de x (ex.: −2a² da IBP)
+  if (gate == AtanSquareGate::NonzeroAndReal) {
+    if (!options.assumptions.has_nonzero(den->square)) return std::nullopt;
+  } else if (!options.assumptions.has_positive(den->square)) {
+    return std::nullopt;
+  }
+  Expression numerator = number(1);
   for (const Expression& factor : reciprocal->numerators) {
     if (!calc_detail::free_of(factor, x)) return std::nullopt;
     numerator = calc_detail::fold_exact(make_mul({numerator, factor}));
@@ -146,10 +153,20 @@ std::optional<Expression> row_atan_symbolic(const Expression& e, const Expressio
   Expression primitive =
       scale_by(canon_rat_expr(scale_divisor), make_fn(FnKind::ArcTan, {inner}));
   primitive = calc_detail::fold_exact(make_mul({primitive, inverse_square, numerator}));
-  TRACE_STEP("integrate/row_atan_symbolic", e, primitive,
-             "DEC-29: discriminante negativo A·u²+b² → atan(√A·u/b)/(√A·slope·b) sob nonzero(b)+Real");
+  TRACE_STEP(gate == AtanSquareGate::NonzeroAndReal ? "integrate/row_atan_symbolic"
+                                                    : "integrate/row_atan_declared_square",
+             e, primitive,
+             gate == AtanSquareGate::NonzeroAndReal
+                 ? "DEC-29: discriminante negativo A*u^2+b^2 -> atan(sqrt(A)*u/b)/(sqrt(A)*slope*b) sob nonzero(b)+Real"
+                 : "BUG-INT grupo 6: A*u^2+b^2 com positive(b) no canal de hipoteses -> N*atan(k*u/b)/(k*m*b)");
   return primitive;
 }
+
+std::optional<Expression> row_atan_symbolic(const Expression& e, const Expression& x,
+                                            const IntegRun& options) {
+  return row_atan_square(e, x, options, AtanSquareGate::NonzeroAndReal);
+}
+
 
 Expression canonical_half_inverse_root(const Expression& q) {
   return make_mul({rational(1, 2), make_pow(q, rational(-1, 2))});
@@ -322,27 +339,9 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x,
 
 std::optional<Expression> row_atan_declared_square(const Expression& e, const Expression& x,
                                                   const IntegRun& options) {
-  const auto reciprocal = split_reciprocal(e);
-  if (!reciprocal) return std::nullopt;
-  const auto den = read_symbolic_square_den(reciprocal->denominator, x);
-  if (!den) return std::nullopt;
-  if (!options.assumptions.has_positive(den->square)) return std::nullopt;
-  Expression numerator = number(1);
-  for (const Expression& factor : reciprocal->numerators) {
-    if (!calc_detail::free_of(factor, x)) return std::nullopt;
-    numerator = calc_detail::fold_exact(make_mul({numerator, factor}));
-  }
-  const Rational scale_divisor = one_over(canon_rat_mul(den->slope, den->root_lead));
-  const Expression inverse_square = make_pow(den->square, number(-1));
-  const Expression inner = calc_detail::fold_exact(
-      make_mul({canon_rat_expr(den->root_lead), inverse_square, den->affine}));
-  Expression primitive =
-      calc_detail::scale_by(canon_rat_expr(scale_divisor), make_fn(FnKind::ArcTan, {inner}));
-  primitive = calc_detail::fold_exact(make_mul({primitive, inverse_square, numerator}));
-  TRACE_STEP("integrate/row_atan_declared_square", e, primitive,
-             "BUG-INT grupo 6: A·u²+b² com positive(b) no canal de hipoteses → N·atan(k·u/b)/(k·m·b)");
-  return primitive;
+  return row_atan_square(e, x, options, AtanSquareGate::PositiveDeclared);
 }
+
 
 int proven_sign(const Expression& e, const Assumptions& assumptions) {
   if (const auto rat = e.try_rational()) return rat->sign();

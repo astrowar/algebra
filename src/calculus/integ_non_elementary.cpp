@@ -57,12 +57,9 @@ NePoly ne_add(const NePoly& a, const NePoly& b) {
   return ne_trim(out);
 }
 NePoly ne_mul(const NePoly& a, const NePoly& b) {
-  if (ne_is_zero(a) || ne_is_zero(b)) return NePoly{Rational(0)};
-  NePoly out(a.size() + b.size() - 1, Rational(0));
-  for (std::size_t i = 0; i < a.size(); ++i)
-    for (std::size_t j = 0; j < b.size(); ++j)
-      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(a[i], b[j]));
-  return ne_trim(out);
+  return convolve_coeffs(a, b, [](const Rational& x, const Rational& y) { return canon_rat_add(x, y); },
+                         [](const Rational& x, const Rational& y) { return canon_rat_mul(x, y); },
+                         [](NePoly p) { return ne_trim(std::move(p)); });
 }
 NePoly ne_deriv(const NePoly& a) {
   if (a.size() <= 1) return NePoly{Rational(0)};
@@ -364,13 +361,25 @@ NeAntiderivativeOutcome ne_rational_antiderivative(const NeRat& r) {
   return NeAntiderivativeOutcome{NeSolve::Consistent, NeRat{solved.particular, r.den}};
 }
 
-NeSolve ne_solve_trig_rational(const NeRat& r, const NePoly& p, bool want_sin) {
+// Core de ne_solve_trig_rational (sem exp) e ne_solve_exp_trig_rational
+// (com exp(P)): o termo de qd (derivada do argumento exp) so aparece
+// quando exp_arg esta presente; sem ele, o sistema reduz ao caso trig.
+NeSolve ne_solve_trig_rational_core(const NeRat& r, const std::optional<const NePoly*>& exp_arg,
+                                    const NePoly& phase, bool want_sin) {
   if (ne_is_zero(r.num)) return NeSolve::Consistent;
-  if (ne_degree(p) < 1) return NeSolve::Undecided;
+  const NePoly pd = ne_deriv(phase);
+  const std::optional<NePoly> qd =
+      exp_arg ? std::optional<NePoly>(ne_deriv(**exp_arg)) : std::nullopt;
+  if (qd) {
+    if (ne_degree(phase) < 1 && ne_degree(**exp_arg) < 1) return NeSolve::Undecided;
+  } else if (ne_degree(phase) < 1) {
+    return NeSolve::Undecided;
+  }
   const int dU = ne_degree(r.num);
-  const NePoly pd = ne_deriv(p);
   const NePoly rhs_poly = ne_mul(r.num, r.den);
-  const int max_k = ne_rational_max_k(rhs_poly, dU, r.den, {pd});
+  std::vector<NePoly> derivs{pd};
+  if (qd) derivs.push_back(*qd);
+  const int max_k = ne_rational_max_k(rhs_poly, dU, r.den, derivs);
   if (max_k > 64 || dU > kNeMaxDegree) return NeSolve::Undecided;
   const std::size_t cols = static_cast<std::size_t>(2 * (dU + 1));
   detail::RatGrid matrix(static_cast<std::size_t>(2 * (max_k + 1)), detail::RatVec(cols, Rational(0)));
@@ -381,7 +390,9 @@ NeSolve ne_solve_trig_rational(const NeRat& r, const NePoly& p, bool want_sin) {
     ne_add_deriv_times_poly(matrix, sin_row, dU, 0, r.den, k, Rational(1));
     ne_add_times_deriv(matrix, sin_row, dU, 0, r.den, k, Rational(-1));
     ne_add_times_two_polys(matrix, sin_row, dU, 0, pd, r.den, k, Rational(1));
+    if (qd) ne_add_times_two_polys(matrix, sin_row, dU, dU + 1, *qd, r.den, k, Rational(-1));
     if (want_sin) rhs[sin_row] = ne_coeff(rhs_poly, k);
+    if (qd) ne_add_times_two_polys(matrix, cos_row, dU, 0, *qd, r.den, k, Rational(1));
     ne_add_deriv_times_poly(matrix, cos_row, dU, dU + 1, r.den, k, Rational(1));
     ne_add_times_deriv(matrix, cos_row, dU, dU + 1, r.den, k, Rational(-1));
     ne_add_times_two_polys(matrix, cos_row, dU, dU + 1, pd, r.den, k, Rational(1));
@@ -391,6 +402,11 @@ NeSolve ne_solve_trig_rational(const NeRat& r, const NePoly& p, bool want_sin) {
   if (!solved.decided) return NeSolve::Undecided;
   return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
 }
+
+NeSolve ne_solve_trig_rational(const NeRat& r, const NePoly& p, bool want_sin) {
+  return ne_solve_trig_rational_core(r, std::nullopt, p, want_sin);
+}
+
 // Paired polynomial system for R*exp(P)*sin(Q) / R*exp(P)*cos(Q):
 //   S' + P' S - Q' T = target_sin,   Q' S + T' + P' T = target_cos.
 NeSolve ne_solve_exp_trig(const NePoly& r, const NePoly& p, const NePoly& q, bool want_sin) {
@@ -436,35 +452,9 @@ NeSolve ne_solve_exp_trig(const NePoly& r, const NePoly& p, const NePoly& q, boo
   return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
 }
 NeSolve ne_solve_exp_trig_rational(const NeRat& r, const NePoly& p, const NePoly& q, bool want_sin) {
-  if (ne_is_zero(r.num)) return NeSolve::Consistent;
-  if (ne_degree(p) < 1 && ne_degree(q) < 1) return NeSolve::Undecided;
-  const int dU = ne_degree(r.num);
-  const NePoly pd = ne_deriv(p);
-  const NePoly qd = ne_deriv(q);
-  const NePoly rhs_poly = ne_mul(r.num, r.den);
-  const int max_k = ne_rational_max_k(rhs_poly, dU, r.den, {pd, qd});
-  if (max_k > 64 || dU > kNeMaxDegree) return NeSolve::Undecided;
-  const std::size_t cols = static_cast<std::size_t>(2 * (dU + 1));
-  detail::RatGrid matrix(static_cast<std::size_t>(2 * (max_k + 1)), detail::RatVec(cols, Rational(0)));
-  detail::RatVec rhs(static_cast<std::size_t>(2 * (max_k + 1)), Rational(0));
-  for (int k = 0; k <= max_k; ++k) {
-    const std::size_t sin_row = static_cast<std::size_t>(2 * k);
-    const std::size_t cos_row = static_cast<std::size_t>(2 * k + 1);
-    ne_add_deriv_times_poly(matrix, sin_row, dU, 0, r.den, k, Rational(1));
-    ne_add_times_deriv(matrix, sin_row, dU, 0, r.den, k, Rational(-1));
-    ne_add_times_two_polys(matrix, sin_row, dU, 0, pd, r.den, k, Rational(1));
-    ne_add_times_two_polys(matrix, sin_row, dU, dU + 1, qd, r.den, k, Rational(-1));
-    if (want_sin) rhs[sin_row] = ne_coeff(rhs_poly, k);
-    ne_add_times_two_polys(matrix, cos_row, dU, 0, qd, r.den, k, Rational(1));
-    ne_add_deriv_times_poly(matrix, cos_row, dU, dU + 1, r.den, k, Rational(1));
-    ne_add_times_deriv(matrix, cos_row, dU, dU + 1, r.den, k, Rational(-1));
-    ne_add_times_two_polys(matrix, cos_row, dU, dU + 1, pd, r.den, k, Rational(1));
-    if (!want_sin) rhs[cos_row] = ne_coeff(rhs_poly, k);
-  }
-  const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
-  if (!solved.decided) return NeSolve::Undecided;
-  return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
+  return ne_solve_trig_rational_core(r, &p, q, want_sin);
 }
+
 
 NePoly ne_neg_poly(const NePoly& poly) {
   NePoly out = poly;

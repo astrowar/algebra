@@ -81,11 +81,11 @@ bool same_field(const FunctionField& a, const FunctionField& b) {
 
 template <typename T>
 Result<T> invalid_field_result() {
-  return Result<T>::make_err(ErrorCode::InvalidPolynomial, "invalid function field");
+  return detail::field_error_result<T>(ErrorCode::InvalidPolynomial, "invalid function field");
 }
 template <typename T>
 Result<T> domain_mismatch_result() {
-  return Result<T>::make_err(ErrorCode::DomainMismatch, "different function fields");
+  return detail::field_error_result<T>(ErrorCode::DomainMismatch, "different function fields");
 }
 
 Result<RationalFunction> normalize_rf(const RationalFunction& r, const Limits& limits) {

@@ -519,6 +519,31 @@ std::vector<Expression> flatten_add(const Expression& expr);
  */
 std::vector<Expression> flatten_mul(const Expression& expr);
 
+// Anexa cada item de `items` a `out` apenas se ainda não presente
+// (ordem de primeira aparição preservada).
+template <typename Item>
+void append_unique(std::vector<Item>& out, const std::vector<Item>& items) {
+  for (const Item& item : items)
+    if (std::find(out.begin(), out.end(), item) == out.end()) out.push_back(item);
+}
+
+// Fatorial exato em Rational (n >= 0); implementação em internal/special_values.cpp.
+Rational factorial_rat(long long n);
+
+// Convolução genérica de coeficientes (produtos de polinômios sobre
+// anéis distintos: Q em ne_mul, Q(i) em poly_mul_c). `trim` decide a
+// forma canônica do resultado (zero/zeros à direita); entrada vazia
+// devolve trim({}).
+template <typename Coeff, typename Add, typename Mul, typename Trim>
+std::vector<Coeff> convolve_coeffs(const std::vector<Coeff>& a, const std::vector<Coeff>& b,
+                                   Add add, Mul mul, Trim trim) {
+  if (a.empty() || b.empty()) return trim(std::vector<Coeff>{});
+  std::vector<Coeff> out(a.size() + b.size() - 1, Coeff{});
+  for (std::size_t i = 0; i < a.size(); ++i)
+    for (std::size_t j = 0; j < b.size(); ++j) out[i + j] = add(out[i + j], mul(a[i], b[j]));
+  return trim(std::move(out));
+}
+
 // Renderização DETERMINÍSTICA de um CanonPoly concreto: uma única implementação compartilhada
 // por expand/factor e pela camada racional (antes havia duas cópias com ordens distintas).
 //   * AtomKey: itera MonoKey em ordem crescente (ordem histórica do expand/factor);

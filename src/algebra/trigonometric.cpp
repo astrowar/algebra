@@ -1351,7 +1351,9 @@ std::optional<Expression> nested_power_rule(const Expression& node, const Assump
  * @param assume Hipóteses consultadas.
  * @return Expressão com as regras aplicadas nos filhos e no nó atual; nós fora das guardas permanecem fiéis.
  */
-Expression power_tree(const Expression& expr, const Assumptions& assume) {
+std::optional<Expression> fuse_root_mul_factors(const Expression& node, const Assumptions& assume);
+
+Expression power_tree_walk(const Expression& expr, const Assumptions& assume, bool fuse_roots) {
   if (expr.is_null()) return expr;
   // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
   switch (expr.type().family) {
@@ -1369,15 +1371,15 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
       switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
         case EvaluationNodeType::Inactive: return expr;  // inerte: nunca desce
         case EvaluationNodeType::Hold: {
-    std::vector<Expression> children;
-    bool changed = false;
-    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      const Expression arg = ast_arg_at(expr, i);
-      const Expression next = hold_child_evaluated(expr, i) ? power_tree(arg, assume) : arg;
-      changed = changed || next != arg;
-      children.push_back(next);
-    }
-    return changed ? rebuild_with(expr, children) : expr;  // HoldFirst/HoldRest: só posições avaliadas
+          std::vector<Expression> children;
+          bool changed = false;
+          for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+            const Expression arg = ast_arg_at(expr, i);
+            const Expression next = hold_child_evaluated(expr, i) ? power_tree_walk(arg, assume, fuse_roots) : arg;
+            changed = changed || next != arg;
+            children.push_back(next);
+          }
+          return changed ? rebuild_with(expr, children) : expr;  // HoldFirst/HoldRest: só posições avaliadas
         }
         case EvaluationNodeType::Count: break;
       }
@@ -1387,7 +1389,7 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
     const Expression arg = ast_arg_at(expr, i);
-    const Expression next = power_tree(arg, assume);
+    const Expression next = power_tree_walk(arg, assume, fuse_roots);
     changed = changed || next != arg;
     children.push_back(next);
   }
@@ -1396,7 +1398,13 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
     if (auto hit = product_power_mul_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
     if (auto hit = nested_power_rule(base, assume)) return *hit;
   }
+  if (fuse_roots && base.type() == identity_of(AlgebraicNodeType::Mul))
+    if (auto hit = fuse_root_mul_factors(base, assume)) return *hit;
   return base;
+}
+
+Expression power_tree(const Expression& expr, const Assumptions& assume) {
+  return power_tree_walk(expr, assume, false);
 }
 
 /**
@@ -1473,52 +1481,7 @@ std::optional<Expression> fuse_root_mul_factors(const Expression& node, const As
  * fusão em Mul (uma forma produzida por power_tree não é re-fundida).
  */
 Expression powdenest_tree(const Expression& expr, const Assumptions& assume) {
-  if (expr.is_null()) return expr;
-  switch (expr.type().family) {
-    case NodeFamily::Numeric:
-    case NodeFamily::Atomic:
-    case NodeFamily::Algebraic:
-    case NodeFamily::Functional:
-    case NodeFamily::Structural:
-    case NodeFamily::Calculus:
-    case NodeFamily::LinearAlgebra:
-    case NodeFamily::Logic:
-    case NodeFamily::Quantum:
-    case NodeFamily::Count: break;
-    case NodeFamily::Evaluation:
-      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
-        case EvaluationNodeType::Inactive: return expr;
-        case EvaluationNodeType::Hold: {
-          std::vector<Expression> children;
-          bool changed = false;
-          for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-            const Expression arg = ast_arg_at(expr, i);
-            const Expression next = hold_child_evaluated(expr, i) ? powdenest_tree(arg, assume) : arg;
-            changed = changed || next != arg;
-            children.push_back(next);
-          }
-          return changed ? rebuild_with(expr, children) : expr;
-        }
-        case EvaluationNodeType::Count: break;
-      }
-      break;
-  }
-  std::vector<Expression> children;
-  bool changed = false;
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-    const Expression arg = ast_arg_at(expr, i);
-    const Expression next = powdenest_tree(arg, assume);
-    changed = changed || next != arg;
-    children.push_back(next);
-  }
-  const Expression base = changed ? rebuild_with(expr, children) : expr;
-  if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
-    if (auto hit = product_power_mul_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
-    if (auto hit = nested_power_rule(base, assume)) return *hit;
-  }
-  if (base.type() == identity_of(AlgebraicNodeType::Mul))
-    if (auto hit = fuse_root_mul_factors(base, assume)) return *hit;
-  return base;
+  return power_tree_walk(expr, assume, true);
 }
 
 // --- [DEC-02] Desaninhamento sqrt/cbrt só com prova de sinal/ramo -------------------
@@ -1810,11 +1773,7 @@ constexpr long long kGammaExpandCap = 1000;
  * @param n Valor não negativo.
  * @return Fatorial de n.
  */
-Rational gamma_factorial_rat(long long n) {
-  Rational result(1);
-  for (long long k = 2; k <= n; ++k) result = canon_rat_mul(result, Rational(k));
-  return result;
-}
+Rational gamma_factorial_rat(long long n) { return factorial_rat(n); }
 
 /**
  * @details Expande um nó Fn Gamma de argumento racional literal pelas regras acima.

@@ -878,12 +878,23 @@ bool is_one_minus_var(const Expression& base, const Expression& var) {
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Casos inteiros já fecham pela rota polinomial (prioridade preservada: esta linha só dispara quando o expoente é simbólico — ver guarda abaixo). Status Conditional com as hipóteses publicadas.
  */
+// Prólogo comum dos teoremas definidos de dois fatores (Beta, Euler–
+// Mascheroni): intervalo aceito por `range_ok` e exatamente dois fatores
+// do produto dobrado exato. nullopt = fora da forma/intervalo.
+std::optional<std::vector<Expression>> definite_two_factors(
+    const Expression& expression, const IteratedRange& range,
+    std::function<bool(const IteratedRange&)> range_ok) {
+  if (!range_ok(range)) return std::nullopt;
+  return canon_flatten_range(fold_exact(expression), identity_of(AlgebraicNodeType::Mul), 2, 2);
+}
+
 std::optional<IntegrationResult> beta_definite(const Expression& expression, const Expression& var,
                                                const IteratedRange& range) {
-  if (range.lower.try_rational() != std::optional<Rational>{Rational{0}} ||
-      range.upper.try_rational() != std::optional<Rational>{Rational{1}})
-    return std::nullopt;
-  const auto factors_opt = canon_flatten_range(fold_exact(expression), identity_of(AlgebraicNodeType::Mul), 2, 2);
+  const auto factors_opt = definite_two_factors(
+      expression, range, [](const IteratedRange& r) {
+        return r.lower.try_rational() == std::optional<Rational>{Rational{0}} &&
+               r.upper.try_rational() == std::optional<Rational>{Rational{1}};
+      });
   if (!factors_opt) return std::nullopt;
   const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   Expression p, q;
@@ -922,10 +933,11 @@ std::optional<IntegrationResult> beta_definite(const Expression& expression, con
 std::optional<IntegrationResult> euler_gamma_definite(const Expression& expression,
                                                       const Expression& var,
                                                       const IteratedRange& range) {
-  if (range.lower.try_rational() != std::optional<Rational>{Rational{0}} ||
-      !is_extended(range.upper) || extended_kind_of(range.upper) != ExtendedKind::PosInfinity)
-    return std::nullopt;
-  const auto factors_opt = canon_flatten_range(fold_exact(expression), identity_of(AlgebraicNodeType::Mul), 2, 2);
+  const auto factors_opt = definite_two_factors(
+      expression, range, [](const IteratedRange& r) {
+        return r.lower.try_rational() == std::optional<Rational>{Rational{0}} && is_extended(r.upper) &&
+               extended_kind_of(r.upper) == ExtendedKind::PosInfinity;
+      });
   if (!factors_opt) return std::nullopt;
   const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   bool saw_log = false, saw_exp = false;

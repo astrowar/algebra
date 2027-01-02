@@ -47,49 +47,6 @@ namespace {
 // Solve A x = b over Q by Gauss-Jordan elimination (exact Rational
 // arithmetic). Free variables are set to 0. Returns nullopt when the
 // system is inconsistent.
-std::optional<std::vector<Rational>> solve_linear_system(
-    std::vector<std::vector<Rational>> a, std::vector<Rational> b) {
-  const std::size_t rows = a.size();
-  if (rows == 0) return std::nullopt;
-  const std::size_t cols = a[0].size();
-  std::vector<std::size_t> pivots(cols, static_cast<std::size_t>(-1));
-  std::size_t r = 0;
-  for (std::size_t c = 0; c < cols && r < rows; ++c) {
-    std::size_t piv = rows;
-    for (std::size_t i = r; i < rows; ++i) {
-      if (!a[i][c].is_zero()) {
-        piv = i;
-        break;
-      }
-    }
-    if (piv == rows) continue;
-    std::swap(a[piv], a[r]);
-    std::swap(b[piv], b[r]);
-    const auto inv = detail::r_div(Rational{1}, a[r][c]);
-    if (!inv) return std::nullopt;
-    for (std::size_t j = c; j < cols; ++j) a[r][j] = detail::r_mul(a[r][j], *inv);
-    b[r] = detail::r_mul(b[r], *inv);
-    for (std::size_t i = 0; i < rows; ++i) {
-      if (i == r || a[i][c].is_zero()) continue;
-      const Rational factor = a[i][c];
-      for (std::size_t j = c; j < cols; ++j)
-        a[i][j] = detail::r_sub(a[i][j], detail::r_mul(factor, a[r][j]));
-      b[i] = detail::r_sub(b[i], detail::r_mul(factor, b[r]));
-    }
-    pivots[c] = r;
-    ++r;
-  }
-  for (std::size_t i = 0; i < rows; ++i) {
-    bool all_zero = true;
-    for (std::size_t j = 0; j < cols; ++j)
-      if (!a[i][j].is_zero()) all_zero = false;
-    if (all_zero && !b[i].is_zero()) return std::nullopt;
-  }
-  std::vector<Rational> x(cols, Rational{});
-  for (std::size_t c = 0; c < cols; ++c)
-    if (pivots[c] != static_cast<std::size_t>(-1)) x[c] = b[pivots[c]];
-  return x;
-}
 
 // --------------------------------------------------------------- tensor ----
 struct TensorContext {
@@ -213,7 +170,7 @@ std::optional<QPoly> solve_in_powers(const std::vector<Tensor>& powers, std::siz
   std::vector<std::vector<Rational>> mat(rows, std::vector<Rational>(d, Rational{}));
   for (std::size_t row = 0; row < rows; ++row)
     for (std::size_t j = 0; j < d; ++j) mat[row][j] = powers[j][row];
-  return solve_linear_system(std::move(mat), target);
+  return detail::solve_linear_system_rational(std::move(mat), target);
 }
 
 // ------------------------------------------------------------- field build
@@ -351,7 +308,7 @@ Result<Compositum> compose_fields(const Field& a, const Field& b, const Limits& 
       auto mat = std::vector<std::vector<Rational>>(dim, std::vector<Rational>(d, Rational{}));
       for (std::size_t row = 0; row < dim; ++row)
         for (std::size_t j = 0; j < d; ++j) mat[row][j] = powers[j][row];
-      const auto sol = solve_linear_system(std::move(mat), std::move(rhs));
+      const auto sol = detail::solve_linear_system_rational(std::move(mat), std::move(rhs));
       if (!sol) continue;
       annihilator = *sol;
       annihilator.push_back(Rational{1});
@@ -779,7 +736,7 @@ std::optional<QPoly> element_as_polynomial_in(const Element& x, const Element& y
   std::vector<Rational> rhs(deg, Rational{});
   for (std::uint32_t row = 0; row < deg && row < x.coefficients().size(); ++row)
     rhs[row] = x.coefficients()[row];
-  const auto sol = solve_linear_system(std::move(mat), std::move(rhs));
+  const auto sol = detail::solve_linear_system_rational(std::move(mat), std::move(rhs));
   if (!sol) return std::nullopt;
   QPoly p = *sol;
   detail::trim(p);
@@ -977,7 +934,7 @@ Result<EmbeddedCompositum> compose_embedded(const EmbeddedField& first,
       auto mat = std::vector<std::vector<Rational>>(dim, std::vector<Rational>(d, Rational{}));
       for (std::size_t row = 0; row < dim; ++row)
         for (std::size_t j = 0; j < d; ++j) mat[row][j] = powers[j][row];
-      const auto sol = solve_linear_system(std::move(mat), std::move(rhs));
+      const auto sol = detail::solve_linear_system_rational(std::move(mat), std::move(rhs));
       if (!sol) continue;
       annihilator = *sol;
       annihilator.push_back(Rational{1});

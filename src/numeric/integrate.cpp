@@ -1143,11 +1143,8 @@ std::vector<ContourGauss> poly_add_c(const std::vector<ContourGauss>& a, const s
   return poly_trim(r);
 }
 std::vector<ContourGauss> poly_mul_c(const std::vector<ContourGauss>& a, const std::vector<ContourGauss>& b) {
-  if (a.empty() || b.empty()) return {};
-  std::vector<ContourGauss> r(a.size() + b.size() - 1, ContourGauss{});
-  for (std::size_t i = 0; i < a.size(); ++i)
-    for (std::size_t j = 0; j < b.size(); ++j) r[i + j] = gauss_add(r[i + j], gauss_mul(a[i], b[j]));
-  return poly_trim(r);
+  return convolve_coeffs(a, b, gauss_add, gauss_mul,
+                         [](std::vector<ContourGauss> p) { return poly_trim(std::move(p)); });
 }
 std::optional<std::vector<ContourGauss>> poly_pow_c(const std::vector<ContourGauss>& base, unsigned long long k) {
   if (base.empty()) { if (k == 0) return std::vector<ContourGauss>{ContourGauss{Rational{1}, Rational{}}}; return std::nullopt; }

@@ -387,27 +387,52 @@ std::optional<OneStepResult> rk4_one_step(const CoupledShape& shape, const Ratio
   return result;
 }
 
-/**
- * @details Executa um passo RK4 sobre o estado completo, usando o passo efetivo aparado ao alvo.
- * @return Advance indicando conclusão, encolhimento ou parada.
- */
-Advance advance_once(WalkState& walk, const CoupledShape& shape) {
-  const auto effective = dp_effective_step(walk);
-  if (!effective || effective->h == 0.0) return Advance::Stalled;
-  const Rational step = effective->step;
-  const auto stepped = rk4_one_step(shape, walk.current, walk.state, step, effective->h, walk.digits);
-  if (!stepped) return shrink_after_pole(walk, step);
-  walk.state = stepped->next;
+// Commit comum de um passo concluído: avança estado e abscissa (aparando ao
+// alvo quando o passo transborda), registra nó e reta direita e conta o passo.
+// Todos os advance_* terminam aqui; os que guardam histórico (BDF2/BDF3)
+// atualizam o histórico com o estado antigo ANTES de chamá-lo.
+void commit_step(WalkState& walk, const OneStepResult& stepped, const Rational& step) {
+  walk.state = stepped.next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, stepped->right_slope);   // EDO-004: reta reamostrada no estado final
+  record_slope(walk, stepped.right_slope);
   walk.steps++;
+}
+
+// Passo explícito: falha de amostra encolhe o passo (polo); sucesso commita.
+template <typename StepFn>
+Advance advance_explicit_step(WalkState& walk, const CoupledShape& shape, StepFn step_fn) {
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return Advance::Stalled;
+  const auto stepped =
+      step_fn(shape, walk.current, walk.state, effective->step, effective->h, walk.digits);
+  if (!stepped) return shrink_after_pole(walk, effective->step);
+  commit_step(walk, *stepped, effective->step);
   return Advance::Done;
 }
 
+// Passo implícito: qualquer falha é falha do passo (sem encolhimento).
+template <typename StepFn>
+bool advance_implicit_step(WalkState& walk, const CoupledShape& shape, StepFn step_fn) {
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return false;
+  const auto stepped =
+      step_fn(shape, walk.current, walk.state, effective->step, effective->h, walk.digits);
+  if (!stepped) return false;
+  commit_step(walk, *stepped, effective->step);
+  return true;
+}
+
+/**
+ * @details Executa um passo RK4 sobre o estado completo, usando o passo efetivo aparado ao alvo.
+ * @return Advance indicando conclusão, encolhimento ou parada.
+ */
+Advance advance_once(WalkState& walk, const CoupledShape& shape) {
+  return advance_explicit_step(walk, shape, &rk4_one_step);
+}
 /**
  * @details Encontra o índice do passo que cerca o ponto em nós monótonos, em qualquer sentido de marcha.
  * @param nodes nós monótonos, condição verificada pelo chamador.
@@ -841,23 +866,12 @@ std::optional<OneStepResult> low_order_one_step(const CoupledShape& shape, const
  * @return Advance indicando conclusão, encolhimento ou parada (mesmo protocolo de advance_once).
  */
 Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMethod method) {
-  const auto effective = dp_effective_step(walk);
-  if (!effective || effective->h == 0.0) return Advance::Stalled;
-  const Rational step = effective->step;
-  const auto stepped =
-      low_order_one_step(shape, walk.current, walk.state, step, effective->h, walk.digits, method);
-  if (!stepped) return shrink_after_pole(walk, step);
-  walk.state = stepped->next;
-  walk.current = canon_rat_add(walk.current, step);
-  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
-                        (walk.direction < 0 && walk.current < walk.target);
-  if (overshot) walk.current = walk.target;
-  record_node(walk, walk.current, walk.state);
-  record_slope(walk, stepped->right_slope);
-  walk.steps++;
-  return Advance::Done;
+  return advance_explicit_step(
+      walk, shape, [method](const CoupledShape& s, const Rational& t, const std::vector<double>& st,
+                            const Rational& step, double h, long long digits) {
+        return low_order_one_step(s, t, st, step, h, digits, method);
+      });
 }
-
 /**
  * @details Integra o sistema por um método explícito de baixa ordem com passo fixo aparado ao alvo.
  * @return OdeSolution com o mesmo contrato de run_rk4 (ramos, status, alcance, passos e avaliações).
@@ -1004,23 +1018,12 @@ std::optional<OneStepResult> bdf1_newton_step(const CoupledShape& shape, const R
  * @return true quando o nó foi completado; false em qualquer falha de Newton (sem encolhimento).
  */
 bool advance_bdf1(WalkState& walk, const CoupledShape& shape, Bdf1Run& run) {
-  const auto effective = dp_effective_step(walk);
-  if (!effective || effective->h == 0.0) return false;
-  const Rational step = effective->step;
-  const auto stepped =
-      bdf1_newton_step(shape, walk.current, walk.state, step, effective->h, walk.digits, run);
-  if (!stepped) return false;
-  walk.state = stepped->next;
-  walk.current = canon_rat_add(walk.current, step);
-  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
-                        (walk.direction < 0 && walk.current < walk.target);
-  if (overshot) walk.current = walk.target;
-  record_node(walk, walk.current, walk.state);
-  record_slope(walk, stepped->right_slope);
-  walk.steps++;
-  return true;
+  return advance_implicit_step(
+      walk, shape, [&run](const CoupledShape& s, const Rational& t, const std::vector<double>& st,
+                          const Rational& step, double h, long long digits) {
+        return bdf1_newton_step(s, t, st, step, h, digits, run);
+      });
 }
-
 /**
  * @details Integra o sistema por BDF1 (Euler implícito) com passo fixo aparado ao alvo.
  * @return OdeSolution com a branch apenas quando o alvo é atingido; em qualquer falha,
@@ -1218,14 +1221,7 @@ bool advance_bdf2(WalkState& walk, const CoupledShape& shape, std::vector<double
                                         effective->h, h_prev, walk.digits, run);
   if (!stepped) return false;
   y_prev = walk.state;   // y_n vira o estado de dois passos atrás do próximo passo
-  walk.state = stepped->next;
-  walk.current = canon_rat_add(walk.current, step);
-  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
-                        (walk.direction < 0 && walk.current < walk.target);
-  if (overshot) walk.current = walk.target;
-  record_node(walk, walk.current, walk.state);
-  record_slope(walk, stepped->right_slope);
-  walk.steps++;
+  commit_step(walk, *stepped, step);
   return true;
 }
 
@@ -1470,14 +1466,7 @@ bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double
   if (!stepped) return false;
   y_prev2 = y_prev;      // y_{n−1} vira o estado de dois passos atrás do próximo passo
   y_prev = walk.state;   // y_n vira o estado de um passo atrás do próximo passo
-  walk.state = stepped->next;
-  walk.current = canon_rat_add(walk.current, step);
-  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
-                        (walk.direction < 0 && walk.current < walk.target);
-  if (overshot) walk.current = walk.target;
-  record_node(walk, walk.current, walk.state);
-  record_slope(walk, stepped->right_slope);
-  walk.steps++;
+  commit_step(walk, *stepped, step);
   return true;
 }
 
@@ -1691,23 +1680,12 @@ std::optional<OneStepResult> rosenbrock_step(const CoupledShape& shape, const Ra
  * @return true quando o nó foi completado; false em qualquer falha de estágio (sem encolhimento).
  */
 bool advance_rosenbrock(WalkState& walk, const CoupledShape& shape, RosenbrockRun& run) {
-  const auto effective = dp_effective_step(walk);
-  if (!effective || effective->h == 0.0) return false;
-  const Rational step = effective->step;
-  const auto stepped = rosenbrock_step(shape, walk.current, walk.state, step, effective->h,
-                                       walk.digits, run);
-  if (!stepped) return false;
-  walk.state = stepped->next;
-  walk.current = canon_rat_add(walk.current, step);
-  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
-                        (walk.direction < 0 && walk.current < walk.target);
-  if (overshot) walk.current = walk.target;
-  record_node(walk, walk.current, walk.state);
-  record_slope(walk, stepped->right_slope);
-  walk.steps++;
-  return true;
+  return advance_implicit_step(
+      walk, shape, [&run](const CoupledShape& s, const Rational& t, const std::vector<double>& st,
+                          const Rational& step, double h, long long digits) {
+        return rosenbrock_step(s, t, st, step, h, digits, run);
+      });
 }
-
 /**
  * @details Integra o sistema por Rosenbrock (dois estágios, ordem 2) com passo fixo aparado ao alvo.
  * @return OdeSolution com a branch apenas quando o alvo é atingido; em qualquer falha,
