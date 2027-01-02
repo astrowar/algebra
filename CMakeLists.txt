@@ -105,6 +105,7 @@ function(symmath_set_size_options target)
     -fno-inline-functions-called-once
     -fno-enforce-eh-specs
     -mlongcalls
+    -Os
     -Oz)
   foreach(flag IN LISTS candidates)
     string(MAKE_C_IDENTIFIER "SYMMATH_HAS${flag}" result)

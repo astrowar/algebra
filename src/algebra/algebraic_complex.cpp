@@ -35,7 +35,9 @@
 #include <deque>
 #include <cstdio>
 #include <cstdlib>
-#include <iostream>
+#if !defined(NDEBUG)
+#include <iostream>  // só dumps de debug (env-gated); Release não puxa iostream
+#endif
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -206,13 +208,17 @@ bool boundary_root_exists(const QPoly& p, const RationalInterval& re,
     const auto [u, v] = uv_for_edge(p, e.base, e.step);
     if (u.empty() && v.empty()) return true;  // identically zero on the edge
     const QPoly g = p_gcd_monic(u, v);
+    #if !defined(NDEBUG)
     if (std::getenv("BOUND_DEBUG2") && e.base.im == Rational{-1} && e.step.re == Rational{1}) {
       auto dump = [](const char* nm, const QPoly& q){ std::cerr << nm << " size=" << q.size() << ": "; for (auto &c: q) std::cerr << c.numerator().to_decimal() << "/" << c.denominator().to_decimal() << " "; std::cerr << "\n"; };
       dump("U", u); dump("V", v); dump("G", g);
     }
+    #endif
+    #if !defined(NDEBUG)
     if (std::getenv("BOUND_DEBUG")) {
       std::cerr << "edge base(" << e.base.re.numerator().to_decimal() << "/" << e.base.re.denominator().to_decimal() << "," << e.base.im.numerator().to_decimal() << "/" << e.base.im.denominator().to_decimal() << ") step(" << e.step.re.numerator().to_decimal() << "," << e.step.im.numerator().to_decimal() << ") lo=" << e.lo.numerator().to_decimal() << "/" << e.lo.denominator().to_decimal() << " hi=" << e.hi.numerator().to_decimal() << "/" << e.hi.denominator().to_decimal() << " Udeg=" << (int)u.size() << " Vdeg=" << (int)v.size() << " gdeg=" << (int)g.size() << "\n";
     }
+    #endif
     if (g.size() <= 1) continue;
     if (gcd_has_root_closed(g, e.lo, e.hi, limits)) return true;
   }
@@ -232,12 +238,14 @@ struct EdgePiece {
 void compute_piece(const QPoly& p, const QPoly& dp, EdgePiece& piece) {
   piece.computed = true;
   piece.bad = false;  // split children inherit the parent's flag; recompute it
+  #if !defined(NDEBUG)
   if (std::getenv("COMPLEX_DEBUG2")) {
     const RationalInterval xr0 = piece.horizontal ? ri(std::min(piece.a, piece.b), std::max(piece.a, piece.b)) : ri(piece.fixed, piece.fixed);
     const RationalInterval yi0 = piece.horizontal ? ri(piece.fixed, piece.fixed) : ri(std::min(piece.a, piece.b), std::max(piece.a, piece.b));
     const CInterval wp = eval_centered(p, xr0, yi0);
     std::cerr << "piece h=" << piece.horizontal << " a=" << piece.a.numerator().to_decimal() << "/" << piece.a.denominator().to_decimal() << " b=" << piece.b.numerator().to_decimal() << "/" << piece.b.denominator().to_decimal() << " fix=" << piece.fixed.numerator().to_decimal() << "/" << piece.fixed.denominator().to_decimal() << " p_re [" << wp.re.lower().numerator().to_decimal() << "/" << wp.re.lower().denominator().to_decimal() << "," << wp.re.upper().numerator().to_decimal() << "/" << wp.re.upper().denominator().to_decimal() << "] p_im [" << wp.im.lower().numerator().to_decimal() << "/" << wp.im.lower().denominator().to_decimal() << "," << wp.im.upper().numerator().to_decimal() << "/" << wp.im.upper().denominator().to_decimal() << "]\n";
   }
+  #endif
   RationalInterval xr, yi;
   if (piece.horizontal) {
     xr = ri(std::min(piece.a, piece.b), std::max(piece.a, piece.b));
@@ -249,10 +257,12 @@ void compute_piece(const QPoly& p, const QPoly& dp, EdgePiece& piece) {
   const auto f = c_div(eval_centered(dp, xr, yi), eval_centered(p, xr, yi));
   if (!f) {
     piece.bad = true;
+    #if !defined(NDEBUG)
     if (std::getenv("COMPLEX_DEBUG3")) {
       const CInterval wp = eval_centered(p, xr, yi);
       std::cerr << "BAD h=" << piece.horizontal << " a=" << piece.a.numerator().to_decimal() << "/" << piece.a.denominator().to_decimal() << " b=" << piece.b.numerator().to_decimal() << "/" << piece.b.denominator().to_decimal() << " fix=" << piece.fixed.numerator().to_decimal() << "/" << piece.fixed.denominator().to_decimal() << " p_re [" << wp.re.lower().numerator().to_decimal() << "/" << wp.re.lower().denominator().to_decimal() << "," << wp.re.upper().numerator().to_decimal() << "/" << wp.re.upper().denominator().to_decimal() << "] p_im [" << wp.im.lower().numerator().to_decimal() << "/" << wp.im.lower().denominator().to_decimal() << "," << wp.im.upper().numerator().to_decimal() << "/" << wp.im.upper().denominator().to_decimal() << "]\n";
     }
+    #endif
     return;
   }
   const Rational delta = r_sub(piece.b, piece.a);
@@ -344,7 +354,9 @@ std::optional<int> count_roots_ray(const QPoly& p, const RationalInterval& re,
     return sign_of_im(x, y);
   };
   while (!queue.empty()) {
+    #if !defined(NDEBUG)
     if (++processed > 20000) { if (std::getenv("RAY_DEBUG")) std::cerr << "ray TIMEOUT re[" << re.lower().numerator().to_decimal() << "/" << re.lower().denominator().to_decimal() << "," << re.upper().numerator().to_decimal() << "/" << re.upper().denominator().to_decimal() << "] im[" << im.lower().numerator().to_decimal() << "/" << im.lower().denominator().to_decimal() << "," << im.upper().numerator().to_decimal() << "/" << im.upper().denominator().to_decimal() << "]\n"; return std::nullopt; }
+    #endif
     const EdgePiece piece = queue.front();
     queue.pop_front();
     RationalInterval xr, yi;
@@ -436,7 +448,9 @@ std::optional<int> count_roots_ray(const QPoly& p, const RationalInterval& re,
       for (int k = front3.size() - 1; k >= 0; --k) queue.push_front(front3[k]);
     }
   }
+  #if !defined(NDEBUG)
   if (std::getenv("RAY_DEBUG")) std::cerr << "ray done re[" << re.lower().numerator().to_decimal() << "/" << re.lower().denominator().to_decimal() << "," << re.upper().numerator().to_decimal() << "/" << re.upper().denominator().to_decimal() << "] im[" << im.lower().numerator().to_decimal() << "/" << im.lower().denominator().to_decimal() << "," << im.upper().numerator().to_decimal() << "/" << im.upper().denominator().to_decimal() << "] -> " << total << "\n";
+  #endif
   return total;
 }
 
@@ -478,12 +492,14 @@ std::optional<int> count_roots_integral(const QPoly& p, const RationalInterval& 
     if (!any_bad) {
       CInterval total = c_zero();
       for (const EdgePiece& piece : pieces) total = c_add(total, piece.integral);
+      #if !defined(NDEBUG)
       if (std::getenv("COMPLEX_DEBUG")) {
         std::cerr << "iter " << iter << " pieces " << pieces.size() << " re [" << total.re.lower().numerator().to_decimal() << "/" << total.re.lower().denominator().to_decimal() << "," << total.re.upper().numerator().to_decimal() << "/" << total.re.upper().denominator().to_decimal() << "] im [" << total.im.lower().numerator().to_decimal() << "/" << total.im.lower().denominator().to_decimal() << "," << total.im.upper().numerator().to_decimal() << "/" << total.im.upper().denominator().to_decimal() << "] deg " << degree << "\n";
       }
       if (const auto n = identify_count(total, degree)) return n;
     } else if (std::getenv("COMPLEX_DEBUG")) {
       std::cerr << "iter " << iter << " pieces " << pieces.size() << " any_bad\n";
+      #endif
     }
     if (iter == kMaxIterations) return std::nullopt;
     // Split the pieces that contribute most uncertainty (largest Im
@@ -645,7 +661,9 @@ std::optional<std::pair<CBox, CBox>> split_box(const CBox& parent, const QPoly& 
   else axes = {false, true};
   for (const bool horizontal : axes) {
     for (const Rational& frac : split_fractions()) {
+      #if !defined(NDEBUG)
       if (std::getenv("SPLIT_DEBUG")) std::cerr << "split try h=" << horizontal << " frac=" << frac.numerator().to_decimal() << "/" << frac.denominator().to_decimal() << " parent re[" << parent.re.lower().numerator().to_decimal() << "/" << parent.re.lower().denominator().to_decimal() << "," << parent.re.upper().numerator().to_decimal() << "/" << parent.re.upper().denominator().to_decimal() << "] im[" << parent.im.lower().numerator().to_decimal() << "/" << parent.im.lower().denominator().to_decimal() << "," << parent.im.upper().numerator().to_decimal() << "/" << parent.im.upper().denominator().to_decimal() << "] cnt=" << parent.count << "\n";
+      #endif
       CBox first = parent, second = parent;
       if (horizontal) {
         const Rational s = r_add(parent.re.lower(), r_mul(frac, re_w));
