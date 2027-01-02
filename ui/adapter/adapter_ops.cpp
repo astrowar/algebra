@@ -250,7 +250,7 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
     }
   }
   g_propagation_error = 0.0;
-  e = fold_numeric_subtrees(e); /* [REPL-EVAL/FOLD] '1+1' -> 2 (só subárvores numéricas fechadas) */
+  e = symmath::fold_numeric_subtrees(e, false, &g_propagation_error); /* [REPL-EVAL/FOLD] '1+1' -> 2 (só subárvores numéricas fechadas) */
   if (g_propagation_error > 0.0) {
     char err_cond[64];
     std::snprintf(err_cond, sizeof(err_cond), "%s erro_propagado:<=%.1e",
@@ -967,67 +967,6 @@ bool carries_symbolic_constant(const Expression& e) {
   return false;
 }
 
-/* Valor exato em Q(i): racional puro, I puro, multiplo racional de I,
- * soma de parcelas racionais/imaginarias, ou no Complex com partes racionais. */
-bool is_gaussian_rational_expr(const Expression& v) {
-  if (v.is_null()) return false;
-  if (v.try_rational()) return true;
-  if (is_complex_number(v)) {
-    const auto re = complex_real_part(v);
-    const auto im = complex_imaginary_part(v);
-    return re && im && re->try_rational() && im->try_rational();
-  }
-  if (expr_equal(v, imaginary_unit())) return true;
-  if (v.type() == identity_of(AlgebraicNodeType::Mul)) {
-    bool saw_i = false;
-    for (const Expression& factor : v.args()) {
-      if (factor.type() == identity_of(AlgebraicNodeType::Mul)) {
-        if (!is_gaussian_rational_expr(factor)) return false;
-        continue;
-      }
-      if (expr_equal(factor, imaginary_unit())) {
-        if (saw_i) return false;
-        saw_i = true;
-      } else if (!factor.try_rational()) {
-        return false;
-      }
-    }
-    return saw_i;
-  }
-  if (v.type() == identity_of(AlgebraicNodeType::Add)) {
-    bool any = false;
-    for (const Expression& term : v.args()) {
-      if (term.type() == identity_of(AlgebraicNodeType::Add)) {
-        if (!is_gaussian_rational_expr(term)) return false;
-        any = true;
-        continue;
-      }
-      if (term.try_rational() || expr_equal(term, imaginary_unit()) ||
-          (term.type() == identity_of(AlgebraicNodeType::Mul) &&
-           is_gaussian_rational_expr(term))) {
-        any = true;
-        continue;
-      }
-      return false;
-    }
-    return any;
-  }
-  return false;
-}
-
-/* A entrada menciona a unidade imaginaria 'I' (no Constant, nao Symbol)? */
-bool mentions_imaginary_unit(const Expression& e) {
-  if (e.is_null()) return false;
-  if (expr_equal(e, imaginary_unit())) return true;
-  if (is_complex_number(e)) {
-    const auto im = complex_imaginary_part(e);
-    if (im && !im->try_rational().value_or(Rational{0}).is_zero()) return true;
-  }
-  for (const Expression& child : e.args())
-    if (mentions_imaginary_unit(child)) return true;
-  return false;
-}
-
 sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
@@ -1501,9 +1440,9 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   }
   /* '1/2' chega como Pow(2,-1), não Rational: dobra subárvores puramente numéricas
    * para que try_rational() veja o passo/extremos (senão '1/2' vira reject). */
-  first = fold_if_pure_numeric(first);
-  last = fold_if_pure_numeric(last);
-  step = fold_if_pure_numeric(step);
+  first = symmath::fold_if_pure_numeric(first);
+  last = symmath::fold_if_pure_numeric(last);
+  step = symmath::fold_if_pure_numeric(step);
   if (const auto var_refusal = unbound_variable_refusal(index)) {
     copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
@@ -1618,8 +1557,8 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
         }
         /* [UIW/G3/BORDAS] mesma dobra de bordas da forma-expressão (paridade CMD≡expr): bordas
          * puramente numéricas viram racionais canônicos; dependentes/símbolos intactos. */
-        ranges.push_back(IteratedRange{items[0], fold_if_pure_numeric(items[1]),
-                                       fold_if_pure_numeric(items[2])});
+        ranges.push_back(IteratedRange{items[0], symmath::fold_if_pure_numeric(items[1]),
+                                       symmath::fold_if_pure_numeric(items[2])});
       }
       if (!text_to_expr(argv[0], &f, &cat)) {
         copy_capped("n_integrate_range_shape_invalid", out->qualifier, sizeof(out->qualifier),
@@ -1646,8 +1585,8 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
       /* [UIW/G3/BORDAS] paridade com o modo ranges: bordas numéricas dobradas antes da porta
        * (entradas que antes recusavam agora resolvem; goldens existentes byte-a-byte — nenhum usa
        * borda não-reduzida, medição pós-fiação). */
-      lo = fold_if_pure_numeric(lo);
-      hi = fold_if_pure_numeric(hi);
+      lo = symmath::fold_if_pure_numeric(lo);
+      hi = symmath::fold_if_pure_numeric(hi);
       /* [N_INTEGRATE/DECLARED] restaura f(x) demotado a header f antes
        * da quadratura. Excluída a variável. */
       f = restore_declared_for_solve(f, std::vector<Expression>{var});
@@ -1765,7 +1704,7 @@ sm_status op_eval_at(const char* const* argv, int argc, sm_result* out) {
     copy_capped(why ? why : "at_refused", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
-  result = fold_numeric_subtrees(result); /* [REPL-EVAL/FOLD] comando ≡ expressão: mesmo
+  result = symmath::fold_numeric_subtrees(result); /* [REPL-EVAL/FOLD] comando ≡ expressão: mesmo
                                             fold que op_eval aplica à rota EXPRESSÃO */
   out->n_entries = 1;
   out->exact = true;
@@ -2761,7 +2700,7 @@ sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
   double x_value = 0.0;
   bool point_ok = text_to_expr(argv[2], &point_expr, &cat);
   if (point_ok) {
-    const Expression folded = fold_if_pure_numeric(point_expr);
+    const Expression folded = symmath::fold_if_pure_numeric(point_expr);
     if (const auto rat = folded.try_rational()) {
       if (!rat->numerator().fits_long_long() || !rat->denominator().fits_long_long()) {
         point_ok = false;

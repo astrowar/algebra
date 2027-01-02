@@ -14,105 +14,6 @@ bool g_derivative_computed_mode = false;
  * op_ndsolve valida nome/argumento/âncora; fora de ndsolve o catálogo segue fechado. */
 bool g_bare_function_call_mode = false;
 
-Expression normalize_basic(const Expression& e) {
-  if (e.is_null()) return e;
-  std::vector<Expression> kids;
-  kids.reserve(e.args().size());
-  for (const Expression& c : e.args()) kids.push_back(normalize_basic(c));
-  const auto rat_mul = [](const Rational& a, const Rational& b) {
-    return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
-  };
-  const auto rat_add = [](const Rational& a, const Rational& b) {
-    return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
-                    a.denominator() * b.denominator());
-  };
-  const auto rat_expr = [](const Rational& r) { return rational(r.numerator(), r.denominator()); };
-  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
-    /* achata Muls aninhados (recursivo). Fundem-se SO racionais nao-unitarios
-     * (|r| != 1): 1/2*2*x -> x*(...); -1*2*x fica -sin*2 (ordem do golden);
-     * 2*3*x -> 6*x. Unidades (+-1) e fatores nao-racionais mantem posicao. */
-    std::vector<Expression> flat;
-    const auto collect_mul = [&](const Expression& k, auto&& self) -> void {
-      if (k.type() == identity_of(AlgebraicNodeType::Mul)) {
-        for (const Expression& sub : k.args()) self(sub, self);
-      } else flat.push_back(k);
-    };
-    for (const Expression& k : kids) collect_mul(k, collect_mul);
-    std::vector<Rational> nonunit;
-    for (const Expression& f : flat) {
-      if (const auto r = f.try_rational()) if (*r != Rational(1) && *r != Rational(-1)) nonunit.push_back(*r);
-    }
-    Rational merged_prod(1);
-    if (nonunit.size() >= 2u) for (const Rational& x : nonunit) merged_prod = rat_mul(merged_prod, x);
-    std::vector<Expression> out;
-    bool inserted = false;
-    for (const Expression& f : flat) {
-      if (const auto r = f.try_rational()) {
-        if (*r != Rational(1) && *r != Rational(-1)) {
-          if (!inserted) {
-            if (nonunit.size() >= 2u) {
-              if (merged_prod == Rational(0)) return rat_expr(merged_prod);
-              if (merged_prod != Rational(1)) out.push_back(rat_expr(merged_prod));
-            } else out.push_back(f);
-            inserted = true;
-          }
-        } else out.push_back(f);
-      } else out.push_back(f);
-    }
-    if (out.empty()) return rat_expr(merged_prod);
-    if (out.size() == 1u) return out[0];
-    return make_mul(out);
-  }
-  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
-    /* achata Adds aninhados, preservando a ordem; racionais na primeira
-     * posicao racional (soma se >=2, unico se 1); zeros dropados. */
-    std::vector<Expression> flat;
-    const auto collect_add = [&](const Expression& k, auto&& self) -> void {
-      if (k.type() == identity_of(AlgebraicNodeType::Add)) {
-        for (const Expression& sub : k.args()) self(sub, self);
-      } else flat.push_back(k);
-    };
-    for (const Expression& k : kids) collect_add(k, collect_add);
-    std::vector<Rational> rats;
-    for (const Expression& f : flat) if (const auto r = f.try_rational()) rats.push_back(*r);
-    std::vector<Expression> out;
-    bool inserted = false;
-    for (const Expression& f : flat) {
-      if (const auto r = f.try_rational()) {
-        if (!inserted) {
-          if (rats.size() >= 2u) {
-            Rational sum(0);
-            for (const Rational& x : rats) sum = rat_add(sum, x);
-            out.push_back(rat_expr(sum));
-          } else if (*r != Rational(0)) out.push_back(f);
-          inserted = true;
-        }
-      } else out.push_back(f);
-    }
-    if (out.size() == 1u) return out[0];
-    return make_add(out);
-  }
-  if (e.type() == identity_of(AlgebraicNodeType::Pow) && kids.size() == 2u) {
-    const std::optional<Rational> base = kids[0].try_rational();
-    const std::optional<Rational> exp = kids[1].try_rational();
-    if (base && exp && exp->is_integer() && exp->numerator().fits_long_long()) {
-      const long long n = exp->numerator().to_long_long();
-      if (n >= -1000 && n <= 1000) {
-        if (n == 0) return rat_expr(Rational(1));
-        /* 0^(-k) é singular: Rational(den, 0) aborta via reject. Deixa o Pow
-         * intacto (medido: diff((((x*x)/(x-x))^3), x) dobrava x-x em 0 e
-         * construía Pow(0, -1) -> SIGABRT). */
-        if (base->is_zero() && n < 0) return e;
-        Rational result(1);
-        Rational factor = *base;
-        if (n < 0) factor = Rational(base->denominator(), base->numerator());
-        for (long long i = 0; i < (n > 0 ? n : -n); ++i) result = rat_mul(result, factor);
-        return rat_expr(result);
-      }
-    }
-  }
-  return e;
-}
 std::string span_to_string(const sm_parse_ctx& ctx, const sm_node& nd) {
   return std::string(ctx.src + nd.text_off, nd.text_len);
 }
@@ -277,7 +178,7 @@ bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
  * Dobra subárvores puramente numéricas primeiro: '2/2', '1+1' e '2.0' são inteiros
  * (try_rational só reconhece nó Rational; '1/2' chega como Pow(2,-1)). */
 bool conv_int_arg(const Expression& e, long lo, long* out) {
-  const Expression folded = fold_if_pure_numeric(e);
+  const Expression folded = symmath::fold_if_pure_numeric(e);
   const auto rat = folded.try_rational();
   if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) {
     return false;
@@ -294,7 +195,7 @@ bool parse_int_slot(const char* text, long long lo, long long* out) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
   if (!text_to_expr(text, &e, &cat)) return false;
-  const Expression folded = fold_if_pure_numeric(e);
+  const Expression folded = symmath::fold_if_pure_numeric(e);
   const auto rat = folded.try_rational();
   if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long()) return false;
   const long long v = rat->numerator().to_long_long();
@@ -945,7 +846,7 @@ static bool elementwise_compare(const Expression& a, const Expression& b, Compar
   if (!is_list(a) || !is_list(b)) return false;
   if (a.args().size() != b.args().size()) return false;
   auto numeric_double = [](const Expression& e) -> std::optional<double> {
-    const Expression folded = fold_numeric_subtrees(e);
+    const Expression folded = symmath::fold_numeric_subtrees(e);
     if (const auto r = folded.try_rational()) return NumericValue(*r).to_double();
     if (const auto p = folded.try_numeric_payload()) return p;
     return std::nullopt;

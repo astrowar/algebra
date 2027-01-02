@@ -25,6 +25,7 @@
 #include "symmath/algebra/factor.hpp"
 #include "symmath/algebra/parity.hpp"      /* [SPRINT-1/F2] parity via substitute+equivalent */
 #include "symmath/algebra/rational.hpp"
+#include "symmath/algebra/normalize.hpp" /* normalize_basic/fold_* (movidos da lib, 2027-01-02) */
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/algebra/structural.hpp"
 #include "symmath/algebra/trigonometric.hpp"
@@ -150,9 +151,6 @@ bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
 
 bool declared_function_name(const Expression& e);
 
-/* Normalizacao basica de apresentacao (D/diff): so fold racional/potencia
- * (1/2*2*x -> x*(...)); sem identidades trigometricas nem coleta de potencias. */
-Expression normalize_basic(const Expression& e);
 sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out);
 bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
                        std::vector<Expression>& args);
@@ -184,9 +182,6 @@ bool groebner_solve_system(const std::vector<Expression>& equations,
                            const char** refusal);
 bool solve_inequality_core(const Expression& relation_node, const Expression& variable,
                            InequalitySolution* out_sol, const char** refusal);
-Expression fold_if_pure_numeric(const Expression& e);
-bool subtree_is_closed_numeric(const Expression& e);
-Expression fold_numeric_subtrees(const Expression& e, bool in_add = false);
 bool system_has_equation(const std::vector<Expression>& equations);
 bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
                         const sm_node& nd, Expression* out);

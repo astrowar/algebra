@@ -217,6 +217,7 @@ target_sources(symmath PRIVATE
   src/algebra/trigonometric.cpp
   src/algebra/complex.cpp
   src/algebra/structural.cpp
+  src/algebra/normalize.cpp
   src/algebra/arith_fold.cpp
   src/algebra/parity.cpp
   src/algebra/algebraic_field.cpp

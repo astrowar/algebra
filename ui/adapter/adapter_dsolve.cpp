@@ -254,93 +254,7 @@ bool deq_rational_is_square(const Rational& value) { return exact_sqrt(value).ha
  * é IDENTIDADE matemática — soma de zero não muda valor — e a linha ganha legibilidade sem tocar na prova:
  * o oráculo já confirmou a família antes desta borda. A poda é recursiva em somas e refaz o nó com make_add;
  * um único filho volta a ser ele mesmo (nada de lista de tamanho um). */
-Expression deq_drop_zero_terms(const Expression& e) {
-  if (e.is_null()) return e;
-  /* [DSOLVE-ZERO/CABECA] Medido: y''−2y=0 publicava add(mul(<fn-sem-cabecalho>,C1),...) — esta poda
-   * recursiva RECONSTRUÍA todo nó não-Add com make_fn(FnKind::None), apagando o cabeçalho do exp()
-   * dentro de mul(C#k, exp(...)) (o comentário antigo dizia "inalcançável"; o ramo Mul torna o caso
-   * REAL assim que qualquer descendente muda). Agora cada tipo se reconstrói pelo próprio construtor;
-   * tipos exóticos voltam INTACTOS (poda incompleta é segura; cabeça perdida não é). */
-  std::vector<Expression> rebuilt;
-  bool changed = false;
-  for (const auto& arg : e.args()) {
-    const Expression child = deq_drop_zero_terms(arg);
-    if (!child.is_null() && !expr_equal(child, arg)) changed = true;
-    rebuilt.push_back(child.is_null() ? arg : child);
-  }
-    if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
-  {
-      if (!changed || rebuilt.empty()) return e;
-      /* PROVENIÊNCIA restrita ([DSOLVE-FOLD-ZERO/MUL]): fatores iguais a UM só são podados quando
-       * ALGUM filho ORIGINAL era a exponencial degenerada foldada abaixo (exp(0·t)→1). Goldens sem
-       * esse fold permanecem BYTE-A-BYTE — medido: o caso 66 ('x + 1 * (-x + C1)^(-1)') tem '1 *'
-       * direto do motor e sobrevive intacto (a poda genérica o alterava por ruído da reconstrução
-       * do Add). Identidade multiplicativa é apresentação, nunca decisão. */
-      bool folded_from_exp = false;
-      for (const Expression& original : e.args()) {
-        if (original.type() != identity_of(FunctionalNodeType::Fn) || original.fn_kind() != FnKind::Exp) continue;
-        const std::vector<Expression> exponent_arg = original.args();
-        if (exponent_arg.size() != 1u) continue;
-        const auto rat = expand(exponent_arg[0]).try_rational();
-        if (rat.has_value() && rat->is_zero()) folded_from_exp = true;
-      }
-      if (!folded_from_exp) {
-        /* Sem fold na vizinhança: CAMINHO LEGADA intacta (make_mul sobre os filhos recursados) —
-         * goldens byte-a-byte preservados (medido: o corpus 39 dependia da reconstrução canônica
-         * daqui para a ordem publicada do somatório interno). */
-        return make_mul(rebuilt);
-      }
-      std::vector<Expression> keep_factors;
-      for (Expression& factor : rebuilt) {
-        const auto rat = expand(factor).try_rational();
-        if (rat.has_value() && *rat == Rational{1}) continue;   // identidade multiplicativa
-        keep_factors.push_back(std::move(factor));
-      }
-      if (keep_factors.empty()) return number(1);
-      if (keep_factors.size() == 1u) return keep_factors.front();   // nada de lista de tamanho um
-      return make_mul(keep_factors);
-    }
-  } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
-      if (!changed || rebuilt.size() != 2u) return e;
-      return make_pow(rebuilt[0], rebuilt[1]);
-  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
-  {
-      /* [DSOLVE-FOLD-ZERO/EXP — item (a) do dono] Fold do expoente degenerado: exp(0·t)→1.
-       * Medido antes: y''+0·x·y==0 publicava 'exp(0 * x) * C1 + exp(0 * x) * C2 * x' pela rota
-       * <constcoef>; exp(0)=1 é identidade (zero como segunda verdade via expand+try_rational —
-       * aritmética canon existente), e a família dobrada C1 + C2*x é a MESMA que o GT Wolfram
-       * confirma (C[1]+x·C[2]). O fold roda ANTES do early-return !changed: medido — exp(0*x)
-       * nao muda nenhum descendente na recursao (mul(0,x) intacto), logo `changed` ficava
-       * false e o fold nunca disparava (dsolve(D(y,x)+D(y,x,2)==0,y) publicava 'exp(0 * x) * C2'). */
-      if (e.fn_kind() == FnKind::Exp && rebuilt.size() == 1u) {
-        const auto rat = expand(rebuilt[0]).try_rational();
-        if (rat.has_value() && rat->is_zero()) return number(1);
-      }
-      if (!changed) return e;
-      if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
-      return make_fn(e.fn_kind(), rebuilt);
-    }
-  } else if (is_kind(e.type(), StructuralNodeType::List)) {
-      if (!changed) return e;
-      return list(rebuilt);
-  } else if (is_kind(e.type(), AlgebraicNodeType::Add)) {
-      /* poda de parcelas nulas abaixo: cai no código comum após a cadeia */
-  } else {
-      return e;   /* Derivative/Hold/etc.: intacto — ausência de poda é seguro */
-  }
-
-  std::vector<Expression> keep;
-  for (const auto& arg : rebuilt) {
-    const auto rat = expand(arg).try_rational();
-    if (rat && rat->is_zero()) continue;   /* parcela nula: identidade removível */
-    keep.push_back(arg);
-  }
-  if (keep.empty()) return number(0);
-  /* Normalizar depois de podar: refazer a soma manualmente deixa aninhamento que a gramática da linha
-   * não relê, e a apresentação caía em verbatim canônico (medido). expand() devolve a forma única. */
-  return expand(make_add(keep));
-}
-
+/* drop_zero_terms movido para a lib (symmath/algebra/normalize.hpp, 2027-01-02). */
 void deq_refuse_qualifier(const char* reason, sm_result* out) {
   char buf[SYM_UI_MAX_QUAL];
   sm_cpy(buf, sizeof(buf), reason);
@@ -365,7 +279,7 @@ sm_status deq_publish(const SymbolicOdeResult& r, sm_result* out, bool* too_big)
    * pode derrubar um resultado provado. */
   Expression cleaned = r.family;
 
-    cleaned = deq_drop_zero_terms(r.family);
+    cleaned = symmath::drop_zero_terms(r.family);
   sm_result cleaned_out = *out;
   if (!expr_to_text(cleaned, &cleaned_out, too_big)) {
     return SYM_OP_RESOURCE_LIMIT;
@@ -1105,7 +1019,7 @@ sm_status fix_publish(const FixConstantsResult& result, sm_result* out, bool* to
   out->n_entries = 1;
   out->exact = true;
   /* Apresentação idêntica à de dsolve: poda de parcelas nulas (identidade) + C#k -> Ck na borda. */
-  const Expression cleaned = deq_drop_zero_terms(result.solution);
+  const Expression cleaned = symmath::drop_zero_terms(result.solution);
   if (!expr_to_text(cleaned, out, too_big)) {
     if (!expr_to_text(result.solution, out, too_big)) return SYM_OP_RESOURCE_LIMIT;
   }
