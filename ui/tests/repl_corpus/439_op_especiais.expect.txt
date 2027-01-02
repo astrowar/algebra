@@ -1721,11 +1721,11 @@ eval(erf(exp(-z/2)))[exato] erf(exp(-pi))
 x = pi[exato] pi
 y = e[exato] e
 z = x + y[exato] pi + e
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + e)))
+eval(erf(exp(-z/2)))[exato] erf(exp(-(pi + e) * 1/2))
 x = pi[exato] pi
 y = I[exato] I
 z = x + y[exato] pi + I
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + I)))
+eval(erf(exp(-z/2)))[exato] erf(exp(-(pi + I) * 1/2))
 x = pi[exato] pi
 y = inf[exato] +infinity
 z = x + y[exato] +infinity
@@ -1753,7 +1753,7 @@ eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e + 1/2))
 x = e[exato] e
 y = pi[exato] pi
 z = x + y[exato] e + pi
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + e)))
+eval(erf(exp(-z/2)))[exato] erf(exp(-(e + pi) * 1/2))
 x = e[exato] e
 y = e[exato] e
 z = x + y[exato] e + e
@@ -1761,7 +1761,7 @@ eval(erf(exp(-z/2)))[exato] erf(exp(-e))
 x = e[exato] e
 y = I[exato] I
 z = x + y[exato] e + I
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (e + I)))
+eval(erf(exp(-z/2)))[exato] erf(exp(-(e + I) * 1/2))
 x = e[exato] e
 y = inf[exato] +infinity
 z = x + y[exato] +infinity
@@ -1789,11 +1789,11 @@ eval(erf(exp(-z/2)))[exato] erf(exp(1/2-1/2I))
 x = I[exato] I
 y = pi[exato] pi
 z = x + y[exato] I + pi
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (pi + I)))
+eval(erf(exp(-z/2)))[exato] erf(exp(-(I + pi) * 1/2))
 x = I[exato] I
 y = e[exato] e
 z = x + y[exato] I + e
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * (e + I)))
+eval(erf(exp(-z/2)))[exato] erf(exp(-(I + e) * 1/2))
 x = I[exato] I
 y = I[exato] I
 z = x + y[exato] I + I

@@ -372,6 +372,10 @@ somente após verificação de resíduo pelo oráculo da casa.
   potencial F=x²+xy+y² (∂F/∂x=M ✓, ∂F/∂y=N ✓) ⇒ família implícita x²+xy+y²=C₁.
   GT confirma a identidade do potencial (True) e dá ramos explícitos equivalentes.
   Expect atualizado pós-**BUG-2**: saída infix `x * y + x^2 + y^2==C1`. PASS.
+  Re-pin 2027-01-02 (apresentação só): a ordem das `condicoes:` passou a ser
+  `v != -1/2, nonzero(x), nonzero(-2 * v^2 - 2 * v - 2)` (mesmo conjunto;
+  `Assumptions::with` é append-only e `nonzero(x)` é acrescentado por último
+  após as condições do solver separável) — golden regenerado, código intacto.
 - **42_dsolve_bernoulli_classe** — y′+(1/x)y=−x²y²: substituição v=y^(1−n)=1/y lineariza
   (v′−v/x=x², fator integrante 1/x) ⇒ v=x³/2+C₁x ⇒ y=1/(x³/2+C₁x)=(x³/2+C₁x)⁻¹.
   GT `2/(x(x²+2C[1]))` — mesma família (multiplicando num e den por 2). PASS.
@@ -2273,6 +2277,11 @@ em `ast_args.hpp` (π/e, potências de expoente ≥ 0; recusa base negativa frac
 `inf + sqrt(-2)` dobrava errado para +infinity antes) usado por `fold_sum`,
 `candidate_impl` (Add e Mul, qualquer número de infinitos); `∞ − ∞`, `0·∞`, `∞ + I`
 e `∞ + x` ficam indeterminados/honestos.
+
+Re-pin 2027-01-02 (apresentação só): nas 6 linhas `eval(erf(exp(-z/2)))` com
+`z` soma de duas constantes entre {π, e, I}, a renderização canônica passou
+de `-1/2 * (A + B)` para `-(A + B) * 1/2` — mesmo valor; golden regenerado,
+código intacto.
 
 ## 440_diff_intg_recusas
 Recusas honestas de `diff`/`intg` que abortavam (rc=127, trap em value_of sobre

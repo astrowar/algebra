@@ -1,3 +1,3 @@
 dsolve(derivative(y,[1]) == -(2*x+y)/(2*y+x), y)[exato] <homogeneous> -1/2 * log(2 + 2 * y * x^(-1) + 2 * (y * x^(-1))^2)==log(abs(x)) + C1
 condicoes:
-nonzero(x), nonzero(-2 * v^2 - 2 * v - 2), v != -1/2
+v != -1/2, nonzero(x), nonzero(-2 * v^2 - 2 * v - 2)
