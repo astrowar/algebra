@@ -7,6 +7,11 @@ linha. `[~]` = parcial (o residual é o que falta).
 
 **Total: 25 parciais · 0 abertos · 0 fechados neste arquivo.**
 
+> Atualização (2027-01-02, HEAD `8c5b91dc`): estado das suítes
+> re-medindo — biblioteca **62/62** e UI/REPL **563/563** em CTest.
+> Os itens abaixo não foram re-auditados um a um nesta data; o
+> cabeçalho de 28/dez segue sendo a última revisão item a item.
+
 | Estado | ID | Pendência — residual (o que falta) | Fonte |
 |---|---|---|---|
 | [~] | C-G01 | Otimização com restrições — gradientes não-exatos, fronteiras não-diádicas | B1 |

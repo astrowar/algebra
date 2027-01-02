@@ -15,6 +15,29 @@
       }
     },
     {
+      "name": "host-dev",
+      "displayName": "Host dev (Release, sem UI)",
+      "description": "Gate host-dev do CI: Release, testes da biblioteca sem UI (62 testes). Preset restaurado 2027-01-02: as opções SYMMATH_ALLOW_EXCEPTIONS/SYMMATH_DEV_OPT do preset original não existem mais.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "SYMMATH_BUILD_UI": "OFF"
+      }
+    },
+    {
+      "name": "host-sanitize",
+      "displayName": "Sanitizers (ASan+UBSan, Debug) — gate Q-01",
+      "description": "Gate persistente de sanitizers: Debug + ASan/UBSan. ctest completo via preset de teste com halt_on_error.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+      }
+    },
+    {
       "name": "esp32s3",
       "displayName": "ESP32-S3 (cross, toolchain Expressif)",
       "description": "Build cruzado com xtensa-esp32s3-elf-gcc 14.2.0 (Arduino15/packages/esp32): lib + UI, sem testes/exemplos. Gera ui/firmware.bin flashavel (bootloader + particoes + app via esptool). MinGW NUNCA gera codigo ESP32.",
@@ -32,9 +55,9 @@
     }
   ],
   "buildPresets": [
-    // Sem "jobs": o Ninja usa o numero de CPUs logicas da maquina
-    // (um teto fixo de 10 deixava metade de uma maquina de 28 ociosas).
     { "name": "normal", "configurePreset": "normal" },
+    { "name": "host-dev", "configurePreset": "host-dev" },
+    { "name": "host-sanitize", "configurePreset": "host-sanitize" },
     { "name": "esp32s3", "configurePreset": "esp32s3" }
   ],
   "testPresets": [
@@ -43,6 +66,22 @@
       "configurePreset": "normal",
       "output": { "outputOnFailure": true },
       "description": "ctest raiz (suites da biblioteca + UI)"
+    },
+    {
+      "name": "host-dev",
+      "configurePreset": "host-dev",
+      "output": { "outputOnFailure": true },
+      "description": "ctest raiz (suites da biblioteca, sem UI)"
+    },
+    {
+      "name": "host-sanitize",
+      "configurePreset": "host-sanitize",
+      "output": { "outputOnFailure": true },
+      "environment": {
+        "ASAN_OPTIONS": "halt_on_error=1:abort_on_error=1",
+        "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1:abort_on_error=1"
+      },
+      "description": "ctest completo sob ASan+UBSan (halt_on_error)"
     }
   ]
 }

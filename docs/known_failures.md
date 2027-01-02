@@ -1,5 +1,9 @@
 # Falhas conhecidas (estado em 2026-12-26, branch `v2`)
 
+> **Atualização (2027-01-02, HEAD `8c5b91dc`):** biblioteca **62/62** e
+> UI/REPL **563/563** em CTest — KF-1 e os demais itens abaixo seguem
+> fechados; as contagens de 48/48 abaixo são o estado daquela época.
+
 Última medição: `ctest --test-dir build -j10` → **48/48 testes passam**
 (verificado após o re-pin KF-1 em `0587f932`). As falhas abaixo foram
 **pré-existentes** (verificadas no HEAD limpo `36be544d` via `git stash`,

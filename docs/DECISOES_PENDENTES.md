@@ -19,6 +19,12 @@
 > falhando era 446/449, não 447/449 — o número acima é o verificado
 > após a re-gravação.
 >
+> **Atualização (2027-01-02, HEAD `8c5b91dc`):** as contagens acima
+> estão superseded — biblioteca **62/62** e UI/REPL **563/563** em
+> CTest (incl. `smoke_adapter`, modos `adapter_*` e corpus; goldens
+> 41 e 439 re-pinados por drift de apresentação). As decisões abaixo
+> permanecem como estavam; só o estado das suítes mudou.
+>
 > **Como decidir:** cada item tem um campo **"Decisão pedida"** ao fim.
 > Responder apenas com a letra da opção escolhida é suficiente; o
 > executor traduz a letra para o trabalho. Itens que dependem de outro
