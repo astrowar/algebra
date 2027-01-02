@@ -144,46 +144,16 @@ NeSolve ne_solve_exp(const NePoly& r, const NePoly& p) {
 
 // Sistema pareado para R * sin(P) / R * cos(P):
 //   S' + P' T = target_sin,   T' - P' S = target_cos.
+NeSolve ne_solve_paired_poly(const NePoly& r, const NePoly& exp_deriv, const NePoly& phase_deriv,
+                            bool want_sin);
+NePoly ne_neg_poly(const NePoly& poly);
+
 NeSolve ne_solve_trig(const NePoly& r, const NePoly& p, bool want_sin) {
-  if (ne_is_zero(r)) return NeSolve::Consistent;
-  const int d = ne_degree(r);
-  const int max_deg = std::max(d, (ne_degree(p) - 1) + d);
-  const NePoly pd = ne_deriv(p);
-  const std::size_t cols = static_cast<std::size_t>(2 * (d + 1));
-  // Duas equações por grau k: linha 2k (sen) e linha 2k+1 (cos).
-  detail::RatGrid matrix(static_cast<std::size_t>(2 * (max_deg + 1)), detail::RatVec(cols, Rational(0)));
-  detail::RatVec rhs(static_cast<std::size_t>(2 * (max_deg + 1)), Rational(0));
-  for (int k = 0; k <= max_deg; ++k) {
-    const Rational target = (k <= d) ? r[static_cast<std::size_t>(k)] : Rational(0);
-    // Equação sen (linha 2k): S' + P' T = target_sin.
-    if (k + 1 <= d) matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>(k + 1)] =
-        canon_rat_add(matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>(k + 1)],
-                      Rational(static_cast<long long>(k + 1)));
-    for (int i = 0; i <= ne_degree(pd) && i <= k; ++i) {
-      const int j = k - i;
-      if (j < 0 || j > d) continue;
-      matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>((d + 1) + j)] =
-          canon_rat_add(matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>((d + 1) + j)],
-                        pd[static_cast<std::size_t>(i)]);
-    }
-    if (want_sin) rhs[static_cast<std::size_t>(2 * k)] = target;
-    // Equação cos (linha 2k+1): T' - P' S = target_cos.
-    if (k + 1 <= d) matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>((d + 1) + k + 1)] =
-        canon_rat_add(matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>((d + 1) + k + 1)],
-                      Rational(static_cast<long long>(k + 1)));
-    for (int i = 0; i <= ne_degree(pd) && i <= k; ++i) {
-      const int j = k - i;
-      if (j < 0 || j > d) continue;
-      matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>(j)] =
-          canon_rat_add(matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>(j)],
-                        canon_rat_neg(pd[static_cast<std::size_t>(i)]));
-    }
-    if (!want_sin) rhs[static_cast<std::size_t>(2 * k + 1)] = target;
-  }
-  const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
-  if (!solved.decided) return NeSolve::Undecided;
-  return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
+  // Sem exp: derivada do expoente nula e fase negada (S' + P' T, T' - P' S
+  // com P = -fase do sistema exp*trig).
+  return ne_solve_paired_poly(r, NePoly{Rational(0)}, ne_neg_poly(ne_deriv(p)), want_sin);
 }
+
 
 // --- [C-G02 rational/product] Coeficiente racional R = A/D e produtos exp*trig ---
 // Para R racional, a ansatz de Liouville usa S (e T) com o MESMO denominador D:
@@ -409,12 +379,14 @@ NeSolve ne_solve_trig_rational(const NeRat& r, const NePoly& p, bool want_sin) {
 
 // Paired polynomial system for R*exp(P)*sin(Q) / R*exp(P)*cos(Q):
 //   S' + P' S - Q' T = target_sin,   Q' S + T' + P' T = target_cos.
-NeSolve ne_solve_exp_trig(const NePoly& r, const NePoly& p, const NePoly& q, bool want_sin) {
+// Sistema pareado S/T para R*exp(P)*sin/cos(Q):
+//   S' + P' S - Q' T = target_sin,   Q' S + T' + P' T = target_cos.
+// ne_solve_trig e o caso P' = 0 com fase negada; ne_solve_exp_trig o caso geral.
+NeSolve ne_solve_paired_poly(const NePoly& r, const NePoly& exp_deriv, const NePoly& phase_deriv,
+                            bool want_sin) {
   if (ne_is_zero(r)) return NeSolve::Consistent;
   const int d = ne_degree(r);
-  const NePoly pd = ne_deriv(p);
-  const NePoly qd = ne_deriv(q);
-  const int max_deg = std::max(d, std::max(ne_degree(pd) + d, ne_degree(qd) + d));
+  const int max_deg = std::max(d, std::max(ne_degree(exp_deriv) + d, ne_degree(phase_deriv) + d));
   const std::size_t cols = static_cast<std::size_t>(2 * (d + 1));
   detail::RatGrid matrix(static_cast<std::size_t>(2 * (max_deg + 1)), detail::RatVec(cols, Rational(0)));
   detail::RatVec rhs(static_cast<std::size_t>(2 * (max_deg + 1)), Rational(0));
@@ -424,26 +396,26 @@ NeSolve ne_solve_exp_trig(const NePoly& r, const NePoly& p, const NePoly& q, boo
     const std::size_t cos_row = static_cast<std::size_t>(2 * k + 1);
     if (k + 1 <= d) ne_add_entry(matrix, sin_row, static_cast<std::size_t>(k + 1),
                                  Rational(static_cast<long long>(k + 1)));
-    for (int i = 0; i <= ne_degree(pd) && i <= k; ++i) {
+    for (int i = 0; i <= ne_degree(exp_deriv) && i <= k; ++i) {
       const int j = k - i;
-      if (j >= 0 && j <= d) ne_add_entry(matrix, sin_row, static_cast<std::size_t>(j), pd[static_cast<std::size_t>(i)]);
+      if (j >= 0 && j <= d) ne_add_entry(matrix, sin_row, static_cast<std::size_t>(j), exp_deriv[static_cast<std::size_t>(i)]);
     }
-    for (int i = 0; i <= ne_degree(qd) && i <= k; ++i) {
+    for (int i = 0; i <= ne_degree(phase_deriv) && i <= k; ++i) {
       const int j = k - i;
       if (j >= 0 && j <= d)
-        ne_add_entry(matrix, sin_row, static_cast<std::size_t>((d + 1) + j), canon_rat_neg(qd[static_cast<std::size_t>(i)]));
+        ne_add_entry(matrix, sin_row, static_cast<std::size_t>((d + 1) + j), canon_rat_neg(phase_deriv[static_cast<std::size_t>(i)]));
     }
     if (want_sin) rhs[sin_row] = target;
-    for (int i = 0; i <= ne_degree(qd) && i <= k; ++i) {
+    for (int i = 0; i <= ne_degree(phase_deriv) && i <= k; ++i) {
       const int j = k - i;
-      if (j >= 0 && j <= d) ne_add_entry(matrix, cos_row, static_cast<std::size_t>(j), qd[static_cast<std::size_t>(i)]);
+      if (j >= 0 && j <= d) ne_add_entry(matrix, cos_row, static_cast<std::size_t>(j), phase_deriv[static_cast<std::size_t>(i)]);
     }
     if (k + 1 <= d) ne_add_entry(matrix, cos_row, static_cast<std::size_t>((d + 1) + k + 1),
                                  Rational(static_cast<long long>(k + 1)));
-    for (int i = 0; i <= ne_degree(pd) && i <= k; ++i) {
+    for (int i = 0; i <= ne_degree(exp_deriv) && i <= k; ++i) {
       const int j = k - i;
       if (j >= 0 && j <= d)
-        ne_add_entry(matrix, cos_row, static_cast<std::size_t>((d + 1) + j), pd[static_cast<std::size_t>(i)]);
+        ne_add_entry(matrix, cos_row, static_cast<std::size_t>((d + 1) + j), exp_deriv[static_cast<std::size_t>(i)]);
     }
     if (!want_sin) rhs[cos_row] = target;
   }
@@ -451,6 +423,11 @@ NeSolve ne_solve_exp_trig(const NePoly& r, const NePoly& p, const NePoly& q, boo
   if (!solved.decided) return NeSolve::Undecided;
   return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
 }
+
+NeSolve ne_solve_exp_trig(const NePoly& r, const NePoly& p, const NePoly& q, bool want_sin) {
+  return ne_solve_paired_poly(r, ne_deriv(p), ne_deriv(q), want_sin);
+}
+
 NeSolve ne_solve_exp_trig_rational(const NeRat& r, const NePoly& p, const NePoly& q, bool want_sin) {
   return ne_solve_trig_rational_core(r, &p, q, want_sin);
 }
