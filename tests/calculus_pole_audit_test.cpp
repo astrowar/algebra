@@ -6714,6 +6714,35 @@ void test_dec_fut05_pv_product_more_than_two_faces() {
         "[L-DEC-FUT-05 >2] tan^2(x^2)*sec(x^2)*csc(x^2): non-affine stays a named refusal");
 }
 
+// --- integrate_call: ponto de entrada unificado (despacho 0/1/N faixas) -----------------------
+// Paridade byte-a-byte com as faces que ele despacha: o roteamento mora na
+// biblioteca (adaptador/REPL monta o pedido, nao decide a face).
+void test_integrate_call_despacha_faces() {
+  const Expression integrand = make_fn(FnKind::Sin, {X()});
+  const IntegrationResult via_call = integrate_call(IntegrateCall{integrand, X(), {}, {}, {}});
+  const IntegrationResult direct = integrate(integrand, X());
+  check(via_call.status == direct.status && expr_equal(via_call.value, direct.value),
+        "integrate_call sem faixas == integrate() (indefinida)");
+
+  const IntegrationResult def_call =
+      integrate_call(IntegrateCall{X(), {}, {IteratedRange{X(), N(1), N(2)}}, {}, {}});
+  const IntegrationResult def_direct = integrate_definite(X(), IteratedRange{X(), N(1), N(2)});
+  check(def_call.status == def_direct.status && expr_equal(def_call.value, def_direct.value) &&
+            value_equals_rational(def_call, 3, 2),
+        "integrate_call com 1 faixa == integrate_definite() (∫₁² x dx = 3/2)");
+
+  const IntegrationResult it_call = integrate_call(
+      IntegrateCall{mul({X(), symbol("y")}), {},
+                    {IteratedRange{X(), N(0), N(1)}, IteratedRange{symbol("y"), N(0), N(1)}}, {}, {}});
+  const IntegrationResult it_direct = integrate_iterated(
+      mul({X(), symbol("y")}),
+      {IteratedRange{X(), N(0), N(1)}, IteratedRange{symbol("y"), N(0), N(1)}});
+  check(it_call.status == it_direct.status && expr_equal(it_call.value, it_direct.value) &&
+            value_equals_rational(it_call, 1, 4),
+        "integrate_call com 2 faixas == integrate_iterated() (∫₀¹∫₀¹ xy = 1/4)");
+}
+
+
 }  // namespace
 
 // --- [DEFNAMED] CAUSA nomeada da recusa DEFINIDA -------------------------------------------------
@@ -7649,6 +7678,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("ftc_param_seno_composicao_solve_e_derivada", test_ftc_param_seno_composicao_solve_e_derivada);
   scenario("ftc_param_log_formal_condicional", test_ftc_param_log_formal_condicional);
   scenario("ftc_param_iterada_unica_delega_para_definida", test_ftc_param_iterada_unica_delega_para_definida);
+  scenario("integrate_call_despacha_faces", test_integrate_call_despacha_faces);
   return report("auditoria de polos em integral definida valida");
 }
 

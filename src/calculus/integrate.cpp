@@ -832,6 +832,15 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
   return publish_conditions(integrate_impl(expression, variable, assumptions, options));
 }
 
+// Despacho unico: a forma do pedido decide a face (0/1/N faixas).
+IntegrationResult integrate_call(const IntegrateCall& call) {
+  if (call.ranges.empty())
+    return integrate(call.expression, call.variable, call.assumptions, call.options);
+  if (call.ranges.size() == 1u)
+    return integrate_definite(call.expression, call.ranges[0], call.assumptions, call.options);
+  return integrate_iterated(call.expression, call.ranges, call.assumptions, call.options);
+}
+
 }  // namespace symmath
 
 // [ROM-PAS-6] Out-of-line definitions of the public result/argument special members declared in

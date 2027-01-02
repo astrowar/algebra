@@ -614,11 +614,10 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     IntegrateOptions opts;
     opts.domain = AntiderivativeDomain::Real;   /* mesma política das faces irmãs ([QUAD-PARAM/2a]) */
 
-      /* UMA faixa ⇒ integrate_definite: mesma paridade da forma-expressão com a forma legacy
-       * plana (gate de bordas simbólicas idêntico; ver nota na rota expressão). */
+      /* UMA faixa => definida, varias => iterada: a decisao 1/N mora em
+       * integrate_call (biblioteca); aqui so se monta o pedido. */
       IntegrationResult r =
-          ranges.size() == 1u ? integrate_definite(body, ranges[0], Assumptions(), opts)
-                              : integrate_iterated(body, ranges, Assumptions(), opts);
+          integrate_call(IntegrateCall{body, {}, ranges, Assumptions(), opts});
       /* lista de dependência INVERTIDA: recusa nomeada com o literal VERBATIM da lib em vez do
        * valor condicional mudo (E6 §5.2 pediu exatamente este diagnóstico; parity CMD≡expr). */
       if (r.resolved() && r.refusal == IntegrationRefusal::IterRangeInverted) {
@@ -659,7 +658,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
        * resultado existente mudou (medido: lote de 14 integrais byte-idêntico antes/depois). */
       IntegrateOptions opts;
       opts.domain = AntiderivativeDomain::Real;
-      return integrate_one(integrate(f, x, assumed, opts), out, &too_big);
+      return integrate_one(integrate_call(IntegrateCall{f, x, {}, assumed, opts}), out, &too_big);
     }
     // [SHC-221 / BATCH-ui-fixes member 1] Bound argument consumption by argc AT THE DOOR: the
     // former code read argv[3] whenever argc > 2, so an argc==3 call consumed an UNINITIALIZED
@@ -678,7 +677,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
      * senão intg(f,x) e intg(f,x,lo,hi) responderiam com politicas diferentes para o mesmo integrando. */
     IntegrateOptions opts;
     opts.domain = AntiderivativeDomain::Real;
-    return integrate_one(integrate_definite(f, range, assumed, opts), out, &too_big);
+    return integrate_one(integrate_call(IntegrateCall{f, {}, {range}, assumed, opts}), out, &too_big);
 }
 
 /* ======================= [DSOLVE/D] sintaxe D(f,x[,n]) e rota por equação =====================

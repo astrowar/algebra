@@ -97,6 +97,19 @@ struct IteratedRange {
   Expression upper;
 };
 
+// Pedido unificado de integracao: o UNICO ponto de entrada para quem despacha
+// por forma (ex.: adaptador/REPL). A decisao indefinite/definida/iterada mora
+// aqui na biblioteca (ranges vazio => indefinida em `variable`; 1 faixa =>
+// definida; N faixas => iterada) em vez de reimplementada em cada chamador.
+struct IntegrateCall {
+  Expression expression;
+  Expression variable;                       // so usado quando ranges esta vazio
+  std::vector<IteratedRange> ranges;         // vazio => indefinida
+  Assumptions assumptions = {};
+  IntegrateOptions options = {};
+};
+
+
 /// CAUSA estruturada de recusa em integral DEFINIDA (append-only: nunca renumerar valores).
 /// Cada valor tem UM literal canonico em definite_refusal_name(); consumidor presentation publica
 /// esse literal, nunca inventa texto proprio.
@@ -226,6 +239,11 @@ SYMMATH_API const char* integration_refusal_name(IntegrationRefusal cause);
 SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expression& variable,
                             const Assumptions& assumptions = {},
                             const IntegrateOptions& options = {});
+
+// Despacho unico de IntegrateCall: 0 faixas => indefinida, 1 => definida, N => iterada.
+/// Despacha IntegrateCall para a face correspondente (integrate /
+/// integrate_definite / integrate_iterated) com assumptions/options intactos.
+SYMMATH_API IntegrationResult integrate_call(const IntegrateCall& call);
 
 // ===== Decisão de não-elementaridade (C-G02 residual, fatia contida Risch) =====
 // decide_integral_elementarity é uma decisão de CLASSE NARRA, não um
