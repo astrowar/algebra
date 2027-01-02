@@ -2050,8 +2050,7 @@ struct ScaledFn {
   std::vector<Expression> rest;
   Expression fn;
 };
-std::optional<ScaledFn> split_scaled_fn(const Expression& expression, FnKind kind,
-                                         bool require_empty_identity) {
+std::optional<ScaledFn> split_scaled_fn(const Expression& expression, bool require_empty_identity) {
   std::vector<Expression> factors;
   canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
   ScaledFn result;
@@ -2059,8 +2058,8 @@ std::optional<ScaledFn> split_scaled_fn(const Expression& expression, FnKind kin
   for (const Expression& factor : factors) {
     if (const auto literal = factor.try_rational()) { result.scale = canon_rat_mul(result.scale, *literal); continue; }
     if (known_positive_pow_constant(factor)) { result.rest.push_back(factor); continue; }
-    if (have_fn || factor.type() != identity_of(FunctionalNodeType::Fn) || factor.fn_kind() != kind ||
-        ast_arg_count(factor) != 1 || (require_empty_identity && !factor.node()->fn_payload_ref().identity.empty()))
+    if (have_fn || factor.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(factor) != 1 ||
+        (require_empty_identity && !factor.node()->fn_payload_ref().identity.empty()))
       return std::nullopt;
     have_fn = true;
     result.fn = factor;
@@ -2115,9 +2114,9 @@ const TailRule* find_tail_rule(FnKind fn) {
   return nullptr;
 }
 
-std::optional<Expression> affine_fn_tail(const Expression& expression, const Expression& variable,
+inline std::optional<Expression> affine_fn_tail(const Expression& expression, const Expression& variable,
                                          ExtendedKind kind, const TailRule& rule,
-                                         const ScaledFn* precomputed = nullptr) {
+                                         std::optional<ScaledFn> precomputed = std::nullopt) {
   const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
   Rational scale{1};
   std::vector<Expression> rest;
@@ -2128,13 +2127,12 @@ std::optional<Expression> affine_fn_tail(const Expression& expression, const Exp
       return std::nullopt;
     fn = expression;
   } else {
-    const auto owned = precomputed ? std::nullopt
-                                    : split_scaled_fn(expression, rule.fn, rule.require_empty_identity);
-    const ScaledFn* decomp = precomputed ? precomputed : owned ? &*owned : nullptr;
-    if (!decomp) return std::nullopt;
+    auto decomp = precomputed ? std::move(precomputed)
+                              : split_scaled_fn(expression, rule.require_empty_identity);
+    if (!decomp || decomp->fn.fn_kind() != rule.fn) return std::nullopt;
     scale = decomp->scale;
-    rest = decomp->rest;
-    fn = decomp->fn;
+    rest = std::move(decomp->rest);
+    fn = std::move(decomp->fn);
   }
   int slope_sign = 0;
   if (rule.slope_method == TailSlopeMethod::SlopeSign) {
@@ -2194,7 +2192,7 @@ struct AffineHit {
 // maximo uma vez) e consulta find_tail_rule. BareOnly exige a funcao
 // isolada — produto (mesmo com escala 1) recusa e cai nas estrategias
 // restantes. Hit devolve o trace/descricao da regra que decidiu.
-const char* trace_for(const TailRule& rule) {
+inline const char* trace_for(const TailRule& rule) {
   switch (rule.fn) {
     case FnKind::ArcTan: return "limit/arctan_tail";
     case FnKind::Erf: return "limit/erf_tail";
@@ -2204,7 +2202,7 @@ const char* trace_for(const TailRule& rule) {
   }
 }
 
-const char* description_for(const TailRule& rule) {
+inline const char* description_for(const TailRule& rule) {
   switch (rule.fn) {
     case FnKind::ArcTan:
       return "cauda arctan: c·arctan(a.x+b) em +-inf vale c·(+/-pi/2) (ramo principal Real)";
@@ -2216,7 +2214,7 @@ const char* description_for(const TailRule& rule) {
   }
 }
 
-std::optional<AffineHit> affine_tail_once(const Expression& expression, const Expression& variable,
+inline std::optional<AffineHit> affine_tail_once(const Expression& expression, const Expression& variable,
                                           ExtendedKind kind) {
   const TailRule* rule = nullptr;
   std::optional<ScaledFn> decomp;
@@ -2232,32 +2230,19 @@ std::optional<AffineHit> affine_tail_once(const Expression& expression, const Ex
     if (rule->require_empty_identity && !expression.node()->fn_payload_ref().identity.empty())
       return std::nullopt;
   } else if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
-    std::vector<Expression> factors;
-    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
-    ScaledFn scanned;
-    bool have_fn = false;
-    for (const Expression& factor : factors) {
-      if (const auto literal = factor.try_rational()) { scanned.scale = canon_rat_mul(scanned.scale, *literal); continue; }
-      if (known_positive_pow_constant(factor)) { scanned.rest.push_back(factor); continue; }
-      if (have_fn || factor.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(factor) != 1)
-        return std::nullopt;
-      have_fn = true;
-      scanned.fn = factor;
-    }
-    if (!have_fn) return std::nullopt;
-    rule = find_tail_rule(scanned.fn.fn_kind());
+    decomp = split_scaled_fn(expression, false);
+    if (!decomp) return std::nullopt;
+    rule = find_tail_rule(decomp->fn.fn_kind());
     if (!rule || rule->decomposition == TailDecomposition::BareOnly) return std::nullopt;
-    if (rule->require_empty_identity && !scanned.fn.node()->fn_payload_ref().identity.empty())
+    if (rule->require_empty_identity && !decomp->fn.node()->fn_payload_ref().identity.empty())
       return std::nullopt;
-    decomp = std::move(scanned);
   } else {
     return std::nullopt;
   }
-  if (const auto hit = affine_fn_tail(expression, variable, kind, *rule, &*decomp))
+  if (const auto hit = affine_fn_tail(expression, variable, kind, *rule, std::move(decomp)))
     return AffineHit{*hit, trace_for(*rule), description_for(*rule)};
   return std::nullopt;
 }
-
 /**
  * @details [DI-INTEG/gap-D02] c·log(a·x+b) com argumento AFIM crescendo em +∞ diverge para +∞ (log não limitado — fato elementar, sem claim assintótico novo).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
