@@ -543,9 +543,10 @@ static bool op_intg(const std::string& name, const sm_parse_ctx& pc,
       std::vector<Expression> range_vars;
       for (const IteratedRange& rr : ranges) range_vars.push_back(rr.variable);
       const Expression body = restore_declared_for_solve(args[0], range_vars);
+      /* UMA faixa => definida, varias => iterada: a decisao 1/N mora em
+       * integrate_call (biblioteca); aqui so se monta o pedido. */
       IntegrationResult r =
-          ranges.size() == 1u ? integrate_definite(body, ranges[0], Assumptions(), opts)
-                              : integrate_iterated(body, ranges, Assumptions(), opts);
+          integrate_call(IntegrateCall{body, {}, ranges, Assumptions(), opts});
       if (!r.resolved()) {
         return conv_refuse(r.refusal != IntegrationRefusal::None
                                ? integration_refusal_name(r.refusal)
@@ -562,7 +563,8 @@ static bool op_intg(const std::string& name, const sm_parse_ctx& pc,
     if (args.size() == 2u) {
       if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
       const Expression body = restore_declared_for_solve(args[0], std::vector<Expression>{args[1]});
-      IntegrationResult r = integrate(body, args[1], Assumptions(), opts);
+      IntegrationResult r =
+          integrate_call(IntegrateCall{body, args[1], {}, Assumptions(), opts});
       /* Paridade com integrate_one (forma-comando): causa tipada da lib quando classificada;
        * senão o status carrega o veredito (divergent/unresolved — nunca genérico). */
       if (!r.resolved())
@@ -576,7 +578,7 @@ static bool op_intg(const std::string& name, const sm_parse_ctx& pc,
       if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
       IteratedRange range{args[1], args[2], args[3]};
       const Expression body = restore_declared_for_solve(args[0], std::vector<Expression>{args[1]});
-      IntegrationResult r = integrate_definite(body, range, Assumptions(), opts);
+      IntegrationResult r = integrate_call(IntegrateCall{body, {}, {range}, Assumptions(), opts});
       if (!r.resolved())
         return conv_refuse(r.refusal != IntegrationRefusal::None
                                ? integration_refusal_name(r.refusal)
