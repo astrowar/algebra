@@ -926,7 +926,7 @@ A system with parameters is solved parametrically, with the usual
 `condicoes:`:
 
 ```text
-> solve([x+y==a,x-y==b],[x,y])[exato] <complete> x=1/2 * (b + a), y=-(b - a) * 1/2
+> solve([x+y==a,x-y==b],[x,y])[exato] <complete> x=(b + a) * 1/2, y=-(b - a) * 1/2
 
 > solve([a*x+b==0,x-y==1],[x,y])[exato] <complete> x=b * (-a)^(-1), y=(b + a) * (-a)^(-1)
 condicoes:

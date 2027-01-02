@@ -328,8 +328,8 @@ the numerator over the negative power.
 
 **Unit numerators print explicitly.** A unit numerator over a
 binomial or trinomial denominator prints as `1 / (x^2 - 1)`,
-with the `1` present. This occurs for `expand`, `cancel`,
-`factor`, and `together` alike:
+with the `1` present. This occurs for `expand`, `cancel`, and
+`together` alike; `factor` instead factors the denominator:
 
 ```text
 > expand(1/(x^2-1))[exato] 1 / (x^2 - 1)
@@ -338,7 +338,7 @@ with the `1` present. This occurs for `expand`, `cancel`,
 
 > cancel(1/(x^2-1))[exato] 1 / (x^2 - 1)
 
-> factor(1/(x^2-1))[exato] 1 / (x^2 - 1)
+> factor(1/(x^2-1))[exato] ((x - 1) * (x + 1))^(-1)
 
 > together(1/(x^2-1))[exato] 1 / (x^2 - 1)
 ```
@@ -468,13 +468,13 @@ and cube routes see through the expanded form:
 
 *Multivariate shapes in general.* Some multivariate inputs do
 factor — `factor(x^2*y^2-1)` gives `(x * y + 1) * (x * y - 1)`
-and `factor(x^2-y^2)` gives `(y + x) * (-y + x)` — but others
+and `factor(x^2-y^2)` gives `(-y + x) * (y + x)` — but others
 do not, and the pattern is not "all multivariate inputs fail":
 
 ```text
 > factor(x^2*y^2-1)[exato] (x * y + 1) * (x * y - 1)
 
-> factor(x^2-y^2)[exato] (y + x) * (-y + x)
+> factor(x^2-y^2)[exato] (-y + x) * (y + x)
 
 > factor(x*y-3*x)[exato] x * y - 3 * x
 
@@ -491,7 +491,7 @@ are handled:
 ```text
 > factor(x^2/2+x/2)[exato] 1/2 * x * (x + 1)
 
-> factor(3/4)[exato] 3/4
+> factor(3/4)[exato] 3 * 1/4
 ```
 
 ### 3.3.2 Partial factorisation and the residual cofactor
@@ -684,7 +684,7 @@ factor in general, and does not cancel fractions:
 
 > simplify((x-1)*(x+1))[exato] x^2 - 1
 
-> simplify((x+1)*(x+1))[exato] (x + 1)^2
+> simplify((x+1)*(x+1))[exato] (x + 1) * (x + 1)
 
 > simplify(x^2+2*x+1)[exato] (x + 1)^2
 
@@ -734,7 +734,7 @@ The same examples show what it refuses to do:
 
 > simplify(x*x)[exato] x * x
 
-> simplify(x^2+2*x*y+y^2)[exato] y^2 + x^2 + 2 * x * y
+> simplify(x^2+2*x*y+y^2)[exato] (y + x)^2
 
 > simplify(sin(x)^2)[exato] sin(x)^2
 ```
@@ -748,9 +748,9 @@ So the exception is bare-symbol duplication, not "two
 summands". `(x^2-1)/(x-1)` is *not* cancelled
 (`cancel` does that); it is merely rewritten as a product with a
 negative power. `sin(x)^2+cos(x)^2` collapses to `1`, but
-`sin(x)^2` alone is untouched. Univariate perfect squares
-(`x^2+2*x+1`) are re-factored, but the two-variable
-`x^2+2*x*y+y^2` is not. `simplify` is therefore best understood
+`sin(x)^2` alone is untouched. Perfect squares are re-factored, univariate and
+two-variable alike (`x^2+2*x+1` and `x^2+2*x*y+y^2`).
+`simplify` is therefore best understood
 as a set of opportunistic folds, not as "the shortest form".
 
 One display effect is *not* `simplify`'s doing:

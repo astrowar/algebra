@@ -1673,15 +1673,14 @@ rewritten to `abs(x)`:
 > abs(-x)[exato] abs(-x)
 ```
 
-`numv` reports its own method for complex arguments:
+`numv` tries the argument as an exact Gaussian rational first
+(exact-first in Q(i)): a complex modulus that folds exactly is
+reported as `[exato]` with method `trajetoria_exata_qi`:
 
 ```text
-> numv(abs(3+4*I))[aproximado] <machine-approximation> 5.000000 ± 0.000001
+> numv(abs(3+4*I))[exato] 5
 condicoes:
-metodo:abs_complexo
-  precisao:solicitada=16;efetiva=15
-  arredondamento:ieee754-round-nearest
-  erro_acotado:max=3.1e-15
+metodo:trajetoria_exata_qi
 
 > numv(abs(-2))[aproximado] <machine-approximation> 2.000000 ± 0.000001
 condicoes:

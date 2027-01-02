@@ -395,7 +395,7 @@ does.
 
 > simplify((1+I)^2)[exato] 0+2I
 
-> factor((1+I)^2)[exato] 2 * I
+> factor((1+I)^2)[exato] (1 + I)^2
 
 > together((1+I)/(1-I))[exato] (I + 1) * (-I + 1)^(-1)
 
