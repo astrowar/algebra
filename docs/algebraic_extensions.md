@@ -1,17 +1,20 @@
 # Extensões algébricas exatas — Fases A e B
 
-> **Status:** Fases **A e B implementadas e commitadas** em `85d8b0ad`
-> (`feat(algebraic): Phases A and B - exact field arithmetic Q[t]/m and real
-> root isolation`). Fases **C, D e E não implementadas**: os pontos de entrada
-> presentes na API devolvem `Unsupported` explicitamente; nada simula suporte.
-> **Integração com expressões** (`solve`/`at`/`numv` sobre números algébricos)
-> também **não** é alegada nesta entrega.
->
+> **Status:** Fases **A–D implementadas** e P1–P5 integrados
+> (composição, Trager, conversão expressão↔algébrico, assumptions em
+> nível `QPoly`, corpos de funções e `nth_root`/`pow` genéricos).
+> Restam `Unsupported` honestos: `root_of_unity`, `make_prime_field`
+> (Fase E, corpos finitos), integração algébrica (Hermite/Risch) e a
+> integração de `solve`/`at`/`numv` com a API algébrica — nada simula
+> suporte. Commits: A/B em `85d8b0ad`, C/D em `0ad711b6`, P1–P5 em
+> `014ade84`–`e93d741e`, auditoria de correção nos mesmos, e
+> deduplicação do kernel compartilhado em `1f598bc1` (ver §10).
 > **API pública:** `include/symmath/algebra/algebraic.hpp`
 > (namespace `symmath::algebraic`).
 > **Especificação:** `docs/symmath_v2_extensoes_algebricas_exatas.md`
 > (Fase A em §4.1–§4.3 e §8; Fase B em §4.4 e §9).
-> **Relatório de implementação e medições:** `docs/symmath_v2_algebraic_implementation_report.md`.
+> **Relatório de implementação e medições:** `docs/symmath_v2_algebraic_implementation_report.md`
+> (§10: P1–P5 + auditoria; §11: deduplicação pós-refatoração).
 
 ## 1. Visão geral
 
@@ -25,12 +28,29 @@ com `DomainMismatch` (nunca viram zero).
 
 | Artefato | Papel |
 |---|---|
-| `include/symmath/algebra/algebraic.hpp` | API pública das Fases A/B e stubs C/D/E. |
+| `include/symmath/algebra/algebraic.hpp` | API pública completa (A–D + P1–P5; stubs `root_of_unity`/`make_prime_field`). |
 | `src/algebra/algebraic_field.cpp` | Fase A: corpo, aritmética, norma/traço/mínimo. |
-| `src/algebra/algebraic_root.cpp` | Fase B: isolamento real de raízes e `Number`. |
-| `tests/algebraic_field_test.cpp` | Suíte fixa: casos A01–A74 e B01–B35. |
+| `src/algebra/algebraic_root.cpp` | Fase B: isolamento real e `Number`; delega isolamento complexo à TU `algebraic_complex`. |
+| `src/algebra/algebraic_complex.cpp` | Fase C: isolamento complexo (`root_in_box`, `roots_complex`, `is_real_box`). |
+| `src/algebra/algebraic_kpoly.cpp` + `src/algebra/algebraic_kpoly_kernel.hpp` | Fase D: kernel `K[x]` (divrem/gcd/xgcd, fatoração parcial) e fatoração; o header compartilha as 30 funções idênticas ao Trager (§10). |
+| `src/algebra/algebraic_cyclotomic.cpp` | Fase D: polinômios ciclotômicos `Phi_n`; `root_of_unity` segue `Unsupported`. |
+| `src/algebra/algebraic_compositum.cpp` | P1: composição de corpos e elemento primitivo (`compose_fields`, `compose_embedded`). |
+| `src/algebra/algebraic_trager.cpp` | P4: fatoração completa por Trager (norma Bareiss + shift). |
+| `src/algebra/algebraic_expression.cpp` | P2: conversão expressão↔número algébrico (`to_algebraic`, `from_algebraic`, …). |
+| `src/algebra/algebraic_assumptions.cpp` | P3: assumptions em nível `QPoly` (anel quociente, consistência, seleção por sinal). |
+| `src/algebra/algebraic_function_field.cpp` | P5: corpos de funções `F[t]/(m)` de grau arbitrário, diferenciação implícita. |
+| `src/algebra/algebraic_nthroot.cpp` | `nth_root`/`pow` genéricos com políticas de ramo (RealRoot/PrincipalComplex/ExplicitRoot). |
+| `src/algebra/algebraic_internal.hpp` | Kernel racional compartilhado (`detail::`, helpers `solve_linear_system_rational`, `field_error_result`). |
+| `tests/algebraic_*_test.cpp` | Suítes por família (A01–A74, B01–B35, E01–E30, F01–F12, A01–A30, R01–R30, audits). |
 | `tests/algebraic_harness.cpp` | Harness diferencial (oráculo SymPy, host-only). |
 | `tools/gen_algebraic_cases.py` | Gerador de casos do harness; não é ligado ao produto. |
+
+**Perfis de compilação** (`SYMMATH_ALGEBRAIC_PROFILE`, padrão `Standard`):
+**Minimal** = campo + raiz (stubs para o resto); **Standard** = + complexo,
+`kpoly`, ciclotômicos, compositum, `nthroot`; **Full** = + Trager, expressão,
+assumptions, corpos de funções. A separação é por TU (sem `#ifdef` em
+algoritmos); TUs fora do perfil viram `Unsupported` via
+`src/algebra/algebraic_profile_stubs.cpp`.
 
 Oráculos de teste são vetores de coeficientes racionais exatos e intervalos
 certificados, nunca `simplify`/`eq` do próprio CAS. O código de produção não
@@ -200,10 +220,10 @@ sem limite.
 
 ## 5. Exemplos verificados
 
-Os exemplos abaixo foram obtidos executando o build existente
-(`build-v2`, Release): os binários `symmath_algebraic` e
-`symmath_algebraic_harness`, e um programa scratch em `/tmp` linkado a
-`build-v2/libsymmath.a` (não parte do repositório). Os blocos de saída
+Os exemplos abaixo foram obtidos executando um build Full
+(`-DSYMMATH_ALGEBRAIC_PROFILE=Full`): os binários `symmath_algebraic` e
+`symmath_algebraic_harness`, e um programa scratch em `/tmp` linkado à
+`libsymmath.a` do build (não parte do repositório). Os blocos de saída
 são transcrições da execução — nenhum resultado foi inventado ou
 calculado à mão para esta página. Notação: polinômios em coeficientes
 ascendentes, ex.: `[-2, 0, 1]` é `t² − 2`; racionais como `num/den`.
@@ -253,48 +273,55 @@ Note o `add`: os coeficientes `[0, 1]` são relativos ao novo mínimo
 `t²−2t−1` de `1+sqrt(2)` (recanonicalização da §3.2), e a
 desserialização preserva o embedding negativo.
 
-**Pontos de entrada C/D/E devolvem `Unsupported` (código 13)**
+**Restantes `Unsupported` (código 13)**
 
 ```text
-root_in_box(t^2+1, {}, {}) ok=0 code=13
-cyclotomic(12) ok=0 code=13
-compose_fields(t^2-2, t^2-3) ok=0 code=13
+root_of_unity(12, 1) ok=0 code=13
 make_prime_field(7) ok=0 code=13
 expression_integration_supported() = 0
 ```
 
-**Suíte e harness (binários `build-v2`)**
+`cyclotomic(12)` já é implementado (polinômio ciclotômico `Phi_12`);
+só `root_of_unity` (precisa de certificado complexo de isolamento)
+permanece stub. A conversão expressão↔algébrico existe em
+`algebraic_expression.cpp`, mas `solve`/`at`/`numv` ainda não a usam
+(`expression_integration_supported() == false`).
+
+**Suíte e harness (build Full)**
 
 ```text
-$ ./build-v2/symmath_algebraic algebraic
-suite_resumo: suites=2 verificacoes=392 falhas=0
+$ ./symmath_algebraic algebraic
+suite_resumo: suites=2 verificacoes=405 falhas=0
 
 $ python3 tools/gen_algebraic_cases.py --seed 0xA19EB4 --count 100 \
     > /tmp/alg_cases100.jsonl
-$ ./build-v2/symmath_algebraic_harness --input /tmp/alg_cases100.jsonl
+$ ./symmath_algebraic_harness --input /tmp/alg_cases100.jsonl
 algebraic_harness: cases=120 checks=4700 failures=0
-
-$ python3 tools/gen_algebraic_cases.py --seed 0xA19EB4 --count 500 \
-    > /tmp/alg_cases500.jsonl
-$ ./build-v2/symmath_algebraic_harness --input /tmp/alg_cases500.jsonl
-algebraic_harness: cases=600 checks=23516 failures=0
 ```
 
-(`--count 100` gera 120 linhas — 20 fixtures negativas redutíveis extras;
-idem 500 → 600 linhas. Detalhes e tempos: relatório, §4 e §8.)
+Contagens atuais por família (build Full, Release): `algebraic_kpoly`
+985, `algebraic_trager` 627, `algebraic_compositum` 223,
+`algebraic_expression` 106, `algebraic_assumptions` 119,
+`algebraic_function_field` 222, `algebraic_nthroot` 133 — todas com
+0 falhas. Detalhes e tempos: relatório, §4 e §10.1.
 
 ## 6. Limites
 
 - Só coeficientes **exatos** (`Rational`/`Integer`): sem floats, `NaN`,
   símbolos livres ou funções como coeficientes de `QPoly`.
-- Corpos são apenas **simples sobre `Q`** na forma `Q[t]/m`; torres,
-  compositum e corpos de funções são Fases C/E.
-- Raízes são apenas **reais** na Fase B; não há ordenação certificada de
-  raízes complexas nem isolamento complexo.
-- Aritmética de `Number` não atravessa corpos diferentes (sem compositum).
-- Integração com expressões não está implementada:
-  `expression_integration_supported() == false`. `rootof` operacional
-  existe apenas na API C++ acima; `solve`/`at`/`numv` não a usam.
+- Corpos são apenas **simples sobre `Q`** na forma `Q[t]/m` na Fase A;
+  composição de corpos (P1), corpos de funções `F[t]/(m)` (P5) e
+  `nth_root` genérico estão implementados.
+- Raízes complexas têm isolamento certificado (`root_in_box`,
+  `roots_complex`, Fase C); `root_of_unity` ainda é `Unsupported`
+  (precisa do certificado complexo para `exp(2πi/n)`).
+- Aritmética de `Number` é direta quando ambos os operandos têm o mesmo
+  mínimo e o mesmo embedding, ou um é racional; corpos diferentes são
+  resolvidos por composição (`compose_fields`/`compose_embedded`).
+- Integração com expressões: a conversão `to_algebraic`/`from_algebraic`
+  existe (`algebraic_expression.cpp`), mas `solve`/`at`/`numv` não a
+  usam ainda (`expression_integration_supported() == false`).
+  `from_algebraic` de complexos de grau ≥ 3 devolve `Unsupported`.
   `Q(i)` é acessível apenas como o campo `t²+1`, sem isolamento de `±i`.
 - Orçamentos de `Limits` podem recusar graus, bits por coeficiente,
   passos de refinamento e trabalho total com `BudgetExceeded`.
@@ -322,11 +349,13 @@ nunca simular.
 ## 8. Como testar
 
 ```sh
-cmake --build build-v2 --target symmath_algebraic symmath_algebraic_harness -j14
-./build-v2/symmath_algebraic algebraic
+cmake -S . -B build-docs -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DSYMMATH_ALGEBRAIC_PROFILE=Full
+cmake --build build-docs --parallel --target symmath_algebraic symmath_algebraic_harness
+./build-docs/symmath_algebraic algebraic
 python3 tools/gen_algebraic_cases.py --seed 0xA19EB4 --count 100 \
   > /tmp/alg_cases100.jsonl
-./build-v2/symmath_algebraic_harness --input /tmp/alg_cases100.jsonl
+./build-docs/symmath_algebraic_harness --input /tmp/alg_cases100.jsonl
 ```
 
 Medições de qualidade (ASan/UBSan, ROM de `embedded_min`, subconjuntos
@@ -399,9 +428,26 @@ por representação (S20).
 ### Perfis de ROM
 
 Separar recursos por perfil de compilação para não inflar binários
-embarcados: **Minimal** (aritmética + isolamento real), **Standard**
-(+ complexo, composição, ciclotômicos), **Full** (+ Trager, corpos de
-funções, integração algébrica).
+embarcados: **Minimal** (campo + isolamento real), **Standard**
+(+ complexo, `kpoly`, ciclotômicos, compositum, `nth_root`), **Full**
+(+ Trager, conversão de expressão, assumptions, corpos de funções).
+
+## 10. Estrutura pós-deduplicação (`1f598bc1`)
+
+Auditoria de duplicatas sobre o núcleo algébrico extraiu as 30 funções
+byte-idênticas do kernel `K[x]`/`MultiPoly` de `algebraic_kpoly.cpp` e
+`algebraic_trager.cpp` para o header compartilhado
+`src/algebra/algebraic_kpoly_kernel.hpp` (`namespace
+symmath::algebraic::kpoly_detail`, funções `inline`). As variantes
+legítimas (`k_pow`, `find_k_roots`, `solve_system`, `resultant_in`, …)
+permanece locais a cada TU. Helpers compartilhados em
+`algebraic_internal.hpp`: `detail::solve_linear_system_rational`
+(Gauss-Jordan exato, antes duplicado em `algebraic_compositum` e
+`algebraic_expression`) e `detail::field_error_result`
+(`invalid_field_result`/`domain_mismatch_result` de campo e de campo
+de funções). Nenhuma mudança de comportamento: a suíte Full
+(`math_calculus`, `algebraic*`) e os perfis Minimal/Standard/Full
+foram validados após a extração.
 
 ## Referências
 

@@ -1,9 +1,13 @@
 # SymMath v2 — Algebraic extensions: implementation report (Phases A & B)
 
 Spec: `docs/symmath_v2_extensoes_algebricas_exatas.md` (§13 generator, §15.2 checklist).
-Status: **Phases A and B implemented and committed as `85d8b0ad`**
-(`feat(algebraic): Phases A and B - exact field arithmetic Q[t]/m and real root isolation`,
-branch `v2`). Phases C, D, E explicitly `Unsupported`.
+Status: **Phases A and B implemented and committed as `85d8b0ad`**, then
+Phases C/D (`0ad711b6`) and P1–P5 with mathematical audit
+(`014ade84`, `d41770fb`, `e93d741e`) — see §10. Current state after
+the deduplication refactor `1f598bc1`: see §11. Remaining
+`Unsupported`: `root_of_unity`, `make_prime_field` (Phase E), algebraic
+integration (Hermite/Risch), and `solve`/`at`/`numv` integration with
+the algebraic API.
 This is a documentation/quality pass only: no production code (`src/`,
 `include/`) or `CMakeLists.txt` was edited, and no commit was made in this
 pass. Pre-existing uncommitted modifications elsewhere in the tree were left
@@ -432,3 +436,26 @@ No sanitizer diagnostics anywhere. Total: 41,847 checks, 0 failures.
 - Algebraic integration (Hermite reduction, Risch) not implemented;
   `root_of_unity` remains `Unsupported`; finite fields (Phase E)
   not started.
+
+## 11. Post-refactor state (`1f598bc1`, deduplication pass)
+
+Duplicate-function audit over the algebraic core extracted the 30
+byte-identical `K[x]`/`MultiPoly` kernel functions shared by
+`algebraic_kpoly.cpp` and `algebraic_trager.cpp` into
+`src/algebra/algebraic_kpoly_kernel.hpp` (`symmath::algebraic::kpoly_detail`,
+`inline` functions); differing variants (`k_pow`, `find_k_roots`,
+`solve_system`, `resultant_in`, …) stay local to each TU. Shared
+helpers added to `algebraic_internal.hpp`: `detail::solve_linear_system_rational`
+(exact Gauss-Jordan, previously duplicated in `algebraic_compositum`
+and `algebraic_expression`) and `detail::field_error_result`
+(`invalid_field_result`/`domain_mismatch_result` for fields and
+function fields).
+
+Re-measured after the refactor (Release, Full profile):
+`algebraic` 405 checks, `algebraic_kpoly` 985, `algebraic_trager` 627,
+`algebraic_compositum` 223, `algebraic_expression` 106,
+`algebraic_assumptions` 119, `algebraic_function_field` 222,
+`algebraic_nthroot` 133 — all 0 failures; 100-case harness 4,700
+checks, 0 failures. Minimal/Standard/Full profiles all build. No
+behavior change intended; the `algebraic_extensions.md` chapter was
+updated to this state in the same pass.
