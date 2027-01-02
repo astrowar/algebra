@@ -427,6 +427,16 @@ bool numv_denominator_indistinguishable_from_zero(double denominator, double num
   return std::fabs(denominator) <= threshold || !std::isfinite(denominator);
 }
 
+// Epílogo comum dos numv_finish_*: teto de dígitos efetivos (corretais,
+// pedido e trabalho) e precisão da máquina. O `correct` já vem calculado
+// por cada trilha (exata => working; approx/complex => floor(log10(|v|/Δ))).
+void numv_finish_tail(NumvEvaluated& out, long long requested_digits, long long correct) {
+  const long long working = static_cast<long long>(machine_working_digits());
+  out.effective_digits = std::min(correct, std::min(requested_digits, working));
+  out.mantissa_bits = machine_precision().mantissa_bits;
+  out.decimal_digits = machine_precision().decimal_digits;
+}
+
 /**
  * @details Publica um resultado exato do avaliador numv.
  * @return NumvEvaluated exato de erro zero com dígitos efetivos limitados ao pedido e à precisão de trabalho.
@@ -439,10 +449,7 @@ NumvEvaluated numv_finish_exact(long long requested_digits, const Rational& exac
   out.origin = numeric_origin_of(out.value);          // rótulo DERIVADO — sem segunda verdade
   out.absolute_error_bound = 0.0;                     // trilha exata: cota ZERO por construção
   out.requested_digits = requested_digits;
-  out.effective_digits =
-      std::min(requested_digits, static_cast<long long>(machine_working_digits()));
-  out.mantissa_bits = machine_precision().mantissa_bits;
-  out.decimal_digits = machine_precision().decimal_digits;
+  numv_finish_tail(out, requested_digits, static_cast<long long>(machine_working_digits()));
   out.method = method;
   return out;
 }
@@ -493,9 +500,7 @@ NumvEvaluated numv_finish_approx(long long requested_digits, double value, doubl
   } else if (error > 0.0) {
     correct = 0;
   }
-  out.effective_digits = std::min(correct, std::min(requested_digits, working));
-  out.mantissa_bits = machine_precision().mantissa_bits;
-  out.decimal_digits = machine_precision().decimal_digits;
+  numv_finish_tail(out, requested_digits, correct);
   out.method = method;
   return out;
 }
@@ -533,9 +538,7 @@ NumvEvaluated numv_finish_complex(long long requested_digits, const NumvTrack& t
   } else if (out.absolute_error_bound > 0.0) {
     correct = 0;
   }
-  out.effective_digits = std::min(correct, std::min(requested_digits, working));
-  out.mantissa_bits = machine_precision().mantissa_bits;
-  out.decimal_digits = machine_precision().decimal_digits;
+  numv_finish_tail(out, requested_digits, correct);
   out.method = track.method != nullptr ? track.method : "complexo";
   return out;
 }
