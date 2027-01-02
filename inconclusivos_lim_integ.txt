@@ -1,8 +1,0 @@
-lim((x^x), x, 0)  ->  ausente: o motor nao produziu resultado matematico <unknown>
-lim((sqrt(x)), x, 0)  ->  [exato] <exists> 0
-lim((1/(1+x)), x, -1)  ->  [exato] <exists> complex-infinity
-lim((1/x), x, 0)  ->  [exato] <exists> complex-infinity
-lim((x/exp(x)), x, oo)  ->  ausente: o motor nao produziu resultado matematico <unknown>
-lim((x^2), x, oo)  ->  [exato] <exists> +infinity
-lim((x^2), x, -oo)  ->  [exato] <exists> +infinity
-lim(log((coth(x)^log(x))), x, -1)  ->  ausente: o motor nao produziu resultado matematico <unknown>
